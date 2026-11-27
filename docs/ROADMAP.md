@@ -1,0 +1,64 @@
+# Development roadmap
+
+Updated: 2026-11-27. This document orders work; architectural contracts
+belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
+next step belong in [STATUS.md](STATUS.md).
+
+## Completed baseline
+
+1. Portable DSP core: nodes, typed ports, audio/event buffers, graph
+   validation, topological compilation and execution.
+2. External graph audio ports, Engine, AudioProcessor adaptation and
+   offline WAV processing.
+3. Experimental native CoreAudio output and capture, SPSC audio FIFO,
+   planar rendering, resampling, drift compensation, channel routing and
+   live Engine loopback. Diagnostics for callbacks and FIFO behavior.
+   Validated on macOS hardware; not a claim of production-ready general
+   audio-device support.
+
+## Current priority: execution domains
+
+1. Introduce a single-graph ExecutionDomain as specified in
+   [ARCHITECTURE.md, section 4](ARCHITECTURE.md#4-executiondomain-first-implementation-contract).
+   Preserve Engine API and backend behavior; test direct contract and
+   regression paths before progressing.
+2. Define stable graph identity and domain-level routing endpoints,
+   ownership and compatibility rules. Add a serial, precompiled multi-graph
+   execution plan with deterministic order.
+3. Validate same-block routing, branching, explicit mixing and downstream
+   consumption. Reject unsupported cycles and incompatible configurations.
+   Use deterministic offline tests first, then native loopback validation.
+
+Do not work on unrelated resampler tuning or new application DSP features
+until the initial domain refactoring is validated.
+
+## Subsequent priorities (order indicative)
+
+- Native ALSA on Linux and portable backend lifecycle/configuration.
+  Retain CoreAudio as a regression target. JACK and other backends are
+  optional later work.
+- Hierarchical composition (composite nodes and subgraphs), reusable
+  modules and graph description/serialization.
+- Parameter control, sample-accurate external events and MIDI,
+  real-time-safe control-to-audio communication and state inspection.
+- Expand DSP nodes incrementally; build a minimal synthesizer
+  demonstration (external MIDI, no mandatory on-screen keyboard).
+  A standalone frontend and routing view exercise core functionality
+  without imposing application-specific dependencies on libgrafite.
+- Common control model and official Python bindings; embedded usage and
+  eventually grafited as an optional orchestration service with remote
+  clients. Define third-party module loading and ABI only when needed.
+- More advanced DSP, clock-domain bridges, latency reporting, quality
+  resampling, performance measurement and production hardening.
+
+These items describe goals, not available APIs or release promises.
+Control APIs, DSP nodes and bindings may develop in parallel after the
+runtime foundation is stable. Any change in priority should be explicit.
+
+## Continuous engineering work
+
+Maintain portable CI and local hardware checks; strengthen Release-mode
+test assertions and allocation/concurrency instrumentation; clean up
+obsolete scaffolding, clarify io/backend layout when adding new backends,
+and measure latency rather than inferring it from FIFO occupancy.
+Keep documentation current with each validated increment.

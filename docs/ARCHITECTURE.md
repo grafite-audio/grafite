@@ -1,0 +1,246 @@
+# GRAFITE architecture
+
+**Status:** accepted architectural direction and first ExecutionDomain
+contract; not an implementation report.  
+**Baseline:** develop, `cb77b93` (2026-10-29).  
+**Updated:** 2026-11-27.
+
+See [roadmap](ROADMAP.md), [development workflow](DEVELOPMENT.md) and
+[current checkpoint](STATUS.md).
+
+## 1. Scope and invariants
+
+GRAFITE (General-purpose Real-time Audio Framework) is a modular C++20
+framework for real-time and offline DSP. Synthesizers, pedalboards, mixers,
+loopers and analysis applications are clients/compositions, not special
+cases in the core. The core is platform-independent and licensed
+LGPL-3.0-or-later.
+
+- Use the same Node, Graph, buffer and event abstractions for hardware and
+  offline processing.
+- Separate DSP, execution orchestration, external I/O and application control.
+- Represent audio and discrete events separately, with a shared sample
+  timeline and block-relative, sample-accurate event offsets.
+- Allocate, validate, resolve bindings and prepare state on the non-real-time
+  side; do not allocate, block, throw, log or perform file/network I/O in
+  the real-time processing path.
+- Keep physical devices, logical graphs, execution domains and threads
+  distinct; none implies a one-to-one mapping to the others.
+- Preserve incremental verification and avoid speculative abstractions.
+
+## 2. Current baseline
+
+```text
+Graph -- compile(ProcessSpec) --> CompiledGraph
+                                      ^
+                                      |
+AudioProcessor adapter -----------> Engine
+                                      |
+                            absolute frame position
+```
+
+Graph owns the declarative topology until compilation. Compilation consumes
+the graph, checks acyclicity, orders nodes topologically and transfers
+ownership to CompiledGraph. CompiledGraph owns nodes, their prepared state,
+audio and event storage, external audio ports and resolved runtime bindings.
+Its process(frames, frame_position) receives the timeline from its caller.
+The current Engine owns one CompiledGraph, advances the frame position and
+exposes external audio buffer views. EngineAudioProcessor caches those
+views at setup and transfers samples between graph and backend buses.
+
+The current native loopback is:
+
+```text
+CoreAudio capture -> SPSC FIFO -> adaptive resampling
+                  -> AudioProcessor chain -> Engine / Graph
+                  -> CoreAudio playback
+```
+
+Capture and playback can have different physical clocks. The FIFO and
+resampler bridge that difference outside the DSP core. The playback
+callback drives the DSP in the current real-time example. Offline
+FileAudioBackend uses the same processing interface. The portable core
+does not depend on CoreAudio. External graph-level event ports are not
+implemented yet; internal event connections exist.
+
+## 3. Target separation of responsibilities
+
+| Component | Responsibility |
+| --- | --- |
+| Node | Prepared DSP state and block processing through ProcessContext |
+| Graph | Non-real-time description and validation of one logical graph |
+| CompiledGraph | Prepared storage, local bindings and local topological execution |
+| ExecutionDomain | Shared sample timeline, execution plan and inter-graph routing |
+| Engine | Public execution facade; eventually coordinates domains |
+| AudioProcessor and adapters | Transfer between external buses and execution endpoints |
+| Native/file backends | Device or file I/O, callback scheduling, external clock adaptation |
+
+Dependency direction: core runtime never imports hardware backends, UI,
+IPC or application-specific code. Adapters depend on core and backend
+interfaces, not the reverse.
+
+## 4. ExecutionDomain: first implementation contract
+
+The first increment introduces a synchronous, backend-independent,
+single-graph domain. It is not a new thread, backend, daemon, or general
+task scheduler. It must preserve current observable Engine behavior.
+
+### 4.1 Ownership and configuration
+
+- ExecutionDomain owns exactly one CompiledGraph in the first increment.
+  Exclusive ownership transfers at construction, before processing.
+- The domain owns the authoritative frame position (initially zero) and
+  exposes the graph's ProcessSpec: sample rate, maximum block size and
+  event capacity. Do not duplicate independently mutable timing state.
+- Engine owns the domain by value in the initial implementation and
+  delegates its existing public operations. Keep its current constructor
+  accepting CompiledGraph and the existing graph inspection, spec,
+  buffer, process, clear and reset interfaces.
+- Proposed header: include/grafite/core/execution_domain.hpp, in namespace
+  grafite. Exact signatures can be refined during implementation while
+  retaining the behavior below. No new public multi-domain API yet.
+- Preserve the current move-only semantics and the validity of views into
+  transferred graph storage. Moving an object referenced by an active
+  adapter remains forbidden. Destruction or replacement of storage
+  invalidates its views.
+
+### 4.2 Processing and timeline
+
+- A caller (hardware adapter or offline driver) supplies the block size
+  and drives process(frames); the domain creates no threads.
+- The legal range is 0 through spec().max_block_size. Preserve the existing
+  precondition/assertion contract; invalid sizes must not reach a callback
+  through a correctly configured adapter.
+- A zero-frame process is a no-op: no nodes run, no buffers change and
+  frame position does not advance. Clearing zero frames is also a no-op.
+- For a nonzero block, call CompiledGraph::process(frames, frame_position)
+  exactly once, then advance the position by frames exactly once.
+  Variable block sizes and an empty graph are supported.
+- The same position denotes the first sample for all nodes in the block.
+  No independent graph counters or conversion from wall-clock time.
+- The caller clears external inputs before filling each block unless it
+  writes every valid sample. The domain does not silently clear them
+  inside process(). Only the first frames samples are meaningful.
+- Output buffers are available immediately after processing; no extra
+  block buffer, copy, queue or scheduling delay is introduced by this
+  refactoring.
+
+### 4.3 Buffers and lifecycle
+
+- CompiledGraph retains ownership of audio/event storage and node state.
+  ExecutionDomain does not duplicate graph buffers.
+- Preserve writable input and read-only output views. Port resolution
+  remains a setup operation that may throw; no lookups or allocation in
+  process() or clear_audio_inputs().
+- An unconnected input/output retains existing silence semantics.
+- reset() propagates to nodes, resets the timeline to zero and preserves
+  storage addresses and cached views. It does not implicitly clear
+  external inputs; preserve the existing reset contract.
+- Construction, setup, reset, moves and destruction are serialized by
+  the caller and must not race with processing. Reading mutable runtime
+  state concurrently is not supported by the initial contract.
+- Node process implementations must independently honor real-time rules.
+  No promise of hot swapping, lock-free control, or thread-safe inspection
+  is introduced by this increment.
+
+### 4.4 Acceptance criteria
+
+All existing tests and examples must compile unchanged. Add direct domain
+tests for initial state/spec, timeline and ProcessContext, variable blocks,
+zero frames, reset, empty graph and external audio I/O including silence
+and cached-view stability across supported moves. Verify Engine delegation
+through existing regression tests. No changes to backend interfaces,
+CoreAudio/FIFO/resampler behavior or offline WAV output are required.
+
+Run CMake and the complete CTest suite, then repeat the established
+CoreAudio Engine loopback on macOS and inspect callback diagnostics.
+There must be no new errors, underflows/overflows or lost frames after
+startup under the validated test configuration. Do not claim a new
+latency or hard real-time guarantee without measurement.
+
+## 5. Subsequent multi-graph domain (design constraints, not implemented)
+
+A domain represents graphs sharing one logical sample clock and compatible
+block processing configuration. Initially require equal sample rates and
+a compatible block-size contract; select a common supported maximum before
+processing. Per-graph event capacity need not be globally identical.
+Domain IDs and graph/port addressing must be unambiguous: graph-local port
+IDs alone cannot identify cross-graph endpoints.
+
+Prepare a domain-level execution plan off the audio thread, with validation,
+resolved bindings and preallocated routing/mixing resources. For a block
+starting at F with N frames, every graph executes against (F, N).
+Advance the domain timeline once, not once per graph.
+
+```text
+Graph A (synth) -----+
+                     +--> Graph C (mix) --> Graph D (master)
+Graph B (effects) ---+
+```
+
+A downstream graph consumes upstream output from the same block where
+dependencies allow. A copy or mix does not imply a block delay. Initial
+implementation may use preallocated transfers; zero-copy routing is an
+optimization, not a requirement. Multiple contributors require explicit,
+deterministic mixing semantics; never silently overwrite an earlier
+contributor. Clear routing destinations at the correct point, before
+writing/mixing; do not clear them after upstream transfer.
+
+Initially schedule whole graphs in a deterministic topological order and
+reject cyclic graph dependencies. A graph-level cycle may still represent
+an acyclic expanded node topology; supporting that case would require
+finer-grained scheduling/composition and is deferred. Feedback requires an
+explicit causal delay and a separately defined scheduling contract. Do not
+silently add a one-block delay. External event ports and cross-graph event
+routing/ordering are separate future work; preserve sample offsets.
+
+The initial scheduler is serial. Logical independence does not require
+parallel processing. Parallel execution, graph mutation, immutable plan
+publication, reclamation and multiple physical execution clocks require
+separate designs and tests. Cross-domain signals may require explicit
+buffering, resampling, timestamp translation or latency; the same-block
+guarantee applies only to compatible acyclic paths within one domain.
+
+## 6. Platform and application architecture
+
+Complete libgrafite before implementing grafited. The library must support
+embedded operation without a daemon. The eventual service hosts and
+orchestrates application graphs/flows, manages lifecycle and routing, and
+exposes control over IPC. Applications may be independently developed and
+combine their DSP modules into a shared execution environment.
+
+```text
+Applications / CLI / GUI / Python
+                |
+         common control model
+          /                 \
+ embedded adapter        remote adapter
+          |                 |
+       libgrafite       grafited -> libgrafite
+```
+
+The embedded and remote interfaces should share control concepts, not
+necessarily binary signatures or transport. IPC is for the control plane;
+normal audio/event processing remains in the real-time data plane.
+No direct frontend access to mutable node memory. Future analyzers may
+receive deliberately published snapshots or bounded streams with defined
+ownership and synchronization. Python bindings support composition,
+configuration, control and offline processing; Python is not part of
+the sample-level real-time path.
+
+Third-party DSP modules should expose reusable node types; the daemon may
+load and register such modules in the future. Plugin ABI, discovery,
+serialization, sandboxing and binary compatibility are not specified yet.
+Hierarchy (composite nodes/subgraphs) complements multi-graph scheduling;
+the former concerns composition and encapsulation, the latter execution
+and routing between logical graphs.
+
+## 7. Open decisions
+
+Before extending beyond the monograph contract, resolve graph identity and
+registration, external domain bus addressing, common block configuration,
+mixing and event semantics, scheduling of graph-level cycles, runtime plan
+replacement, and control-side lifetime/reclamation. Decide backend
+generalization (including ALSA), device selection, multichannel I/O and
+cross-domain bridges when requirements justify them. No thread pool,
+mandatory daemon, plugin ABI, or GUI toolkit is selected here.

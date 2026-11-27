@@ -52,7 +52,8 @@ and synchronized on a common sample timeline.
 
 > [!IMPORTANT]
 > GRAFITE is an early-stage project. Graph execution, offline WAV processing,
-> and experimental CoreAudio output are functional, but APIs are not stable.
+> and experimental CoreAudio capture/playback with adaptive clock-drift
+> compensation are functional, but APIs are not stable.
 > Some features described below remain design goals.
 
 ## Key features and design goals
@@ -77,6 +78,7 @@ and synchronized on a common sample timeline.
 
 ## Contents
 
+- [Development documentation](#development-documentation)
 - [Design philosophy](#design-philosophy)
 - [Audio and event processing](#audio-and-event-processing)
 - [Processing model](#processing-model)
@@ -92,6 +94,13 @@ and synchronized on a common sample timeline.
 - [Non-goals of the core](#non-goals-of-the-core)
 - [Contributing](#contributing)
 - [License](#license)
+
+## Development documentation
+
+- [Architecture and ExecutionDomain contract](docs/ARCHITECTURE.md)
+- [Development roadmap](docs/ROADMAP.md)
+- [Workflow and coding conventions](docs/DEVELOPMENT.md)
+- [Current development checkpoint](docs/STATUS.md)
 
 ## Design philosophy
 
@@ -348,9 +357,9 @@ Backends connect GRAFITE to external audio systems.
 The backend layer is intentionally separated from the core so that different
 platforms and execution environments can use the same processing graph.
 
-Offline WAV processing and experimental CoreAudio stereo output on macOS
-are implemented. ALSA and JACK are planned; CoreAudio input capture is not
-yet implemented.
+Offline WAV processing and experimental CoreAudio capture and stereo
+output on macOS are implemented, including FIFO buffering, adaptive
+resampling and callback diagnostics. ALSA and JACK are planned.
 
 ## Composite nodes and subgraphs
 
@@ -454,10 +463,12 @@ Implemented and covered by deterministic software tests:
   processing.
 - CMake builds and CTest on Ubuntu (GCC and Clang) and macOS (Apple Clang).
 
-An experimental CoreAudio stereo output backend and 440 Hz oscillator
-example have also been validated manually on macOS hardware.
+Experimental CoreAudio capture and stereo output, including the live
+Engine loopback with FIFO buffering and adaptive resampling, have been
+validated manually on macOS hardware. See [the checkpoint](docs/STATUS.md)
+for the validated code revision and test scope.
 
-Not yet implemented: CoreAudio capture, ALSA, JACK, multi-graph scheduling,
+Not yet implemented: ExecutionDomain, ALSA, JACK, multi-graph scheduling,
 composite-node execution, Python bindings, and GUI/control APIs.
 
 ## Getting started
@@ -485,11 +496,14 @@ The example uses `FileAudioBackend` and `EngineAudioProcessor`.
 ```sh
 ./build/grafite_coreaudio_probe
 ./build/grafite_coreaudio_sine
+./build/grafite_coreaudio_engine_loopback --monitor --drift --duration 30 --window 10
 ```
 
 The probe checks AudioUnit availability. The sine example plays a quiet
 440 Hz stereo tone for approximately three seconds. Lower speaker volume
-before running it. Audio playback is not exercised by CI.
+before running it. The loopback exercises live input, drift compensation and DSP output.
+Use headphones or low volume to avoid feedback. Hardware audio execution
+is not exercised by CI.
 
 ## Build system
 
@@ -514,14 +528,10 @@ not physical audio-device compatibility or measured real-time latency.
 
 Development proceeds in small, tested increments on `develop`.
 
-1. Harden CoreAudio output: device format, callback behavior, lifecycle,
-   and real-time error handling.
-2. Add CoreAudio capture and validate live input → DSP → output.
-3. Implement ALSA on Linux using the same backend-independent interface.
-4. Develop multi-graph scheduling and execution domains, keeping logical
-   graphs independent of physical audio threads.
-5. Extend DSP, event/MIDI applications, control APIs, optional daemon
-   orchestration, and embedded or remote user interfaces.
+The portable core, offline processing and experimental CoreAudio loopback
+are established. The next priority is a single-graph ExecutionDomain,
+followed by multi-graph scheduling and same-block routing. ALSA and further
+DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 
 Composite nodes, larger DSP libraries, and Python bindings remain design
 goals rather than completed features.
@@ -541,9 +551,9 @@ abstractions unless they represent genuinely general concepts.
 
 ## Contributing
 
-GRAFITE is at an early stage of development. Contribution guidelines, coding
-conventions, issue templates, and pull-request procedures will be documented
-as the implementation matures.
+GRAFITE is at an early stage of development. See the [development workflow and coding conventions](docs/DEVELOPMENT.md).
+Further contribution procedures will be documented as the implementation
+matures.
 
 Architectural changes should preserve the central goals of modularity,
 real-time safety, portability, reuse, and interoperability.
