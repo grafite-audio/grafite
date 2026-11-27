@@ -1,7 +1,8 @@
 # GRAFITE architecture
 
 **Status:** accepted architectural direction and first ExecutionDomain
-contract; monograph implementation pending local validation.  
+contract; monograph implementation software-validated. The next
+multi-graph ownership increment is a proposal pending implementation.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -200,6 +201,64 @@ publication, reclamation and multiple physical execution clocks require
 separate designs and tests. Cross-domain signals may require explicit
 buffering, resampling, timestamp translation or latency; the same-block
 guarantee applies only to compatible acyclic paths within one domain.
+
+### 5.1 Proposed multi-graph ownership increment
+
+The first multi-graph code increment should support independent graphs
+before introducing any inter-graph dependency or routing. The design
+below is proposed for review; precise signatures remain open until the
+implementation is checked against the existing API.
+
+- Introduce a strongly typed DomainGraphId, scoped to one domain.
+  Reserve zero as invalid. Assign positive IDs in registration order,
+  starting at one for the primary graph; no ID reuse or removal in this
+  fixed-membership increment. IDs are not persistent application IDs or
+  globally unique identifiers.
+- Qualify graph-level audio input and output addresses with DomainGraphId
+  and the corresponding GraphAudioInputId or GraphAudioOutputId.
+  Existing node and graph-port IDs remain local. Address resolution is
+  a setup operation; reject unknown graph or port identifiers.
+- Retain the single-graph constructor, including noexcept. A possible
+  minimal representation is the existing inline primary CompiledGraph
+  plus a vector of additional CompiledGraphs, all transferred at
+  construction. The monograph path must not allocate a new container
+  for its single graph. A multi-graph constructor may validate and throw.
+  No public add/remove or replacement operations yet.
+- For this first increment require identical sample rates and maximum
+  block sizes for all member graphs. Event capacity may differ per
+  graph. A later plan may negotiate a smaller common block maximum;
+  do not implement negotiation now.
+- Existing unqualified graph(), spec() and audio port accessors remain
+  primary-graph compatibility operations. In particular spec() exposes
+  the primary graph's event capacity, not a domain-wide event limit.
+  Qualified inspection and bus lookup identify a specific graph.
+  Engine remains a single-graph facade in this increment; do not
+  introduce a multi-graph Engine constructor or change existing callers.
+- clear_audio_inputs(frames) clears every member graph before external
+  input is written. process(frames) calls every member exactly once in
+  registration order using the same starting frame position and block
+  size. Advance the domain timeline once at the end. reset() propagates
+  to every graph and resets the common timeline; zero-frame processing
+  remains a no-op. No runtime ID resolution, structural mutation,
+  additional audio storage or thread creation.
+- Preserve graph-owned buffer storage and cached-view validity across
+  supported moves and reset. Graph IDs are local to the receiving
+  domain; no cross-domain lookup is implied by numeric equality.
+
+Proposed acceptance tests: independent graphs with distinct DSP state,
+equal local port IDs addressed separately, shared timeline for variable
+blocks, zero-frame no-op, reset of every graph, unknown ID rejection,
+sample-rate and maximum-block-size mismatch rejection, differing event
+capacities, and cached-view stability across supported moves. Preserve
+all existing Engine and monograph tests. Registration order is a
+temporary deterministic schedule, not the final topological scheduler.
+
+After this increment is validated, introduce a non-real-time compiled
+routing plan and graph dependencies. A graph output may feed multiple
+destinations, and each destination must have explicit summation or
+single-source semantics. A graph-level topological sort must reject
+cycles before real-time processing begins. Keep this work separate from
+the ownership increment.
 
 ## 6. Platform and application architecture
 

@@ -468,8 +468,9 @@ Engine loopback with FIFO buffering and adaptive resampling, have been
 validated manually on macOS hardware. See [the checkpoint](docs/STATUS.md)
 for the validated code revision and test scope.
 
-The single-graph ExecutionDomain is implemented; local validation of
-this increment is pending (see [checkpoint](docs/STATUS.md)).
+The single-graph ExecutionDomain is implemented and software-validated;
+hardware revalidation on this revision remains undocumented (see
+[checkpoint](docs/STATUS.md)).
 
 Not yet implemented: ALSA, JACK, multi-graph scheduling,
 composite-node execution, Python bindings, and GUI/control APIs.

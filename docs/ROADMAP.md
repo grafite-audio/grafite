@@ -18,13 +18,15 @@ next step belong in [STATUS.md](STATUS.md).
 
 ## Current priority: execution domains
 
-1. Validate the implemented single-graph ExecutionDomain as specified in
+1. Complete hardware validation of the software-validated single-graph
+   ExecutionDomain as specified in
    [ARCHITECTURE.md, section 4](ARCHITECTURE.md#4-executiondomain-first-implementation-contract).
    Preserve Engine API and backend behavior; test direct contract and
    regression paths before progressing.
-2. Define stable graph identity and domain-level routing endpoints,
-   ownership and compatibility rules. Add a serial, precompiled multi-graph
-   execution plan with deterministic order.
+2. Implement fixed multi-graph ownership, typed domain-local identity,
+   qualified port lookup and a common timeline for independent graphs.
+   See the proposed ownership contract in ARCHITECTURE.md section 5.1.
+   Add a precompiled dependency/routing plan only in the following increment.
 3. Validate same-block routing, branching, explicit mixing and downstream
    consumption. Reject unsupported cycles and incompatible configurations.
    Use deterministic offline tests first, then native loopback validation.

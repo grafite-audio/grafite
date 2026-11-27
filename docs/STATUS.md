@@ -25,23 +25,37 @@ hardware. Documentation-only commits after this SHA do not by themselves
 constitute new code validation. Startup silence is excluded from playback
 underflow accounting. FIFO occupancy is not a measured end-to-end latency.
 
-## Current increment
+## Latest software-validated increment (5.5.1)
 
-Single-graph ExecutionDomain implemented in the current code increment;
-local validation is pending. The last validated baseline above remains
-unchanged until results are reported.
+- Code commit: [31f6615](https://github.com/klunk386/grafite/commit/31f661532b38fe276cd921ef83e5a7a8c72e1c8c).
+- Local Debug CMake build and full CTest suite passed, as reported by
+  the developer (24 registered tests).
+- Initial local configuration failure was caused by a stale cached
+  CMAKE_MAKE_PROGRAM (/opt/local/bin/gmake) after migration to a new Mac.
+  Regenerating CMake configuration with /usr/bin/make resolved it;
+  no repository change was required.
+- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46067488279)
+  completed successfully.
+- The 30-second CoreAudio loopback on this code revision has not been
+  explicitly reported. The previous hardware-validated baseline above
+  is therefore retained; software validation is complete.
 
-- New core execution_domain.hpp owns one CompiledGraph and its timeline.
-- Engine delegates its existing public API to the domain.
-- Direct domain tests are registered in CMake (24 CTest targets expected).
-- CompiledGraph, backend interfaces, audio adapters and DSP algorithms
-  are unchanged.
+## Current increment (5.5.2, design)
 
-Acceptance: complete Debug CMake build and CTest, followed by 30-second
-CoreAudio Engine loopback under the existing validated configuration.
-Repeat the long test where appropriate. Update this checkpoint only with
-observed results. Do not start multi-graph scheduling until this
-increment is validated.
+The next increment prepares multi-graph identity and ownership, described
+in [ARCHITECTURE.md, section 5.1](ARCHITECTURE.md#51-proposed-multi-graph-ownership-increment).
+The design is a proposal for the next implementation, not a new runtime
+feature. No source changes have been made in this documentation increment.
+
+Before introducing a new runtime implementation, complete the outstanding
+CoreAudio loopback on the software-validated baseline. Then implement
+fixed graph membership at construction, domain-local typed IDs and
+qualified port lookup, common block execution for independent graphs,
+and focused tests. Keep Engine and its callers unchanged.
+
+Do not add graph connections, a routing/mixing plan, dynamic membership,
+a new thread or a new backend in that increment. Validate the complete
+suite and hardware loopback before moving to inter-graph dependencies.
 
 ## Known technical debt (not immediate blockers)
 
