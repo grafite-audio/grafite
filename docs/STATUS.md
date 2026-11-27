@@ -2,60 +2,57 @@
 
 Updated: 2026-11-27.
 
-## Last validated code baseline
+## Last validated code baseline (5.5.1)
 
 | Item | Value |
 | --- | --- |
 | Repository | klunk386/grafite |
 | Development branch | develop |
-| Code commit | cb77b93195613fa6b8592db7e0562776036b1efa |
-| Commit date | 2026-10-29 |
-| Internal development increment | 5.4.14 (not a release version) |
+| Code commit | 31f661532b38fe276cd921ef83e5a7a8c72e1c8c |
 | CMake project version | 0.1.0 |
-| Local build / CTest | Successful, 23/23, reported by developer |
-| Hardware validation | 30 s CoreAudio loopback successful; preceding 600 s run without underflow, overflow or dropped frames, as reported |
-| Remote CI | Successful on baseline commit |
+| Local Debug build / CTest | Successful, 24 registered tests, developer report |
+| Remote CI | Successful |
+| Hardware validation | 30 s adaptive CoreAudio Engine loopback on new Mac, successful |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/cb77b93195613fa6b8592db7e0562776036b1efa) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/40965221509)
+[Baseline commit](https://github.com/klunk386/grafite/commit/31f661532b38fe276cd921ef83e5a7a8c72e1c8c) ·
+[CI run](https://github.com/klunk386/grafite/actions/runs/46067488279)
 
-The 2026-11-27 documentation review confirmed the remote code baseline
-and inspected core and I/O interfaces. It did not rerun local tests or
-hardware. Documentation-only commits after this SHA do not by themselves
-constitute new code validation. Startup silence is excluded from playback
-underflow accounting. FIFO occupancy is not a measured end-to-end latency.
+Local CMake configuration initially referenced the old MacPorts gmake;
+regeneration with /usr/bin/make resolved it without repository changes.
 
-## Latest software-validated increment (5.5.1)
+Hardware report (2026-11-27, code unchanged by adf10e0 documentation):
 
-- Code commit: [31f6615](https://github.com/klunk386/grafite/commit/31f661532b38fe276cd921ef83e5a7a8c72e1c8c).
-- Local Debug CMake build and full CTest suite passed, as reported by
-  the developer (24 registered tests).
-- Initial local configuration failure was caused by a stale cached
-  CMAKE_MAKE_PROGRAM (/opt/local/bin/gmake) after migration to a new Mac.
-  Regenerating CMake configuration with /usr/bin/make resolved it;
-  no repository change was required.
-- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46067488279)
-  completed successfully.
-- The 30-second CoreAudio loopback on this code revision has not been
-  explicitly reported. The previous hardware-validated baseline above
-  is therefore retained; software validation is complete.
+- Zero dropped input frames, overflow callbacks, underflow events/frames,
+  recovery events, capture render errors and invalid output callbacks.
+- 2815 capture callbacks and 2813 output callbacks; maximum gaps
+  10.667 and 10.674 ms respectively.
+- Post-warmup FIFO mean/stddev 4993.524/201.256 frames, range
+  4564–5112; trend -2.021 frames/s.
+- Adaptive correction mean/stddev 29.426/1.021 ppm, range
+  27.693–31.225 ppm. Final reported correction 21.369 ppm.
+- No steady-state or latency guarantee follows from this short run.
+  Startup silence is excluded from playback underflow accounting.
+- Previous 600 s hardware validation on cb77b93 (5.4.14) also reported
+  no underflow, overflow or dropped frames.
 
-## Current increment (5.5.2, design)
+## Current increment (5.5.2)
 
-The next increment prepares multi-graph identity and ownership, described
-in [ARCHITECTURE.md, section 5.1](ARCHITECTURE.md#51-proposed-multi-graph-ownership-increment).
-The design is a proposal for the next implementation, not a new runtime
-feature. No source changes have been made in this documentation increment.
+Fixed multi-graph ownership is implemented, pending local validation.
+See [ARCHITECTURE.md section 5.1](ARCHITECTURE.md#51-multi-graph-ownership-increment).
 
-Before introducing a new runtime implementation, complete the outstanding
-CoreAudio loopback on the software-validated baseline. Then implement
-fixed graph membership at construction, domain-local typed IDs and
-qualified port lookup, common block execution for independent graphs,
-and focused tests. Keep Engine and its callers unchanged.
+- Domain-local IDs and qualified audio addresses in domain_io.hpp.
+- ExecutionDomain owns a primary graph and optional additional graphs,
+  validates common sample rate/block size and processes them serially
+  against one timeline. Engine and backend APIs are unchanged.
+- New multigraph test target; 25 total CTest targets expected.
+- No inter-graph connections, mixing, dependency scheduler, dynamic
+  membership or new audio storage.
 
-Do not add graph connections, a routing/mixing plan, dynamic membership,
-a new thread or a new backend in that increment. Validate the complete
-suite and hardware loopback before moving to inter-graph dependencies.
+Acceptance: Debug build and full CTest suite, then 30 s CoreAudio
+Engine loopback as a regression check of the existing monograph path.
+The independent multi-graph path is covered by deterministic software
+tests, not the current hardware example. Record observed results before
+starting connection validation (5.5.3).
 
 ## Known technical debt (not immediate blockers)
 

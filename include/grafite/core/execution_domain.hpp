@@ -17,22 +17,27 @@
 #define GRAFITE_CORE_EXECUTION_DOMAIN_HPP
 
 #include <cassert>
+#include <cstddef>
+#include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "grafite/core/compiled_graph.hpp"
+#include "grafite/core/domain_io.hpp"
 #include "grafite/core/types.hpp"
 
 namespace grafite {
 
-/// Executes one compiled graph on a shared sample timeline.
+/// Executes independent compiled graphs on a shared sample timeline.
 ///
-/// The initial domain owns one CompiledGraph and maintains the absolute
-/// processing position. It is independent of audio I/O backends: external components
-/// such as audio adapters or offline drivers supply the block size and
-/// invoke process(). The domain creates no threads.
+/// Graph membership is fixed at construction. All graphs share the sample
+/// rate and maximum block size; event capacities may differ. Graphs run
+/// serially in registration order. External drivers supply the block size
+/// and invoke process(). The domain creates no threads or inter-graph
+/// connections.
 ///
 /// Real-time execution contract:
-/// - Construct the ExecutionDomain and resolve external audio buffer views before
+/// - Construct the domain and resolve external audio buffer views before
 ///   starting the audio callback.
 /// - For each block, clear external inputs (unless every sample will be
 ///   written), fill the first frames samples of each input channel, call
@@ -42,8 +47,8 @@ namespace grafite {
 /// - Cached buffer views remain valid across processing and reset, as well
 ///   as moves that transfer their owning graph. They become invalid when
 ///   that graph's storage is destroyed or replaced.
-/// - Do not call reset(), move or destroy the ExecutionDomain, or modify its graph
-///   concurrently with processing. The caller must serialize access.
+/// - Do not reset, move, destroy or inspect mutable runtime state of the
+///   domain concurrently with processing. The caller serializes access.
 /// - Buffer lookup methods may throw and must not run in the callback.
 ///   clear_audio_inputs() and process() perform no dynamic allocations or
 ///   structural lookups. Nodes must independently obey real-time rules.
@@ -58,13 +63,35 @@ public:
     {
     }
 
+    /// Transfers a primary graph and zero or more additional graphs.
+    ///
+    /// Throws std::invalid_argument if sample rates or maximum block sizes
+    /// differ. Ownership is transferred at setup, including on failure.
+    ExecutionDomain(
+        CompiledGraph primary,
+        std::vector<CompiledGraph> additional
+    )
+        : graph_(std::move(primary)),
+          additional_graphs_(std::move(additional))
+    {
+        for (const auto& member : additional_graphs_) {
+            if (member.spec().sample_rate != graph_.spec().sample_rate ||
+                member.spec().max_block_size !=
+                    graph_.spec().max_block_size) {
+                throw std::invalid_argument(
+                    "Incompatible execution domain graph specification"
+                );
+            }
+        }
+    }
+
     ExecutionDomain(const ExecutionDomain&) = delete;
     ExecutionDomain& operator=(const ExecutionDomain&) = delete;
 
     ExecutionDomain(ExecutionDomain&&) noexcept = default;
     ExecutionDomain& operator=(ExecutionDomain&&) noexcept = default;
 
-    /// Returns the processing specification of the active graph.
+    /// Returns the primary graph specification, including its event capacity.
     [[nodiscard]]
     const ProcessSpec& spec() const noexcept
     {
@@ -78,14 +105,52 @@ public:
         return frame_position_;
     }
 
-    /// Returns the active compiled graph for read-only inspection.
+    /// Returns the primary compiled graph for read-only inspection.
     [[nodiscard]]
     const CompiledGraph& graph() const noexcept
     {
         return graph_;
     }
 
-    /// Returns a writable view of a preallocated external audio input.
+    /// Returns the number of registered graphs, including the primary.
+    [[nodiscard]]
+    std::size_t graph_count() const noexcept
+    {
+        return 1 + additional_graphs_.size();
+    }
+
+    /// Returns a member graph by domain-local identifier (setup only).
+    /// Throws std::invalid_argument for an unknown identifier.
+    [[nodiscard]]
+    const CompiledGraph& graph(DomainGraphId id) const
+    {
+        const auto index = graph_index(id);
+        return index == 0 ? graph_ : additional_graphs_[index - 1];
+    }
+
+    /// Resolves a qualified writable input view at setup.
+    /// Throws std::invalid_argument for an unknown graph or port.
+    [[nodiscard]]
+    AudioBufferView qualified_audio_input_buffer(
+        DomainAudioInputAddress address
+    )
+    {
+        const auto index = graph_index(address.graph);
+        auto& member = index == 0 ? graph_ : additional_graphs_[index - 1];
+        return member.audio_input_buffer(address.port);
+    }
+
+    /// Resolves a qualified read-only output view at setup.
+    /// Throws std::invalid_argument for an unknown graph or port.
+    [[nodiscard]]
+    ConstAudioBufferView qualified_audio_output_buffer(
+        DomainAudioOutputAddress address
+    ) const
+    {
+        return graph(address.graph).audio_output_buffer(address.port);
+    }
+
+    /// Returns a writable view of a preallocated primary graph input.
     ///
     /// Resolve the identifier during setup, outside the audio callback.
     /// The view refers to graph-owned storage and remains valid across
@@ -99,7 +164,7 @@ public:
         return graph_.audio_input_buffer(id);
     }
 
-    /// Returns a read-only view of a graph audio output.
+    /// Returns a read-only view of a primary graph audio output.
     ///
     /// Resolve the identifier during setup, outside the audio callback.
     /// The view refers to graph-owned storage and remains valid across
@@ -115,7 +180,7 @@ public:
         return graph_.audio_output_buffer(id);
     }
 
-    /// Clears external input samples for the next processing block.
+    /// Clears all member graphs' external inputs for the next block.
     ///
     /// Call before filling external inputs for each block. Unwritten
     /// samples remain silent. frames must not exceed spec().max_block_size.
@@ -123,9 +188,12 @@ public:
     void clear_audio_inputs(FrameCount frames) noexcept
     {
         graph_.clear_audio_inputs(frames);
+        for (auto& member : additional_graphs_) {
+            member.clear_audio_inputs(frames);
+        }
     }
 
-    /// Processes one block and advances the absolute frame position.
+    /// Processes all graphs with the same block start, then advances once.
     ///
     /// frames must not exceed the maximum block size of the compiled graph.
     /// A zero-frame block is ignored and does not advance the timeline.
@@ -144,6 +212,10 @@ public:
             frame_position_
         );
 
+        for (auto& member : additional_graphs_) {
+            member.process(frames, frame_position_);
+        }
+
         frame_position_ += frames;
     }
 
@@ -153,11 +225,25 @@ public:
     void reset() noexcept
     {
         graph_.reset();
+        for (auto& member : additional_graphs_) {
+            member.reset();
+        }
         frame_position_ = 0;
     }
 
 private:
+    /// Resolves a domain-local ID to a registration index (setup only).
+    [[nodiscard]]
+    std::size_t graph_index(DomainGraphId id) const
+    {
+        if (id.value == 0 || id.value > graph_count()) {
+            throw std::invalid_argument("Unknown execution domain graph");
+        }
+        return static_cast<std::size_t>(id.value - 1);
+    }
+
     CompiledGraph graph_;
+    std::vector<CompiledGraph> additional_graphs_;
     FrameIndex frame_position_ = 0;
 };
 

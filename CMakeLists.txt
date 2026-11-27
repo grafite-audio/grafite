@@ -181,6 +181,22 @@ if(GRAFITE_BUILD_TESTS)
     )
 
     add_executable(
+        test_execution_domain_multigraph
+        tests/core/test_execution_domain_multigraph.cpp
+    )
+
+    target_link_libraries(
+        test_execution_domain_multigraph
+        PRIVATE
+            grafite_core
+    )
+
+    add_test(
+        NAME execution_domain_multigraph
+        COMMAND test_execution_domain_multigraph
+    )
+
+    add_executable(
         test_graph_io
         tests/core/test_graph_io.cpp
     )

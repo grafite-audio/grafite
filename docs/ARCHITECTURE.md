@@ -1,8 +1,8 @@
 # GRAFITE architecture
 
 **Status:** accepted architectural direction and first ExecutionDomain
-contract; monograph implementation software-validated. The next
-multi-graph ownership increment is a proposal pending implementation.  
+contract; monograph software/hardware validated. Multi-graph ownership
+implemented, pending validation.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -202,12 +202,11 @@ separate designs and tests. Cross-domain signals may require explicit
 buffering, resampling, timestamp translation or latency; the same-block
 guarantee applies only to compatible acyclic paths within one domain.
 
-### 5.1 Proposed multi-graph ownership increment
+### 5.1 Multi-graph ownership increment
 
-The first multi-graph code increment should support independent graphs
-before introducing any inter-graph dependency or routing. The design
-below is proposed for review; precise signatures remain open until the
-implementation is checked against the existing API.
+The first multi-graph increment supports independent graphs before
+introducing inter-graph dependencies or routing. The implementation is
+pending local validation.
 
 - Introduce a strongly typed DomainGraphId, scoped to one domain.
   Reserve zero as invalid. Assign positive IDs in registration order,
@@ -218,8 +217,8 @@ implementation is checked against the existing API.
   and the corresponding GraphAudioInputId or GraphAudioOutputId.
   Existing node and graph-port IDs remain local. Address resolution is
   a setup operation; reject unknown graph or port identifiers.
-- Retain the single-graph constructor, including noexcept. A possible
-  minimal representation is the existing inline primary CompiledGraph
+- Retain the single-graph constructor, including noexcept. The
+  representation is the existing inline primary CompiledGraph
   plus a vector of additional CompiledGraphs, all transferred at
   construction. The monograph path must not allocate a new container
   for its single graph. A multi-graph constructor may validate and throw.
@@ -232,6 +231,11 @@ implementation is checked against the existing API.
   primary-graph compatibility operations. In particular spec() exposes
   the primary graph's event capacity, not a domain-wide event limit.
   Qualified inspection and bus lookup identify a specific graph.
+  domain_io.hpp declares the typed addresses. graph(DomainGraphId),
+  graph_count(), qualified_audio_input_buffer(address) and
+  qualified_audio_output_buffer(address) expose membership and lookup.
+  Distinct qualified lookup names avoid ambiguity with existing braced
+  graph-local port arguments.
   Engine remains a single-graph facade in this increment; do not
   introduce a multi-graph Engine constructor or change existing callers.
 - clear_audio_inputs(frames) clears every member graph before external
@@ -245,7 +249,7 @@ implementation is checked against the existing API.
   supported moves and reset. Graph IDs are local to the receiving
   domain; no cross-domain lookup is implied by numeric equality.
 
-Proposed acceptance tests: independent graphs with distinct DSP state,
+Acceptance tests: independent graphs with distinct DSP state,
 equal local port IDs addressed separately, shared timeline for variable
 blocks, zero-frame no-op, reset of every graph, unknown ID rejection,
 sample-rate and maximum-block-size mismatch rejection, differing event
