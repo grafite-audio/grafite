@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -37,7 +38,8 @@ namespace grafite {
 /// All graphs share sample rate and maximum block size; event capacities
 /// may differ. Connected graphs execute in compiled topological order,
 /// otherwise in registration order. The domain creates no threads.
-/// Routed inputs have one internal source and are not external inputs.
+/// Routed inputs sum their internal sources at unity gain and are not
+/// external inputs. Accumulation order is fixed by source graph and port ID.
 ///
 /// Real-time execution contract:
 /// - Construct the domain and resolve external audio buffer views before
@@ -112,20 +114,44 @@ public:
             },
             connections
         );
+        // Group routes by destination and order contributors canonically.
+        // Sorting and deciding copy vs. accumulation are setup operations.
+        std::vector<DomainAudioConnection> sorted(
+            connections.begin(), connections.end()
+        );
+        const auto key = [](const DomainAudioConnection& connection) {
+            return std::tuple{
+                connection.destination.graph.value,
+                connection.destination.port.value,
+                connection.source.graph.value,
+                connection.source.port.value
+            };
+        };
+        std::sort(
+            sorted.begin(), sorted.end(),
+            [&key](const auto& a, const auto& b) {
+                return key(a) < key(b);
+            }
+        );
+
         runtime_plan_.reserve(order.size());
         for (const auto id : order) {
             const auto index = graph_index(id);
             RuntimeStep step{index, {}};
-            for (const auto& connection : connections) {
+            for (const auto& connection : sorted) {
                 if (connection.destination.graph.value != id.value) {
                     continue;
                 }
+                const bool accumulate = !step.inputs.empty() &&
+                    step.inputs.back().port.value ==
+                        connection.destination.port.value;
                 step.inputs.push_back(AudioTransfer{
                     connection.destination.port,
                     qualified_audio_output_buffer(connection.source),
                     graph_at(index).audio_input_buffer(
                         connection.destination.port
-                    )
+                    ),
+                    accumulate
                 });
             }
             runtime_plan_.push_back(std::move(step));
@@ -267,10 +293,15 @@ public:
                 for (const auto& transfer : step.inputs) {
                     for (ChannelCount ch = 0;
                          ch < transfer.source.channels(); ++ch) {
-                        std::copy_n(
-                            transfer.source.channel(ch), frames,
-                            transfer.destination.channel(ch)
-                        );
+                        const auto* src = transfer.source.channel(ch);
+                        auto* dst = transfer.destination.channel(ch);
+                        if (transfer.accumulate) {
+                            for (FrameCount i = 0; i < frames; ++i) {
+                                dst[i] += src[i];
+                            }
+                        } else {
+                            std::copy_n(src, frames, dst);
+                        }
                     }
                 }
                 graph_at(step.graph_index).process(
@@ -299,6 +330,7 @@ private:
         GraphAudioInputId port;
         ConstAudioBufferView source;
         AudioBufferView destination;
+        bool accumulate;
     };
 
     struct RuntimeStep {

@@ -28,10 +28,9 @@ namespace grafite {
 /// Validates the local structure of a proposed set of audio connections.
 ///
 /// Call only during setup. Checks graph and port existence, port direction,
-/// equal channel counts, distinct source/destination graphs, and at most
-/// one connection per destination input. Fan-out is allowed. Duplicate
-/// connections are rejected as repeated destinations. Unconnected output
-/// ports are valid sources (silence).
+/// equal channel counts, distinct source/destination graphs, and unique
+/// source/destination address pairs. Fan-out and fan-in are allowed.
+/// Unconnected output ports are valid sources (silence).
 ///
 /// This is not a compiled execution plan: multi-graph cycle detection,
 /// scheduling, buffer binding and transfer are separate stages. A set

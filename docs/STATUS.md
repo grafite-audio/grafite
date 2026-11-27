@@ -62,28 +62,29 @@ software tests, not yet by a connected hardware example.
 
 See ARCHITECTURE.md sections 5.1–5.4 for detailed contracts.
 
-## Next increment (5.5.6): explicit fan-in mixing
+## Implemented increment (5.5.6): pending validation
 
-Before editing, verify current develop HEAD and inspect the actual
-domain_io.hpp, domain_connections.hpp, domain_execution_plan.hpp,
-detail/domain_plan_compiler.hpp, execution_domain.hpp, audio_buffer.hpp
-and relevant tests. Review the existing DSP mixer for consistency.
+The current change implements distinct-source fan-in, canonical source
+graph/port ordering, unity-gain summation directly in the existing
+destination buffer, and setup-time copy/accumulate flags. Routed inputs
+remain exclusive, and the single-source, zero-block and no-route paths
+retain their previous behavior. No public API or backend changes.
 
-Define explicit mixing semantics before implementation. In particular,
-distinguish intentional multiple sources from duplicate edges,
-preserve existing single-source routing and exclusive internally
-routed inputs, require compatible channel counts, and ensure the
-destination's valid region is initialized once per block before
-accumulation. Specify deterministic accumulation order, gain/clipping
-policy, and the behavior of silence, variable and zero blocks. These
-are design items to resolve, not an already approved new API.
-Keep setup and processing separate; do not introduce runtime allocation,
-locking, structural lookup, extra block latency or new threads.
+The three existing domain connection, execution plan and audio routing
+test executables have been extended. The registered CTest count remains
+28. Local Debug CTest, remote CI and monograph CoreAudio regression
+results for this increment are pending. The 5.5.5 baseline above remains
+the last validated revision. Do not start 5.5.7 until validation.
 
-Add focused tests for fan-in, fan-out combined with fan-in, numerical
-results, descriptor permutations, cycles, zero/variable blocks, move
-and reset, and unchanged single-source behavior. Run full Debug CTest
-and the existing monograph hardware regression after runtime changes.
+## Acceptance criteria for 5.5.6
+
+The approved contract is in ARCHITECTURE.md section 5.5.
+The tests cover fan-in, combined fan-out/fan-in, separate destination
+ports, source port identity, numerical results, descriptor permutations,
+cycles, zero/variable blocks, move and reset, and unchanged single-source
+behavior. Run full Debug CTest and the existing monograph hardware
+regression after runtime changes. Check the CI result for the new
+revision; no validation result is assumed.
 
 Then (5.5.7) implement and validate a connected-domain end-to-end
 hardware example through the existing AudioProcessor boundary.

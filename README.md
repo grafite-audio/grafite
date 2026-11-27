@@ -473,9 +473,10 @@ Fixed membership of independent graphs on a shared timeline is validated.
 Declarative audio connection validation and topological order compilation
 are validated. Same-block connected-domain routing has passed software
 validation and monograph hardware regression; connected hardware validation
-and fan-in mixing remain pending (see [checkpoint](docs/STATUS.md)).
+remains pending; fan-in mixing is implemented pending validation
+(see [checkpoint](docs/STATUS.md)).
 
-Not yet implemented: ALSA, JACK, multi-graph scheduling,
+Not yet implemented: ALSA, JACK,
 composite-node execution, Python bindings, and GUI/control APIs.
 
 ## Getting started
@@ -536,7 +537,7 @@ not physical audio-device compatibility or measured real-time latency.
 Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
-are established. The current priority is explicit fan-in mixing, followed
+are established. The current priority is validating explicit fan-in mixing, followed
 by connected multi-graph hardware validation. ALSA and further
 DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 

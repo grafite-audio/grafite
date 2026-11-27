@@ -84,11 +84,13 @@ void validate_domain_connections(
         }
 
         for (std::size_t j = 0; j < i; ++j) {
-            const auto& previous = connections[j].destination;
-            if (previous.graph.value == destination.graph.value &&
-                previous.port.value == destination.port.value) {
+            const auto& previous = connections[j];
+            if (previous.source.graph.value == source.graph.value &&
+                previous.source.port.value == source.port.value &&
+                previous.destination.graph.value == destination.graph.value &&
+                previous.destination.port.value == destination.port.value) {
                 throw std::invalid_argument(
-                    "Domain audio input already has a source"
+                    "Duplicate domain audio connection"
                 );
             }
         }

@@ -278,7 +278,8 @@ uses read-only CompiledGraph::audio_ports() metadata and verifies:
 - source and destination graphs differ;
 - channel counts match exactly (no implicit conversion);
 - each destination input has at most one source, rejecting duplicates
-  as well as fan-in. Fan-out and distinct inputs of one graph are valid.
+  as well as fan-in in 5.5.3 (superseded by section 5.5). Fan-out and
+  distinct inputs of one graph are valid.
 
 Unconnected output ports may supply silence. Empty connection sets are
 valid. Failure throws std::invalid_argument without changing the domain.
@@ -289,10 +290,9 @@ topological order compiler described below. Passing local checks does not make a
 executable. The connected constructor described in section 5.4 performs
 both structural and cycle checks before installing its plan.
 
-Explicit mixing is deferred. Initially reject multiple sources to one
-destination rather than define accidental overwrite or summation
-semantics. The later routing plan must also define how externally filled
-inputs and internally routed inputs interact.
+Explicit mixing was deferred in 5.5.3 rather than allowing accidental
+overwrite or summation. Section 5.5 defines the subsequent mixing
+contract and preserves exclusive internally routed inputs.
 
 ### 5.3 Topological execution-order compilation (increment 5.5.4)
 
@@ -347,7 +347,8 @@ No external contribution is mixed into a routed input in this increment.
 The transfer overwrites the valid prefix, including silence, on every
 block; it does not depend on the caller clearing the routed destination.
 Unrouted inputs retain the existing clear/fill contract. Fan-out is
-allowed; multiple sources to one input remain rejected. No implicit
+allowed; multiple sources to one input were rejected in 5.5.5
+(superseded by section 5.5). No implicit
 channel conversion, gain, clipping, additional sample buffer or block
 delay is introduced.
 
@@ -359,6 +360,37 @@ in process(). The no-connection path retains registration-order
 execution and does not allocate a plan. The single-graph constructor
 remains noexcept. Engine still exposes the original single-graph API;
 hardware integration of connected domains is deferred.
+
+### 5.5 Deterministic inter-graph fan-in (5.5.6)
+
+This increment extends the installed routing contract in sections 5.2
+and 5.4. Distinct qualified output addresses may connect to the same
+input; only an identical source/destination address pair is a duplicate.
+Different output ports are distinct contributors even if they expose
+the same storage. Endpoint, channel-count, self-edge and cycle checks
+remain unchanged. Kahn's algorithm still counts every distinct edge.
+
+Each routed destination receives the channel-wise, sample-wise sum of
+its internal sources at unity gain in Sample precision. The plan sorts
+connections by destination graph/port and then source graph/port ID at
+setup. The first transfer copies the valid prefix; subsequent transfers
+accumulate into it. No explicit initial zeroing, normalization, clipping,
+gain coefficient, implicit channel conversion, intermediate audio
+storage or extra block delay is introduced. Descriptor permutations
+do not affect accumulation order for fixed IDs; cross-platform bitwise
+reproducibility is not promised.
+
+Routed inputs remain exclusive to the domain. External inputs must use
+separate unrouted ports. The existing clear_audio_inputs() contract
+remains unchanged, but routed samples never depend on that clearing.
+Zero blocks, variable block sizes, reset, moves, cached views and the
+single-source copy path retain their previous semantics. The mixing
+operation is stateless and uses only prebound views and a setup-time
+copy/accumulate flag on the real-time path.
+
+This is domain routing, not a DSP Mixer node or a change to graph-local
+node connections. Per-route gains, automation and dynamic routing are
+deferred. See STATUS.md for validation state.
 
 ## 6. Platform and application architecture
 

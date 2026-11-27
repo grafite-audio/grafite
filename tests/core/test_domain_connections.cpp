@@ -31,11 +31,13 @@ struct Ports {
     GraphAudioInputId input;
     GraphAudioInputId second_input;
     GraphAudioOutputId output;
+    GraphAudioOutputId second_output;
 
     explicit Ports(ChannelCount channels)
         : input(graph.add_audio_input("In", channels)),
           second_input(graph.add_audio_input("In2", channels)),
-          output(graph.add_audio_output("Out", channels))
+          output(graph.add_audio_output("Out", channels)),
+          second_output(graph.add_audio_output("Out2", channels))
     {
     }
 };
@@ -72,7 +74,7 @@ void test_connection_validation()
     assert(a.input.value == b.input.value);
     assert(a.output.value == b.output.value);
     assert(a.input.value != a.output.value);
-    assert(inspected.graph({1}).audio_ports().size() == 3);
+    assert(inspected.graph({1}).audio_ports().size() == 4);
 
     const DomainAudioConnection ab{{{1}, a.output}, {{2}, b.input}};
     const DomainAudioConnection ac{{{1}, a.output}, {{3}, c.input}};
@@ -135,8 +137,23 @@ void test_connection_validation()
     expect_invalid([&] {
         validate_domain_audio_connections(inspected, std::array{ab, ab});
     });
+    // Distinct sources may target the same input, even from one graph.
+    const DomainAudioConnection ba2{
+        {{2}, b.second_output}, {{1}, a.input}
+    };
+    validate_domain_audio_connections(inspected, std::array{ba, ca, ba2});
     expect_invalid([&] {
-        validate_domain_audio_connections(inspected, std::array{ba, ca});
+        validate_domain_audio_connections(
+            inspected, std::array{ba, ca, ba2, ba}
+        );
+    });
+    const DomainAudioConnection incompatible{
+        {{4}, stereo.output}, {{1}, a.input}
+    };
+    expect_invalid([&] {
+        validate_domain_audio_connections(
+            inspected, std::array{ba, incompatible}
+        );
     });
 
     // Rejection does not store a partial set or affect later validation.

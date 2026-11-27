@@ -149,7 +149,7 @@ void test_diamond_and_isolated_graph()
     const auto a = f.edge(4, 2);
     const auto b = f.edge(4, 3);
     const auto c = f.edge(2, 1);
-    const auto d = f.edge(3, 1, true);
+    const auto d = f.edge(3, 1);
 
     expect_order(
         compile_domain_execution_order(f.domain, std::array{a, b, c, d}),
@@ -171,6 +171,17 @@ void test_parallel_edges()
         compile_domain_execution_order(f.domain, connections),
         {3, 1, 2, 4, 5}
     );
+}
+
+void test_fan_in_cycle()
+{
+    Fixture f;
+    expect_invalid([&] {
+        (void)compile_domain_execution_order(
+            f.domain,
+            std::array{f.edge(2, 1), f.edge(3, 1), f.edge(1, 2)}
+        );
+    });
 }
 
 void test_rejection_and_no_side_effects()
@@ -229,6 +240,7 @@ int main()
     test_reverse_chain();
     test_diamond_and_isolated_graph();
     test_parallel_edges();
+    test_fan_in_cycle();
     test_rejection_and_no_side_effects();
     return 0;
 }
