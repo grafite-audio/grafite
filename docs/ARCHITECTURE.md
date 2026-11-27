@@ -5,7 +5,7 @@ contract; monograph software/hardware validated. Multi-graph ownership
 validated; declarative connection validation and topological order
 compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
-Connected hardware validation pending.  
+Connected hardware runtime tests passed; acoustic listening check pending.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -411,7 +411,9 @@ whose gain is 0.02, matching the original nominal output level.
 Capture, FIFO, resampling, playback and monitoring are shared with
 the monograph example. The example reports the domain timeline after
 playback stops and checks it against final requested output frames.
-Hardware validation is pending; see STATUS.md.
+Connected hardware runtime tests (30 s and 600 s) passed with exact
+frame accounting; acoustic listening check remains pending.
+See STATUS.md.
 
 ## 6. Platform and application architecture
 

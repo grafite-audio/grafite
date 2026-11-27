@@ -33,7 +33,8 @@ next step belong in [STATUS.md](STATUS.md).
    fan-out (5.5.5, section 5.4); monograph hardware regression passed.
    Explicit fan-in mixing (5.5.6) passed software validation and
    monograph hardware regression. The connected multi-graph native
-   loopback (5.5.7) is implemented; validation is pending.
+   loopback (5.5.7) passed software and native hardware runtime tests,
+   including a 600-second run. A short acoustic listening check remains.
 
 Do not work on unrelated resampler tuning or new application DSP features
 until the initial domain refactoring is validated.

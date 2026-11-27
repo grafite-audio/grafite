@@ -2,44 +2,58 @@
 
 Updated: 2026-11-27.
 
-## Last validated code baseline (5.5.6)
+## Last validated runtime baseline (5.5.7)
 
 | Item | Value |
 | --- | --- |
 | Repository | klunk386/grafite |
 | Development branch | develop |
-| Code commit | 5358ec9e6318ee55870236a95bc058184db2a271 |
+| Code commit | a85aff3d09abeef7b95c765e2237b1a32a4fbf8d |
 | CMake project version | 0.1.0 |
-| Local Debug build / CTest | Successful, 28 registered tests, developer report |
+| Local Debug build / CTest | Successful, 29 registered tests, developer report |
 | Remote CI | Successful |
-| Hardware validation | 30 s adaptive CoreAudio Engine loopback, successful (monograph regression) |
+| Hardware runtime | 30 s monograph, 30 s and 600 s connected four-graph adaptive CoreAudio loopbacks successful |
+| Acoustic listening check | Pending; headphones/speakers unavailable during tests |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/5358ec9e6318ee55870236a95bc058184db2a271) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/46072550580)
+[Baseline commit](https://github.com/klunk386/grafite/commit/a85aff3d09abeef7b95c765e2237b1a32a4fbf8d) ·
+[CI run](https://github.com/klunk386/grafite/actions/runs/46073334183)
 
 Hardware report (2026-11-27):
 
-- Zero dropped input frames, overflow callbacks, underflow events/frames,
-  recovery events, capture render errors and invalid output callbacks.
-- 2815 capture callbacks and 2812 output callbacks; maximum gaps
-  10.667 and 10.674 ms respectively.
-- Post-warmup FIFO mean/stddev 5000.092/197.190 frames, range
-  4564–5112; trend -1.412 frames/s.
-- Previous 5.5.5 FIFO mean/stddev: 5010.518/188.794 frames;
-  trend -2.671 frames/s; no callback errors or frame loss.
-- Adaptive correction mean/stddev 29.426/1.021 ppm, range
-  27.693–31.223 ppm. Final reported correction 25.553 ppm.
-- No steady-state or latency guarantee follows from this short run.
-  Startup silence is excluded from playback underflow accounting.
-- The previous 5.5.1 and 5.5.2 hardware regressions also passed.
-  Their FIFO mean/stddev were 4993.524/201.256 and
-  4991.077/203.313 frames respectively. The 600 s test on cb77b93
-  (5.4.14) also passed. Local CMake's stale MacPorts gmake cache was
-  resolved by regenerating CMake with /usr/bin/make.
+| Metric | Monograph 30 s | Connected 30 s | Connected 600 s |
+| --- | ---: | ---: | ---: |
+| FIFO mean (frames) | 4955.462 | 4991.739 | 4748.760 |
+| FIFO stddev (frames) | 226.618 | 203.380 | 246.221 |
+| FIFO min/max (frames) | 4564 / 5112 | 4564 / 5112 | 4305 / 5112 |
+| FIFO trend (frames/s) | -0.704 | -1.874 | -0.432 |
+| Running drift snapshot (ppm) | 27.693 | 27.693 | 1.780 |
+| Final drift correction (ppm) | 25.553 | 25.553 | -0.355 |
+| Capture callbacks (pre-stop) | 2815 | 2815 | 56253 |
+| Output callbacks (pre-stop) | 2812 | 2812 | 56250 |
+| Maximum capture/output gap (ms) | 10.667 / 10.674 | 10.667 / 10.674 | 10.667 / 10.674 |
+| Domain processed / final output requested frames | n/a | 1323706 / 1323706 | 26460941 / 26460941 |
 
-All increments 5.5.1 through 5.5.6 have passed local software tests.
-The connected multi-graph path has been validated by deterministic
-software tests, not yet by a connected hardware example.
+All reported dropped frames, overflow callbacks, underflow events/frames,
+recovery events, capture render errors and invalid output callbacks are
+zero. Startup silence is excluded from playback underflow accounting.
+The connected domain timeline exactly matches final output requested
+frames. Pre-stop counters and post-stop frame totals are distinct.
+The long-run window means show the FIFO approaching a more stable
+occupancy and the adaptive correction decreasing; this is not a
+general latency or hard real-time guarantee.
+
+Previous 5.5.6 baseline: 5358ec9e6318ee55870236a95bc058184db2a271,
+28 CTest tests and CI successful; 30 s monograph hardware regression
+with zero reported errors, FIFO mean/stddev 5000.092/197.190 frames,
+range 4564–5112 and trend -1.412 frames/s.
+Previous 5.5.5 mean/stddev: 5010.518/188.794 frames; trend -2.671
+frames/s. The earlier 5.5.1 and 5.5.2 regressions and 600 s test on
+cb77b93 (5.4.14) also passed. Local CMake's stale MacPorts gmake cache
+was resolved by regenerating CMake with /usr/bin/make.
+
+All increments 5.5.1 through 5.5.7 have passed local software tests.
+The connected multi-graph path has passed native hardware runtime
+tests, but audible signal presence and quality have not been checked.
 
 ## Implemented architecture at the checkpoint
 
@@ -64,32 +78,27 @@ software tests, not yet by a connected hardware example.
 - Engine and existing backend/adapter APIs remain unchanged.
   The original monograph path remains supported.
 
-See ARCHITECTURE.md sections 5.1–5.5 for detailed contracts.
+See ARCHITECTURE.md sections 5.1–5.6 for detailed contracts.
 
-## Implemented increment (5.5.7): pending validation
+## Remaining check for 5.5.7
 
-DomainAudioProcessor binds backend buses to qualified domain addresses
-at setup, clears unbound inputs, copies external data and invokes
-the domain once per block. The CoreAudio Engine loopback now also
-accepts --multigraph, exercising a four-graph diamond with fan-out,
-fan-in and a nominal overall gain of 0.02. The default monograph
-mode, backend configuration and monitoring remain unchanged.
-The new portable domain_audio_processor test exercises the same
-diamond and the FIFO-to-domain chain; expected CTest count is 29.
-
-Run Debug CTest and check CI, then run both modes with the same devices:
+DomainAudioProcessor and the four-graph connected loopback passed
+software and hardware runtime tests. The remaining check is a short
+listening test with headphones or low speaker volume:
 
 ```sh
 ./build/grafite_coreaudio_engine_loopback \
-    --monitor --drift --duration 30 --window 10
-./build/grafite_coreaudio_engine_loopback \
-    --multigraph --monitor --drift --duration 30 --window 10
+    --multigraph --drift --duration 30 --window 10
 ```
 
-Check audible output, all error counters, FIFO statistics, and the
-post-stop domain timeline against final requested output frames.
-Repeat a 600-second connected run for sustained operation if the
-short tests pass. No 5.5.7 validation result has yet been reported.
+Check audible microphone signal, continuity and absence of obvious
+distortion or artifacts. No need to repeat the 600-second test unless
+a problem emerges. Final summary (from "Mode:") and any error messages
+are sufficient for routine regressions. Use --monitor and retain full
+logs when investigating anomalies or drift transients.
+
+After the acoustic check, close the execution-domain milestone and
+review the ALSA backend plan before implementation.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
