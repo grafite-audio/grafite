@@ -16,20 +16,17 @@
 #ifndef GRAFITE_CORE_ENGINE_HPP
 #define GRAFITE_CORE_ENGINE_HPP
 
-#include <cassert>
 #include <utility>
 
-#include "grafite/core/compiled_graph.hpp"
-#include "grafite/core/types.hpp"
+#include "grafite/core/execution_domain.hpp"
 
 namespace grafite {
 
 /// Drives execution of a compiled processing graph.
 ///
-/// Engine owns one CompiledGraph and maintains the absolute processing
-/// position. It is independent of audio I/O backends: external components
-/// such as JACK, ALSA, or file backends are responsible for supplying the
-/// block size and invoking process().
+/// Engine is the public execution facade. It owns one ExecutionDomain,
+/// which owns the compiled graph and authoritative sample timeline.
+/// External drivers supply the block size and invoke process().
 ///
 /// Real-time execution contract:
 /// - Construct the Engine and resolve external audio buffer views before
@@ -54,7 +51,7 @@ namespace grafite {
 class Engine {
 public:
     explicit Engine(CompiledGraph graph) noexcept
-        : graph_(std::move(graph))
+        : domain_(std::move(graph))
     {
     }
 
@@ -68,21 +65,21 @@ public:
     [[nodiscard]]
     const ProcessSpec& spec() const noexcept
     {
-        return graph_.spec();
+        return domain_.spec();
     }
 
     /// Returns the absolute frame position of the next processing block.
     [[nodiscard]]
     FrameIndex frame_position() const noexcept
     {
-        return frame_position_;
+        return domain_.frame_position();
     }
 
     /// Returns the active compiled graph for read-only inspection.
     [[nodiscard]]
     const CompiledGraph& graph() const noexcept
     {
-        return graph_;
+        return domain_.graph();
     }
 
     /// Returns a writable view of a preallocated external audio input.
@@ -96,7 +93,7 @@ public:
     [[nodiscard]]
     AudioBufferView audio_input_buffer(GraphAudioInputId id)
     {
-        return graph_.audio_input_buffer(id);
+        return domain_.audio_input_buffer(id);
     }
 
     /// Returns a read-only view of a graph audio output.
@@ -112,7 +109,7 @@ public:
         GraphAudioOutputId id
     ) const
     {
-        return graph_.audio_output_buffer(id);
+        return domain_.audio_output_buffer(id);
     }
 
     /// Clears external input samples for the next processing block.
@@ -122,7 +119,7 @@ public:
     /// This method does not allocate memory.
     void clear_audio_inputs(FrameCount frames) noexcept
     {
-        graph_.clear_audio_inputs(frames);
+        domain_.clear_audio_inputs(frames);
     }
 
     /// Processes one block and advances the absolute frame position.
@@ -133,18 +130,7 @@ public:
     /// This method performs no dynamic memory allocation.
     void process(FrameCount frames) noexcept
     {
-        assert(frames <= graph_.spec().max_block_size);
-
-        if (frames == 0) {
-            return;
-        }
-
-        graph_.process(
-            frames,
-            frame_position_
-        );
-
-        frame_position_ += frames;
+        domain_.process(frames);
     }
 
     /// Resets node processing state and restarts the timeline from zero.
@@ -152,13 +138,11 @@ public:
     /// This method is not assumed to be real-time safe.
     void reset() noexcept
     {
-        graph_.reset();
-        frame_position_ = 0;
+        domain_.reset();
     }
 
 private:
-    CompiledGraph graph_;
-    FrameIndex frame_position_ = 0;
+    ExecutionDomain domain_;
 };
 
 }  // namespace grafite

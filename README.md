@@ -468,7 +468,10 @@ Engine loopback with FIFO buffering and adaptive resampling, have been
 validated manually on macOS hardware. See [the checkpoint](docs/STATUS.md)
 for the validated code revision and test scope.
 
-Not yet implemented: ExecutionDomain, ALSA, JACK, multi-graph scheduling,
+The single-graph ExecutionDomain is implemented; local validation of
+this increment is pending (see [checkpoint](docs/STATUS.md)).
+
+Not yet implemented: ALSA, JACK, multi-graph scheduling,
 composite-node execution, Python bindings, and GUI/control APIs.
 
 ## Getting started
@@ -529,7 +532,7 @@ not physical audio-device compatibility or measured real-time latency.
 Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
-are established. The next priority is a single-graph ExecutionDomain,
+are established. The current priority is validation of the single-graph ExecutionDomain,
 followed by multi-graph scheduling and same-block routing. ALSA and further
 DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 

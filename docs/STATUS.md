@@ -27,28 +27,21 @@ underflow accounting. FIFO occupancy is not a measured end-to-end latency.
 
 ## Current increment
 
-Architecture and development context documented. No source changes in
-this increment. The next code increment is the monograph ExecutionDomain
-contract in [ARCHITECTURE.md](ARCHITECTURE.md#4-executiondomain-first-implementation-contract).
+Single-graph ExecutionDomain implemented in the current code increment;
+local validation is pending. The last validated baseline above remains
+unchanged until results are reported.
 
-Proposed implementation scope:
-
-- New core execution_domain.hpp owning one CompiledGraph and its timeline.
-- Engine delegates existing public behavior without changing callers.
-- New direct domain test registered in CMake; existing Engine and adapter
-  tests remain regression tests.
-- No changes to backend interfaces or DSP algorithms.
-
-Before starting, verify develop HEAD and the actual files
-include/grafite/core/{engine,compiled_graph,graph,process_context}.hpp,
-include/grafite/io/{audio_processor,engine_audio_processor}.hpp,
-tests/core/test_engine.cpp and CMakeLists.txt. Review the exact public
-API and move/lifetime contract against the accepted specification.
+- New core execution_domain.hpp owns one CompiledGraph and its timeline.
+- Engine delegates its existing public API to the domain.
+- Direct domain tests are registered in CMake (24 CTest targets expected).
+- CompiledGraph, backend interfaces, audio adapters and DSP algorithms
+  are unchanged.
 
 Acceptance: complete Debug CMake build and CTest, followed by 30-second
 CoreAudio Engine loopback under the existing validated configuration.
 Repeat the long test where appropriate. Update this checkpoint only with
-observed results.
+observed results. Do not start multi-graph scheduling until this
+increment is validated.
 
 ## Known technical debt (not immediate blockers)
 

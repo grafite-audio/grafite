@@ -18,7 +18,7 @@ next step belong in [STATUS.md](STATUS.md).
 
 ## Current priority: execution domains
 
-1. Introduce a single-graph ExecutionDomain as specified in
+1. Validate the implemented single-graph ExecutionDomain as specified in
    [ARCHITECTURE.md, section 4](ARCHITECTURE.md#4-executiondomain-first-implementation-contract).
    Preserve Engine API and backend behavior; test direct contract and
    regression paths before progressing.

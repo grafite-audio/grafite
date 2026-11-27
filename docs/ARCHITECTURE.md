@@ -1,7 +1,7 @@
 # GRAFITE architecture
 
 **Status:** accepted architectural direction and first ExecutionDomain
-contract; not an implementation report.  
+contract; monograph implementation pending local validation.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
