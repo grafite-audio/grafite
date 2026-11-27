@@ -32,7 +32,7 @@ namespace grafite::io {
 /// All graph lookups and allocations occur during construction. The caller
 /// must keep the Engine alive and stationary for the adapter's lifetime.
 /// Input and output IDs are ordered to match the backend bus arrays.
-/// A future execution domain can implement AudioProcessor instead.
+/// DomainAudioProcessor provides qualified multi-graph bus binding.
 class EngineAudioProcessor final : public AudioProcessor {
 public:
     EngineAudioProcessor(

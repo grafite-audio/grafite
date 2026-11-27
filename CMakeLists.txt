@@ -309,6 +309,28 @@ if(GRAFITE_BUILD_TESTS)
     )
 
     add_executable(
+        test_domain_audio_processor
+        tests/io/test_domain_audio_processor.cpp
+    )
+
+    target_include_directories(
+        test_domain_audio_processor
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples
+    )
+
+    target_link_libraries(
+        test_domain_audio_processor
+        PRIVATE
+            grafite_core
+    )
+
+    add_test(
+        NAME domain_audio_processor
+        COMMAND test_domain_audio_processor
+    )
+
+    add_executable(
         test_planar_output_renderer
         tests/io/test_planar_output_renderer.cpp
     )

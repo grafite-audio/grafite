@@ -473,8 +473,9 @@ Fixed membership of independent graphs on a shared timeline is validated.
 Declarative audio connection validation and topological order compilation
 are validated. Same-block connected-domain routing has passed software
 validation and monograph hardware regression; connected hardware validation
-remains pending; fan-in mixing is implemented pending validation
-(see [checkpoint](docs/STATUS.md)).
+remains pending; fan-in mixing has passed software validation and
+monograph hardware regression. The opt-in connected loopback is
+implemented (see [checkpoint](docs/STATUS.md)).
 
 Not yet implemented: ALSA, JACK,
 composite-node execution, Python bindings, and GUI/control APIs.
@@ -505,6 +506,7 @@ The example uses `FileAudioBackend` and `EngineAudioProcessor`.
 ./build/grafite_coreaudio_probe
 ./build/grafite_coreaudio_sine
 ./build/grafite_coreaudio_engine_loopback --monitor --drift --duration 30 --window 10
+./build/grafite_coreaudio_engine_loopback --multigraph --monitor --drift --duration 30 --window 10
 ```
 
 The probe checks AudioUnit availability. The sine example plays a quiet
@@ -537,8 +539,7 @@ not physical audio-device compatibility or measured real-time latency.
 Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
-are established. The current priority is validating explicit fan-in mixing, followed
-by connected multi-graph hardware validation. ALSA and further
+are established. The current priority is connected multi-graph hardware validation. ALSA and further
 DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 
 Composite nodes, larger DSP libraries, and Python bindings remain design

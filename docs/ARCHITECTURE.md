@@ -4,7 +4,8 @@
 contract; monograph software/hardware validated. Multi-graph ownership
 validated; declarative connection validation and topological order
 compilation and same-block routing validated by software tests;
-monograph hardware regression passed. Connected hardware validation pending.  
+monograph hardware regression passed, including 5.5.6 fan-in.
+Connected hardware validation pending.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -391,6 +392,26 @@ copy/accumulate flag on the real-time path.
 This is domain routing, not a DSP Mixer node or a change to graph-local
 node connections. Per-route gains, automation and dynamic routing are
 deferred. See STATUS.md for validation state.
+
+### 5.6 Backend adapter and connected loopback (5.5.7)
+
+DomainAudioProcessor implements AudioProcessor with a non-owning,
+stationary ExecutionDomain reference and setup-resolved qualified
+input/output views. Backend bus order is explicit; duplicate input
+bindings and routed input bindings are rejected. Unbound external
+inputs are silent after clearing. The adapter copies the valid prefix,
+executes the domain once and copies outputs; zero frames do nothing.
+EngineAudioProcessor and Engine remain compatible and unchanged
+in behavior.
+
+The native loopback has an opt-in --multigraph mode with registration
+order master (1), branches (2, 3), source (4). Scheduling is
+4, 2, 3, 1. Branch gains 0.25 and 0.75 sum into the master,
+whose gain is 0.02, matching the original nominal output level.
+Capture, FIFO, resampling, playback and monitoring are shared with
+the monograph example. The example reports the domain timeline after
+playback stops and checks it against final requested output frames.
+Hardware validation is pending; see STATUS.md.
 
 ## 6. Platform and application architecture
 

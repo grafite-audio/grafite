@@ -31,8 +31,9 @@ next step belong in [STATUS.md](STATUS.md).
    order compilation and cycle rejection (5.5.4, section 5.3).
 4. Completed software validation of installed same-block routing and
    fan-out (5.5.5, section 5.4); monograph hardware regression passed.
-   Explicit fan-in mixing (5.5.6) is implemented, pending validation.
-   Then validate a connected multi-graph native loopback (5.5.7).
+   Explicit fan-in mixing (5.5.6) passed software validation and
+   monograph hardware regression. The connected multi-graph native
+   loopback (5.5.7) is implemented; validation is pending.
 
 Do not work on unrelated resampler tuning or new application DSP features
 until the initial domain refactoring is validated.

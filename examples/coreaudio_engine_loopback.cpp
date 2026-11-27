@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <cstdlib>
 #include <cerrno>
 #include <cstdint>
@@ -36,9 +37,11 @@
 #include "grafite/io/coreaudio_input_backend.hpp"
 #include "grafite/io/coreaudio_output_backend.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/io/domain_audio_processor.hpp"
 #include "grafite/io/ring_buffer_engine_processor.hpp"
 #include "grafite/io/ring_buffer_playback_processor.hpp"
 #include "wav_gain_processor.hpp"
+#include "multigraph_loopback_processor.hpp"
 
 namespace {
 
@@ -135,6 +138,7 @@ int main(int argc, char* argv[])
 {
     try {
         bool monitor = false;
+        bool multigraph = false;
         bool compensate_drift = false;
         int duration_seconds = 60;
         int window_seconds = 10;
@@ -143,6 +147,8 @@ int main(int argc, char* argv[])
             const std::string arg(argv[i]);
             if (arg == "--monitor") {
                 monitor = true;
+            } else if (arg == "--multigraph") {
+                multigraph = true;
             } else if (arg == "--drift") {
                 compensate_drift = true;
             } else if ((arg == "--duration" || arg == "--window") &&
@@ -164,7 +170,7 @@ int main(int argc, char* argv[])
                 }
             } else {
                 std::cerr << "Usage: " << argv[0]
-                          << " [--monitor] [--drift]"
+                          << " [--monitor] [--drift] [--multigraph]"
                           << " [--duration 1..3600]"
                           << " [--window 1..3600]\n";
                 return 2;
@@ -200,27 +206,39 @@ int main(int argc, char* argv[])
             grafite::io::ChannelRouting({0, 0}), drift
         );
 
-        grafite::Graph graph;
-        const auto input_id = graph.add_audio_input("Mic stereo", 2);
-        const auto output_id = graph.add_audio_output("Speakers", 2);
-        auto& gain = graph.add_node<grafite::examples::GainNode>(
-            2, 0.02F
-        );
-        graph.connect(input_id, gain, grafite::AudioInputIndex{0});
-        graph.connect(gain, grafite::AudioOutputIndex{0}, output_id);
-
         grafite::ProcessSpec spec;
         spec.sample_rate = output_rate;
         spec.max_block_size = block_size;
 
-        grafite::Engine engine(std::move(graph).compile(spec));
-        grafite::io::EngineAudioProcessor engine_processor(
-            engine,
-            std::vector<grafite::GraphAudioInputId>{input_id},
-            std::vector<grafite::GraphAudioOutputId>{output_id}
-        );
+        // Both owners outlive the selected adapter and audio backends.
+        std::optional<grafite::Engine> engine;
+        std::optional<grafite::examples::MultigraphLoopback> domain;
+        std::unique_ptr<grafite::io::AudioProcessor> dsp;
+        if (multigraph) {
+            domain.emplace(grafite::examples::make_multigraph_loopback(spec));
+            dsp = std::make_unique<grafite::io::DomainAudioProcessor>(
+                domain->domain,
+                std::vector<grafite::DomainAudioInputAddress>{domain->input},
+                std::vector<grafite::DomainAudioOutputAddress>{domain->output}
+            );
+        } else {
+            grafite::Graph graph;
+            const auto input_id = graph.add_audio_input("Mic stereo", 2);
+            const auto output_id = graph.add_audio_output("Speakers", 2);
+            auto& gain = graph.add_node<grafite::examples::GainNode>(
+                2, 0.02F
+            );
+            graph.connect(input_id, gain, grafite::AudioInputIndex{0});
+            graph.connect(gain, grafite::AudioOutputIndex{0}, output_id);
+            engine.emplace(std::move(graph).compile(spec));
+            dsp = std::make_unique<grafite::io::EngineAudioProcessor>(
+                *engine,
+                std::vector<grafite::GraphAudioInputId>{input_id},
+                std::vector<grafite::GraphAudioOutputId>{output_id}
+            );
+        }
         grafite::io::RingBufferEngineProcessor processor(
-            source, engine_processor, block_size
+            source, *dsp, block_size
         );
 
         grafite::io::CoreAudioInputBackend input(
@@ -230,7 +248,9 @@ int main(int argc, char* argv[])
             processor, output_rate, block_size
         );
 
-        std::cout << "Mic -> FIFO -> resampler -> Engine/GainNode -> "
+        std::cout << "Mic -> FIFO -> resampler -> "
+                  << (multigraph ? "Domain/diamond -> " :
+                                   "Engine/GainNode -> ")
                   << "speakers (" << duration_seconds << " seconds, "
                   << (compensate_drift ? "drift enabled" : "fixed SRC")
                   << ").\n"
@@ -385,6 +405,22 @@ int main(int argc, char* argv[])
                   << source.drift_correction_ppm()
                   << "\nRemaining FIFO frames: "
                   << ring.available_read() << '\n';
+
+        if (multigraph) {
+            // Read the non-atomic domain timeline only after playback stops.
+            const auto final_output = output.diagnostics();
+            const auto processed = domain->domain.frame_position();
+            std::cout << "Domain graphs: " << domain->domain.graph_count()
+                      << "\nDomain processed frames: " << processed
+                      << "\nFinal output requested frames: "
+                      << final_output.requested_frames << '\n';
+            if (processed == 0 ||
+                processed != final_output.requested_frames ||
+                final_output.invalid_output_callbacks != 0) {
+                std::cerr << "Domain/output frame accounting failed\n";
+                return 1;
+            }
+        }
     } catch (const std::exception& error) {
         std::cerr << "CoreAudio Engine example failed: "
                   << error.what() << '\n';

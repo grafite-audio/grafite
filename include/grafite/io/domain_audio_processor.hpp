@@ -1,0 +1,133 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#ifndef GRAFITE_IO_DOMAIN_AUDIO_PROCESSOR_HPP
+#define GRAFITE_IO_DOMAIN_AUDIO_PROCESSOR_HPP
+
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/core/execution_domain.hpp"
+#include "grafite/io/audio_processor.hpp"
+
+namespace grafite::io {
+
+/// Binds backend buses to qualified audio ports of an execution domain.
+///
+/// All graph lookups and allocations occur during construction. The caller
+/// must keep the domain alive and stationary for the adapter's lifetime.
+/// Addresses follow backend bus order. Invalid addresses, routed inputs
+/// and duplicate input bindings are rejected during setup. Unbound
+/// external inputs are cleared; output fan-out to backend buses is valid.
+class DomainAudioProcessor final : public AudioProcessor {
+public:
+    DomainAudioProcessor(
+        ExecutionDomain& domain,
+        const std::vector<DomainAudioInputAddress>& input_ids,
+        const std::vector<DomainAudioOutputAddress>& output_ids
+    )
+        : domain_(domain)
+    {
+        inputs_.reserve(input_ids.size());
+        outputs_.reserve(output_ids.size());
+
+        for (std::size_t i = 0; i < input_ids.size(); ++i) {
+            const auto address = input_ids[i];
+            for (std::size_t j = 0; j < i; ++j) {
+                if (input_ids[j].graph.value == address.graph.value &&
+                    input_ids[j].port.value == address.port.value) {
+                    throw std::invalid_argument(
+                        "Duplicate domain backend input binding"
+                    );
+                }
+            }
+            inputs_.push_back(domain.qualified_audio_input_buffer(address));
+        }
+
+        for (const auto id : output_ids) {
+            outputs_.push_back(domain.qualified_audio_output_buffer(id));
+        }
+    }
+
+    /// Transfers one block between backend buffers and graph-owned buffers.
+    ///
+    /// Buffer counts and channel counts must match the configured buses.
+    /// These conditions are assertions rather than callback-time exceptions.
+    /// Inputs are cleared before copying; outputs are overwritten after DSP.
+    void process(
+        std::span<const ConstAudioBufferView> inputs,
+        std::span<AudioBufferView> outputs,
+        FrameCount frames
+    ) noexcept override
+    {
+        assert(inputs.size() == inputs_.size());
+        assert(outputs.size() == outputs_.size());
+        assert(frames <= domain_.spec().max_block_size);
+
+        if (frames == 0) {
+            return;
+        }
+
+        domain_.clear_audio_inputs(frames);
+
+        for (std::size_t bus = 0; bus < inputs_.size(); ++bus) {
+            const auto source = inputs[bus];
+            const auto destination = inputs_[bus];
+
+            assert(source.channels() == destination.channels());
+            assert(source.frames() >= frames);
+
+            for (ChannelCount channel = 0;
+                 channel < destination.channels(); ++channel) {
+                std::copy_n(
+                    source.channel(channel),
+                    frames,
+                    destination.channel(channel)
+                );
+            }
+        }
+
+        domain_.process(frames);
+
+        for (std::size_t bus = 0; bus < outputs_.size(); ++bus) {
+            const auto source = outputs_[bus];
+            const auto destination = outputs[bus];
+
+            assert(source.channels() == destination.channels());
+            assert(destination.frames() >= frames);
+
+            for (ChannelCount channel = 0;
+                 channel < source.channels(); ++channel) {
+                std::copy_n(
+                    source.channel(channel),
+                    frames,
+                    destination.channel(channel)
+                );
+            }
+        }
+    }
+
+private:
+    ExecutionDomain& domain_;
+    std::vector<AudioBufferView> inputs_;
+    std::vector<ConstAudioBufferView> outputs_;
+};
+
+}  // namespace grafite::io
+
+#endif  // GRAFITE_IO_DOMAIN_AUDIO_PROCESSOR_HPP

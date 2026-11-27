@@ -2,31 +2,33 @@
 
 Updated: 2026-11-27.
 
-## Last validated code baseline (5.5.5)
+## Last validated code baseline (5.5.6)
 
 | Item | Value |
 | --- | --- |
 | Repository | klunk386/grafite |
 | Development branch | develop |
-| Code commit | a3642b32a2b12e8b91f9b28459907ec4cd49fc1f |
+| Code commit | 5358ec9e6318ee55870236a95bc058184db2a271 |
 | CMake project version | 0.1.0 |
 | Local Debug build / CTest | Successful, 28 registered tests, developer report |
 | Remote CI | Successful |
 | Hardware validation | 30 s adaptive CoreAudio Engine loopback, successful (monograph regression) |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/a3642b32a2b12e8b91f9b28459907ec4cd49fc1f) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/46071565884)
+[Baseline commit](https://github.com/klunk386/grafite/commit/5358ec9e6318ee55870236a95bc058184db2a271) ·
+[CI run](https://github.com/klunk386/grafite/actions/runs/46072550580)
 
 Hardware report (2026-11-27):
 
 - Zero dropped input frames, overflow callbacks, underflow events/frames,
   recovery events, capture render errors and invalid output callbacks.
 - 2815 capture callbacks and 2812 output callbacks; maximum gaps
-  10.667 and 10.675 ms respectively.
-- Post-warmup FIFO mean/stddev 5010.518/188.794 frames, range
-  4564–5112; trend -2.671 frames/s.
+  10.667 and 10.674 ms respectively.
+- Post-warmup FIFO mean/stddev 5000.092/197.190 frames, range
+  4564–5112; trend -1.412 frames/s.
+- Previous 5.5.5 FIFO mean/stddev: 5010.518/188.794 frames;
+  trend -2.671 frames/s; no callback errors or frame loss.
 - Adaptive correction mean/stddev 29.426/1.021 ppm, range
-  27.693–31.225 ppm. Final reported correction 25.553 ppm.
+  27.693–31.223 ppm. Final reported correction 25.553 ppm.
 - No steady-state or latency guarantee follows from this short run.
   Startup silence is excluded from playback underflow accounting.
 - The previous 5.5.1 and 5.5.2 hardware regressions also passed.
@@ -35,7 +37,7 @@ Hardware report (2026-11-27):
   (5.4.14) also passed. Local CMake's stale MacPorts gmake cache was
   resolved by regenerating CMake with /usr/bin/make.
 
-All increments 5.5.1 through 5.5.5 have passed local software tests.
+All increments 5.5.1 through 5.5.6 have passed local software tests.
 The connected multi-graph path has been validated by deterministic
 software tests, not yet by a connected hardware example.
 
@@ -47,12 +49,14 @@ software tests, not yet by a connected hardware example.
   block size.
 - Structural validation and deterministic Kahn topological ordering
   reject invalid endpoints, incompatible channels, duplicate
-  destinations and cycles. Fan-out is supported.
+  source/destination address pairs and cycles. Fan-out and fan-in
+  are supported.
 - The connected constructor compiles and installs the schedule and
   caches graph-owned source/destination buffer views. Runtime steps
   retain registration indices rather than CompiledGraph pointers.
-- Transfers copy the valid sample prefix before each destination graph
-  runs. The timeline advances once after all graphs. No extra block
+- Transfers copy the first contributor and accumulate subsequent
+  contributors in canonical source graph/port order at unity gain.
+  The timeline advances once after all graphs. No extra block
   latency or extra audio storage; no runtime structural lookup.
 - Routed inputs are exclusively supplied by the domain; writable
   public lookup rejects them. Unrouted inputs retain clear/fill
@@ -60,35 +64,32 @@ software tests, not yet by a connected hardware example.
 - Engine and existing backend/adapter APIs remain unchanged.
   The original monograph path remains supported.
 
-See ARCHITECTURE.md sections 5.1–5.4 for detailed contracts.
+See ARCHITECTURE.md sections 5.1–5.5 for detailed contracts.
 
-## Implemented increment (5.5.6): pending validation
+## Implemented increment (5.5.7): pending validation
 
-The current change implements distinct-source fan-in, canonical source
-graph/port ordering, unity-gain summation directly in the existing
-destination buffer, and setup-time copy/accumulate flags. Routed inputs
-remain exclusive, and the single-source, zero-block and no-route paths
-retain their previous behavior. No public API or backend changes.
+DomainAudioProcessor binds backend buses to qualified domain addresses
+at setup, clears unbound inputs, copies external data and invokes
+the domain once per block. The CoreAudio Engine loopback now also
+accepts --multigraph, exercising a four-graph diamond with fan-out,
+fan-in and a nominal overall gain of 0.02. The default monograph
+mode, backend configuration and monitoring remain unchanged.
+The new portable domain_audio_processor test exercises the same
+diamond and the FIFO-to-domain chain; expected CTest count is 29.
 
-The three existing domain connection, execution plan and audio routing
-test executables have been extended. The registered CTest count remains
-28. Local Debug CTest, remote CI and monograph CoreAudio regression
-results for this increment are pending. The 5.5.5 baseline above remains
-the last validated revision. Do not start 5.5.7 until validation.
+Run Debug CTest and check CI, then run both modes with the same devices:
 
-## Acceptance criteria for 5.5.6
+```sh
+./build/grafite_coreaudio_engine_loopback \
+    --monitor --drift --duration 30 --window 10
+./build/grafite_coreaudio_engine_loopback \
+    --multigraph --monitor --drift --duration 30 --window 10
+```
 
-The approved contract is in ARCHITECTURE.md section 5.5.
-The tests cover fan-in, combined fan-out/fan-in, separate destination
-ports, source port identity, numerical results, descriptor permutations,
-cycles, zero/variable blocks, move and reset, and unchanged single-source
-behavior. Run full Debug CTest and the existing monograph hardware
-regression after runtime changes. Check the CI result for the new
-revision; no validation result is assumed.
-
-Then (5.5.7) implement and validate a connected-domain end-to-end
-hardware example through the existing AudioProcessor boundary.
-Do not start that increment before 5.5.6 validation.
+Check audible output, all error counters, FIFO statistics, and the
+post-stop domain timeline against final requested output frames.
+Repeat a 600-second connected run for sustained operation if the
+short tests pass. No 5.5.7 validation result has yet been reported.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
