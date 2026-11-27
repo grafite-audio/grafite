@@ -26,9 +26,9 @@ next step belong in [STATUS.md](STATUS.md).
 2. Completed fixed multi-graph ownership, typed domain-local identity,
    qualified port lookup and common timeline for independent graphs.
    See ARCHITECTURE.md section 5.1.
-3. Validate declarative audio connections and local structural checks
-   (5.5.3, ARCHITECTURE.md section 5.2). Next compile deterministic
-   topological order and reject cycles (5.5.4).
+3. Completed declarative audio connections and local structural checks
+   (5.5.3, ARCHITECTURE.md section 5.2). Validate deterministic
+   topological order compilation and cycle rejection (5.5.4, section 5.3).
 4. Validate same-block routing, branching, explicit mixing and downstream
    consumption. Reject unsupported cycles and incompatible configurations.
    Use deterministic offline tests first, then native loopback validation.

@@ -37,26 +37,37 @@ Hardware report (2026-11-27):
 The independent multi-graph path was validated by deterministic tests;
 the hardware example remains a monograph regression test.
 
-## Current increment (5.5.3)
+## Latest software-validated increment (5.5.3)
 
-Declarative inter-graph audio connections and local structural validation
-are implemented, pending software validation.
+- Code commit: [1d2f643](https://github.com/klunk386/grafite/commit/1d2f6433340d2a733987ea7784d11bf45d1ddf95).
+- Local Debug build and full CTest suite passed (26 registered tests),
+  as reported by the developer.
+- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46070430712)
+  completed successfully.
+- No new hardware run required for the metadata-only change. The
+  hardware-validated baseline above remains applicable to the unchanged
+  processing path.
 
-- DomainAudioConnection in domain_io.hpp.
-- Read-only external audio port descriptions from CompiledGraph.
-- Setup-only validate_domain_audio_connections() in domain_connections.hpp
-  checks endpoints, direction, channel counts, no self-edges, and a
-  single source per destination. Fan-out allowed.
-- No runtime state, ownership or processing changes; connection sets
-  are not installed. Multi-graph cycle checking belongs to the next
-  plan-compilation increment.
-- New domain_connections CTest target; 26 total expected.
+## Current increment (5.5.4)
+
+Topological execution-order compilation is implemented, pending tests.
+
+- domain_execution_plan.hpp exposes compile_domain_execution_order().
+- Reuses structural connection validation, then applies Kahn's
+  algorithm with a minimum-ID ready queue. Includes isolated members
+  and counts parallel port edges consistently.
+- Rejects cycles at setup, returns every member ID once, preserves
+  registration IDs and yields the same order for permutations of
+  connection descriptors.
+- New domain_execution_plan CTest target; 27 total expected.
+- The returned order is not installed into ExecutionDomain yet. No
+  runtime scheduling, graph ownership, DSP or audio transfer changes.
 
 Acceptance: complete Debug CMake build and CTest. No new hardware run
-required for this metadata-only change. The next increment (5.5.4)
-will construct a deterministic topological execution order, reject
-cycles and preserve graph identity independent of schedule. Do not
-activate audio routing until its buffer/transfer contract is implemented.
+required for this setup-only change. Next (5.5.5) bind a validated
+schedule and cached audio views to the owning domain at construction,
+define routed-input semantics and transfer samples within the block.
+Validate actual DSP order and audio results before proceeding to mixing.
 
 ## Known technical debt (not immediate blockers)
 

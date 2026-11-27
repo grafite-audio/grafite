@@ -2,7 +2,8 @@
 
 **Status:** accepted architectural direction and first ExecutionDomain
 contract; monograph software/hardware validated. Multi-graph ownership
-validated; declarative connection validation implemented, pending tests.  
+validated; declarative connection validation validated; topological
+order compilation implemented, pending tests.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -281,8 +282,8 @@ uses read-only CompiledGraph::audio_ports() metadata and verifies:
 Unconnected output ports may supply silence. Empty connection sets are
 valid. Failure throws std::invalid_argument without changing the domain.
 No descriptor or buffer binding is retained. The validator does not
-check multi-graph cycles: this is the responsibility of the next
-topological plan compiler. Passing local checks does not make a set
+check multi-graph cycles: this is the responsibility of the
+topological order compiler described below. Passing local checks does not make a set
 executable, and no public API installs such a set at this stage.
 No processing, graph ownership or timeline semantics change.
 
@@ -290,6 +291,32 @@ Explicit mixing is deferred. Initially reject multiple sources to one
 destination rather than define accidental overwrite or summation
 semantics. The later routing plan must also define how externally filled
 inputs and internally routed inputs interact.
+
+### 5.3 Topological execution-order compilation (increment 5.5.4)
+
+compile_domain_execution_order() in domain_execution_plan.hpp accepts a
+const ExecutionDomain and a span of DomainAudioConnection descriptors.
+It first invokes the structural validator, then builds an adjacency list
+and incoming-edge counts indexed by registration ID minus one. Kahn's
+algorithm emits graph IDs; a minimum-ID priority queue breaks ties among
+ready graphs. Descriptor order does not affect the result. Every member
+appears exactly once, including isolated graphs. Multiple distinct port
+connections between the same pair of graphs contribute separate edges
+and decrement the corresponding count once per edge.
+
+If fewer graphs can be emitted than the registered count, the dependency
+set contains a cycle and compilation throws std::invalid_argument.
+Self-edges and other structural violations are rejected earlier by the
+validator. IDs do not change when a different order is compiled.
+
+All allocations, validation and sorting occur during non-real-time
+setup. The result is a vector of domain-local graph IDs, not an installed
+runtime plan or a portable identifier set. It contains no graph pointers
+or buffer views and does not change processing state. The existing
+ExecutionDomain still processes in registration order. This increment
+does not activate scheduling independently of sample routing: the next
+increment must bind the validated order and transfer operations together
+so an apparently connected domain cannot process without its routes.
 
 ## 6. Platform and application architecture
 
