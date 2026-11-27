@@ -2,7 +2,7 @@
 
 **Status:** accepted architectural direction and first ExecutionDomain
 contract; monograph software/hardware validated. Multi-graph ownership
-implemented, pending validation.  
+validated; declarative connection validation implemented, pending tests.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -205,8 +205,8 @@ guarantee applies only to compatible acyclic paths within one domain.
 ### 5.1 Multi-graph ownership increment
 
 The first multi-graph increment supports independent graphs before
-introducing inter-graph dependencies or routing. The implementation is
-pending local validation.
+introducing inter-graph dependencies or routing. This increment has
+passed local software tests and monograph hardware regression.
 
 - Introduce a strongly typed DomainGraphId, scoped to one domain.
   Reserve zero as invalid. Assign positive IDs in registration order,
@@ -263,6 +263,33 @@ destinations, and each destination must have explicit summation or
 single-source semantics. A graph-level topological sort must reject
 cycles before real-time processing begins. Keep this work separate from
 the ownership increment.
+
+### 5.2 Declarative audio connections (increment 5.5.3)
+
+DomainAudioConnection contains a DomainAudioOutputAddress source and a
+DomainAudioInputAddress destination. This describes a dependency, not an
+installed route. The setup-only validate_domain_audio_connections()
+function accepts a const ExecutionDomain and a span of descriptors. It
+uses read-only CompiledGraph::audio_ports() metadata and verifies:
+
+- both graph IDs and their corresponding directed external ports exist;
+- source and destination graphs differ;
+- channel counts match exactly (no implicit conversion);
+- each destination input has at most one source, rejecting duplicates
+  as well as fan-in. Fan-out and distinct inputs of one graph are valid.
+
+Unconnected output ports may supply silence. Empty connection sets are
+valid. Failure throws std::invalid_argument without changing the domain.
+No descriptor or buffer binding is retained. The validator does not
+check multi-graph cycles: this is the responsibility of the next
+topological plan compiler. Passing local checks does not make a set
+executable, and no public API installs such a set at this stage.
+No processing, graph ownership or timeline semantics change.
+
+Explicit mixing is deferred. Initially reject multiple sources to one
+destination rather than define accidental overwrite or summation
+semantics. The later routing plan must also define how externally filled
+inputs and internally routed inputs interact.
 
 ## 6. Platform and application architecture
 

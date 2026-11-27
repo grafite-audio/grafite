@@ -23,11 +23,13 @@ next step belong in [STATUS.md](STATUS.md).
    [ARCHITECTURE.md, section 4](ARCHITECTURE.md#4-executiondomain-first-implementation-contract).
    Preserve Engine API and backend behavior; test direct contract and
    regression paths before progressing.
-2. Validate implemented fixed multi-graph ownership, typed domain-local
-   identity, qualified port lookup and common timeline for independent
-   graphs. See the ownership contract in ARCHITECTURE.md section 5.1.
-   Add a precompiled dependency/routing plan only in the following increment.
-3. Validate same-block routing, branching, explicit mixing and downstream
+2. Completed fixed multi-graph ownership, typed domain-local identity,
+   qualified port lookup and common timeline for independent graphs.
+   See ARCHITECTURE.md section 5.1.
+3. Validate declarative audio connections and local structural checks
+   (5.5.3, ARCHITECTURE.md section 5.2). Next compile deterministic
+   topological order and reject cycles (5.5.4).
+4. Validate same-block routing, branching, explicit mixing and downstream
    consumption. Reject unsupported cycles and incompatible configurations.
    Use deterministic offline tests first, then native loopback validation.
 

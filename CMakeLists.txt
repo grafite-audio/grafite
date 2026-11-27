@@ -197,6 +197,22 @@ if(GRAFITE_BUILD_TESTS)
     )
 
     add_executable(
+        test_domain_connections
+        tests/core/test_domain_connections.cpp
+    )
+
+    target_link_libraries(
+        test_domain_connections
+        PRIVATE
+            grafite_core
+    )
+
+    add_test(
+        NAME domain_connections
+        COMMAND test_domain_connections
+    )
+
+    add_executable(
         test_graph_io
         tests/core/test_graph_io.cpp
     )

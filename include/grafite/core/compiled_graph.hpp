@@ -60,6 +60,15 @@ public:
         return spec_;
     }
 
+    /// Returns the external audio port descriptions for setup/inspection.
+    ///
+    /// The descriptions remain owned by this compiled graph.
+    [[nodiscard]]
+    const std::vector<GraphAudioPort>& audio_ports() const noexcept
+    {
+        return audio_ports_;
+    }
+
     /// Returns the number of processing nodes.
     [[nodiscard]]
     std::size_t node_count() const noexcept

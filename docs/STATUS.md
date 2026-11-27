@@ -2,57 +2,61 @@
 
 Updated: 2026-11-27.
 
-## Last validated code baseline (5.5.1)
+## Last validated code baseline (5.5.2)
 
 | Item | Value |
 | --- | --- |
 | Repository | klunk386/grafite |
 | Development branch | develop |
-| Code commit | 31f661532b38fe276cd921ef83e5a7a8c72e1c8c |
+| Code commit | d75cbbb64b6c34553265e3e13867447ef0d4d4ce |
 | CMake project version | 0.1.0 |
-| Local Debug build / CTest | Successful, 24 registered tests, developer report |
+| Local Debug build / CTest | Successful, 25 registered tests, developer report |
 | Remote CI | Successful |
-| Hardware validation | 30 s adaptive CoreAudio Engine loopback on new Mac, successful |
+| Hardware validation | 30 s adaptive CoreAudio Engine loopback, successful |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/31f661532b38fe276cd921ef83e5a7a8c72e1c8c) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/46067488279)
+[Baseline commit](https://github.com/klunk386/grafite/commit/d75cbbb64b6c34553265e3e13867447ef0d4d4ce) ·
+[CI run](https://github.com/klunk386/grafite/actions/runs/46069537433)
 
-Local CMake configuration initially referenced the old MacPorts gmake;
-regeneration with /usr/bin/make resolved it without repository changes.
-
-Hardware report (2026-11-27, code unchanged by adf10e0 documentation):
+Hardware report (2026-11-27):
 
 - Zero dropped input frames, overflow callbacks, underflow events/frames,
   recovery events, capture render errors and invalid output callbacks.
-- 2815 capture callbacks and 2813 output callbacks; maximum gaps
+- 2815 capture callbacks and 2812 output callbacks; maximum gaps
   10.667 and 10.674 ms respectively.
-- Post-warmup FIFO mean/stddev 4993.524/201.256 frames, range
-  4564–5112; trend -2.021 frames/s.
+- Post-warmup FIFO mean/stddev 4991.077/203.313 frames, range
+  4565–5112; trend -1.723 frames/s.
 - Adaptive correction mean/stddev 29.426/1.021 ppm, range
-  27.693–31.225 ppm. Final reported correction 21.369 ppm.
+  27.693–31.225 ppm. Final reported correction 25.553 ppm.
 - No steady-state or latency guarantee follows from this short run.
   Startup silence is excluded from playback underflow accounting.
-- Previous 600 s hardware validation on cb77b93 (5.4.14) also reported
-  no underflow, overflow or dropped frames.
+- The previous 5.5.1 software/hardware baseline (31f6615) also passed;
+  FIFO mean/stddev 4993.524/201.256, trend -2.021 frames/s.
+  A stale local MacPorts gmake cache was resolved by regenerating CMake
+  with /usr/bin/make. The 600 s test on cb77b93 (5.4.14) also passed.
 
-## Current increment (5.5.2)
+The independent multi-graph path was validated by deterministic tests;
+the hardware example remains a monograph regression test.
 
-Fixed multi-graph ownership is implemented, pending local validation.
-See [ARCHITECTURE.md section 5.1](ARCHITECTURE.md#51-multi-graph-ownership-increment).
+## Current increment (5.5.3)
 
-- Domain-local IDs and qualified audio addresses in domain_io.hpp.
-- ExecutionDomain owns a primary graph and optional additional graphs,
-  validates common sample rate/block size and processes them serially
-  against one timeline. Engine and backend APIs are unchanged.
-- New multigraph test target; 25 total CTest targets expected.
-- No inter-graph connections, mixing, dependency scheduler, dynamic
-  membership or new audio storage.
+Declarative inter-graph audio connections and local structural validation
+are implemented, pending software validation.
 
-Acceptance: Debug build and full CTest suite, then 30 s CoreAudio
-Engine loopback as a regression check of the existing monograph path.
-The independent multi-graph path is covered by deterministic software
-tests, not the current hardware example. Record observed results before
-starting connection validation (5.5.3).
+- DomainAudioConnection in domain_io.hpp.
+- Read-only external audio port descriptions from CompiledGraph.
+- Setup-only validate_domain_audio_connections() in domain_connections.hpp
+  checks endpoints, direction, channel counts, no self-edges, and a
+  single source per destination. Fan-out allowed.
+- No runtime state, ownership or processing changes; connection sets
+  are not installed. Multi-graph cycle checking belongs to the next
+  plan-compilation increment.
+- New domain_connections CTest target; 26 total expected.
+
+Acceptance: complete Debug CMake build and CTest. No new hardware run
+required for this metadata-only change. The next increment (5.5.4)
+will construct a deterministic topological execution order, reject
+cycles and preserve graph identity independent of schedule. Do not
+activate audio routing until its buffer/transfer contract is implemented.
 
 ## Known technical debt (not immediate blockers)
 

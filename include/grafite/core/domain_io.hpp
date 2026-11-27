@@ -42,6 +42,13 @@ struct DomainAudioOutputAddress {
     GraphAudioOutputId port;
 };
 
+/// Declarative audio dependency between two member graphs.
+/// Does not activate routing or change the execution order.
+struct DomainAudioConnection {
+    DomainAudioOutputAddress source;
+    DomainAudioInputAddress destination;
+};
+
 }  // namespace grafite
 
 #endif  // GRAFITE_CORE_DOMAIN_IO_HPP
