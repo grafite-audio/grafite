@@ -29,8 +29,9 @@ next step belong in [STATUS.md](STATUS.md).
 3. Completed declarative audio connections and local structural checks
    (5.5.3, ARCHITECTURE.md section 5.2) and deterministic topological
    order compilation and cycle rejection (5.5.4, section 5.3).
-4. Validate installed same-block routing and fan-out (5.5.5, section 5.4).
-   Then implement explicit fan-in mixing (5.5.6) and validate a connected
+4. Completed software validation of installed same-block routing and
+   fan-out (5.5.5, section 5.4); monograph hardware regression passed.
+   Next implement explicit fan-in mixing (5.5.6), then validate a connected
    multi-graph native loopback (5.5.7).
 
 Do not work on unrelated resampler tuning or new application DSP features

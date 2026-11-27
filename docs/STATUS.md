@@ -2,76 +2,96 @@
 
 Updated: 2026-11-27.
 
-## Last validated code baseline (5.5.2)
+## Last validated code baseline (5.5.5)
 
 | Item | Value |
 | --- | --- |
 | Repository | klunk386/grafite |
 | Development branch | develop |
-| Code commit | d75cbbb64b6c34553265e3e13867447ef0d4d4ce |
+| Code commit | a3642b32a2b12e8b91f9b28459907ec4cd49fc1f |
 | CMake project version | 0.1.0 |
-| Local Debug build / CTest | Successful, 25 registered tests, developer report |
+| Local Debug build / CTest | Successful, 28 registered tests, developer report |
 | Remote CI | Successful |
-| Hardware validation | 30 s adaptive CoreAudio Engine loopback, successful |
+| Hardware validation | 30 s adaptive CoreAudio Engine loopback, successful (monograph regression) |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/d75cbbb64b6c34553265e3e13867447ef0d4d4ce) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/46069537433)
+[Baseline commit](https://github.com/klunk386/grafite/commit/a3642b32a2b12e8b91f9b28459907ec4cd49fc1f) ·
+[CI run](https://github.com/klunk386/grafite/actions/runs/46071565884)
 
 Hardware report (2026-11-27):
 
 - Zero dropped input frames, overflow callbacks, underflow events/frames,
   recovery events, capture render errors and invalid output callbacks.
 - 2815 capture callbacks and 2812 output callbacks; maximum gaps
-  10.667 and 10.674 ms respectively.
-- Post-warmup FIFO mean/stddev 4991.077/203.313 frames, range
-  4565–5112; trend -1.723 frames/s.
+  10.667 and 10.675 ms respectively.
+- Post-warmup FIFO mean/stddev 5010.518/188.794 frames, range
+  4564–5112; trend -2.671 frames/s.
 - Adaptive correction mean/stddev 29.426/1.021 ppm, range
   27.693–31.225 ppm. Final reported correction 25.553 ppm.
 - No steady-state or latency guarantee follows from this short run.
   Startup silence is excluded from playback underflow accounting.
-- The previous 5.5.1 software/hardware baseline (31f6615) also passed;
-  FIFO mean/stddev 4993.524/201.256, trend -2.021 frames/s.
-  A stale local MacPorts gmake cache was resolved by regenerating CMake
-  with /usr/bin/make. The 600 s test on cb77b93 (5.4.14) also passed.
+- The previous 5.5.1 and 5.5.2 hardware regressions also passed.
+  Their FIFO mean/stddev were 4993.524/201.256 and
+  4991.077/203.313 frames respectively. The 600 s test on cb77b93
+  (5.4.14) also passed. Local CMake's stale MacPorts gmake cache was
+  resolved by regenerating CMake with /usr/bin/make.
 
-The independent multi-graph path was validated by deterministic tests;
-the hardware example remains a monograph regression test.
+All increments 5.5.1 through 5.5.5 have passed local software tests.
+The connected multi-graph path has been validated by deterministic
+software tests, not yet by a connected hardware example.
 
-## Latest software-validated increment (5.5.4)
+## Implemented architecture at the checkpoint
 
-- Code commit: [dd70036](https://github.com/klunk386/grafite/commit/dd70036098be4f0b073a06bfaeb7947b7cdc87f1).
-- Local Debug build and full CTest suite passed (27 registered tests),
-  as reported by the developer.
-- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46071107416)
-  completed successfully. 5.5.3 also passed local tests and CI.
-- No new hardware run required for the setup-only increments; the last
-  hardware baseline remains 5.5.2.
+- ExecutionDomain owns fixed membership of compiled graphs with one
+  shared sample timeline, domain-local typed graph IDs and qualified
+  audio port addresses. All member graphs share sample rate and maximum
+  block size.
+- Structural validation and deterministic Kahn topological ordering
+  reject invalid endpoints, incompatible channels, duplicate
+  destinations and cycles. Fan-out is supported.
+- The connected constructor compiles and installs the schedule and
+  caches graph-owned source/destination buffer views. Runtime steps
+  retain registration indices rather than CompiledGraph pointers.
+- Transfers copy the valid sample prefix before each destination graph
+  runs. The timeline advances once after all graphs. No extra block
+  latency or extra audio storage; no runtime structural lookup.
+- Routed inputs are exclusively supplied by the domain; writable
+  public lookup rejects them. Unrouted inputs retain clear/fill
+  semantics. Moves, reset, zero and variable blocks are covered by tests.
+- Engine and existing backend/adapter APIs remain unchanged.
+  The original monograph path remains supported.
 
-## Current increment (5.5.5)
+See ARCHITECTURE.md sections 5.1–5.4 for detailed contracts.
 
-Connected domain scheduling and same-block audio routing implemented,
-pending validation. See ARCHITECTURE.md section 5.4.
+## Next increment (5.5.6): explicit fan-in mixing
 
-- New three-argument ExecutionDomain constructor compiles and installs
-  a fixed schedule with cached source/destination buffer views.
-- Runtime steps hold registration indices, not CompiledGraph pointers.
-  Buffer storage remains graph-owned; no extra audio buffers.
-- Single-source routed inputs are exclusive to the domain. External
-  input lookup rejects them; every valid sample is copied before
-  destination processing. Fan-out works, fan-in remains rejected.
-- Shared setup compiler in core/detail avoids circular header
-  dependencies and preserves existing public validation/order functions.
-- New domain_audio_routing test; 28 total CTest targets expected.
-- Engine, graph compilation and hardware adapter APIs unchanged.
+Before editing, verify current develop HEAD and inspect the actual
+domain_io.hpp, domain_connections.hpp, domain_execution_plan.hpp,
+detail/domain_plan_compiler.hpp, execution_domain.hpp, audio_buffer.hpp
+and relevant tests. Review the existing DSP mixer for consistency.
 
-Acceptance: complete Debug CMake build and CTest; repeat 30 s CoreAudio
-Engine loopback as monograph regression. Connected-domain tests exercise
-reverse registration order, current-block stereo transfer, fan-out,
-silence, variable/zero blocks, moves/reset and invalid configurations.
-No connected hardware example yet. Next (5.5.6): explicit fan-in mixing
-semantics, followed by multigraph end-to-end hardware validation (5.5.7).
-Consider a fresh development chat after recording validation; all current
-context is in the repository documentation.
+Define explicit mixing semantics before implementation. In particular,
+distinguish intentional multiple sources from duplicate edges,
+preserve existing single-source routing and exclusive internally
+routed inputs, require compatible channel counts, and ensure the
+destination's valid region is initialized once per block before
+accumulation. Specify deterministic accumulation order, gain/clipping
+policy, and the behavior of silence, variable and zero blocks. These
+are design items to resolve, not an already approved new API.
+Keep setup and processing separate; do not introduce runtime allocation,
+locking, structural lookup, extra block latency or new threads.
+
+Add focused tests for fan-in, fan-out combined with fan-in, numerical
+results, descriptor permutations, cycles, zero/variable blocks, move
+and reset, and unchanged single-source behavior. Run full Debug CTest
+and the existing monograph hardware regression after runtime changes.
+
+Then (5.5.7) implement and validate a connected-domain end-to-end
+hardware example through the existing AudioProcessor boundary.
+Do not start that increment before 5.5.6 validation.
+
+This checkpoint is suitable for resuming in a fresh development chat.
+Use the repository docs and actual current files as the source of truth;
+continue incremental commits to develop and local validation after each.
 
 ## Known technical debt (not immediate blockers)
 

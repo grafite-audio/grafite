@@ -3,7 +3,8 @@
 **Status:** accepted architectural direction and first ExecutionDomain
 contract; monograph software/hardware validated. Multi-graph ownership
 validated; declarative connection validation and topological order
-compilation validated; same-block routing implemented, pending tests.  
+compilation and same-block routing validated by software tests;
+monograph hardware regression passed. Connected hardware validation pending.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
