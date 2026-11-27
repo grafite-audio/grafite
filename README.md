@@ -470,9 +470,9 @@ for the validated code revision and test scope.
 
 The single-graph ExecutionDomain is software- and hardware-validated.
 Fixed membership of independent graphs on a shared timeline is validated.
-Declarative audio connection validation is validated. Deterministic
-topological order compilation is implemented, pending tests; connections
-are not yet executable (see [checkpoint](docs/STATUS.md)).
+Declarative audio connection validation and topological order compilation
+are validated. Same-block connected-domain routing is implemented, pending
+validation; fan-in mixing is not yet supported (see [checkpoint](docs/STATUS.md)).
 
 Not yet implemented: ALSA, JACK, multi-graph scheduling,
 composite-node execution, Python bindings, and GUI/control APIs.
@@ -535,8 +535,8 @@ not physical audio-device compatibility or measured real-time latency.
 Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
-are established. The current priority is validation of topological order
-compilation, followed by installed scheduling and same-block routing. ALSA and further
+are established. The current priority is validation of installed scheduling
+and same-block routing, followed by explicit mixing. ALSA and further
 DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 
 Composite nodes, larger DSP libraries, and Python bindings remain design

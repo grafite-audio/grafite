@@ -16,10 +16,9 @@
 #ifndef GRAFITE_CORE_DOMAIN_CONNECTIONS_HPP
 #define GRAFITE_CORE_DOMAIN_CONNECTIONS_HPP
 
-#include <algorithm>
-#include <cstddef>
 #include <span>
-#include <stdexcept>
+
+#include "grafite/core/detail/domain_plan_compiler.hpp"
 
 #include "grafite/core/domain_io.hpp"
 #include "grafite/core/execution_domain.hpp"
@@ -44,62 +43,12 @@ inline void validate_domain_audio_connections(
     std::span<const DomainAudioConnection> connections
 )
 {
-    const auto port_channels = [](
-        const CompiledGraph& graph,
-        GraphPortId id,
-        GraphPortDirection direction
-    ) -> ChannelCount {
-        const auto& ports = graph.audio_ports();
-        const auto found = std::find_if(
-            ports.begin(), ports.end(),
-            [id, direction](const GraphAudioPort& port) {
-                return port.id == id && port.direction == direction;
-            }
-        );
-        if (found == ports.end()) {
-            throw std::invalid_argument(
-                "Unknown or incorrectly directed domain audio port"
-            );
-        }
-        return found->channels;
-    };
-
-    for (std::size_t i = 0; i < connections.size(); ++i) {
-        const auto& connection = connections[i];
-        const auto& source = connection.source;
-        const auto& destination = connection.destination;
-
-        const auto& source_graph = domain.graph(source.graph);
-        const auto& destination_graph = domain.graph(destination.graph);
-        if (source.graph.value == destination.graph.value) {
-            throw std::invalid_argument(
-                "Domain audio connection must cross graph boundaries"
-            );
-        }
-
-        const auto source_channels = port_channels(
-            source_graph, source.port.value, GraphPortDirection::output
-        );
-        const auto destination_channels = port_channels(
-            destination_graph, destination.port.value,
-            GraphPortDirection::input
-        );
-        if (source_channels != destination_channels) {
-            throw std::invalid_argument(
-                "Incompatible domain audio connection channel counts"
-            );
-        }
-
-        for (std::size_t j = 0; j < i; ++j) {
-            const auto& previous = connections[j].destination;
-            if (previous.graph.value == destination.graph.value &&
-                previous.port.value == destination.port.value) {
-                throw std::invalid_argument(
-                    "Domain audio input already has a source"
-                );
-            }
-        }
-    }
+    detail::validate_domain_connections(
+        [&domain](DomainGraphId id) -> const CompiledGraph& {
+            return domain.graph(id);
+        },
+        connections
+    );
 }
 
 }  // namespace grafite

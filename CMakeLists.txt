@@ -229,6 +229,22 @@ if(GRAFITE_BUILD_TESTS)
     )
 
     add_executable(
+        test_domain_audio_routing
+        tests/core/test_domain_audio_routing.cpp
+    )
+
+    target_link_libraries(
+        test_domain_audio_routing
+        PRIVATE
+            grafite_core
+    )
+
+    add_test(
+        NAME domain_audio_routing
+        COMMAND test_domain_audio_routing
+    )
+
+    add_executable(
         test_graph_io
         tests/core/test_graph_io.cpp
     )

@@ -16,11 +16,7 @@
 #ifndef GRAFITE_CORE_DOMAIN_EXECUTION_PLAN_HPP
 #define GRAFITE_CORE_DOMAIN_EXECUTION_PLAN_HPP
 
-#include <cstddef>
-#include <functional>
-#include <queue>
 #include <span>
-#include <stdexcept>
 #include <vector>
 
 #include "grafite/core/domain_connections.hpp"
@@ -45,59 +41,13 @@ inline std::vector<DomainGraphId> compile_domain_execution_order(
     std::span<const DomainAudioConnection> connections
 )
 {
-    validate_domain_audio_connections(domain, connections);
-
-    const auto count = domain.graph_count();
-    std::vector<std::vector<std::size_t>> successors(count);
-    std::vector<std::size_t> indegree(count, 0);
-
-    for (const auto& connection : connections) {
-        const auto source = static_cast<std::size_t>(
-            connection.source.graph.value - 1
-        );
-        const auto destination = static_cast<std::size_t>(
-            connection.destination.graph.value - 1
-        );
-        successors[source].push_back(destination);
-        ++indegree[destination];
-    }
-
-    std::priority_queue<
-        std::size_t,
-        std::vector<std::size_t>,
-        std::greater<std::size_t>
-    > ready;
-
-    for (std::size_t index = 0; index < count; ++index) {
-        if (indegree[index] == 0) {
-            ready.push(index);
-        }
-    }
-
-    std::vector<DomainGraphId> order;
-    order.reserve(count);
-
-    while (!ready.empty()) {
-        const auto current = ready.top();
-        ready.pop();
-        order.push_back(DomainGraphId{
-            static_cast<std::uint64_t>(current) + 1
-        });
-
-        for (const auto destination : successors[current]) {
-            if (--indegree[destination] == 0) {
-                ready.push(destination);
-            }
-        }
-    }
-
-    if (order.size() != count) {
-        throw std::invalid_argument(
-            "Cycle in execution domain graph dependencies"
-        );
-    }
-
-    return order;
+    return detail::compile_domain_order(
+        domain.graph_count(),
+        [&domain](DomainGraphId id) -> const CompiledGraph& {
+            return domain.graph(id);
+        },
+        connections
+    );
 }
 
 }  // namespace grafite

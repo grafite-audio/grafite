@@ -37,37 +37,41 @@ Hardware report (2026-11-27):
 The independent multi-graph path was validated by deterministic tests;
 the hardware example remains a monograph regression test.
 
-## Latest software-validated increment (5.5.3)
+## Latest software-validated increment (5.5.4)
 
-- Code commit: [1d2f643](https://github.com/klunk386/grafite/commit/1d2f6433340d2a733987ea7784d11bf45d1ddf95).
-- Local Debug build and full CTest suite passed (26 registered tests),
+- Code commit: [dd70036](https://github.com/klunk386/grafite/commit/dd70036098be4f0b073a06bfaeb7947b7cdc87f1).
+- Local Debug build and full CTest suite passed (27 registered tests),
   as reported by the developer.
-- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46070430712)
-  completed successfully.
-- No new hardware run required for the metadata-only change. The
-  hardware-validated baseline above remains applicable to the unchanged
-  processing path.
+- [GitHub CI](https://github.com/klunk386/grafite/actions/runs/46071107416)
+  completed successfully. 5.5.3 also passed local tests and CI.
+- No new hardware run required for the setup-only increments; the last
+  hardware baseline remains 5.5.2.
 
-## Current increment (5.5.4)
+## Current increment (5.5.5)
 
-Topological execution-order compilation is implemented, pending tests.
+Connected domain scheduling and same-block audio routing implemented,
+pending validation. See ARCHITECTURE.md section 5.4.
 
-- domain_execution_plan.hpp exposes compile_domain_execution_order().
-- Reuses structural connection validation, then applies Kahn's
-  algorithm with a minimum-ID ready queue. Includes isolated members
-  and counts parallel port edges consistently.
-- Rejects cycles at setup, returns every member ID once, preserves
-  registration IDs and yields the same order for permutations of
-  connection descriptors.
-- New domain_execution_plan CTest target; 27 total expected.
-- The returned order is not installed into ExecutionDomain yet. No
-  runtime scheduling, graph ownership, DSP or audio transfer changes.
+- New three-argument ExecutionDomain constructor compiles and installs
+  a fixed schedule with cached source/destination buffer views.
+- Runtime steps hold registration indices, not CompiledGraph pointers.
+  Buffer storage remains graph-owned; no extra audio buffers.
+- Single-source routed inputs are exclusive to the domain. External
+  input lookup rejects them; every valid sample is copied before
+  destination processing. Fan-out works, fan-in remains rejected.
+- Shared setup compiler in core/detail avoids circular header
+  dependencies and preserves existing public validation/order functions.
+- New domain_audio_routing test; 28 total CTest targets expected.
+- Engine, graph compilation and hardware adapter APIs unchanged.
 
-Acceptance: complete Debug CMake build and CTest. No new hardware run
-required for this setup-only change. Next (5.5.5) bind a validated
-schedule and cached audio views to the owning domain at construction,
-define routed-input semantics and transfer samples within the block.
-Validate actual DSP order and audio results before proceeding to mixing.
+Acceptance: complete Debug CMake build and CTest; repeat 30 s CoreAudio
+Engine loopback as monograph regression. Connected-domain tests exercise
+reverse registration order, current-block stereo transfer, fan-out,
+silence, variable/zero blocks, moves/reset and invalid configurations.
+No connected hardware example yet. Next (5.5.6): explicit fan-in mixing
+semantics, followed by multigraph end-to-end hardware validation (5.5.7).
+Consider a fresh development chat after recording validation; all current
+context is in the repository documentation.
 
 ## Known technical debt (not immediate blockers)
 

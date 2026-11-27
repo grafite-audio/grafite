@@ -27,11 +27,11 @@ next step belong in [STATUS.md](STATUS.md).
    qualified port lookup and common timeline for independent graphs.
    See ARCHITECTURE.md section 5.1.
 3. Completed declarative audio connections and local structural checks
-   (5.5.3, ARCHITECTURE.md section 5.2). Validate deterministic
-   topological order compilation and cycle rejection (5.5.4, section 5.3).
-4. Validate same-block routing, branching, explicit mixing and downstream
-   consumption. Reject unsupported cycles and incompatible configurations.
-   Use deterministic offline tests first, then native loopback validation.
+   (5.5.3, ARCHITECTURE.md section 5.2) and deterministic topological
+   order compilation and cycle rejection (5.5.4, section 5.3).
+4. Validate installed same-block routing and fan-out (5.5.5, section 5.4).
+   Then implement explicit fan-in mixing (5.5.6) and validate a connected
+   multi-graph native loopback (5.5.7).
 
 Do not work on unrelated resampler tuning or new application DSP features
 until the initial domain refactoring is validated.

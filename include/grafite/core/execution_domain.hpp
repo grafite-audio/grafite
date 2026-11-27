@@ -16,29 +16,33 @@
 #ifndef GRAFITE_CORE_EXECUTION_DOMAIN_HPP
 #define GRAFITE_CORE_EXECUTION_DOMAIN_HPP
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "grafite/core/compiled_graph.hpp"
+#include "grafite/core/detail/domain_plan_compiler.hpp"
 #include "grafite/core/domain_io.hpp"
 #include "grafite/core/types.hpp"
 
 namespace grafite {
 
-/// Executes independent compiled graphs on a shared sample timeline.
+/// Executes compiled graphs on a shared sample timeline.
 ///
-/// Graph membership is fixed at construction. All graphs share the sample
-/// rate and maximum block size; event capacities may differ. Graphs run
-/// serially in registration order. External drivers supply the block size
-/// and invoke process(). The domain creates no threads or inter-graph
-/// connections.
+/// Membership and optional audio connections are fixed at construction.
+/// All graphs share sample rate and maximum block size; event capacities
+/// may differ. Connected graphs execute in compiled topological order,
+/// otherwise in registration order. The domain creates no threads.
+/// Routed inputs have one internal source and are not external inputs.
 ///
 /// Real-time execution contract:
 /// - Construct the domain and resolve external audio buffer views before
-///   starting the audio callback.
+///   starting the audio callback. Do not write to routed inputs, even via
+///   views cached before transferring graph ownership.
 /// - For each block, clear external inputs (unless every sample will be
 ///   written), fill the first frames samples of each input channel, call
 ///   process(frames), and read the first frames output samples.
@@ -82,6 +86,49 @@ public:
                     "Incompatible execution domain graph specification"
                 );
             }
+        }
+    }
+
+    /// Constructs a fixed domain with validated same-block audio routes.
+    ///
+    /// The descriptors are consumed during setup, not retained by reference.
+    /// Throws for incompatible graphs, invalid routes or cyclic topology.
+    /// Graph ownership transfers even if construction fails.
+    ExecutionDomain(
+        CompiledGraph primary,
+        std::vector<CompiledGraph> additional,
+        std::span<const DomainAudioConnection> connections
+    )
+        : ExecutionDomain(std::move(primary), std::move(additional))
+    {
+        if (connections.empty()) {
+            return;
+        }
+
+        const auto order = detail::compile_domain_order(
+            graph_count(),
+            [this](DomainGraphId id) -> const CompiledGraph& {
+                return graph(id);
+            },
+            connections
+        );
+        runtime_plan_.reserve(order.size());
+        for (const auto id : order) {
+            const auto index = graph_index(id);
+            RuntimeStep step{index, {}};
+            for (const auto& connection : connections) {
+                if (connection.destination.graph.value != id.value) {
+                    continue;
+                }
+                step.inputs.push_back(AudioTransfer{
+                    connection.destination.port,
+                    qualified_audio_output_buffer(connection.source),
+                    graph_at(index).audio_input_buffer(
+                        connection.destination.port
+                    )
+                });
+            }
+            runtime_plan_.push_back(std::move(step));
         }
     }
 
@@ -129,15 +176,18 @@ public:
     }
 
     /// Resolves a qualified writable input view at setup.
-    /// Throws std::invalid_argument for an unknown graph or port.
+    /// Throws std::invalid_argument for an unknown graph or port, or a
+    /// routed input (which is exclusively supplied by the domain).
     [[nodiscard]]
     AudioBufferView qualified_audio_input_buffer(
         DomainAudioInputAddress address
     )
     {
         const auto index = graph_index(address.graph);
-        auto& member = index == 0 ? graph_ : additional_graphs_[index - 1];
-        return member.audio_input_buffer(address.port);
+        if (is_routed_input(index, address.port)) {
+            throw std::invalid_argument("Domain audio input is routed");
+        }
+        return graph_at(index).audio_input_buffer(address.port);
     }
 
     /// Resolves a qualified read-only output view at setup.
@@ -157,11 +207,11 @@ public:
     /// process() calls while the ExecutionDomain owns that storage. Clear inputs
     /// before filling each block; only the first frames samples of each
     /// channel are consumed by process(frames).
-    /// Throws std::invalid_argument for an unknown input identifier.
+    /// Throws std::invalid_argument for an unknown or routed input.
     [[nodiscard]]
     AudioBufferView audio_input_buffer(GraphAudioInputId id)
     {
-        return graph_.audio_input_buffer(id);
+        return qualified_audio_input_buffer({primary_domain_graph_id, id});
     }
 
     /// Returns a read-only view of a primary graph audio output.
@@ -207,13 +257,26 @@ public:
             return;
         }
 
-        graph_.process(
-            frames,
-            frame_position_
-        );
-
-        for (auto& member : additional_graphs_) {
-            member.process(frames, frame_position_);
+        if (runtime_plan_.empty()) {
+            graph_.process(frames, frame_position_);
+            for (auto& member : additional_graphs_) {
+                member.process(frames, frame_position_);
+            }
+        } else {
+            for (const auto& step : runtime_plan_) {
+                for (const auto& transfer : step.inputs) {
+                    for (ChannelCount ch = 0;
+                         ch < transfer.source.channels(); ++ch) {
+                        std::copy_n(
+                            transfer.source.channel(ch), frames,
+                            transfer.destination.channel(ch)
+                        );
+                    }
+                }
+                graph_at(step.graph_index).process(
+                    frames, frame_position_
+                );
+            }
         }
 
         frame_position_ += frames;
@@ -232,6 +295,44 @@ public:
     }
 
 private:
+    struct AudioTransfer {
+        GraphAudioInputId port;
+        ConstAudioBufferView source;
+        AudioBufferView destination;
+    };
+
+    struct RuntimeStep {
+        std::size_t graph_index;
+        std::vector<AudioTransfer> inputs;
+    };
+
+    /// Access by a prevalidated registration index, including on the RT path.
+    [[nodiscard]]
+    CompiledGraph& graph_at(std::size_t index) noexcept
+    {
+        return index == 0 ? graph_ : additional_graphs_[index - 1];
+    }
+
+    /// Setup-only check; routed input views must not be handed to drivers.
+    [[nodiscard]]
+    bool is_routed_input(
+        std::size_t index,
+        GraphAudioInputId port
+    ) const noexcept
+    {
+        for (const auto& step : runtime_plan_) {
+            if (step.graph_index == index) {
+                for (const auto& transfer : step.inputs) {
+                    if (transfer.port.value == port.value) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
     /// Resolves a domain-local ID to a registration index (setup only).
     [[nodiscard]]
     std::size_t graph_index(DomainGraphId id) const
@@ -244,6 +345,7 @@ private:
 
     CompiledGraph graph_;
     std::vector<CompiledGraph> additional_graphs_;
+    std::vector<RuntimeStep> runtime_plan_;
     FrameIndex frame_position_ = 0;
 };
 

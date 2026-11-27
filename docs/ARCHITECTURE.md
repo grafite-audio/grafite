@@ -2,8 +2,8 @@
 
 **Status:** accepted architectural direction and first ExecutionDomain
 contract; monograph software/hardware validated. Multi-graph ownership
-validated; declarative connection validation validated; topological
-order compilation implemented, pending tests.  
+validated; declarative connection validation and topological order
+compilation validated; same-block routing implemented, pending tests.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-27.
 
@@ -281,11 +281,12 @@ uses read-only CompiledGraph::audio_ports() metadata and verifies:
 
 Unconnected output ports may supply silence. Empty connection sets are
 valid. Failure throws std::invalid_argument without changing the domain.
-No descriptor or buffer binding is retained. The validator does not
+No descriptor or buffer binding is retained by this standalone validator.
+The validator does not
 check multi-graph cycles: this is the responsibility of the
 topological order compiler described below. Passing local checks does not make a set
-executable, and no public API installs such a set at this stage.
-No processing, graph ownership or timeline semantics change.
+executable. The connected constructor described in section 5.4 performs
+both structural and cycle checks before installing its plan.
 
 Explicit mixing is deferred. Initially reject multiple sources to one
 destination rather than define accidental overwrite or summation
@@ -312,11 +313,51 @@ validator. IDs do not change when a different order is compiled.
 All allocations, validation and sorting occur during non-real-time
 setup. The result is a vector of domain-local graph IDs, not an installed
 runtime plan or a portable identifier set. It contains no graph pointers
-or buffer views and does not change processing state. The existing
-ExecutionDomain still processes in registration order. This increment
-does not activate scheduling independently of sample routing: the next
-increment must bind the validated order and transfer operations together
-so an apparently connected domain cannot process without its routes.
+or buffer views and does not change processing state. The standalone compiler does not install its result. The connected
+constructor binds order and transfer operations together (section 5.4).
+
+### 5.4 Installed execution plan and same-block routing (5.5.5)
+
+The connected ExecutionDomain constructor accepts a primary CompiledGraph,
+a vector of additional CompiledGraphs and a span of DomainAudioConnection.
+It transfers graph ownership, validates compatible specs, compiles the
+topological order and resolves all source/destination audio buffer views
+before returning. Failure destroys the transferred graphs; no partially
+configured domain escapes. The descriptor span need not outlive setup.
+The public standalone validators remain available; their implementation
+is shared via core/detail/domain_plan_compiler.hpp to avoid cyclic
+header dependencies.
+
+The runtime plan is a vector of steps in topological order, each holding
+a validated registration index and its incoming audio transfers. Each
+transfer caches a read-only source view and writable destination view.
+For each nonzero block:
+
+1. The caller clears inputs and fills only externally supplied inputs.
+2. Before each graph executes, copy exactly frames samples per channel
+   from every incoming source into its destination buffer.
+3. Execute the graph at the shared starting frame position.
+4. Advance the domain timeline once, after all graphs.
+
+An input with an internal route has one exclusive source. Public writable
+input lookup (qualified or primary) rejects routed inputs. Callers must
+not write such inputs via views obtained before graph ownership transfer.
+No external contribution is mixed into a routed input in this increment.
+The transfer overwrites the valid prefix, including silence, on every
+block; it does not depend on the caller clearing the routed destination.
+Unrouted inputs retain the existing clear/fill contract. Fan-out is
+allowed; multiple sources to one input remain rejected. No implicit
+channel conversion, gain, clipping, additional sample buffer or block
+delay is introduced.
+
+Cached views refer to graph-owned allocations and survive supported
+domain moves and reset. Graph objects themselves can move, so steps
+store registration indices rather than object addresses. No descriptor
+lookup, allocation, sorting, exception or dynamic topology change occurs
+in process(). The no-connection path retains registration-order
+execution and does not allocate a plan. The single-graph constructor
+remains noexcept. Engine still exposes the original single-graph API;
+hardware integration of connected domains is deferred.
 
 ## 6. Platform and application architecture
 
