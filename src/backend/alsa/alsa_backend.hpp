@@ -16,66 +16,7 @@
 #ifndef GRAFITE_ALSA_BACKEND_HPP
 #define GRAFITE_ALSA_BACKEND_HPP
 
-#include <alsa/asoundlib.h>
-
-#include <string>
-#include <vector>
-
-namespace grafite::io::alsa {
-
-enum class Direction { playback, capture };
-enum class Format { float32, signed16 };
-
-/// ALSA PCM name hint; an unspecified direction advertises both.
-struct DeviceHint {
-    std::string name;
-    std::string description;
-    bool playback;
-    bool capture;
-};
-
-/// Discover configured PCM names (including software/plugin devices).
-/// Hints are not a guarantee of availability or supported parameters.
-[[nodiscard]] std::vector<DeviceHint> discover_devices();
-
-/// Requested PCM configuration. Rate and sizes may be negotiated nearby;
-/// channels, sample format and interleaved access are exact requirements.
-struct PcmConfig {
-    std::string device = "default";
-    Direction direction = Direction::playback;
-    Format format = Format::float32;
-    unsigned int sample_rate = 48000;
-    unsigned int channels = 2;
-    snd_pcm_uframes_t period_frames = 512;
-    snd_pcm_uframes_t buffer_frames = 2048;
-};
-
-/// Control-side PCM ownership and hardware parameter negotiation.
-/// Streaming is managed by a separate owner; no public PCM handle.
-/// Construction may throw. Destruction closes the PCM without throwing.
-/// The applied configuration describes the PCM endpoint, not necessarily
-/// the physical hardware behind a plugin such as "default" or "plug".
-class AlsaPcm final {
-public:
-    explicit AlsaPcm(const PcmConfig& requested);
-    ~AlsaPcm() noexcept;
-
-    AlsaPcm(const AlsaPcm&) = delete;
-    AlsaPcm& operator=(const AlsaPcm&) = delete;
-
-    [[nodiscard]] const PcmConfig& config() const noexcept
-    {
-        return config_;
-    }
-
-private:
-    friend class AlsaPlayback;
-    friend class AlsaCapture;
-
-    PcmConfig config_;
-    snd_pcm_t* pcm_ = nullptr;
-};
-
-}  // namespace grafite::io::alsa
+// Compatibility include; new code should use the public backend path.
+#include "grafite/backend/alsa/alsa_backend.hpp"
 
 #endif  // GRAFITE_ALSA_BACKEND_HPP

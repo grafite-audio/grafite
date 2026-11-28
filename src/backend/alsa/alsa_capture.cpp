@@ -13,7 +13,7 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include "alsa_capture.hpp"
+#include "grafite/backend/alsa/alsa_capture.hpp"
 
 #include <algorithm>
 #include <cerrno>

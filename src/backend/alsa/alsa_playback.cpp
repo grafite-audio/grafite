@@ -13,7 +13,7 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include "alsa_playback.hpp"
+#include "grafite/backend/alsa/alsa_playback.hpp"
 
 #include <algorithm>
 #include <array>

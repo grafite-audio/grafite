@@ -13,8 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include "alsa_capture.hpp"
-#include "alsa_playback.hpp"
+#include "grafite/backend/alsa/alsa_capture.hpp"
+#include "grafite/backend/alsa/alsa_playback.hpp"
 #include "multigraph_loopback_processor.hpp"
 #include "output_level_processor.hpp"
 

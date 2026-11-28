@@ -447,6 +447,37 @@ native streaming lifecycle. No abstract AudioBackend base or generic
 device-ID scheme is introduced yet. A common configuration descriptor
 does not imply interchangeable start/stop semantics.
 
+#### 5.7.1 Header organization and lifecycle details
+
+Portable contracts, adapters, FIFO, routing, SRC and WAV utilities
+remain in include/grafite/io. Concrete public backend declarations
+are organized under include/grafite/backend/{coreaudio,alsa,file}.
+Native ALSA implementation files remain under src/backend/alsa;
+CoreAudio and file drivers remain header-defined for now. Namespaces,
+class names, signatures, CMake targets and optional platform dependencies
+are unchanged. Legacy CoreAudio/file io headers and bare ALSA headers
+forward to the canonical public headers. The existing ALSA target still
+exports its source include directory for compatibility. No install or
+export contract is introduced here. The unused generic backend stubs
+are not part of an implemented abstraction.
+
+CoreAudio start/stop are control-thread operations; a successful stop
+quiesces callbacks, not a drain promise. Repeated start while running
+and stop while stopped are no-ops; an existing unit can be restarted.
+Its diagnostic counters are cumulative over the object's lifetime.
+ALSA capture/playback are finite one-shot objects; wait joins a
+started worker without cancellation, stop requests cancellation and
+joins, and stop before start makes subsequent start invalid. Neither
+wait nor the transfer_finished flag is a general running-state API.
+Inspect full diagnostics only after join; playback can drain on
+natural completion, while cancellation discards queued audio.
+FileAudioBackend runs synchronously to EOF using its reader state;
+no native lifecycle or general rewind/restart contract is implied.
+
+These semantics are documented, not newly unified. A future native
+stream lifecycle API should be driven by continuous ALSA streaming,
+actual application requirements and explicit error/recovery contracts.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

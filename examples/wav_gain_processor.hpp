@@ -28,7 +28,7 @@
 #include "grafite/core/engine.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
-#include "grafite/io/file_audio_backend.hpp"
+#include "grafite/backend/file/file_audio_backend.hpp"
 
 namespace grafite::examples {
 

@@ -335,7 +335,7 @@ Direct hardware access, independent devices, unequal-rate ALSA
 validation, S16/indefinite streaming and latency measurement remain
 open; they are not prerequisites for this experimental checkpoint.
 
-### 5.6.7a Common client stream description (implemented; validation pending)
+### 5.6.7a Common client stream description (validated 2026-11-28)
 
 Add portable io::AudioStreamSpec and stream_spec() accessors to both
 CoreAudio endpoints, both ALSA endpoints and the offline file backend.
@@ -348,8 +348,42 @@ print the description. Add structural validity tests and ALSA accessor
 assertions. Expected CTest totals: 35 on Linux with ALSA and examples,
 30 on macOS. Run short hardware loopback regressions on both platforms.
 No common virtual lifecycle abstraction or source relocation in this
-increment. Review public header layout, lifecycle differences and
-parameter configurability after this checkpoint.
+increment.
+
+Code commit 8044eb5ec52671ca20c281b6c4a9a7b239a27190.
+CI run 46160948774 passed. Developer confirmed build and all local
+CTest tests passed on Linux Mint and macOS (full CTest logs not
+supplied). Both 30-second adaptive multigraph regression runs
+completed without PCM/render errors, XRUNs where reported, FIFO
+drops/underflows/recoveries or nonfinite samples. Linux processed,
+wrote and advanced exactly 1,440,000 frames; FIFO mean/stddev
+7627.349/264.321, mean correction -175.232 ppm, output RMS 0.0139489
+from pre-DSP RMS 0.139489 at gain 0.1. macOS final output requests
+and domain timeline both 1,323,706 frames, FIFO mean/stddev
+4980.574/212.182, correction mean +29.426 ppm, max capture/output
+callback gaps 10.667/10.674 ms, output RMS/peak 0.001218681/0.02214151.
+The earlier running output snapshot was 1,323,236 frames, distinct
+from the final count. These are numeric regressions; separate
+listening feedback for these runs was not supplied.
+
+### 5.6.7b Public backend headers and lifecycle review (implemented; validation pending)
+
+Canonical concrete backend headers now live under
+include/grafite/backend/{coreaudio,alsa,file}. The six old headers
+are compatibility forwarders. Native ALSA source files and the
+native loopback examples use canonical includes; WAV gain helper
+uses the new file backend path. Existing namespaces, constructors,
+CMake targets and platform gating are unchanged; old ALSA include
+directory remains available. No lifecycle, PCM transfer or DSP
+algorithm changes. Architecture section 5.7.1 documents current
+start/stop/wait and diagnostic access semantics; no shared virtual
+base or premature state machine. Existing native examples/tests
+exercise old and new include paths. Expected CTest totals unchanged
+(35 Linux with ALSA, 30 macOS). Build and run both platforms,
+then short native loopback regressions. Next: configurable endpoint,
+FIFO and PCM settings, then controlled latency characterization.
+Indefinite ALSA streaming, install/export targets and independent
+physical clock validation remain open.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

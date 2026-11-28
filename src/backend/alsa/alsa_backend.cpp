@@ -13,7 +13,7 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include "alsa_backend.hpp"
+#include "grafite/backend/alsa/alsa_backend.hpp"
 
 #include <cstdlib>
 #include <memory>
