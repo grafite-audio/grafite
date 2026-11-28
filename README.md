@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/klunk386/grafite/actions/workflows/ci.yml">
-    <img src="https://github.com/klunk386/grafite/actions/workflows/ci.yml/badge.svg?branch=develop"
+  <a href="https://github.com/grafite-audio/grafite/actions/workflows/ci.yml">
+    <img src="https://github.com/grafite-audio/grafite/actions/workflows/ci.yml/badge.svg?branch=develop"
          alt="C++ CI (develop)">
   </a>
   <a href="LICENSE">
@@ -79,6 +79,7 @@ and synchronized on a common sample timeline.
 ## Contents
 
 - [Development documentation](#development-documentation)
+- [Project organization](#project-organization)
 - [Design philosophy](#design-philosophy)
 - [Audio and event processing](#audio-and-event-processing)
 - [Processing model](#processing-model)
@@ -101,6 +102,18 @@ and synchronized on a common sample timeline.
 - [Development roadmap](docs/ROADMAP.md)
 - [Workflow and coding conventions](docs/DEVELOPMENT.md)
 - [Current development checkpoint](docs/STATUS.md)
+
+## Project organization
+
+[GRAFITE Audio](https://github.com/grafite-audio) is the home of the
+GRAFITE open-source ecosystem. This repository remains the unified
+development repository for the core framework while its interfaces
+mature. The long-term goal is an independently installable libgrafite
+and separate packages for applications, the optional daemon, bindings
+and specialized modules where justified. The portable core and native
+backend implementations remain together, with optional build targets.
+See [architecture](docs/ARCHITECTURE.md) for the modularity and packaging
+direction.
 
 ## Design philosophy
 
@@ -525,7 +538,7 @@ tests and examples. Relevant configuration switches are:
 - `GRAFITE_BUILD_COREAUDIO` (default `ON`, effective only on macOS
   when examples are enabled).
 
-The [C++ CI workflow](https://github.com/klunk386/grafite/actions/workflows/ci.yml)
+The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
 runs for pushes to `develop` and pull requests targeting `develop` or
 `main`. It compiles the core, tests, and examples on Ubuntu/GCC,
 Ubuntu/Clang, and macOS/Apple Clang, then runs deterministic CTest
@@ -539,8 +552,8 @@ not physical audio-device compatibility or measured real-time latency.
 Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
-are established. The remaining execution-domain check is acoustic listening. ALSA and further
-DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
+are established. The remaining execution-domain check is acoustic
+listening. ALSA and further DSP, MIDI and control capabilities follow. See the [detailed roadmap](docs/ROADMAP.md).
 
 Composite nodes, larger DSP libraries, and Python bindings remain design
 goals rather than completed features.

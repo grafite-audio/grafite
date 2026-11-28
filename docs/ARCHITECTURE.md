@@ -7,7 +7,7 @@ compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
 Connected hardware runtime tests passed; acoustic listening check pending.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
-**Updated:** 2026-11-27.
+**Updated:** 2026-11-28.
 
 See [roadmap](ROADMAP.md), [development workflow](DEVELOPMENT.md) and
 [current checkpoint](STATUS.md).
@@ -448,6 +448,41 @@ serialization, sandboxing and binary compatibility are not specified yet.
 Hierarchy (composite nodes/subgraphs) complements multi-graph scheduling;
 the former concerns composition and encapsulation, the latter execution
 and routing between logical graphs.
+
+### 6.1 Repository and package evolution
+
+The project is hosted by the GRAFITE Audio GitHub organization
+(`grafite-audio`). GRAFITE remains the project name, `grafite` the
+core repository and C++ namespace, and libgrafite the library name.
+
+Keep a unified development repository while public interfaces and
+cross-component contracts are changing rapidly. Repository boundaries
+must follow architectural and distribution boundaries, not precede
+them. The library must remain independently usable without the daemon,
+GUI, Python bindings, or application-specific dependencies.
+
+The intended distribution retains core types, runtime, general-purpose
+DSP nodes, audio/event I/O and optional native backends in the core
+repository. Use optional build targets rather than one repository per
+backend. Before extracting dependent packages, establish installable
+headers/library targets, exported CMake package configuration, tested
+external consumption, and a documented compatibility/versioning policy.
+Do not promise a stable ABI before the relevant contracts mature.
+
+The daemon (`grafited`), CLI, standalone instruments and effects,
+graph editors, language bindings and specialist DSP modules may
+eventually have independent repositories under the same organization.
+Names and extraction order beyond the core are provisional.
+Dependencies should point toward the library or an appropriate shared
+control contract; the library must not depend on these consumers.
+Use a shared control model for embedded and remote operation.
+Keep repository releases and package versions independent where useful,
+with explicit compatible dependency versions and integration tests.
+A multi-repository workspace or optional superbuild can support
+coordinated development without requiring Git submodules.
+
+No source split, build-target renaming or new application repository
+is required for the current milestone.
 
 ## 7. Open decisions
 

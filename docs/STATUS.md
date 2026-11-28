@@ -1,12 +1,12 @@
 # Development checkpoint
 
-Updated: 2026-11-27.
+Updated: 2026-11-28.
 
 ## Last validated runtime baseline (5.5.7)
 
 | Item | Value |
 | --- | --- |
-| Repository | klunk386/grafite |
+| Repository | grafite-audio/grafite |
 | Development branch | develop |
 | Code commit | a85aff3d09abeef7b95c765e2237b1a32a4fbf8d |
 | CMake project version | 0.1.0 |
@@ -15,8 +15,8 @@ Updated: 2026-11-27.
 | Hardware runtime | 30 s monograph, 30 s and 600 s connected four-graph adaptive CoreAudio loopbacks successful |
 | Acoustic listening check | Pending; headphones/speakers unavailable during tests |
 
-[Baseline commit](https://github.com/klunk386/grafite/commit/a85aff3d09abeef7b95c765e2237b1a32a4fbf8d) ·
-[CI run](https://github.com/klunk386/grafite/actions/runs/46073334183)
+[Baseline commit](https://github.com/grafite-audio/grafite/commit/a85aff3d09abeef7b95c765e2237b1a32a4fbf8d) ·
+[CI run](https://github.com/grafite-audio/grafite/actions/runs/46073334183)
 
 Hardware report (2026-11-27):
 
@@ -54,6 +54,22 @@ was resolved by regenerating CMake with /usr/bin/make.
 All increments 5.5.1 through 5.5.7 have passed local software tests.
 The connected multi-graph path has passed native hardware runtime
 tests, but audible signal presence and quality have not been checked.
+
+## Repository migration (2026-11-28)
+
+Transferred the existing repository to the GRAFITE Audio organization.
+GitHub repository ID 1399689099, develop HEAD
+68d7d240f2bca52f499ca86ce75108ecdd7846bf and main HEAD
+71250e74e4a3162b849369b5da26656d22a3910e matched their pre-transfer
+values. The previous CI run remains accessible at the new URL.
+The developer updated the local origin and confirmed successful fetch
+and branch synchronization. GitHub integration is authorized for the
+new organization. The runtime baseline above is unchanged.
+
+The agreed strategy is to retain a unified core repository now and
+introduce separate packages only as interfaces mature. See architecture
+section 6.1 and the roadmap. The organization profile is separate from
+the core repository; no application repositories are required now.
 
 ## Implemented architecture at the checkpoint
 

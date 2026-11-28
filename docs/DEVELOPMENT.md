@@ -1,9 +1,10 @@
 # Development workflow and conventions
 
-Updated: 2026-11-27.
+Updated: 2026-11-28.
 
 ## Branch and change policy
 
+The canonical repository is https://github.com/grafite-audio/grafite.
 The active development branch is develop. The repository's main branch
 is separate; do not merge, rewrite history or publish releases implicitly.
 The working method is direct GitHub collaboration with local builds and

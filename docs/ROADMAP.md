@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated: 2026-11-27. This document orders work; architectural contracts
+Updated: 2026-11-28. This document orders work; architectural contracts
 belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
 next step belong in [STATUS.md](STATUS.md).
 
@@ -61,6 +61,20 @@ until the initial domain refactoring is validated.
 These items describe goals, not available APIs or release promises.
 Control APIs, DSP nodes and bindings may develop in parallel after the
 runtime foundation is stable. Any change in priority should be explicit.
+
+## Ecosystem and packaging direction
+
+The core repository has been transferred to
+[grafite-audio/grafite](https://github.com/grafite-audio/grafite).
+Continue unified development on develop while interfaces mature.
+Keep library, daemon and application dependencies modular from the start.
+Establish standalone library installation and external CMake consumption,
+then extract independently versioned packages when their contracts and
+distribution needs justify it. The optional daemon, client tools,
+applications, language bindings and specialized modules are candidates,
+not immediate deliverables. Keep native backends with the core library.
+This decision does not change the current execution-domain or ALSA
+priorities. See [architecture, section 6.1](ARCHITECTURE.md#61-repository-and-package-evolution).
 
 ## Continuous engineering work
 
