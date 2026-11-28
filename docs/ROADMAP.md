@@ -45,9 +45,9 @@ next step belong in [STATUS.md](STATUS.md).
 5.6.2. Native finite-buffer playback with controlled thread lifecycle
        and PCM transfers (validated on Linux Mint).
 5.6.3. AudioProcessor playback integration (validated on Linux Mint).
-5.6.4. Native capture and shared planar input sink (implemented; local
-       validation pending).
-5.6.5. Full-duplex Engine and ExecutionDomain integration.
+5.6.4. Native capture and shared planar input sink (validated on Linux Mint).
+5.6.5. Full-duplex Engine and ExecutionDomain integration (implemented;
+       local validation pending).
 5.6.6. Independent clocks, FIFO and drift adaptation where required.
 5.6.7. Common backend contract review and validation.
 

@@ -664,6 +664,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         target_link_libraries(grafite_alsa_engine_sine PRIVATE grafite_alsa)
         add_executable(grafite_alsa_capture examples/alsa_capture.cpp)
         target_link_libraries(grafite_alsa_capture PRIVATE grafite_alsa)
+        add_executable(grafite_alsa_engine_loopback
+            examples/alsa_engine_loopback.cpp)
+        target_link_libraries(grafite_alsa_engine_loopback PRIVATE grafite_alsa)
         if(GRAFITE_BUILD_TESTS)
             add_test(NAME alsa_engine_sine_null
                 COMMAND grafite_alsa_engine_sine null)

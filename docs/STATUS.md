@@ -191,7 +191,7 @@ The developer confirmed compilation, all 33 CTest tests and both
 hardware listening checks passed on Linux Mint. Detailed transfer
 and level counters were not supplied.
 
-### 5.6.4 Native capture (implemented; validation pending)
+### 5.6.4 Native capture (validated 2026-11-28)
 
 AlsaCapture delivers finite Float32 PCM capture to a borrowed
 AudioInputSink on its worker thread. The existing CoreAudio sink
@@ -204,14 +204,43 @@ are delivered exactly once. XRUNs may lose source frames and counts
 do not establish physical timeline continuity. Suspend/disconnect
 remain terminal; ALSA calls have no hard bounded-latency guarantee.
 
-Build and run CTest (34 tests with ALSA and examples enabled; 29 on
-macOS). Run grafite_alsa_capture default 5 while speaking into the
-microphone. Verify 240000 requested/captured/delivered/meter frames,
-nonzero RMS/peak on actual input, no nonfinite samples or PCM errors,
-and ideally zero XRUNs. The null capture test validates accounting,
-lifecycle and planar block bounds, not actual signal content.
-Next: duplex Engine and ExecutionDomain integration after validation.
-S16 and indefinite streaming remain pending.
+Code commit 97ef35e123dc96e2539a204372d41cb9665cdd89.
+All 34 Linux tests passed. A 30-second capture on default delivered
+1,440,000 frames, with 5907 read calls, 1427 partial reads and zero
+XRUNs, recoveries, errors and nonfinite samples, but RMS/peak zero.
+The microphone level was zero. After increasing it, the 5-second
+test delivered all 240,000 frames (1017 reads, 338 partial reads,
+zero timeouts, XRUNs, recoveries, errors and nonfinite samples).
+RMS 0.344565, peak 1.01384; reduce input gain for headroom.
+arecord/aplay with default worked; both arecord and GRAFITE failed
+to open plughw:CARD=PCH,DEV=0 with device busy. PulseAudio ownership
+is a likely explanation, not independently established. Direct
+hardware access is not validated. macOS regression remains a CI target.
+
+### 5.6.5 Full-duplex loopback (implemented; validation pending)
+
+The new ALSA example composes existing capture and playback workers
+with the portable SPSC FIFO, fixed-ratio SRC/channel routing,
+RingBufferEngineProcessor and either Engine or the existing four-graph
+diamond ExecutionDomain. Both endpoints request 48 kHz Float32;
+mono input is duplicated to stereo. The control thread primes the
+FIFO before starting playback, with a five-second startup timeout.
+Capture is cancelled after finite playback drains. Default gain 0.1,
+FIFO startup 9600 frames, capacity 48000. The conservative startup
+buffer is intentional for the first PulseAudio-backed test, not a
+latency target. No adaptive drift correction or new DSP core changes.
+Independent clocks can still drift at identical nominal rates.
+
+Build and run all 34 tests. With headphones at low volume, run
+grafite_alsa_engine_loopback --duration 10 --gain 0.1 and repeat
+with --multigraph. Check listening, nonzero RMS/peak, zero XRUNs,
+errors, dropped/underflow and nonfinite samples, and exact DSP/output
+frame accounting. Capture cancellation is expected. Null PCM is not
+a paced duplex device, so the concurrent example is a manual hardware
+test, not a new null CTest. Existing portable FIFO/adapter tests and
+individual PCM tests remain the automated coverage. Next: adaptive
+drift/clock validation only after these runs. S16 and indefinite
+streaming remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
