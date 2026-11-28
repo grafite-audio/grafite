@@ -105,6 +105,8 @@ and synchronized on a common sample timeline.
 
 ## Project organization
 
+<img src="https://raw.githubusercontent.com/grafite-audio/.github/aabe26ed279988179a41feec856d4526bb9e32b2/profile/assets/components/core.svg" alt="GRAFITE core component" width="72">
+
 [GRAFITE Audio](https://github.com/grafite-audio) is the home of the
 GRAFITE open-source ecosystem. This repository remains the unified
 development repository for the core framework while its interfaces
