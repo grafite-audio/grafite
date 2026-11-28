@@ -217,7 +217,7 @@ to open plughw:CARD=PCH,DEV=0 with device busy. PulseAudio ownership
 is a likely explanation, not independently established. Direct
 hardware access is not validated. macOS regression remains a CI target.
 
-### 5.6.5 Full-duplex loopback (implemented; validation pending)
+### 5.6.5 Full-duplex loopback (validated 2026-11-28)
 
 The new ALSA example composes existing capture and playback workers
 with the portable SPSC FIFO, fixed-ratio SRC/channel routing,
@@ -248,7 +248,7 @@ and delivered, zero capture/playback XRUNs and PCM/cleanup errors,
 zero FIFO drops, overflows, underflows and recoveries. FIFO initial
 9831, final 9882, peak observed 9831 frames. Output RMS 3.94324e-05,
 peak 0.000184542, 960,000 finite samples. No audible loopback reported.
-The structural run is successful but acoustic validation remains open.
+The structural run was successful but acoustic validation was initially open.
 The example now also measures raw capture and routed pre-DSP levels;
 read all three meters after both workers join. Check PulseAudio
 recording stream/source and gain while duplex is active, and compare
@@ -256,6 +256,43 @@ standalone capture without changing microphone settings. No transfer,
 gain, FIFO, resampling or core changes in this diagnostic increment.
 The raw capture meter includes priming/tail; pre-DSP and output meters
 cover the same processed frames.
+
+After reboot the microphone returned usable levels (standalone RMS
+0.101042, peak 0.498932). Developer confirmed good acoustic loopback
+on speakers and headphones. The 30-second four-graph run on default
+(commit 4f6c786c0dc3bab502c59a0e418755f5bee3d5d7) delivered 1,450,360
+capture frames, 1,440,000 processed/written/timeline frames, no XRUNs,
+errors, FIFO drops/underflows/recoveries or nonfinite samples.
+FIFO initial 10032, final 10359 frames; initial/final difference
+includes startup/drain and is not a clock drift measurement.
+Input RMS/peak 0.148169/1; pre-DSP 0.1487/1; output 0.01487/0.1,
+matching configured gain 0.1. Physical microphone failure cause
+remains unestablished; direct hardware access remains untested.
+
+### 5.6.6 Drift adaptation and monitoring (implemented; validation pending)
+
+The ALSA example accepts --drift, --monitor and --window (seconds).
+It reuses the same proportional controller settings as CoreAudio
+(+/-300 ppm, 0.1 ppm/frame, 0.25 s smoothing, nominal ratio 1).
+Keep the 9600-frame target/startup and 48000-frame FIFO capacity for
+the first comparison. Control-thread sampling at approximately 50 Hz
+uses actual elapsed times, skips the first 5 s and excludes drain
+using an atomic AlsaPlayback transfer_finished flag. Window means,
+sample standard deviations, extrema and window-mean slope are
+reported. The slope is a residual FIFO trend, not a direct oscillator
+measurement. Correction is SRC control effort, not measured hardware
+clock drift. Capture/playback can share PulseAudio clocking, so this
+test does not establish independent physical-clock support.
+Existing tests cover the controller; playback tests now also check
+transfer-phase completion. Expect 34 tests on Linux. No core changes.
+
+Run fixed and adaptive 30 s multigraph tests with --monitor --window 10,
+then compare 600 s runs with otherwise identical settings if stable.
+Check all existing counters and acoustic quality, FIFO stability,
+bounded correction and no sustained saturation. Direct independent
+device and unequal-rate validation, and lower-latency tuning, remain
+future work unless separately tested. Do not advance to 5.6.7 before
+local comparison results are available.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

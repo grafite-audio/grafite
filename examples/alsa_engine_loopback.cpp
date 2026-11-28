@@ -27,6 +27,8 @@
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <iomanip>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -45,6 +47,56 @@ namespace {
 
 using namespace grafite;
 using namespace grafite::io;
+
+// Monitoring is performed exclusively on the control thread.
+struct RunningStats {
+    std::uint64_t count = 0;
+    double mean = 0.0;
+    double m2 = 0.0;
+    double minimum = std::numeric_limits<double>::infinity();
+    double maximum = -std::numeric_limits<double>::infinity();
+
+    void add(double value) noexcept
+    {
+        ++count;
+        const double delta = value - mean;
+        mean += delta / static_cast<double>(count);
+        m2 += delta * (value - mean);
+        minimum = std::min(minimum, value);
+        maximum = std::max(maximum, value);
+    }
+
+    [[nodiscard]] double standard_deviation() const noexcept
+    {
+        return count > 1 ? std::sqrt(m2 / static_cast<double>(count - 1))
+                         : 0.0;
+    }
+};
+
+// Ordinary least-squares trend of window means, control thread only.
+struct LinearTrend {
+    std::uint64_t count = 0;
+    double mean_time = 0.0;
+    double mean_value = 0.0;
+    double covariance = 0.0;
+    double time_variance = 0.0;
+
+    void add(double time, double value) noexcept
+    {
+        ++count;
+        const double dt = time - mean_time;
+        mean_time += dt / static_cast<double>(count);
+        const double dv = value - mean_value;
+        mean_value += dv / static_cast<double>(count);
+        covariance += dt * (value - mean_value);
+        time_variance += dt * (time - mean_time);
+    }
+
+    [[nodiscard]] double slope() const noexcept
+    {
+        return time_variance > 0.0 ? covariance / time_variance : 0.0;
+    }
+};
 
 class CaptureSink final : public AudioInputSink {
 public:
@@ -131,17 +183,27 @@ int main(int argc, char* argv[])
         unsigned seconds = 10;
         float gain = 0.1F;
         bool multigraph = false;
+        bool monitor = false;
+        bool compensate_drift = false;
+        unsigned window_seconds = 10;
         for (int i = 1; i < argc; ++i) {
             const std::string_view arg(argv[i]);
             if (arg == "--multigraph") {
                 multigraph = true;
+            } else if (arg == "--monitor") {
+                monitor = true;
+            } else if (arg == "--drift") {
+                compensate_drift = true;
             } else if (arg == "--help") {
                 std::cout << "Usage: " << argv[0]
-                          << " [--multigraph] [--duration 1..600]"
+                          << " [--multigraph] [--monitor] [--drift]"
+                          << " [--duration 1..600] [--window 1..600]"
                           << " [--gain 0..1] [--input PCM] [--output PCM]\n";
                 return 0;
             } else if (i + 1 < argc && arg == "--duration") {
                 seconds = parse_duration(argv[++i]);
+            } else if (i + 1 < argc && arg == "--window") {
+                window_seconds = parse_duration(argv[++i]);
             } else if (i + 1 < argc && arg == "--gain") {
                 gain = parse_gain(argv[++i]);
             } else if (i + 1 < argc && arg == "--input") {
@@ -161,8 +223,12 @@ int main(int argc, char* argv[])
 
         AudioRingBuffer ring(1, capacity);
         CaptureSink sink(ring);
+        std::optional<FifoDriftController> drift;
+        if (compensate_drift) {
+            drift.emplace(1.0, startup, 300.0, 0.1, 1.0, 0.25);
+        }
         RingBufferPlaybackProcessor source(
-            ring, rate, rate, startup, 1.0F, ChannelRouting({0, 0})
+            ring, rate, rate, startup, 1.0F, ChannelRouting({0, 0}), drift
         );
 
         ProcessSpec spec;
@@ -203,6 +269,7 @@ int main(int argc, char* argv[])
         std::cout << "Input PCM: " << input.config().device
                   << "\nOutput PCM: " << output.config().device
                   << "\nMode: " << (multigraph ? "domain" : "engine")
+                  << "\nSRC mode: " << (compensate_drift ? "adaptive" : "fixed")
                   << "\nGain: " << gain
                   << "\nFIFO startup frames: " << startup
                   << "\nCapture/playback period frames: "
@@ -232,9 +299,133 @@ int main(int argc, char* argv[])
         std::cout << "FIFO before playback: " << initial_occupancy
                   << "\nStarting " << seconds
                   << " seconds of loopback..." << std::endl;
+        using Clock = std::chrono::steady_clock;
+        constexpr double warmup_seconds = 5.0;
+        constexpr auto cadence = std::chrono::milliseconds(20);
+        RunningStats occupancy_stats;
+        RunningStats ppm_stats;
+        RunningStats window_occupancy;
+        RunningStats window_ppm;
+        RunningStats window_times;
+        LinearTrend occupancy_trend;
+        double first_window_time = 0.0;
+        double last_window_time = 0.0;
+        double next_window_end = warmup_seconds + window_seconds;
+        double next_report = 1.0;
+        auto flush_window = [&] {
+            if (window_occupancy.count == 0) {
+                return;
+            }
+            occupancy_trend.add(window_times.mean, window_occupancy.mean);
+            if (monitor) {
+                std::cout << "window," << first_window_time << ','
+                          << last_window_time << ','
+                          << window_occupancy.count << ','
+                          << window_occupancy.mean << ','
+                          << window_occupancy.standard_deviation() << ','
+                          << window_occupancy.minimum << ','
+                          << window_occupancy.maximum << ','
+                          << window_ppm.mean << ','
+                          << window_ppm.standard_deviation() << ','
+                          << window_ppm.minimum << ','
+                          << window_ppm.maximum << '\n';
+            }
+            window_occupancy = {};
+            window_ppm = {};
+            window_times = {};
+        };
+        if (monitor) {
+            std::cout << "sec,occupancy_frames,occupancy_ms,"
+                      << "underflow_events,underflow_frames,"
+                      << "recovery_events,drift_ppm\n"
+                      << "window,first_sample_s,last_sample_s,samples,"
+                      << "fifo_mean_frames,fifo_stddev_frames,"
+                      << "fifo_min_frames,fifo_max_frames,"
+                      << "drift_mean_ppm,drift_stddev_ppm,"
+                      << "drift_min_ppm,drift_max_ppm\n";
+        }
+
+        const auto started = Clock::now();
         output.start();
+        auto next_sample = started + cadence;
+        // Observe only the transfer phase, not the final drain or stop.
+        // Never read non-atomic diagnostics or level meters during streaming.
+        while (!output.transfer_finished()) {
+            std::this_thread::sleep_until(next_sample);
+            if (output.transfer_finished()) {
+                break;
+            }
+            const auto now = Clock::now();
+            const double elapsed =
+                std::chrono::duration<double>(now - started).count();
+            const auto occupancy = ring.available_read();
+            const double ppm = source.drift_correction_ppm();
+            if (output.transfer_finished()) {
+                break;
+            }
+            if (elapsed > warmup_seconds) {
+                if (elapsed >= next_window_end) {
+                    flush_window();
+                    do {
+                        next_window_end += window_seconds;
+                    } while (elapsed >= next_window_end);
+                }
+                occupancy_stats.add(static_cast<double>(occupancy));
+                ppm_stats.add(ppm);
+                if (window_occupancy.count == 0) {
+                    first_window_time = elapsed;
+                }
+                last_window_time = elapsed;
+                window_occupancy.add(static_cast<double>(occupancy));
+                window_ppm.add(ppm);
+                window_times.add(elapsed);
+            }
+            if (monitor && elapsed >= next_report) {
+                std::cout << std::fixed << std::setprecision(3)
+                          << elapsed << ',' << occupancy << ','
+                          << 1000.0 * occupancy / rate << ','
+                          << source.underflow_events() << ','
+                          << source.underflow_frames() << ','
+                          << source.recovery_events() << ',' << ppm << '\n';
+                next_report = std::floor(elapsed) + 1.0;
+            }
+            // Skip missed ticks rather than burst-sampling after a delay.
+            next_sample += cadence;
+            if (next_sample <= now) {
+                next_sample = now + cadence;
+            }
+        }
+        flush_window();
         output.wait();
         input.stop();
+
+        std::cout << std::fixed << std::setprecision(3)
+                  << "Monitoring samples (after 5 s): "
+                  << occupancy_stats.count << '\n';
+        if (occupancy_stats.count > 0) {
+            std::cout << "FIFO mean (frames): " << occupancy_stats.mean
+                      << "\nFIFO stddev (frames): "
+                      << occupancy_stats.standard_deviation()
+                      << "\nFIFO min/max (frames): "
+                      << occupancy_stats.minimum << " / "
+                      << occupancy_stats.maximum
+                      << "\nDrift mean (ppm): " << ppm_stats.mean
+                      << "\nDrift stddev (ppm): "
+                      << ppm_stats.standard_deviation()
+                      << "\nDrift min/max (ppm): " << ppm_stats.minimum
+                      << " / " << ppm_stats.maximum
+                      << "\nTrend windows: " << occupancy_trend.count
+                      << '\n';
+            if (occupancy_trend.count >= 2) {
+                std::cout << "FIFO trend (frames/s): "
+                          << occupancy_trend.slope()
+                          << "\nFIFO residual trend (ppm at input rate): "
+                          << occupancy_trend.slope() * 1e6 / rate << '\n';
+            }
+        }
+        std::cout << "Final SRC correction (ppm): "
+                  << source.drift_correction_ppm() << '\n'
+                  << std::defaultfloat << std::setprecision(6);
 
         const auto in = input.diagnostics();
         const auto out = output.diagnostics();

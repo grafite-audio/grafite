@@ -38,8 +38,10 @@ void test_complete()
     const auto config = null_config();
     constexpr unsigned frames = 1003;
     AlsaPlayback playback(config, std::vector<float>(frames * 2, 0.01F));
+    assert(!playback.transfer_finished());
     playback.start();
     playback.wait();
+    assert(playback.transfer_finished());
     const auto d = playback.diagnostics();
     assert(d.requested_frames == frames);
     assert(d.written_frames == frames);
@@ -63,6 +65,7 @@ void test_cancel()
     playback.start();
     playback.stop();
     playback.stop();
+    assert(playback.transfer_finished());
     const auto d = playback.diagnostics();
     assert(d.error == 0 && d.cleanup_error == 0);
     assert(d.written_frames <= d.requested_frames);

@@ -229,6 +229,8 @@ void AlsaPlayback::run() noexcept
         break;
     }
 
+    transfer_finished_.store(true, std::memory_order_release);
+
     if (!cancelled() && d.error == 0 &&
         d.written_frames == d.requested_frames) {
         // Nonblocking drain can return EAGAIN until playback completes.

@@ -46,9 +46,9 @@ next step belong in [STATUS.md](STATUS.md).
        and PCM transfers (validated on Linux Mint).
 5.6.3. AudioProcessor playback integration (validated on Linux Mint).
 5.6.4. Native capture and shared planar input sink (validated on Linux Mint).
-5.6.5. Full-duplex Engine and ExecutionDomain integration (implemented;
-       local validation pending).
-5.6.6. Independent clocks, FIFO and drift adaptation where required.
+5.6.5. Full-duplex Engine and ExecutionDomain integration (validated).
+5.6.6. FIFO monitoring and drift adaptation (implemented; local validation
+       pending). Independent physical clock validation remains open.
 5.6.7. Common backend contract review and validation.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression

@@ -75,6 +75,13 @@ public:
     /// Request cancellation, discard queued audio and join.
     void stop();
 
+    /// Thread-safe completion of the write phase (including error/cancel).
+    /// False before start; true before drain/cleanup, not a join substitute.
+    [[nodiscard]] bool transfer_finished() const noexcept
+    {
+        return transfer_finished_.load(std::memory_order_acquire);
+    }
+
     [[nodiscard]] PlaybackDiagnostics diagnostics() const noexcept
     {
         return diagnostics_;
@@ -91,6 +98,7 @@ private:
     FrameCount block_size_ = 0;
     PlaybackDiagnostics diagnostics_;
     std::atomic<bool> stop_requested_{false};
+    std::atomic<bool> transfer_finished_{false};
     std::thread worker_;
     bool started_ = false;
 };
