@@ -42,6 +42,7 @@
 #include "grafite/io/ring_buffer_playback_processor.hpp"
 #include "wav_gain_processor.hpp"
 #include "multigraph_loopback_processor.hpp"
+#include "output_level_processor.hpp"
 
 namespace {
 
@@ -143,6 +144,7 @@ int main(int argc, char* argv[])
         int duration_seconds = 60;
         int window_seconds = 10;
         bool duration_given = false;
+        grafite::Sample loopback_gain = 0.02F;
         for (int i = 1; i < argc; ++i) {
             const std::string arg(argv[i]);
             if (arg == "--monitor") {
@@ -151,6 +153,18 @@ int main(int argc, char* argv[])
                 multigraph = true;
             } else if (arg == "--drift") {
                 compensate_drift = true;
+            } else if (arg == "--gain" && i + 1 < argc) {
+                const std::string value(argv[++i]);
+                char* end = nullptr;
+                errno = 0;
+                const float parsed = std::strtof(value.c_str(), &end);
+                if (errno != 0 || end == value.c_str() || *end != '\0' ||
+                    !std::isfinite(parsed) || parsed < 0.0F ||
+                    parsed > 1.0F) {
+                    std::cerr << "Invalid value for --gain (0..1)\n";
+                    return 2;
+                }
+                loopback_gain = parsed;
             } else if ((arg == "--duration" || arg == "--window") &&
                        i + 1 < argc) {
                 const std::string value(argv[++i]);
@@ -172,7 +186,7 @@ int main(int argc, char* argv[])
                 std::cerr << "Usage: " << argv[0]
                           << " [--monitor] [--drift] [--multigraph]"
                           << " [--duration 1..3600]"
-                          << " [--window 1..3600]\n";
+                          << " [--window 1..3600] [--gain 0..1]\n";
                 return 2;
             }
         }
@@ -215,7 +229,9 @@ int main(int argc, char* argv[])
         std::optional<grafite::examples::MultigraphLoopback> domain;
         std::unique_ptr<grafite::io::AudioProcessor> dsp;
         if (multigraph) {
-            domain.emplace(grafite::examples::make_multigraph_loopback(spec));
+            domain.emplace(grafite::examples::make_multigraph_loopback(
+                spec, loopback_gain
+            ));
             dsp = std::make_unique<grafite::io::DomainAudioProcessor>(
                 domain->domain,
                 std::vector<grafite::DomainAudioInputAddress>{domain->input},
@@ -226,7 +242,7 @@ int main(int argc, char* argv[])
             const auto input_id = graph.add_audio_input("Mic stereo", 2);
             const auto output_id = graph.add_audio_output("Speakers", 2);
             auto& gain = graph.add_node<grafite::examples::GainNode>(
-                2, 0.02F
+                2, loopback_gain
             );
             graph.connect(input_id, gain, grafite::AudioInputIndex{0});
             graph.connect(gain, grafite::AudioOutputIndex{0}, output_id);
@@ -241,11 +257,12 @@ int main(int argc, char* argv[])
             source, *dsp, block_size
         );
 
+        grafite::examples::OutputLevelProcessor measured(processor);
         grafite::io::CoreAudioInputBackend input(
             sink, input_rate, block_size
         );
         grafite::io::CoreAudioOutputBackend output(
-            processor, output_rate, block_size
+            measured, output_rate, block_size
         );
 
         std::cout << "Mic -> FIFO -> resampler -> "
@@ -347,6 +364,7 @@ int main(int argc, char* argv[])
         std::cout << std::fixed << std::setprecision(3)
                   << "Mode: "
                   << (compensate_drift ? "adaptive" : "fixed")
+                  << "\nLoopback gain: " << loopback_gain
                   << "\nMonitoring samples (after 5 s): "
                   << occupancy_stats.count
                   << "\nFIFO mean (frames): " << occupancy_stats.mean
@@ -405,6 +423,17 @@ int main(int argc, char* argv[])
                   << source.drift_correction_ppm()
                   << "\nRemaining FIFO frames: "
                   << ring.available_read() << '\n';
+
+        // The output callback has stopped; no concurrent meter access.
+        std::cout << "Output level samples: " << measured.samples()
+                  << "\nOutput nonfinite samples: " << measured.nonfinite()
+                  << std::scientific << std::setprecision(6)
+                  << "\nOutput RMS: " << measured.rms()
+                  << "\nOutput Peak: " << measured.peak() << '\n';
+        if (measured.nonfinite() != 0) {
+            std::cerr << "Nonfinite output samples detected\n";
+            return 1;
+        }
 
         if (multigraph) {
             // Read the non-atomic domain timeline only after playback stops.

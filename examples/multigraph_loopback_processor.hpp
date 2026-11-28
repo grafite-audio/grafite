@@ -36,7 +36,9 @@ struct MultigraphLoopback {
 /// Builds a stereo diamond with the monograph loopback's nominal gain.
 /// Registration is deliberately not topological: 4 -> (2, 3) -> 1.
 /// Each branch contributes to the same master input in the current block.
-inline MultigraphLoopback make_multigraph_loopback(ProcessSpec spec)
+inline MultigraphLoopback make_multigraph_loopback(
+    ProcessSpec spec, Sample master_gain = 0.02F
+)
 {
     struct Stage {
         Graph graph;
@@ -53,7 +55,7 @@ inline MultigraphLoopback make_multigraph_loopback(ProcessSpec spec)
         }
     };
 
-    Stage master(0.02F);
+    Stage master(master_gain);
     Stage left(0.25F);
     Stage right(0.75F);
     Stage source(1.0F);

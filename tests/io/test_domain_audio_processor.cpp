@@ -25,6 +25,7 @@
 #include "grafite/io/ring_buffer_engine_processor.hpp"
 #include "grafite/io/ring_buffer_playback_processor.hpp"
 #include "multigraph_loopback_processor.hpp"
+#include "output_level_processor.hpp"
 
 namespace {
 
@@ -106,6 +107,44 @@ void test_connected_adapter()
     assert(destination(1, 0) == 0.0F);
 }
 
+void test_configured_gain_and_output_level()
+{
+    auto fixture = examples::make_multigraph_loopback(
+        {48000.0, 4, 128}, 0.5F
+    );
+    io::DomainAudioProcessor adapter(
+        fixture.domain, {fixture.input}, {fixture.output}
+    );
+    examples::OutputLevelProcessor measured(adapter);
+    AudioBuffer source(2, 4);
+    AudioBuffer destination(2, 4);
+    source(0, 0) = 0.5F;
+    source(1, 0) = -0.5F;
+    destination(0, 3) = 9.0F;
+    const std::array<ConstAudioBufferView, 1> inputs{source.view()};
+    std::array<AudioBufferView, 1> outputs{destination.view()};
+
+    measured.process(inputs, outputs, 1);
+    assert(destination(0, 0) == 0.25F);
+    assert(destination(1, 0) == -0.25F);
+    assert(destination(0, 3) == 9.0F);
+    assert(measured.samples() == 2);
+    assert(measured.rms() == 0.25);
+    assert(measured.peak() == 0.25);
+    assert(measured.nonfinite() == 0);
+
+    measured.process(inputs, outputs, 0);
+    assert(measured.samples() == 2);
+    assert(fixture.domain.frame_position() == 1);
+
+    source.clear();
+    measured.process(inputs, outputs, 2);
+    assert(measured.samples() == 6);
+    assert(std::abs(measured.rms() - std::sqrt(0.125 / 6.0)) < 1e-12);
+    assert(measured.peak() == 0.25);
+    assert(fixture.domain.frame_position() == 3);
+}
+
 void test_qualified_bus_order()
 {
     Graph a;
@@ -185,6 +224,7 @@ void test_fifo_to_connected_domain()
 int main()
 {
     test_connected_adapter();
+    test_configured_gain_and_output_level();
     test_qualified_bus_order();
     test_fifo_to_connected_domain();
     return 0;
