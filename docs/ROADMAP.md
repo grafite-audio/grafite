@@ -43,8 +43,9 @@ next step belong in [STATUS.md](STATUS.md).
 5.6.1. PCM discovery, optional CMake integration, RAII configuration
        and hardware-independent null PCM tests (validated on Linux Mint).
 5.6.2. Native finite-buffer playback with controlled thread lifecycle
-       and PCM transfers (implemented; local validation pending).
-5.6.3. AudioProcessor playback integration.
+       and PCM transfers (validated on Linux Mint).
+5.6.3. AudioProcessor playback integration (implemented; local validation
+       pending).
 5.6.4. Native capture.
 5.6.5. Full-duplex Engine and ExecutionDomain integration.
 5.6.6. Independent clocks, FIFO and drift adaptation where required.

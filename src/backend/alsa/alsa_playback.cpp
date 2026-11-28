@@ -16,6 +16,8 @@
 #include "alsa_playback.hpp"
 
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <cerrno>
 #include <chrono>
 #include <stdexcept>
@@ -61,7 +63,38 @@ AlsaPlayback::AlsaPlayback(
         throw std::invalid_argument("Invalid interleaved playback buffer");
     }
     diagnostics_.requested_frames = samples_.size() / config.channels;
+    prepare();
+}
 
+AlsaPlayback::AlsaPlayback(
+    const PcmConfig& requested, AudioProcessor& processor,
+    FrameCount max_block_size, std::uint64_t frames
+)
+    : pcm_(validate_config(requested)), processor_(&processor)
+{
+    const auto& config = pcm_.config();
+    if (config.sample_rate != requested.sample_rate) {
+        throw std::runtime_error("Playback sample rate differs from source");
+    }
+    if (max_block_size == 0 || frames == 0) {
+        throw std::invalid_argument("Invalid playback block or frame count");
+    }
+    block_size_ = std::min<std::uint64_t>(
+        max_block_size, config.period_frames
+    );
+    if (block_size_ > std::numeric_limits<std::size_t>::max() /
+                      config.channels) {
+        throw std::invalid_argument("Playback buffer size overflow");
+    }
+    planar_.resize(config.channels, block_size_);
+    samples_.resize(block_size_ * config.channels);
+    diagnostics_.requested_frames = frames;
+    prepare();
+}
+
+void AlsaPlayback::prepare()
+{
+    const auto& config = pcm_.config();
     // Prime the stream with up to a buffer minus one period before
     // automatic start. Short finite streams may start earlier.
     snd_pcm_sw_params_t* params = nullptr;
@@ -116,18 +149,40 @@ void AlsaPlayback::run() noexcept
         return stop_requested_.load(std::memory_order_relaxed);
     };
 
+    // In processor mode, keep the unwritten suffix of each rendered
+    // block across partial transfers, EAGAIN and recovery.
+    std::uint64_t pending_offset = 0;
+    std::uint64_t pending_frames = 0;
     auto deadline = Clock::now() + progress_timeout;
     while (d.written_frames < d.requested_frames && !cancelled()) {
         if (Clock::now() >= deadline) {
             d.error = -ETIMEDOUT;
             break;
         }
+        if (processor_ != nullptr && pending_frames == 0) {
+            const auto frames = static_cast<FrameCount>(
+                std::min<std::uint64_t>(block_size_,
+                    d.requested_frames - d.written_frames)
+            );
+            std::array<AudioBufferView, 1> outputs{planar_.view()};
+            processor_->process({}, outputs, frames);
+            for (FrameCount i = 0; i < frames; ++i) {
+                for (ChannelCount ch = 0; ch < config.channels; ++ch) {
+                    samples_[i * config.channels + ch] = planar_(ch, i);
+                }
+            }
+            d.processed_frames += frames;
+            pending_offset = 0;
+            pending_frames = frames;
+        }
         const auto count = static_cast<snd_pcm_uframes_t>(
-            std::min<std::uint64_t>(config.period_frames,
-                d.requested_frames - d.written_frames)
+            processor_ != nullptr ? pending_frames :
+                std::min<std::uint64_t>(config.period_frames,
+                    d.requested_frames - d.written_frames)
         );
-        const auto* data = samples_.data() +
-            d.written_frames * config.channels;
+        const auto offset = processor_ != nullptr ?
+            pending_offset : d.written_frames;
+        const auto* data = samples_.data() + offset * config.channels;
         const auto written = snd_pcm_writei(handle, data, count);
         ++d.write_calls;
         if (written > 0) {
@@ -139,6 +194,10 @@ void AlsaPlayback::run() noexcept
                 ++d.partial_writes;
             }
             d.written_frames += static_cast<std::uint64_t>(written);
+            if (processor_ != nullptr) {
+                pending_offset += static_cast<std::uint64_t>(written);
+                pending_frames -= static_cast<std::uint64_t>(written);
+            }
             deadline = Clock::now() + progress_timeout;
             continue;
         }

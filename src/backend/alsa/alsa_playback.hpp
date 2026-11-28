@@ -22,12 +22,14 @@
 #include <vector>
 
 #include "alsa_backend.hpp"
+#include "grafite/io/audio_processor.hpp"
 
 namespace grafite::io::alsa {
 
 struct PlaybackDiagnostics {
     std::uint64_t requested_frames = 0;
     std::uint64_t written_frames = 0;
+    std::uint64_t processed_frames = 0;
     std::uint64_t write_calls = 0;
     std::uint64_t partial_writes = 0;
     std::uint64_t wait_timeouts = 0;
@@ -39,16 +41,23 @@ struct PlaybackDiagnostics {
     bool cancelled = false;
 };
 
-/// One-shot playback of an owned, finite, interleaved Float32 buffer.
-/// The sample buffer must match the applied PCM rate and channel count.
+/// One-shot Float32 playback from an owned interleaved sample buffer or
+/// a borrowed AudioProcessor with no inputs and one planar output bus.
+/// The source must match the requested PCM rate and channel count.
 /// Construction and lifecycle calls belong to a single control thread.
 /// After start(), only the worker accesses the PCM until it is joined.
 /// Read diagnostics only after wait() or stop() has returned.
-/// No DSP, allocations by our transfer loop, or logging on the worker.
+/// No allocations by our transfer loop or logging on the worker.
+/// The processor must obey its real-time contract and outlive playback.
+/// Its configured maximum block size must be at least max_block_size.
 /// ALSA/plugin calls themselves are not guaranteed hard real-time safe.
 class AlsaPlayback final {
 public:
     AlsaPlayback(const PcmConfig& requested, std::vector<float> samples);
+    AlsaPlayback(
+        const PcmConfig& requested, AudioProcessor& processor,
+        FrameCount max_block_size, std::uint64_t frames
+    );
     ~AlsaPlayback();
 
     AlsaPlayback(const AlsaPlayback&) = delete;
@@ -72,10 +81,14 @@ public:
     }
 
 private:
+    void prepare();
     void run() noexcept;
 
     AlsaPcm pcm_;
     std::vector<float> samples_;
+    AudioProcessor* processor_ = nullptr;
+    AudioBuffer planar_;
+    FrameCount block_size_ = 0;
     PlaybackDiagnostics diagnostics_;
     std::atomic<bool> stop_requested_{false};
     std::thread worker_;

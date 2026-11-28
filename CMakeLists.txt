@@ -659,6 +659,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         target_link_libraries(grafite_alsa_probe PRIVATE grafite_alsa)
         add_executable(grafite_alsa_sine examples/alsa_sine.cpp)
         target_link_libraries(grafite_alsa_sine PRIVATE grafite_alsa)
+        add_executable(grafite_alsa_engine_sine examples/alsa_engine_sine.cpp)
+        target_link_libraries(grafite_alsa_engine_sine PRIVATE grafite_alsa)
+        if(GRAFITE_BUILD_TESTS)
+            add_test(NAME alsa_engine_sine_null
+                COMMAND grafite_alsa_engine_sine null)
+            add_test(NAME alsa_domain_sine_null
+                COMMAND grafite_alsa_engine_sine null --multigraph)
+            set_tests_properties(alsa_engine_sine_null alsa_domain_sine_null
+                PROPERTIES TIMEOUT 20)
+        endif()
     endif()
 
     if(GRAFITE_BUILD_TESTS)

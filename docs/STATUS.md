@@ -156,7 +156,7 @@ with two playback channels and one capture channel. Direct hardware
 PCM configuration has not been tested. Hints do not guarantee direction
 or capabilities. No audio was transferred by the probe.
 
-### 5.6.2 Native playback (implemented; validation pending)
+### 5.6.2 Native playback (validated 2026-11-28)
 
 AlsaPlayback owns a finite, precomputed interleaved Float32 buffer,
 runs one nonblocking PCM transfer worker, handles short writes and
@@ -168,11 +168,28 @@ Suspend/disconnect are terminal errors in this increment. Written frames
 count accepted transfers, not physical acoustic delivery; an XRUN can
 discard pending frames. No AudioProcessor or DSP integration yet.
 
-On Linux, build with GRAFITE_BUILD_ALSA=ON; 31 CTest tests expected.
-The new playback test uses the null PCM. Run grafite_alsa_sine default
-for a quiet three-second 440 Hz tone and report the full diagnostics
-and listening result. Next: AudioProcessor playback integration, only
-after successful local validation. S16 streaming is still pending.
+Code commit 8abebe2a8552f233d6893643c1d4ff437f5d5809.
+The developer confirmed a successful Linux build, all 31 CTest tests
+passed, and the 440 Hz sine was clearly audible. Detailed hardware
+transfer counters were not supplied. S16 streaming remains pending.
+
+### 5.6.3 AudioProcessor playback (implemented; validation pending)
+
+AlsaPlayback now also accepts a borrowed output-only AudioProcessor,
+a maximum block size and a finite frame count. It reuses the PCM
+worker, preallocates planar and interleaved block buffers, renders
+at most min(period, DSP maximum) frames, and keeps unwritten samples
+across short writes and EAGAIN. It records processed and accepted
+frames separately; cancellation can leave one rendered block partly
+unwritten, and XRUNs can discard already accepted frames. The original
+finite-buffer path is preserved. No core DSP or CoreAudio changes.
+
+The new grafite_alsa_engine_sine example runs either Engine or a
+connected two-graph ExecutionDomain and reports level and timeline.
+Run with default and default --multigraph; null PCM runs are included
+in CTest when tests and examples are enabled (33 total expected).
+Next: native capture after local validation. No indefinite streaming
+or S16 streaming yet.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
