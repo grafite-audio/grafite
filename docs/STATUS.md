@@ -269,7 +269,7 @@ Input RMS/peak 0.148169/1; pre-DSP 0.1487/1; output 0.01487/0.1,
 matching configured gain 0.1. Physical microphone failure cause
 remains unestablished; direct hardware access remains untested.
 
-### 5.6.6 Drift adaptation and monitoring (implemented; validation pending)
+### 5.6.6 Drift adaptation and monitoring (validated on default PCM 2026-11-28)
 
 The ALSA example accepts --drift, --monitor and --window (seconds).
 It reuses the same proportional controller settings as CoreAudio
@@ -286,13 +286,54 @@ test does not establish independent physical-clock support.
 Existing tests cover the controller; playback tests now also check
 transfer-phase completion. Expect 34 tests on Linux. No core changes.
 
-Run fixed and adaptive 30 s multigraph tests with --monitor --window 10,
-then compare 600 s runs with otherwise identical settings if stable.
-Check all existing counters and acoustic quality, FIFO stability,
-bounded correction and no sustained saturation. Direct independent
-device and unequal-rate validation, and lower-latency tuning, remain
-future work unless separately tested. Do not advance to 5.6.7 before
-local comparison results are available.
+Code commit 93002f5925d0d426e18a48a99dd0134e200b846c.
+CI run 46157812180 completed successfully. Developer supplied the
+final diagnostics of two 600-second multigraph runs on Linux Mint
+using default PCM (PulseAudio), with 30-second statistical windows,
+48 kHz on both endpoints, gain 0.1 and the same FIFO configuration.
+
+| Metric | Fixed SRC | Adaptive SRC |
+| --- | ---: | ---: |
+| Monitoring samples (after 5 s) | 29750 | 29749 |
+| FIFO mean (frames) | 7151.879 | 8762.328 |
+| FIFO stddev (frames) | 258.429 | 538.294 |
+| FIFO min/max (frames) | 6391 / 7935 | 6919 / 9932 |
+| FIFO trend (frames/s) | -0.009 | 2.560 |
+| Residual FIFO trend (ppm) | -0.188 | 53.330 |
+| SRC correction mean (ppm) | 0 | -60.398 |
+| SRC correction stddev (ppm) | 0 | 47.012 |
+| SRC correction min/max (ppm) | 0 / 0 | -187.651 / 2.219 |
+| Final SRC correction (ppm) | 0 | -7.169 |
+| Captured/delivered frames | 28810192 | 28810440 |
+| Processed/written/timeline frames | 28800000 | 28800000 |
+| Final FIFO frames (after drain) | 10191 | 12205 |
+| Pre-DSP RMS | 0.0561004 | 0.0686146 |
+| Output RMS | 0.00561004 | 0.00686146 |
+
+Both runs: zero XRUNs, recovery events, FIFO drops/overflows/underflows,
+PCM/cleanup errors and nonfinite samples. Playback drained normally;
+capture cancellation expected. Both had 57,600,000 finite pre-DSP
+and output samples and the expected 0.1 RMS gain. Input/pre-DSP peaks
+reached 1, so microphone headroom deserves attention. Full local CTest
+output and explicit long-run listening feedback were not supplied;
+CI passed and the previous 5.6.5 acoustic tests were confirmed.
+
+The fixed SRC baseline was essentially stationary. The adaptive SRC
+returned the FIFO toward its 9600-frame target (last window mean
+9236.789, stddev 263.870 frames, correction mean -11.269 ppm).
+The positive residual trend and larger full-run variance include
+the controller's settling transient, not evidence of instability.
+Keep drift opt-in; its necessity on this PulseAudio configuration
+has not been demonstrated. No claim of independent physical-clock
+validation or measured acoustic latency is made.
+
+Next: 5.6.7 review the common backend contract and distinguish shared
+configuration/lifecycle semantics from backend-specific mechanics.
+Preserve existing APIs and regression coverage. Make FIFO and PCM
+buffer tuning an explicit follow-up, using controlled measurements.
+Direct hardware access, independent devices, unequal-rate ALSA
+validation, S16/indefinite streaming and latency measurement remain
+open; they are not prerequisites for this experimental checkpoint.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
