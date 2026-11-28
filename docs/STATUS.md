@@ -242,6 +242,21 @@ individual PCM tests remain the automated coverage. Next: adaptive
 drift/clock validation only after these runs. S16 and indefinite
 streaming remain pending.
 
+First 10-second monograph run on default (developer report):
+480,000 requested/processed/written/timeline frames, 489,883 captured
+and delivered, zero capture/playback XRUNs and PCM/cleanup errors,
+zero FIFO drops, overflows, underflows and recoveries. FIFO initial
+9831, final 9882, peak observed 9831 frames. Output RMS 3.94324e-05,
+peak 0.000184542, 960,000 finite samples. No audible loopback reported.
+The structural run is successful but acoustic validation remains open.
+The example now also measures raw capture and routed pre-DSP levels;
+read all three meters after both workers join. Check PulseAudio
+recording stream/source and gain while duplex is active, and compare
+standalone capture without changing microphone settings. No transfer,
+gain, FIFO, resampling or core changes in this diagnostic increment.
+The raw capture meter includes priming/tail; pre-DSP and output meters
+cover the same processed frames.
+
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.

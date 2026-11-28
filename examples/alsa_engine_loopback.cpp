@@ -18,6 +18,7 @@
 #include "multigraph_loopback_processor.hpp"
 #include "output_level_processor.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <charconv>
@@ -53,6 +54,18 @@ public:
         ConstAudioBufferView input, FrameCount frames
     ) noexcept override
     {
+        for (ChannelCount ch = 0; ch < input.channels(); ++ch) {
+            for (FrameCount i = 0; i < frames; ++i) {
+                const double sample = input(ch, i);
+                if (std::isfinite(sample)) {
+                    energy += sample * sample;
+                    peak = std::max(peak, std::abs(sample));
+                    ++samples;
+                } else {
+                    ++nonfinite;
+                }
+            }
+        }
         const auto written = ring_.write(input, frames);
         if (written != frames) {
             dropped += frames - written;
@@ -63,6 +76,16 @@ public:
     // Read only after the capture worker has joined.
     std::uint64_t dropped = 0;
     std::uint64_t overflows = 0;
+    std::uint64_t samples = 0;
+    std::uint64_t nonfinite = 0;
+    double energy = 0.0;
+    double peak = 0.0;
+
+    double rms() const noexcept
+    {
+        return samples == 0 ? 0.0 :
+            std::sqrt(energy / static_cast<double>(samples));
+    }
 
 private:
     AudioRingBuffer& ring_;
@@ -168,7 +191,8 @@ int main(int argc, char* argv[])
                 std::vector<GraphAudioOutputId>{out}
             );
         }
-        RingBufferEngineProcessor processor(source, *dsp, block_size);
+        examples::OutputLevelProcessor measured_source(source);
+        RingBufferEngineProcessor processor(measured_source, *dsp, block_size);
         examples::OutputLevelProcessor measured(processor);
 
         // Capture runs slightly longer than playback and is cancelled after
@@ -239,6 +263,15 @@ int main(int argc, char* argv[])
                   << "\nFIFO recovery events: " << source.recovery_events()
                   << "\nFIFO peak observed frames: " << source.peak_occupancy()
                   << "\nFIFO remaining frames: " << ring.available_read()
+                  << "\nInput level samples: " << sink.samples
+                  << "\nInput nonfinite samples: " << sink.nonfinite
+                  << "\nInput RMS: " << sink.rms()
+                  << "\nInput Peak: " << sink.peak
+                  << "\nPre-DSP level samples: " << measured_source.samples()
+                  << "\nPre-DSP nonfinite samples: "
+                  << measured_source.nonfinite()
+                  << "\nPre-DSP RMS: " << measured_source.rms()
+                  << "\nPre-DSP Peak: " << measured_source.peak()
                   << "\nOutput level samples: " << measured.samples()
                   << "\nOutput nonfinite samples: " << measured.nonfinite()
                   << "\nOutput RMS: " << measured.rms()
@@ -252,6 +285,9 @@ int main(int argc, char* argv[])
                out.requested_frames == out.processed_frames &&
                out.processed_frames == out.written_frames &&
                timeline == out.processed_frames &&
+               sink.nonfinite == 0 && sink.samples == in.delivered_frames &&
+               measured_source.nonfinite() == 0 &&
+               measured_source.samples() == 2 * timeline &&
                measured.nonfinite() == 0 &&
                measured.samples() == 2 * timeline &&
                sink.dropped == 0 && source.underflow_frames() == 0 &&
