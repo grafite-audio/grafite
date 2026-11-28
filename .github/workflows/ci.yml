@@ -35,6 +35,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Install ALSA development headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
       - name: Configure CMake
         env:
           CC: ${{ matrix.cc }}
@@ -44,6 +48,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug
           -DGRAFITE_BUILD_TESTS=ON
           -DGRAFITE_BUILD_EXAMPLES=ON
+          -DGRAFITE_BUILD_ALSA=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
 
       - name: Build core, tests, and examples
         run: cmake --build build --parallel 2

@@ -138,12 +138,23 @@ For repeat listening checks, use headphones at moderate volume:
 ## Next priority: native ALSA
 
 Milestone 5.5 is closed for the tested experimental configuration.
-Review and agree on the incremental ALSA backend plan before writing
-native Linux backend code. Preserve the existing AudioProcessor
-contract, keep the DSP core platform-independent, and retain CoreAudio
-as a regression target. Start with device discovery, PCM configuration
-and optional build integration; avoid a premature common backend
-interface. The detailed implementation plan remains to be agreed.
+Increment 5.6.1 (PCM discovery and configuration) is implemented;
+Linux build, CTest and physical PCM probes are pending developer
+validation. ALSA is opt-in with GRAFITE_BUILD_ALSA=ON; Linux CI enables
+it. The new grafite_alsa target is independent of the DSP runtime and
+owns PCM handles via RAII. Device hints include plugin endpoints.
+Interleaved native-endian Float32 or S16 and exact channel count are
+required; rate, period and buffer sizes are negotiated and reported.
+No audio is transferred yet. The null PCM test requires no hardware.
+
+On Linux, install libasound2-dev and alsa-utils, configure a Debug
+build with -DGRAFITE_BUILD_ALSA=ON, then build and run CTest (30 tests
+expected with ALSA enabled). On macOS, the existing 29 tests remain.
+Run grafite_alsa_probe --list, then grafite_alsa_probe playback default
+and grafite_alsa_probe capture default. The probe also accepts explicit
+rate, channels, period, buffer and float32 or s16 in that order.
+The next increment is native playback, after validation of 5.6.1.
+No common backend interface or streaming thread has been introduced.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
@@ -160,7 +171,7 @@ continue incremental commits to develop and local validation after each.
   duration or end-to-end latency.
 - CompiledGraph currently clears full output buffers even for smaller
   blocks; potential optimization, not part of the domain refactor.
-- Backend layout contains empty scaffolding in src/backend and
+- Backend layout still contains unused scaffolding in src/backend and
   include/grafite/backend. develop/WRITE_TEST.md is a cleanup candidate.
   Neither affects the next code increment.
 

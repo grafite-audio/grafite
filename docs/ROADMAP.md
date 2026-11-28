@@ -40,13 +40,20 @@ next step belong in [STATUS.md](STATUS.md).
 
 ## Current priority: native ALSA on Linux
 
-Agree on an incremental implementation plan, beginning with optional
-build integration, PCM device discovery and configuration. Preserve the
-portable AudioProcessor contract and CoreAudio regression coverage.
-Derive common backend lifecycle/configuration interfaces from actual
+5.6.1. PCM discovery, optional CMake integration, RAII configuration
+       and hardware-independent null PCM tests (implemented; validation
+       pending).
+5.6.2. Native playback with bounded thread lifecycle and PCM transfers.
+5.6.3. AudioProcessor playback integration.
+5.6.4. Native capture.
+5.6.5. Full-duplex Engine and ExecutionDomain integration.
+5.6.6. Independent clocks, FIFO and drift adaptation where required.
+5.6.7. Common backend contract review and validation.
+
+Preserve the portable AudioProcessor contract and CoreAudio regression
+coverage. Derive shared lifecycle/configuration interfaces from actual
 implementations. JACK and other backends are optional later work.
-Latency tuning and unrelated DSP features are not part of this initial
-ALSA increment.
+Latency tuning and unrelated DSP features are outside 5.6.1.
 
 ## Subsequent priorities (order indicative)
 - Hierarchical composition (composite nodes and subgraphs), reusable
