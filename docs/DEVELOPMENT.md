@@ -43,6 +43,16 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+With CMake/CTest 3.16–3.19, use the equivalent subshell command:
+
+```sh
+(cd build && ctest --output-on-failure)
+```
+
+This preserves the current shell directory. Select a C++20-capable
+compiler at initial configuration; GCC 10.5 has been validated on
+Linux Mint 20.3, while GCC 9.4 lacks std::span.
+
 Resolve local uncommitted changes or divergence before pulling; never
 discard them automatically. Debug mode is intentional because the existing
 tests rely on assert. CI builds/tests Ubuntu GCC, Ubuntu Clang and macOS

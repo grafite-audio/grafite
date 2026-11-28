@@ -51,7 +51,7 @@ struct PcmConfig {
 };
 
 /// Control-side PCM ownership and hardware parameter negotiation.
-/// No streaming, thread creation, or DSP scheduling in this increment.
+/// Streaming is managed by a separate owner; no public PCM handle.
 /// Construction may throw. Destruction closes the PCM without throwing.
 /// The applied configuration describes the PCM endpoint, not necessarily
 /// the physical hardware behind a plugin such as "default" or "plug".
@@ -69,6 +69,8 @@ public:
     }
 
 private:
+    friend class AlsaPlayback;
+
     PcmConfig config_;
     snd_pcm_t* pcm_ = nullptr;
 };

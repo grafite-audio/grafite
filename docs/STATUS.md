@@ -135,26 +135,44 @@ For repeat listening checks, use headphones at moderate volume:
     --multigraph --drift --duration 30 --gain 0.5
 ```
 
-## Next priority: native ALSA
+## Current priority: native ALSA
 
 Milestone 5.5 is closed for the tested experimental configuration.
-Increment 5.6.1 (PCM discovery and configuration) is implemented;
-Linux build, CTest and physical PCM probes are pending developer
-validation. ALSA is opt-in with GRAFITE_BUILD_ALSA=ON; Linux CI enables
-it. The new grafite_alsa target is independent of the DSP runtime and
-owns PCM handles via RAII. Device hints include plugin endpoints.
-Interleaved native-endian Float32 or S16 and exact channel count are
-required; rate, period and buffer sizes are negotiated and reported.
-No audio is transferred yet. The null PCM test requires no hardware.
 
-On Linux, install libasound2-dev and alsa-utils, configure a Debug
-build with -DGRAFITE_BUILD_ALSA=ON, then build and run CTest (30 tests
-expected with ALSA enabled). On macOS, the existing 29 tests remain.
-Run grafite_alsa_probe --list, then grafite_alsa_probe playback default
-and grafite_alsa_probe capture default. The probe also accepts explicit
-rate, channels, period, buffer and float32 or s16 in that order.
-The next increment is native playback, after validation of 5.6.1.
-No common backend interface or streaming thread has been introduced.
+### 5.6.1 PCM configuration (validated 2026-11-28)
+
+Code commit 49a144709d064f8fd9f1311c7d0ba7253a0b1fc9.
+The developer confirmed all 30 Debug CTest tests passed on Linux Mint
+20.3 (Ubuntu focal), GCC 10.5, CMake 3.16.3 and ALSA 1.2.2.
+GCC 9.4 lacks the required std::span header; selecting g++-10 in
+a separate build directory resolved compilation. CTest 3.16 requires
+running from the build directory (a subshell preserves the caller's cwd).
+
+PCM discovery returned the HDA Intel PCH / ALC3253 analog codec and
+HDMI/plugin endpoints. The default PCM routes through PulseAudio.
+Playback and capture both accepted the requested native-endian Float32,
+48 kHz, interleaved access, 512-frame period and 2048-frame buffer,
+with two playback channels and one capture channel. Direct hardware
+PCM configuration has not been tested. Hints do not guarantee direction
+or capabilities. No audio was transferred by the probe.
+
+### 5.6.2 Native playback (implemented; validation pending)
+
+AlsaPlayback owns a finite, precomputed interleaved Float32 buffer,
+runs one nonblocking PCM transfer worker, handles short writes and
+EAGAIN, and attempts XRUN recovery via prepare. The control thread
+joins on completion or requests cancellation and discards queued audio.
+Finite transfer and drain retries have no-progress timeouts; individual
+ALSA/plugin calls do not have a guaranteed application-controlled bound.
+Suspend/disconnect are terminal errors in this increment. Written frames
+count accepted transfers, not physical acoustic delivery; an XRUN can
+discard pending frames. No AudioProcessor or DSP integration yet.
+
+On Linux, build with GRAFITE_BUILD_ALSA=ON; 31 CTest tests expected.
+The new playback test uses the null PCM. Run grafite_alsa_sine default
+for a quiet three-second 440 Hz tone and report the full diagnostics
+and listening result. Next: AudioProcessor playback integration, only
+after successful local validation. S16 streaming is still pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

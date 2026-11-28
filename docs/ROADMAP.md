@@ -41,9 +41,9 @@ next step belong in [STATUS.md](STATUS.md).
 ## Current priority: native ALSA on Linux
 
 5.6.1. PCM discovery, optional CMake integration, RAII configuration
-       and hardware-independent null PCM tests (implemented; validation
-       pending).
-5.6.2. Native playback with bounded thread lifecycle and PCM transfers.
+       and hardware-independent null PCM tests (validated on Linux Mint).
+5.6.2. Native finite-buffer playback with controlled thread lifecycle
+       and PCM transfers (implemented; local validation pending).
 5.6.3. AudioProcessor playback integration.
 5.6.4. Native capture.
 5.6.5. Full-duplex Engine and ExecutionDomain integration.
