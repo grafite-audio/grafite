@@ -366,7 +366,7 @@ The earlier running output snapshot was 1,323,236 frames, distinct
 from the final count. These are numeric regressions; separate
 listening feedback for these runs was not supplied.
 
-### 5.6.7b Public backend headers and lifecycle review (implemented; validation pending)
+### 5.6.7b Public backend headers and lifecycle review (validated 2026-11-28)
 
 Canonical concrete backend headers now live under
 include/grafite/backend/{coreaudio,alsa,file}. The six old headers
@@ -379,9 +379,48 @@ algorithm changes. Architecture section 5.7.1 documents current
 start/stop/wait and diagnostic access semantics; no shared virtual
 base or premature state machine. Existing native examples/tests
 exercise old and new include paths. Expected CTest totals unchanged
-(35 Linux with ALSA, 30 macOS). Build and run both platforms,
-then short native loopback regressions. Next: configurable endpoint,
-FIFO and PCM settings, then controlled latency characterization.
+(35 Linux with ALSA, 30 macOS).
+
+Code commit 951210d8006a68b85b65ccb270eca731cadbc493.
+CI run 46163394635 completed successfully. Developer supplied final
+diagnostics of 30-second adaptive multigraph regression runs on
+macOS and Linux Mint. No render/PCM errors, FIFO drops/overflows/
+underflows/recoveries or nonfinite samples were reported on either
+platform. Linux also reported zero capture/playback XRUNs and
+successful drain; capture cancellation was expected.
+
+| Metric | macOS CoreAudio | Linux ALSA default |
+| --- | ---: | ---: |
+| Monitoring samples (after 5 s) | 1250 | 1249 |
+| FIFO mean (frames) | 5011.882 | 7762.283 |
+| FIFO stddev (frames) | 186.848 | 254.349 |
+| FIFO min/max (frames) | 4565 / 5112 | 7059 / 8390 |
+| FIFO trend (frames/s) | -0.143 | 5.770 |
+| SRC correction mean (ppm) | +29.426 | -162.203 |
+| SRC correction stddev (ppm) | 1.021 | 7.265 |
+| Final SRC correction (ppm) | +25.553 | -145.047 |
+| Captured frames | 1441280 | 1450552 |
+| Final output/domain timeline (frames) | 1323706 | 1440000 |
+| Finite output samples | 2647412 | 2880000 |
+| Output RMS | 6.618444e-05 | 0.0151613 |
+| Output peak | 8.882568e-04 | 0.1 |
+
+Linux requested/processed/written/timeline counts all equal 1,440,000.
+Pre-DSP RMS 0.151613, consistent with the measured output gain 0.1.
+Raw input peak 1; input headroom remains worth checking. CoreAudio
+running output snapshot 1,322,765 frames differs from final output
+requests, which exactly match the domain timeline. Maximum capture/
+output callback gaps 10.667/10.675 ms. Mac output RMS was low relative
+to the previous test; input stimulus was not controlled or documented.
+No new audio-level defect is established. These are successful
+numerical hardware regressions, not controlled acoustic latency
+measurements. Separate local CTest logs and listening confirmation
+for this increment were not supplied; CI passed. No source changes
+are needed to close this structural checkpoint.
+
+Next: 5.6.7c configurable endpoint, FIFO and PCM settings, followed
+by 5.6.7d controlled buffer tuning and latency characterization.
+Preserve existing defaults and test each increment on both platforms.
 Indefinite ALSA streaming, install/export targets and independent
 physical clock validation remain open.
 

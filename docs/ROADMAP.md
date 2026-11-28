@@ -52,9 +52,9 @@ next step belong in [STATUS.md](STATUS.md).
        Independent physical clock validation remains open.
 5.6.7. Common backend contract review and validation (in progress).
        5.6.7a. Portable stream description (validated on Linux and macOS).
-       5.6.7b. Public header layout and lifecycle review (implemented;
-               local validation pending).
-       5.6.7c. Configurable audio endpoints and FIFO/PCM settings.
+       5.6.7b. Public header layout and lifecycle review (validated;
+               CI and Linux/macOS numerical loopback regressions passed).
+       5.6.7c. Configurable audio endpoints and FIFO/PCM settings (next).
        5.6.7d. Controlled buffer tuning and latency characterization.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
