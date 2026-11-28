@@ -23,6 +23,7 @@
 
 #include "alsa_backend.hpp"
 #include "grafite/io/audio_input_sink.hpp"
+#include "grafite/io/audio_stream_spec.hpp"
 
 namespace grafite::io::alsa {
 
@@ -62,6 +63,13 @@ public:
     [[nodiscard]] const PcmConfig& config() const noexcept
     {
         return pcm_.config();
+    }
+
+    /// Applied client rate, channels and effective capture block cap.
+    [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
+    {
+        return {static_cast<double>(config().sample_rate),
+                config().channels, block_size_};
     }
 
     /// Start the capture worker once.

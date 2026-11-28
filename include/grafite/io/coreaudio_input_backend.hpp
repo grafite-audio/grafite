@@ -30,6 +30,7 @@
 
 #include "grafite/core/audio_buffer.hpp"
 #include "grafite/io/audio_input_sink.hpp"
+#include "grafite/io/audio_stream_spec.hpp"
 
 namespace grafite::io {
 
@@ -44,11 +45,11 @@ public:
         double sample_rate,
         FrameCount max_block_size
     )
-        : sink_(sink),
+        : stream_spec_{sample_rate, 1, max_block_size},
+          sink_(sink),
           buffer_(1, max_block_size)
     {
-        if (!std::isfinite(sample_rate) || sample_rate <= 0.0 ||
-            max_block_size == 0) {
+        if (!stream_spec_.valid()) {
             throw std::invalid_argument("Invalid input configuration");
         }
 
@@ -161,6 +162,11 @@ public:
         if (unit_ != nullptr) {
             AudioComponentInstanceDispose(unit_);
         }
+    }
+
+    [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
+    {
+        return stream_spec_;
     }
 
     struct Diagnostics {
@@ -285,6 +291,7 @@ private:
     // Accessed only by the serial capture callback, except during start.
     std::uint64_t previous_host_time_ = 0;
 
+    const AudioStreamSpec stream_spec_;
     AudioInputSink& sink_;
     AudioBuffer buffer_;
     AudioDeviceID device_ = kAudioObjectUnknown;

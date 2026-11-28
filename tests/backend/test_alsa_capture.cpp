@@ -63,6 +63,9 @@ void test_complete()
     CountingSink sink;
     constexpr std::uint64_t frames = 1003;
     AlsaCapture capture(null_config(), sink, 64, frames);
+    const auto spec = capture.stream_spec();
+    assert(spec.valid() && spec.sample_rate == 48000.0);
+    assert(spec.channels == 2 && spec.max_block_size == 64);
     capture.start();
     capture.wait();
     const auto d = capture.diagnostics();

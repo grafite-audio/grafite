@@ -38,6 +38,10 @@ void test_complete()
     const auto config = null_config();
     constexpr unsigned frames = 1003;
     AlsaPlayback playback(config, std::vector<float>(frames * 2, 0.01F));
+    const auto spec = playback.stream_spec();
+    assert(spec.valid() && spec.sample_rate == 48000.0);
+    assert(spec.channels == 2);
+    assert(spec.max_block_size == playback.config().period_frames);
     assert(!playback.transfer_finished());
     playback.start();
     playback.wait();
@@ -102,6 +106,9 @@ void test_processor_playback()
     CountingProcessor processor;
     constexpr unsigned frames = 1003;
     AlsaPlayback playback(null_config(), processor, 64, frames);
+    const auto spec = playback.stream_spec();
+    assert(spec.valid() && spec.sample_rate == 48000.0);
+    assert(spec.channels == 2 && spec.max_block_size == 64);
     playback.start();
     playback.wait();
     const auto d = playback.diagnostics();

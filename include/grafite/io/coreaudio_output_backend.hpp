@@ -31,6 +31,7 @@
 
 #include "grafite/core/audio_buffer.hpp"
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/audio_stream_spec.hpp"
 #include "grafite/io/planar_output_renderer.hpp"
 
 namespace grafite::io {
@@ -48,13 +49,12 @@ public:
         double sample_rate,
         FrameCount max_block_size
     )
-        : processor_(processor),
-          max_block_size_(max_block_size),
+        : stream_spec_{sample_rate, 2, max_block_size},
+          processor_(processor),
           output_(2, max_block_size),
           renderer_(processor_, output_)
     {
-        if (!std::isfinite(sample_rate) || sample_rate <= 0.0 ||
-            max_block_size == 0) {
+        if (!stream_spec_.valid()) {
             throw std::invalid_argument("Invalid CoreAudio configuration");
         }
 
@@ -162,6 +162,11 @@ public:
         if (unit_ != nullptr) {
             AudioComponentInstanceDispose(unit_);
         }
+    }
+
+    [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
+    {
+        return stream_spec_;
     }
 
     struct Diagnostics {
@@ -307,8 +312,8 @@ private:
     // Accessed only by the serial output callback, except during start.
     std::uint64_t previous_host_time_ = 0;
 
+    const AudioStreamSpec stream_spec_;
     AudioProcessor& processor_;
-    FrameCount max_block_size_;
     AudioBuffer output_;
     PlanarOutputRenderer renderer_;
     AudioComponentInstance unit_ = nullptr;

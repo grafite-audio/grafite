@@ -272,6 +272,16 @@ int main(int argc, char* argv[])
                   << (compensate_drift ? "drift enabled" : "fixed SRC")
                   << ").\n"
                   << "CAUTION: reduce speaker volume to prevent feedback.\n";
+        const auto capture_spec = input.stream_spec();
+        const auto playback_spec = output.stream_spec();
+        std::cout << "Capture/playback client rate: "
+                  << capture_spec.sample_rate << " / "
+                  << playback_spec.sample_rate
+                  << "\nCapture/playback channels: "
+                  << capture_spec.channels << " / " << playback_spec.channels
+                  << "\nCapture/playback max block frames: "
+                  << capture_spec.max_block_size << " / "
+                  << playback_spec.max_block_size << '\n';
         input.start();
         output.start();
         const auto started = std::chrono::steady_clock::now();

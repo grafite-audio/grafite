@@ -36,6 +36,10 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
 
+    add_executable(test_audio_stream_spec tests/io/test_audio_stream_spec.cpp)
+    target_link_libraries(test_audio_stream_spec PRIVATE grafite_core)
+    add_test(NAME audio_stream_spec COMMAND test_audio_stream_spec)
+
     add_executable(
         test_audio_buffer
         tests/core/test_audio_buffer.cpp

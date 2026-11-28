@@ -417,6 +417,36 @@ frame accounting. Qualitative acoustic listening passed after adding
 configurable gain and example-local output level diagnostics.
 See STATUS.md for validation scope and outstanding latency measurement.
 
+### 5.7 Native backend contracts (milestone 5.6.7)
+
+The portable data-plane contracts are AudioProcessor and AudioInputSink.
+AudioStreamSpec describes one logical client stream: sample rate,
+channels and maximum client processing or transfer block size.
+CoreAudio input/output, ALSA capture/playback and FileAudioBackend
+expose stream_spec() by value. For ALSA processor mode and capture,
+the effective maximum is min(requested DSP block, applied PCM period);
+precomputed playback reports the period-sized transfer cap. CoreAudio
+splits larger callbacks into bounded processing blocks. Its client
+stream format is checked during setup. Neither the reported block cap
+nor the client sample rate establishes the hardware period, physical
+clock or end-to-end latency. Device selection, native PCM negotiation,
+buffering and diagnostics remain specific to each backend.
+
+| Contract | CoreAudio | ALSA | File |
+| --- | --- | --- | --- |
+| Scheduling | OS callback | PCM worker | Caller thread |
+| Lifetime | start/stop, restartable | finite one-shot, start/wait/stop | synchronous run to EOF |
+| DSP-facing layout | planar Float32 | planar Float32 | planar Float32 |
+| Diagnostic access | atomic snapshots | after join, selected atomic flags | offline |
+| Hardware ownership | AudioUnit | ALSA PCM | none |
+
+Lifecycle and teardown are control-side operations. Borrowed processing
+targets outlive active backends. Do not equate ALSA transfer completion
+with drain completion or CoreAudio stop. Do not force file I/O into a
+native streaming lifecycle. No abstract AudioBackend base or generic
+device-ID scheme is introduced yet. A common configuration descriptor
+does not imply interchangeable start/stop semantics.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

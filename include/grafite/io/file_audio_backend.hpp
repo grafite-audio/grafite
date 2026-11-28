@@ -23,6 +23,7 @@
 
 #include "grafite/core/audio_buffer.hpp"
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/audio_stream_spec.hpp"
 #include "grafite/io/wav_reader.hpp"
 #include "grafite/io/wav_writer.hpp"
 
@@ -66,6 +67,12 @@ public:
     FrameCount block_size() const noexcept
     {
         return block_size_;
+    }
+
+    /// Both offline DSP buses have the same logical stream specification.
+    [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
+    {
+        return {static_cast<double>(sample_rate()), channels(), block_size()};
     }
 
     /// Runs until EOF and finalizes the output WAV.

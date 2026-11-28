@@ -23,6 +23,7 @@
 
 #include "alsa_backend.hpp"
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/audio_stream_spec.hpp"
 
 namespace grafite::io::alsa {
 
@@ -66,6 +67,16 @@ public:
     [[nodiscard]] const PcmConfig& config() const noexcept
     {
         return pcm_.config();
+    }
+
+    /// Applied rate and channels; effective processor block cap, or the
+    /// period-sized transfer cap in precomputed-buffer mode.
+    [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
+    {
+        return {static_cast<double>(config().sample_rate),
+                config().channels,
+                processor_ != nullptr ? block_size_ :
+                    static_cast<FrameCount>(config().period_frames)};
     }
 
     /// Start once. The control thread may then wait or request cancellation.

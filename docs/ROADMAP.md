@@ -50,7 +50,9 @@ next step belong in [STATUS.md](STATUS.md).
 5.6.6. FIFO monitoring and drift adaptation (validated on default PCM
        in two 600-second multigraph runs; drift remains opt-in).
        Independent physical clock validation remains open.
-5.6.7. Common backend contract review and validation (next).
+5.6.7. Common backend contract review and validation (in progress).
+       5.6.7a. Portable stream description (implemented; validation pending).
+       5.6.7b. Review public header layout and lifecycle contracts.
        Follow with controlled FIFO/PCM buffer tuning and latency measurement.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression

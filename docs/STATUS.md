@@ -335,6 +335,22 @@ Direct hardware access, independent devices, unequal-rate ALSA
 validation, S16/indefinite streaming and latency measurement remain
 open; they are not prerequisites for this experimental checkpoint.
 
+### 5.6.7a Common client stream description (implemented; validation pending)
+
+Add portable io::AudioStreamSpec and stream_spec() accessors to both
+CoreAudio endpoints, both ALSA endpoints and the offline file backend.
+Keep existing constructors, PCM config, lifecycle, diagnostics and
+transfer algorithms unchanged. CoreAudio stores the validated client
+configuration; ALSA reports the applied PCM rate and channel count
+and effective processing/transfer block cap. The block limit is not a
+hardware period or a latency measurement. Both native loopback examples
+print the description. Add structural validity tests and ALSA accessor
+assertions. Expected CTest totals: 35 on Linux with ALSA and examples,
+30 on macOS. Run short hardware loopback regressions on both platforms.
+No common virtual lifecycle abstraction or source relocation in this
+increment. Review public header layout, lifecycle differences and
+parameter configurability after this checkpoint.
+
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.

@@ -266,6 +266,17 @@ int main(int argc, char* argv[])
         AlsaCapture input(input_config, sink, block_size, frames + 10 * rate);
         AlsaPlayback output(output_config, measured, block_size, frames);
 
+        const auto capture_spec = input.stream_spec();
+        const auto playback_spec = output.stream_spec();
+        std::cout << "Capture/playback client rate: "
+                  << capture_spec.sample_rate << " / "
+                  << playback_spec.sample_rate
+                  << "\nCapture/playback channels: "
+                  << capture_spec.channels << " / " << playback_spec.channels
+                  << "\nCapture/playback max block frames: "
+                  << capture_spec.max_block_size << " / "
+                  << playback_spec.max_block_size << '\n';
+
         std::cout << "Input PCM: " << input.config().device
                   << "\nOutput PCM: " << output.config().device
                   << "\nMode: " << (multigraph ? "domain" : "engine")
