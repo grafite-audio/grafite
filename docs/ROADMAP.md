@@ -16,7 +16,7 @@ next step belong in [STATUS.md](STATUS.md).
    Validated on macOS hardware; not a claim of production-ready general
    audio-device support.
 
-## Current priority: execution domains
+## Completed milestone 5.5: execution domains
 
 1. Completed software and hardware validation of the single-graph
    ExecutionDomain as specified in
@@ -34,16 +34,21 @@ next step belong in [STATUS.md](STATUS.md).
    Explicit fan-in mixing (5.5.6) passed software validation and
    monograph hardware regression. The connected multi-graph native
    loopback (5.5.7) passed software and native hardware runtime tests,
-   including a 600-second run. A short acoustic listening check remains.
+   including a 600-second run. The qualitative acoustic listening check
+   passed on 2026-11-28 after adding configurable gain and output level
+   diagnostics. See STATUS.md for scope and remaining limitations.
 
-Do not work on unrelated resampler tuning or new application DSP features
-until the initial domain refactoring is validated.
+## Current priority: native ALSA on Linux
+
+Agree on an incremental implementation plan, beginning with optional
+build integration, PCM device discovery and configuration. Preserve the
+portable AudioProcessor contract and CoreAudio regression coverage.
+Derive common backend lifecycle/configuration interfaces from actual
+implementations. JACK and other backends are optional later work.
+Latency tuning and unrelated DSP features are not part of this initial
+ALSA increment.
 
 ## Subsequent priorities (order indicative)
-
-- Native ALSA on Linux and portable backend lifecycle/configuration.
-  Retain CoreAudio as a regression target. JACK and other backends are
-  optional later work.
 - Hierarchical composition (composite nodes and subgraphs), reusable
   modules and graph description/serialization.
 - Parameter control, sample-accurate external events and MIDI,

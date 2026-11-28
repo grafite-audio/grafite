@@ -5,7 +5,7 @@ contract; monograph software/hardware validated. Multi-graph ownership
 validated; declarative connection validation and topological order
 compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
-Connected hardware runtime tests passed; acoustic listening check pending.  
+Connected hardware runtime tests and qualitative acoustic listening passed.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
 **Updated:** 2026-11-28.
 
@@ -162,7 +162,7 @@ There must be no new errors, underflows/overflows or lost frames after
 startup under the validated test configuration. Do not claim a new
 latency or hard real-time guarantee without measurement.
 
-## 5. Subsequent multi-graph domain (design constraints, not implemented)
+## 5. Multi-graph domain (implemented baseline and design constraints)
 
 A domain represents graphs sharing one logical sample clock and compatible
 block processing configuration. Initially require equal sample rates and
@@ -407,13 +407,15 @@ in behavior.
 The native loopback has an opt-in --multigraph mode with registration
 order master (1), branches (2, 3), source (4). Scheduling is
 4, 2, 3, 1. Branch gains 0.25 and 0.75 sum into the master,
-whose gain is 0.02, matching the original nominal output level.
+whose default gain is 0.02, matching the original nominal output level.
+Both loopback modes accept a configurable gain for listening tests.
 Capture, FIFO, resampling, playback and monitoring are shared with
 the monograph example. The example reports the domain timeline after
 playback stops and checks it against final requested output frames.
 Connected hardware runtime tests (30 s and 600 s) passed with exact
-frame accounting; acoustic listening check remains pending.
-See STATUS.md.
+frame accounting. Qualitative acoustic listening passed after adding
+configurable gain and example-local output level diagnostics.
+See STATUS.md for validation scope and outstanding latency measurement.
 
 ## 6. Platform and application architecture
 

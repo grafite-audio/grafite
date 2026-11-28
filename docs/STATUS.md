@@ -13,7 +13,7 @@ Updated: 2026-11-28.
 | Local Debug build / CTest | Successful, 29 registered tests, developer report |
 | Remote CI | Successful |
 | Hardware runtime | 30 s monograph, 30 s and 600 s connected four-graph adaptive CoreAudio loopbacks successful |
-| Acoustic listening check | Pending; headphones/speakers unavailable during tests |
+| Acoustic listening check | Passed on 2026-11-28 with configurable-gain example; qualitative developer report |
 
 [Baseline commit](https://github.com/grafite-audio/grafite/commit/a85aff3d09abeef7b95c765e2237b1a32a4fbf8d) ·
 [CI run](https://github.com/grafite-audio/grafite/actions/runs/46073334183)
@@ -53,7 +53,8 @@ was resolved by regenerating CMake with /usr/bin/make.
 
 All increments 5.5.1 through 5.5.7 have passed local software tests.
 The connected multi-graph path has passed native hardware runtime
-tests, but audible signal presence and quality have not been checked.
+and qualitative acoustic listening tests. Milestone 5.5 is complete
+for the experimental configuration tested.
 
 ## Repository migration (2026-11-28)
 
@@ -63,8 +64,10 @@ GitHub repository ID 1399689099, develop HEAD
 71250e74e4a3162b849369b5da26656d22a3910e matched their pre-transfer
 values. The previous CI run remains accessible at the new URL.
 The developer updated the local origin and confirmed successful fetch
-and branch synchronization. GitHub integration is authorized for the
-new organization. The runtime baseline above is unchanged.
+and branch synchronization. The remote was switched from HTTPS to SSH
+for authenticated pushes. Tracked .DS_Store was removed in bd692e3;
+the existing ignore rule was retained. GitHub integration is authorized
+for the new organization. The runtime baseline above is unchanged.
 
 The agreed strategy is to retain a unified core repository now and
 introduce separate packages only as interfaces mature. See architecture
@@ -96,25 +99,51 @@ the core repository; no application repositories are required now.
 
 See ARCHITECTURE.md sections 5.1–5.6 for detailed contracts.
 
-## Remaining check for 5.5.7
+## Acoustic validation and milestone closure (2026-11-28)
 
-DomainAudioProcessor and the four-graph connected loopback passed
-software and hardware runtime tests. The remaining check is a short
-listening test with headphones or low speaker volume:
+A repeat 30-second adaptive connected loopback on the existing runtime
+reported zero capture errors, invalid output callbacks, dropped frames,
+overflows, playback underflows and recovery events. The domain and
+final output counters both reached 1,323,706 frames. FIFO mean/stddev
+were 4947.943/230.651 frames. No loopback was audible at the original
+0.02 gain. The separate sine output was reported audible and the
+capture example returned 239,616 frames, RMS 0.00916236 and peak
+0.0835856.
+
+Diagnostic code commit [0c6f7f3](https://github.com/grafite-audio/grafite/commit/0c6f7f3b28b7042543f36c673ce8261b610b6963)
+added --gain (0..1, default 0.02) to both loopback modes and an
+example-local OutputLevelProcessor with RMS, peak, finite sample
+count and nonfinite sample count. It also extended the existing
+domain adapter test. The portable core and native backends are unchanged.
+
+The developer subsequently confirmed that the loopback works and
+that their own voice is clearly audible, with a small perceptible
+delay. This closes the qualitative listening check. The exact gain,
+new output statistics and detailed CTest output for this diagnostic
+commit were not supplied; do not infer them from the earlier run.
+
+The nominal FIFO target of 4800 frames at 48 kHz corresponds to
+100 ms of buffering, consistent with the reported delay. This is
+not an end-to-end latency measurement. The connected graphs execute
+within the same block without an extra block delay per connection.
+Latency tuning and instrumentation remain future work.
+
+For repeat listening checks, use headphones at moderate volume:
 
 ```sh
 ./build/grafite_coreaudio_engine_loopback \
-    --multigraph --drift --duration 30 --window 10
+    --multigraph --drift --duration 30 --gain 0.5
 ```
 
-Check audible microphone signal, continuity and absence of obvious
-distortion or artifacts. No need to repeat the 600-second test unless
-a problem emerges. Final summary (from "Mode:") and any error messages
-are sufficient for routine regressions. Use --monitor and retain full
-logs when investigating anomalies or drift transients.
+## Next priority: native ALSA
 
-After the acoustic check, close the execution-domain milestone and
-review the ALSA backend plan before implementation.
+Milestone 5.5 is closed for the tested experimental configuration.
+Review and agree on the incremental ALSA backend plan before writing
+native Linux backend code. Preserve the existing AudioProcessor
+contract, keep the DSP core platform-independent, and retain CoreAudio
+as a regression target. Start with device discovery, PCM configuration
+and optional build integration; avoid a premature common backend
+interface. The detailed implementation plan remains to be agreed.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
@@ -132,8 +161,8 @@ continue incremental commits to develop and local validation after each.
 - CompiledGraph currently clears full output buffers even for smaller
   blocks; potential optimization, not part of the domain refactor.
 - Backend layout contains empty scaffolding in src/backend and
-  include/grafite/backend. A tracked .DS_Store and develop/WRITE_TEST.md
-  are cleanup candidates. Neither affects the next code increment.
+  include/grafite/backend. develop/WRITE_TEST.md is a cleanup candidate.
+  Neither affects the next code increment.
 
 No source defect requiring a change of direction was established by the
 static review. This is not a comprehensive real-time safety certification.
