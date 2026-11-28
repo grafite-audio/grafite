@@ -114,6 +114,8 @@ and specialized modules where justified. The portable core and native
 backend implementations remain together, with optional build targets.
 See [architecture](docs/ARCHITECTURE.md) for the modularity and packaging
 direction.
+The shared [visual identity and brand assets](https://github.com/grafite-audio/.github/tree/main/profile/assets)
+are maintained at organization level.
 
 ## Design philosophy
 

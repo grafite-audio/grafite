@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-labelledby="title">
+  <title id="title">GRAFITE Audio</title>
+  <g transform="translate(627 627) scale(1)">
+    <circle r="477" fill="#000000"/>
+    <g fill="none" stroke="#ffffff" stroke-width="27" stroke-linecap="round">
+      <path d="M 0 -351 L -151.98746 -263.25"/>
+      <path d="M 0 -351 L 151.98746 -263.25"/>
+      <path d="M -151.98746 -263.25 L -151.98746 -87.75"/>
+      <path d="M 151.98746 -263.25 L 151.98746 -87.75"/>
+      <path d="M -151.98746 -87.75 L 0 0"/>
+      <path d="M 151.98746 -87.75 L 0 0"/>
+      <path d="M -151.98746 -87.75 L -303.97492 0"/>
+      <path d="M 151.98746 -87.75 L 303.97492 0"/>
+      <path d="M -303.97492 0 L -303.97492 175.5"/>
+      <path d="M 0 0 L 0 175.5"/>
+      <path d="M 303.97492 0 L 303.97492 175.5"/>
+      <path d="M -303.97492 175.5 L -151.98746 263.25"/>
+      <path d="M 0 175.5 L -151.98746 263.25"/>
+      <path d="M 0 175.5 L 151.98746 263.25"/>
+      <path d="M 303.97492 175.5 L 151.98746 263.25"/>
+    </g>
+    <g fill="#000000" stroke="#ffffff" stroke-width="7">
+      <circle cx="0" cy="-351" r="40.5"/>
+      <circle cx="-151.98746" cy="-263.25" r="40.5"/>
+      <circle cx="151.98746" cy="-263.25" r="40.5"/>
+      <circle cx="-151.98746" cy="-87.75" r="40.5"/>
+      <circle cx="151.98746" cy="-87.75" r="40.5"/>
+      <circle cx="-303.97492" cy="0" r="40.5"/>
+      <circle cx="0" cy="0" r="40.5"/>
+      <circle cx="303.97492" cy="0" r="40.5"/>
+      <circle cx="-303.97492" cy="175.5" r="40.5"/>
+      <circle cx="0" cy="175.5" r="40.5"/>
+      <circle cx="303.97492" cy="175.5" r="40.5"/>
+      <circle cx="-151.98746" cy="263.25" r="40.5"/>
+      <circle cx="151.98746" cy="263.25" r="40.5"/>
+    </g>
+    <g fill="#ffffff">
+      <ellipse cx="-15" cy="-363" rx="13" ry="10" transform="rotate(-42 -15 -363)"/>
+      <ellipse cx="-166.98746" cy="-275.25" rx="13" ry="10" transform="rotate(-42 -166.98746 -275.25)"/>
+      <ellipse cx="136.98746" cy="-275.25" rx="13" ry="10" transform="rotate(-42 136.98746 -275.25)"/>
+      <ellipse cx="-166.98746" cy="-99.75" rx="13" ry="10" transform="rotate(-42 -166.98746 -99.75)"/>
+      <ellipse cx="136.98746" cy="-99.75" rx="13" ry="10" transform="rotate(-42 136.98746 -99.75)"/>
+      <ellipse cx="-318.97492" cy="-12" rx="13" ry="10" transform="rotate(-42 -318.97492 -12)"/>
+      <ellipse cx="-15" cy="-12" rx="13" ry="10" transform="rotate(-42 -15 -12)"/>
+      <ellipse cx="288.97492" cy="-12" rx="13" ry="10" transform="rotate(-42 288.97492 -12)"/>
+      <ellipse cx="-318.97492" cy="163.5" rx="13" ry="10" transform="rotate(-42 -318.97492 163.5)"/>
+      <ellipse cx="-15" cy="163.5" rx="13" ry="10" transform="rotate(-42 -15 163.5)"/>
+      <ellipse cx="288.97492" cy="163.5" rx="13" ry="10" transform="rotate(-42 288.97492 163.5)"/>
+      <ellipse cx="-166.98746" cy="251.25" rx="13" ry="10" transform="rotate(-42 -166.98746 251.25)"/>
+      <ellipse cx="136.98746" cy="251.25" rx="13" ry="10" transform="rotate(-42 136.98746 251.25)"/>
+    </g>
+  </g>
+</svg>
