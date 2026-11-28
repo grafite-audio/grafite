@@ -70,6 +70,7 @@ public:
 
 private:
     friend class AlsaPlayback;
+    friend class AlsaCapture;
 
     PcmConfig config_;
     snd_pcm_t* pcm_ = nullptr;

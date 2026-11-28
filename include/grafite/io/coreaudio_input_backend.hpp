@@ -29,22 +29,9 @@
 #include <stdexcept>
 
 #include "grafite/core/audio_buffer.hpp"
+#include "grafite/io/audio_input_sink.hpp"
 
 namespace grafite::io {
-
-/// Receives planar microphone blocks on the CoreAudio real-time thread.
-/// Implementations must not allocate, block, or throw.
-class AudioInputSink {
-public:
-    virtual ~AudioInputSink() = default;
-    virtual void process_input(
-        ConstAudioBufferView input,
-        FrameCount frames
-    ) noexcept = 0;
-
-protected:
-    AudioInputSink() = default;
-};
 
 /// Minimal independent CoreAudio capture driver.
 ///

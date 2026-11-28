@@ -646,6 +646,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
     add_library(grafite_alsa STATIC
         src/backend/alsa/alsa_backend.cpp
         src/backend/alsa/alsa_playback.cpp
+        src/backend/alsa/alsa_capture.cpp
     )
     target_include_directories(grafite_alsa PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src/backend/alsa
@@ -661,6 +662,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         target_link_libraries(grafite_alsa_sine PRIVATE grafite_alsa)
         add_executable(grafite_alsa_engine_sine examples/alsa_engine_sine.cpp)
         target_link_libraries(grafite_alsa_engine_sine PRIVATE grafite_alsa)
+        add_executable(grafite_alsa_capture examples/alsa_capture.cpp)
+        target_link_libraries(grafite_alsa_capture PRIVATE grafite_alsa)
         if(GRAFITE_BUILD_TESTS)
             add_test(NAME alsa_engine_sine_null
                 COMMAND grafite_alsa_engine_sine null)
@@ -679,5 +682,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         target_link_libraries(test_alsa_playback PRIVATE grafite_alsa)
         add_test(NAME alsa_playback COMMAND test_alsa_playback)
         set_tests_properties(alsa_playback PROPERTIES TIMEOUT 20)
+        add_executable(test_alsa_capture tests/backend/test_alsa_capture.cpp)
+        target_link_libraries(test_alsa_capture PRIVATE grafite_alsa)
+        add_test(NAME alsa_capture COMMAND test_alsa_capture)
+        set_tests_properties(alsa_capture PROPERTIES TIMEOUT 20)
     endif()
 endif()

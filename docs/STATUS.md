@@ -173,7 +173,7 @@ The developer confirmed a successful Linux build, all 31 CTest tests
 passed, and the 440 Hz sine was clearly audible. Detailed hardware
 transfer counters were not supplied. S16 streaming remains pending.
 
-### 5.6.3 AudioProcessor playback (implemented; validation pending)
+### 5.6.3 AudioProcessor playback (validated 2026-11-28)
 
 AlsaPlayback now also accepts a borrowed output-only AudioProcessor,
 a maximum block size and a finite frame count. It reuses the PCM
@@ -186,10 +186,32 @@ finite-buffer path is preserved. No core DSP or CoreAudio changes.
 
 The new grafite_alsa_engine_sine example runs either Engine or a
 connected two-graph ExecutionDomain and reports level and timeline.
-Run with default and default --multigraph; null PCM runs are included
-in CTest when tests and examples are enabled (33 total expected).
-Next: native capture after local validation. No indefinite streaming
-or S16 streaming yet.
+Code commit 5aee6e8508441569f8aab49c56860ea552bc5dcd.
+The developer confirmed compilation, all 33 CTest tests and both
+hardware listening checks passed on Linux Mint. Detailed transfer
+and level counters were not supplied.
+
+### 5.6.4 Native capture (implemented; validation pending)
+
+AlsaCapture delivers finite Float32 PCM capture to a borrowed
+AudioInputSink on its worker thread. The existing CoreAudio sink
+interface was extracted unchanged into a portable header so both
+backends use the same planar input contract. Capture preallocates
+interleaved and planar buffers, reads bounded blocks, delivers only
+valid samples, handles partial reads and attempts XRUN recovery via
+prepare/start. Cancellation drops unread PCM data; successful reads
+are delivered exactly once. XRUNs may lose source frames and counts
+do not establish physical timeline continuity. Suspend/disconnect
+remain terminal; ALSA calls have no hard bounded-latency guarantee.
+
+Build and run CTest (34 tests with ALSA and examples enabled; 29 on
+macOS). Run grafite_alsa_capture default 5 while speaking into the
+microphone. Verify 240000 requested/captured/delivered/meter frames,
+nonzero RMS/peak on actual input, no nonfinite samples or PCM errors,
+and ideally zero XRUNs. The null capture test validates accounting,
+lifecycle and planar block bounds, not actual signal content.
+Next: duplex Engine and ExecutionDomain integration after validation.
+S16 and indefinite streaming remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
