@@ -64,7 +64,10 @@ next step belong in [STATUS.md](STATUS.md).
                d.1. Initial sweep and file-based benchmark runner
                     (Python unit tests passed on macOS).
                d.2. Correct shutdown ordering and report counter deltas
-                    (implemented; local validation pending).
+                    (macOS and CI passed).
+               d.3. Short FIFO sweep (720/960/1200 pass 3/3 each;
+                    480 fails during streaming on tested Mac).
+               d.4. Long-duration validation at target 960 (next).
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual

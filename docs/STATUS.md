@@ -566,7 +566,7 @@ Developer confirmed all three Python tests passed on macOS after
 commit 21a8095. No hardware run of the Python runner supplied yet.
 Linux hardware remains deferred. No changes to default buffering.
 
-### 5.6.7d.2 CoreAudio shutdown ordering (implemented; validation pending)
+### 5.6.7d.2 CoreAudio shutdown ordering (validated on macOS 2026-11-29)
 
 Stop playback before capture in the engine loopback example. Keep the
 producer active while stopping the consumer, preventing starvation
@@ -582,11 +582,64 @@ Always print final DSP/output timeline even when validation fails.
 Extend the file-based benchmark summary and existing mocked runner test
 to retain the new fields. No backend class, DSP, ALSA or default changes.
 Expected CTest counts unchanged (32 macOS, 37 Linux with ALSA);
-three Python tests. Rebuild and validate locally, then repeat targets
-1200 and 960 three times each, 30 s, adaptive, block 512. Stop at first
-failure; analyze running vs shutdown deltas. Only then consider smaller
-targets and long runs. Acoustic confirmation and Linux hardware checks
-remain outstanding.
+three Python tests. Developer confirmed local compilation and tests
+passed. CI run 46312392678 completed successfully for code commit
+9dc6cb0f2aed2a0f5c8bc8e21344db98a8c38e31.
+
+The first file-based sweep (UTC 2026-11-29 21:39:07) completed six
+of six 30-second adaptive multigraph runs successfully. Client
+rates 48000/44100, DSP block cap 512, native capture render capacity
+512, FIFO capacity 48000, gain 0.1. All six: zero running/shutdown
+underflows, recoveries, dropped frames, overflow, capture errors,
+invalid output callbacks and nonfinite samples. Final output and
+domain timeline both 1322765 frames, output sample count 2645530.
+FIFO target 960 now passes all three repetitions; this supports,
+but does not prove, the earlier shutdown-starvation hypothesis.
+
+### 5.6.7d.3 Short-duration FIFO boundary sweep (validated on macOS)
+
+Second sweep (UTC 2026-11-29 21:56:16), same code and settings:
+three runs at target 720 passed, first run at 480 failed, remaining
+two not attempted because fail-fast worked. All four runs had
+matching final domain/output frame counts (1322765), zero capture
+errors, drops, overflow, invalid output callbacks and nonfinite
+samples. Target 480 had 53 underflow events, 53 missing output
+frames and 53 recoveries, all in the running interval, zero shutdown
+deltas. The FIFO reached zero; this is a genuine streaming failure
+in the tested configuration, not a shutdown artifact.
+
+| Target (input frames) | Repeat | FIFO mean | FIFO stddev | FIFO min/max | SRC mean ppm | Result |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1200 | 1 | 1468.982 | 134.969 | 978 / 1527 | 30.869 | pass |
+| 1200 | 2 | 1318.131 | 246.986 | 978 / 1528 | 30.892 | pass |
+| 1200 | 3 | 1278.391 | 253.604 | 979 / 1528 | 30.892 | pass |
+| 960 | 1 | 827.698 | 247.308 | 503 / 1023 | 5.877 | pass |
+| 960 | 2 | 777.779 | 254.935 | 503 / 1023 | 5.877 | pass |
+| 960 | 3 | 775.656 | 254.646 | 503 / 1023 | 5.877 | pass |
+| 720 | 1 | 1394.224 | 180.871 | 915 / 1516 | 75.078 | pass |
+| 720 | 2 | 831.705 | 240.084 | 471 / 1017 | 27.983 | pass |
+| 720 | 3 | 793.030 | 250.110 | 471 / 1017 | 27.983 | pass |
+| 480 | 1 | 283.486 | 253.165 | 0 / 512 | 3.087 | fail |
+
+Mean of run means at 1200/960/720: 1355.168/793.711/1006.320
+input frames (28.23/16.54/20.97 ms). Failed 480 run mean 5.91 ms.
+Reducing target did not monotonically reduce measured occupancy.
+Native callback cadence approximately 10.67 ms; startup phase and
+slow controller convergence may explain variability. Monitoring
+min/max are sampled observations, not exact extrema. Controller
+correction is not a direct measurement of physical oscillator drift.
+No universal minimum latency or device-independent stability claim.
+Output levels were low and stimulus uncontrolled; acoustic validation
+at these targets remains open.
+
+Next: 5.6.7d.4 long-duration validation at target 960, 600 s,
+window 30 s, block cap 512, otherwise identical. If stable, optionally
+repeat at 720; if 960 fails, use 1200 or increase target as needed.
+Do not change defaults yet. Avoid further short sweeps at 480 with
+current native period. Then consider native buffer configuration
+and actual end-to-end latency measurement. Linux CLI/hardware and
+independent physical clocks still need validation. No runtime changes
+in this documentation checkpoint.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
