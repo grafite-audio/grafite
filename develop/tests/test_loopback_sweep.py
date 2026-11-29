@@ -36,7 +36,9 @@ class SweepTest(unittest.TestCase):
                 code = next(codes)
                 log.write(
                     "FIFO mean (frames): 1000\n"
-                    "Final output requested frames: 1323000\n"
+                    "Running playback underflow events: 0\n"
+                    "Shutdown playback underflow events: {}\n".format(code)
+                    + "Final output requested frames: 1323000\n"
                     "unselected line\n"
                 )
                 return loopback_sweep.subprocess.CompletedProcess(cmd, code)
@@ -51,6 +53,8 @@ class SweepTest(unittest.TestCase):
             text = summary.read_text()
             self.assertIn("Host: ", text)
             self.assertIn("Completed: 2/3", text)
+            self.assertIn("Running playback underflow events: 0", text)
+            self.assertIn("Shutdown playback underflow events: 1", text)
             self.assertIn("Overall: FAILED", text)
             self.assertEqual(len(list(summary.parent.glob("*.log"))), 2)
             self.assertIn("unselected line",

@@ -385,15 +385,32 @@ int main(int argc, char* argv[])
                           << ppm << '\n';
             }
         }
-        // Capture the operational snapshot before either backend stops.
+        // Advisory snapshots at the end of the monitoring interval.
+        // Atomic counters are sampled independently while callbacks run;
+        // differences include the transition to quiescence.
         const auto running_occupancy = ring.available_read();
         const auto running_ppm = source.drift_correction_ppm();
+        const auto running_underflows = source.underflow_events();
+        const auto running_missing = source.underflow_frames();
+        const auto running_recoveries = source.recovery_events();
+        const auto running_dropped = sink.dropped();
+        const auto running_overflows = sink.overflow_events();
         const auto input_diagnostics = input.diagnostics();
         const auto output_diagnostics = output.diagnostics();
-        input.stop();
+
+        // Keep the FIFO producer alive until the consumer has stopped.
+        // Stopping capture first can starve the last playback callback.
         output.stop();
-        const auto final_input = input.diagnostics();
         const auto final_output = output.diagnostics();
+        const auto output_stop_occupancy = ring.available_read();
+        input.stop();
+        const auto final_input = input.diagnostics();
+
+        const auto final_underflows = source.underflow_events();
+        const auto final_missing = source.underflow_frames();
+        const auto final_recoveries = source.recovery_events();
+        const auto final_dropped = sink.dropped();
+        const auto final_overflows = sink.overflow_events();
 
         std::cout << std::fixed << std::setprecision(3)
                   << "Mode: "
@@ -420,7 +437,37 @@ int main(int argc, char* argv[])
                   << "\nRunning FIFO snapshot (frames): "
                   << running_occupancy
                   << "\nRunning drift snapshot (ppm): "
-                  << running_ppm << '\n';
+                  << running_ppm
+                  << "\nFIFO after output stop (frames): "
+                  << output_stop_occupancy << '\n';
+
+        // Report counter deltas, not exact event timestamps. Events that
+        // occur between the running snapshots and stop are included.
+        std::cout << "Running playback underflow events: "
+                  << running_underflows
+                  << "\nShutdown playback underflow events: "
+                  << final_underflows - running_underflows
+                  << "\nRunning playback underflow frames: "
+                  << running_missing
+                  << "\nShutdown playback underflow frames: "
+                  << final_missing - running_missing
+                  << "\nRunning playback recovery events: "
+                  << running_recoveries
+                  << "\nShutdown playback recovery events: "
+                  << final_recoveries - running_recoveries
+                  << "\nRunning input frames dropped: " << running_dropped
+                  << "\nShutdown input frames dropped: "
+                  << final_dropped - running_dropped
+                  << "\nRunning input overflow callbacks: "
+                  << running_overflows
+                  << "\nShutdown input overflow callbacks: "
+                  << final_overflows - running_overflows
+                  << "\nShutdown capture render errors: "
+                  << final_input.render_errors - input_diagnostics.render_errors
+                  << "\nShutdown invalid output callbacks: "
+                  << final_output.invalid_output_callbacks -
+                         output_diagnostics.invalid_output_callbacks
+                  << '\n';
 
         std::cout << "Capture callbacks: "
                   << input_diagnostics.callbacks
@@ -447,15 +494,11 @@ int main(int argc, char* argv[])
                   << (static_cast<double>(
                           output_diagnostics.maximum_callback_gap_ns
                       ) / 1e6)
-                  << "\nInput frames dropped: " << sink.dropped()
-                  << "\nInput overflow callbacks: "
-                  << sink.overflow_events()
-                  << "\nPlayback underflow events: "
-                  << source.underflow_events()
-                  << "\nPlayback underflow frames: "
-                  << source.underflow_frames()
-                  << "\nPlayback recovery events: "
-                  << source.recovery_events()
+                  << "\nInput frames dropped: " << final_dropped
+                  << "\nInput overflow callbacks: " << final_overflows
+                  << "\nPlayback underflow events: " << final_underflows
+                  << "\nPlayback underflow frames: " << final_missing
+                  << "\nPlayback recovery events: " << final_recoveries
                   << "\nPeak observed FIFO frames: "
                   << source.peak_occupancy()
                   << "\nFinal drift correction (ppm): "
@@ -469,37 +512,34 @@ int main(int argc, char* argv[])
                   << std::scientific << std::setprecision(6)
                   << "\nOutput RMS: " << measured.rms()
                   << "\nOutput Peak: " << measured.peak() << '\n';
+        // Always report final frame accounting, even on a failed run.
+        const auto processed = multigraph ? domain->domain.frame_position() :
+                                            engine->frame_position();
+        if (multigraph) {
+            std::cout << "Domain graphs: " << domain->domain.graph_count()
+                      << "\nDomain processed frames: " << processed << '\n';
+        } else {
+            std::cout << "Engine processed frames: " << processed << '\n';
+        }
+        std::cout << "Final output requested frames: "
+                  << final_output.requested_frames << '\n';
+
         if (measured.nonfinite() != 0) {
             std::cerr << "Nonfinite output samples detected\n";
             return 1;
         }
-
         if (final_input.frames < startup || final_input.render_errors != 0 ||
             final_output.requested_frames == 0 ||
             final_output.invalid_output_callbacks != 0 ||
-            sink.dropped() != 0 || sink.overflow_events() != 0 ||
-            source.underflow_events() != 0 ||
-            source.underflow_frames() != 0 || source.recovery_events() != 0 ||
+            final_dropped != 0 || final_overflows != 0 ||
+            final_underflows != 0 || final_missing != 0 ||
+            final_recoveries != 0 ||
             measured.samples() != 2 * final_output.requested_frames) {
             std::cerr << "CoreAudio loopback transfer validation failed\n";
             return 1;
         }
-
-        if (multigraph) {
-            // Read the non-atomic domain timeline only after playback stops.
-            const auto processed = domain->domain.frame_position();
-            std::cout << "Domain graphs: " << domain->domain.graph_count()
-                      << "\nDomain processed frames: " << processed
-                      << "\nFinal output requested frames: "
-                      << final_output.requested_frames << '\n';
-            if (processed == 0 ||
-                processed != final_output.requested_frames ||
-                final_output.invalid_output_callbacks != 0) {
-                std::cerr << "Domain/output frame accounting failed\n";
-                return 1;
-            }
-        } else if (engine->frame_position() != final_output.requested_frames) {
-            std::cerr << "Engine/output frame accounting failed\n";
+        if (processed == 0 || processed != final_output.requested_frames) {
+            std::cerr << "DSP/output frame accounting failed\n";
             return 1;
         }
     } catch (const std::exception& error) {

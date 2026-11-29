@@ -562,11 +562,31 @@ Python 3.14.7: the mock of subprocess.run also intercepted the uname
 subprocess used by platform.platform(). Isolate native execution in
 run_loopback() and mock that function only, retaining real host metadata.
 No change to the native command, report format or audio runtime.
-Repeat all three Python tests locally before the next code increment.
-Next: distinguish running vs shutdown failures; review stop order
-so capture remains active until output stops, then re-run D/E
-before testing smaller targets. Linux hardware remains deferred.
-No changes to default buffering.
+Developer confirmed all three Python tests passed on macOS after
+commit 21a8095. No hardware run of the Python runner supplied yet.
+Linux hardware remains deferred. No changes to default buffering.
+
+### 5.6.7d.2 CoreAudio shutdown ordering (implemented; validation pending)
+
+Stop playback before capture in the engine loopback example. Keep the
+producer active while stopping the consumer, preventing starvation
+caused solely by deliberately stopping capture first. Snapshot FIFO
+and cumulative error counters before stop; report final totals and
+shutdown deltas for underflow events/frames, recovery, drops, overflow,
+capture render errors and invalid output callbacks. Report occupancy
+after output stop and after both stops. Running snapshots are independent
+atomic reads, not a simultaneous boundary or precise event timestamps;
+shutdown deltas include the interval from each snapshot to quiescence.
+Do not ignore shutdown errors: final counters still determine pass/fail.
+Always print final DSP/output timeline even when validation fails.
+Extend the file-based benchmark summary and existing mocked runner test
+to retain the new fields. No backend class, DSP, ALSA or default changes.
+Expected CTest counts unchanged (32 macOS, 37 Linux with ALSA);
+three Python tests. Rebuild and validate locally, then repeat targets
+1200 and 960 three times each, 30 s, adaptive, block 512. Stop at first
+failure; analyze running vs shutdown deltas. Only then consider smaller
+targets and long runs. Acoustic confirmation and Linux hardware checks
+remain outstanding.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

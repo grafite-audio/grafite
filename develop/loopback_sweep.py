@@ -48,7 +48,16 @@ FIELDS = (
     "Input nonfinite samples:", "Pre-DSP RMS:", "Pre-DSP Peak:",
     "Pre-DSP nonfinite samples:", "Output level samples:",
     "Output RMS:", "Output Peak:", "Output nonfinite samples:",
-    "Domain processed frames:", "Final output requested frames:",
+    "Running FIFO snapshot (frames):", "Running drift snapshot (ppm):",
+    "FIFO after output stop (frames):",
+    "Running playback underflow events:", "Shutdown playback underflow events:",
+    "Running playback underflow frames:", "Shutdown playback underflow frames:",
+    "Running playback recovery events:", "Shutdown playback recovery events:",
+    "Running input frames dropped:", "Shutdown input frames dropped:",
+    "Running input overflow callbacks:", "Shutdown input overflow callbacks:",
+    "Shutdown capture render errors:", "Shutdown invalid output callbacks:",
+    "Domain processed frames:", "Engine processed frames:",
+    "Final output requested frames:",
 )
 
 

@@ -61,8 +61,10 @@ next step belong in [STATUS.md](STATUS.md).
                     (macOS A/B/C numerical regressions and CI passed).
        5.6.7d. Controlled buffer tuning and latency characterization
                (in progress on macOS; Linux hardware checks deferred).
-               d.1. Initial sweep and file-based benchmark runner.
-               d.2. Review shutdown ordering, then repeat boundary tests.
+               d.1. Initial sweep and file-based benchmark runner
+                    (Python unit tests passed on macOS).
+               d.2. Correct shutdown ordering and report counter deltas
+                    (implemented; local validation pending).
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual
