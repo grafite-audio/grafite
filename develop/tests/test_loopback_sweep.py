@@ -31,9 +31,10 @@ class SweepTest(unittest.TestCase):
             ])
             codes = iter([0, 1])
 
-            def fake_run(cmd, **kwargs):
+            def fake_run(cmd, log, timeout):
+                self.assertEqual(timeout, 90)
                 code = next(codes)
-                kwargs["stdout"].write(
+                log.write(
                     "FIFO mean (frames): 1000\n"
                     "Final output requested frames: 1323000\n"
                     "unselected line\n"
@@ -41,13 +42,14 @@ class SweepTest(unittest.TestCase):
                 return loopback_sweep.subprocess.CompletedProcess(cmd, code)
 
             with patch.object(loopback_sweep, "git_info", return_value="abc"):
-                with patch.object(loopback_sweep.subprocess, "run",
+                with patch.object(loopback_sweep, "run_loopback",
                                   side_effect=fake_run):
                     with contextlib.redirect_stdout(io.StringIO()) as out:
                         summary, code = loopback_sweep.run(args)
             self.assertEqual(out.getvalue(), "")
             self.assertEqual(code, 1)
             text = summary.read_text()
+            self.assertIn("Host: ", text)
             self.assertIn("Completed: 2/3", text)
             self.assertIn("Overall: FAILED", text)
             self.assertEqual(len(list(summary.parent.glob("*.log"))), 2)
@@ -61,11 +63,11 @@ class SweepTest(unittest.TestCase):
                 "--targets", "1200"
             ])
 
-            def fake_run(cmd, **kwargs):
+            def fake_run(cmd, log, timeout):
                 return loopback_sweep.subprocess.CompletedProcess(cmd, 0)
 
             with patch.object(loopback_sweep, "git_info", return_value="abc"):
-                with patch.object(loopback_sweep.subprocess, "run",
+                with patch.object(loopback_sweep, "run_loopback",
                                   side_effect=fake_run):
                     summary, code = loopback_sweep.run(args)
             self.assertEqual(code, 1)

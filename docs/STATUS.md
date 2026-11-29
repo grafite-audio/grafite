@@ -557,7 +557,12 @@ Add develop/loopback_sweep.py (Python standard library) for both
 backends: unique report directory, complete logs and compact
 summary.txt, metadata and exact commands, fail-fast, repetitions,
 nonzero overall status. Terminal prints only report location.
-No runtime changes. Runner unit tests provided; validate locally.
+No runtime changes. Runner unit tests initially failed on macOS with
+Python 3.14.7: the mock of subprocess.run also intercepted the uname
+subprocess used by platform.platform(). Isolate native execution in
+run_loopback() and mock that function only, retaining real host metadata.
+No change to the native command, report format or audio runtime.
+Repeat all three Python tests locally before the next code increment.
 Next: distinguish running vs shutdown failures; review stop order
 so capture remains active until output stops, then re-run D/E
 before testing smaller targets. Linux hardware remains deferred.

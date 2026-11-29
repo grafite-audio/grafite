@@ -134,6 +134,14 @@ def git_info(*args):
         return "unavailable"
 
 
+def run_loopback(cmd, log, timeout):
+    """Execute only the native benchmark, with its output sent to a log."""
+    return subprocess.run(
+        cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+        timeout=timeout, check=False
+    )
+
+
 def run(args):
     """Return a report path and an overall nonzero status on failure."""
     executable = (
@@ -179,11 +187,7 @@ def run(args):
                 interrupted = False
                 with log.open("w", encoding="utf-8") as raw:
                     try:
-                        result = subprocess.run(
-                            cmd, cwd=ROOT, stdout=raw,
-                            stderr=subprocess.STDOUT,
-                            timeout=args.duration + 60, check=False
-                        )
+                        result = run_loopback(cmd, raw, args.duration + 60)
                         code = result.returncode
                     except subprocess.TimeoutExpired:
                         raw.write("\nBenchmark timed out.\n")
