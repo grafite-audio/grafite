@@ -58,8 +58,9 @@ next step belong in [STATUS.md](STATUS.md).
                c.1. Shared loopback CLI settings (macOS A/B passed;
                     Linux hardware validation pending).
                c.2. Correct native CoreAudio capture slice handling
-                    (implemented; local validation pending).
-       5.6.7d. Controlled buffer tuning and latency characterization.
+                    (macOS A/B/C numerical regressions and CI passed).
+       5.6.7d. Controlled buffer tuning and latency characterization
+               (next on macOS; Linux hardware checks deferred).
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual

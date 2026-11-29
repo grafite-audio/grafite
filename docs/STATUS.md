@@ -477,7 +477,7 @@ macOS results for code commit cfc766bf71154b0da61e81c58eb64ed4b2682551
   Native OSStatus was not recorded; the precise original error is
   unknown. Linux hardware is temporarily unavailable.
 
-### 5.6.7c.2 CoreAudio capture slice handling (implemented; validation pending)
+### 5.6.7c.2 CoreAudio capture slice handling (macOS hardware validated)
 
 Use one AudioUnitRender per native input callback with its complete
 frame count and original timestamp (AUHAL input bus 1). Query
@@ -493,9 +493,47 @@ transfer errors and timeline/sample accounting mismatch. Silence
 alone is not an error. No changes to ALSA transfer or DSP algorithms.
 See Apple TN2091 and QA1533. Dynamic device changes remain unsupported.
 Expected test counts: 32 macOS, 37 Linux with ALSA and examples.
-Repeat test C first, then A/B regressions; only proceed to further
-macOS FIFO tuning after C succeeds. Defer Linux hardware validation
-explicitly; CI/null tests are not a substitute.
+Code commit 56872ab0ed7041969a24688be52edf92a69c4264.
+CI run 46266164420 completed successfully. Developer supplied three
+30-second adaptive multigraph macOS runs on 2026-11-29. Test C
+(block 256) now captures successfully, resolving the earlier failure.
+Tests A and B repeated after the fix also pass numerically.
+
+| Metric | A | B | C |
+| --- | ---: | ---: | ---: |
+| DSP block cap | 512 | 512 | 256 |
+| FIFO target (input frames) | 4800 | 2400 | 4800 |
+| FIFO mean (frames) | 5035.732 | 2086.536 | 5073.268 |
+| FIFO stddev (frames) | 161.272 | 153.365 | 119.867 |
+| FIFO min/max (frames) | 4565 / 5112 | 2026 / 2556 | 4582 / 5115 |
+| FIFO trend (frames/s) | 0.628 | -1.495 | -0.220 |
+| SRC correction mean (ppm) | +29.426 | +14.719 | +17.594 |
+| Final SRC correction (ppm) | +25.553 | +7.526 | +14.409 |
+| Final captured frames | 1441280 | 1441280 | 1441280 |
+| Final output/domain timeline | 1323706 | 1323706 | 1323706 |
+| Output RMS | 2.584182e-04 | 2.469675e-04 | 3.598341e-04 |
+| Output peak | 2.973354e-03 | 2.027493e-03 | 2.620937e-03 |
+
+All runs: 2815 capture callbacks, zero final render errors and last
+render status zero, zero invalid output callbacks, dropped frames,
+FIFO over/underflows/recoveries and nonfinite samples. Final output
+sample count 2647412 in each run, twice the final timeline.
+Maximum callback gaps 10.667/10.674 ms on capture/output in all
+three runs. Output levels are low; no controlled stimulus or separate
+listening confirmation was supplied. Full local CTest output for
+this increment was not supplied; CI passed. Linux hardware checks
+for c.1/c.2 remain deferred. No independent-clock or physical
+latency claims follow from these runs.
+
+Next: 5.6.7d. Begin macOS FIFO target sweep with block cap 512,
+48k/44.1k client rates, capacity 48000, gain 0.1 and drift enabled.
+Test target 1200, then 960, 720 and 480 only if prior runs are
+clean. Stop reducing when underflow, recovery or other transfer
+errors occur. Repeat near-boundary tests and run long-duration
+validation at a conservative working target. Measured FIFO occupancy
+in milliseconds is a buffering proxy, not end-to-end latency.
+Keep defaults unchanged. Linux CLI/hardware and independent clock
+validation remain open; no new code is required for the initial sweep.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
