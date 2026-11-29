@@ -43,6 +43,7 @@
 #include "wav_gain_processor.hpp"
 #include "multigraph_loopback_processor.hpp"
 #include "output_level_processor.hpp"
+#include "loopback_config.hpp"
 
 namespace {
 
@@ -145,14 +146,27 @@ int main(int argc, char* argv[])
         int window_seconds = 10;
         bool duration_given = false;
         grafite::Sample loopback_gain = 0.02F;
+        grafite::examples::LoopbackConfig config;
+        config.output_rate = 44100;
+        config.fifo_target = 4800;
         for (int i = 1; i < argc; ++i) {
             const std::string arg(argv[i]);
-            if (arg == "--monitor") {
+            if (arg == "--help") {
+                std::cout << "Usage: " << argv[0]
+                          << " [--monitor] [--drift] [--multigraph]"
+                          << " [--duration 1..3600]"
+                          << " [--window 1..3600] [--gain 0..1]"
+                          << grafite::examples::loopback_config_help << '\n';
+                return 0;
+            } else if (arg == "--monitor") {
                 monitor = true;
             } else if (arg == "--multigraph") {
                 multigraph = true;
             } else if (arg == "--drift") {
                 compensate_drift = true;
+            } else if (i + 1 < argc &&
+                       config.set_option(arg, argv[i + 1])) {
+                ++i;
             } else if (arg == "--gain" && i + 1 < argc) {
                 const std::string value(argv[++i]);
                 char* end = nullptr;
@@ -186,7 +200,8 @@ int main(int argc, char* argv[])
                 std::cerr << "Usage: " << argv[0]
                           << " [--monitor] [--drift] [--multigraph]"
                           << " [--duration 1..3600]"
-                          << " [--window 1..3600] [--gain 0..1]\n";
+                          << " [--window 1..3600] [--gain 0..1]"
+                          << grafite::examples::loopback_config_help << '\n';
                 return 2;
             }
         }
@@ -200,11 +215,12 @@ int main(int argc, char* argv[])
         if (window_seconds > duration_seconds) {
             window_seconds = duration_seconds;
         }
-        constexpr double input_rate = 48000.0;
-        constexpr double output_rate = 44100.0;
-        constexpr grafite::FrameCount block_size = 512;
-        constexpr grafite::FrameCount capacity = 48000;
-        constexpr grafite::FrameCount startup = 4800;
+        config.validate(compensate_drift);
+        const double input_rate = config.input_rate;
+        const double output_rate = config.output_rate;
+        const auto block_size = config.block_size;
+        const auto capacity = config.fifo_capacity;
+        const auto startup = config.fifo_target;
 
         grafite::io::AudioRingBuffer ring(1, capacity);
         CaptureSink sink(ring);
@@ -281,7 +297,11 @@ int main(int argc, char* argv[])
                   << capture_spec.channels << " / " << playback_spec.channels
                   << "\nCapture/playback max block frames: "
                   << capture_spec.max_block_size << " / "
-                  << playback_spec.max_block_size << '\n';
+                  << playback_spec.max_block_size
+                  << "\nFIFO startup frames: " << startup
+                  << "\nFIFO capacity frames: " << capacity
+                  << "\nFIFO target (ms at input rate): "
+                  << 1000.0 * startup / input_rate << '\n';
         input.start();
         output.start();
         const auto started = std::chrono::steady_clock::now();

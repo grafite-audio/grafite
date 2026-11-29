@@ -54,7 +54,8 @@ next step belong in [STATUS.md](STATUS.md).
        5.6.7a. Portable stream description (validated on Linux and macOS).
        5.6.7b. Public header layout and lifecycle review (validated;
                CI and Linux/macOS numerical loopback regressions passed).
-       5.6.7c. Configurable audio endpoints and FIFO/PCM settings (next).
+       5.6.7c. Configurable audio endpoints and FIFO/PCM settings (in progress).
+               c.1. Shared loopback CLI settings (implemented; validation pending).
        5.6.7d. Controlled buffer tuning and latency characterization.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression

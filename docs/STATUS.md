@@ -424,6 +424,42 @@ Preserve existing defaults and test each increment on both platforms.
 Indefinite ALSA streaming, install/export targets and independent
 physical clock validation remain open.
 
+### 5.6.7c.1 Configurable loopback settings (implemented; validation pending)
+
+Developer subsequently confirmed Linux tests passed for 5.6.7b.
+The examples share an example-local LoopbackConfig parser/validator.
+New options on both platforms: --input-rate, --output-rate (integer
+Hz), --block-size (maximum client processing block), --fifo-target
+(start/recovery threshold and adaptive controller target), and
+--fifo-capacity (both FIFO quantities in input frames). ALSA also
+accepts --pcm-period and --pcm-buffer, common requested frame sizes
+for both endpoints; actual negotiated sizes are reported separately.
+Existing defaults remain: 48k/44.1k on macOS, 48k/48k on Linux, block
+512, FIFO capacity 48000, target 4800/9600 respectively, ALSA period
+512 and buffer 2048. Drift remains opt-in.
+
+Example limits: rates 8000..192000 Hz, block 1..8192, target/capacity
+2..1920000 frames, at least one block free above target, target at
+most four input seconds, supported SRC ratio including adaptive margin.
+ALSA period 1..8192 and buffer 2..65536 with buffer > period.
+These limits are CLI safeguards, not device capability guarantees.
+The ALSA finite capture target uses input rate and duration plus 10 s;
+playback and DSP timeline use output rate. FIFO statistics use input
+rate. The CoreAudio block limit does not set the OS hardware period.
+No transfer-loop, DSP, lifecycle or public library API changes.
+The CLI validator has a new portable CTest. Expected totals:
+31 macOS, 36 Linux with ALSA and examples.
+
+Validate defaults first, then change one variable at a time: e.g.
+macOS --fifo-target 2400 with all other defaults; separately try
+--block-size 256 with original FIFO target. Verify counters, frame
+accounting and listening, keeping headphones at low volume. Linux
+also needs unequal-rate and PCM settings tests on supported devices.
+Lower targets may cause underflow; no latency guarantee is implied.
+General device selection on CoreAudio, multichannel configuration,
+indefinite ALSA streaming and structured application config remain
+separate future work.
+
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.

@@ -17,6 +17,7 @@
 #include "grafite/backend/alsa/alsa_playback.hpp"
 #include "multigraph_loopback_processor.hpp"
 #include "output_level_processor.hpp"
+#include "loopback_config.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -180,6 +181,9 @@ int main(int argc, char* argv[])
         input_config.direction = Direction::capture;
         input_config.channels = 1;
         PcmConfig output_config;
+        examples::LoopbackConfig config;
+        unsigned pcm_period = 512;
+        unsigned pcm_buffer = 2048;
         unsigned seconds = 10;
         float gain = 0.1F;
         bool multigraph = false;
@@ -198,8 +202,21 @@ int main(int argc, char* argv[])
                 std::cout << "Usage: " << argv[0]
                           << " [--multigraph] [--monitor] [--drift]"
                           << " [--duration 1..600] [--window 1..600]"
-                          << " [--gain 0..1] [--input PCM] [--output PCM]\n";
+                          << " [--gain 0..1] [--input PCM] [--output PCM]"
+                          << examples::loopback_config_help
+                          << " [--pcm-period frames] [--pcm-buffer frames]\n";
                 return 0;
+            } else if (i + 1 < argc &&
+                       config.set_option(arg, argv[i + 1])) {
+                ++i;
+            } else if (i + 1 < argc && arg == "--pcm-period") {
+                pcm_period = examples::parse_loopback_unsigned(
+                    arg, argv[++i], 1, 8192
+                );
+            } else if (i + 1 < argc && arg == "--pcm-buffer") {
+                pcm_buffer = examples::parse_loopback_unsigned(
+                    arg, argv[++i], 2, 65536
+                );
             } else if (i + 1 < argc && arg == "--duration") {
                 seconds = parse_duration(argv[++i]);
             } else if (i + 1 < argc && arg == "--window") {
@@ -215,24 +232,39 @@ int main(int argc, char* argv[])
             }
         }
 
-        constexpr unsigned rate = 48000;
-        constexpr FrameCount block_size = 512;
-        constexpr FrameCount startup = 9600;
-        constexpr FrameCount capacity = 48000;
-        const auto frames = static_cast<std::uint64_t>(seconds) * rate;
+        config.validate(compensate_drift);
+        if (pcm_buffer <= pcm_period) {
+            throw std::invalid_argument("PCM buffer must exceed period");
+        }
+        const auto input_rate = config.input_rate;
+        const auto output_rate = config.output_rate;
+        const auto block_size = config.block_size;
+        const auto startup = config.fifo_target;
+        const auto capacity = config.fifo_capacity;
+        input_config.sample_rate = input_rate;
+        output_config.sample_rate = output_rate;
+        input_config.period_frames = output_config.period_frames = pcm_period;
+        input_config.buffer_frames = output_config.buffer_frames = pcm_buffer;
+        const auto frames = static_cast<std::uint64_t>(seconds) * output_rate;
+        const auto capture_frames =
+            static_cast<std::uint64_t>(seconds + 10) * input_rate;
 
         AudioRingBuffer ring(1, capacity);
         CaptureSink sink(ring);
         std::optional<FifoDriftController> drift;
         if (compensate_drift) {
-            drift.emplace(1.0, startup, 300.0, 0.1, 1.0, 0.25);
+            drift.emplace(
+                static_cast<double>(input_rate) / output_rate, startup,
+                300.0, 0.1, 1.0, 0.25
+            );
         }
         RingBufferPlaybackProcessor source(
-            ring, rate, rate, startup, 1.0F, ChannelRouting({0, 0}), drift
+            ring, input_rate, output_rate, startup, 1.0F,
+            ChannelRouting({0, 0}), drift
         );
 
         ProcessSpec spec;
-        spec.sample_rate = rate;
+        spec.sample_rate = output_rate;
         spec.max_block_size = block_size;
         std::optional<Engine> engine;
         std::optional<examples::MultigraphLoopback> domain;
@@ -263,7 +295,7 @@ int main(int argc, char* argv[])
 
         // Capture runs slightly longer than playback and is cancelled after
         // playback drains. Owners and borrowed buffers outlive both workers.
-        AlsaCapture input(input_config, sink, block_size, frames + 10 * rate);
+        AlsaCapture input(input_config, sink, block_size, capture_frames);
         AlsaPlayback output(output_config, measured, block_size, frames);
 
         const auto capture_spec = input.stream_spec();
@@ -283,6 +315,11 @@ int main(int argc, char* argv[])
                   << "\nSRC mode: " << (compensate_drift ? "adaptive" : "fixed")
                   << "\nGain: " << gain
                   << "\nFIFO startup frames: " << startup
+                  << "\nFIFO capacity frames: " << capacity
+                  << "\nFIFO target (ms at input rate): "
+                  << 1000.0 * startup / input_rate
+                  << "\nRequested PCM period/buffer frames: "
+                  << pcm_period << " / " << pcm_buffer
                   << "\nCapture/playback period frames: "
                   << input.config().period_frames << " / "
                   << output.config().period_frames
@@ -394,7 +431,7 @@ int main(int argc, char* argv[])
             if (monitor && elapsed >= next_report) {
                 std::cout << std::fixed << std::setprecision(3)
                           << elapsed << ',' << occupancy << ','
-                          << 1000.0 * occupancy / rate << ','
+                          << 1000.0 * occupancy / input_rate << ','
                           << source.underflow_events() << ','
                           << source.underflow_frames() << ','
                           << source.recovery_events() << ',' << ppm << '\n';
@@ -431,7 +468,7 @@ int main(int argc, char* argv[])
                 std::cout << "FIFO trend (frames/s): "
                           << occupancy_trend.slope()
                           << "\nFIFO residual trend (ppm at input rate): "
-                          << occupancy_trend.slope() * 1e6 / rate << '\n';
+                          << occupancy_trend.slope() * 1e6 / input_rate << '\n';
             }
         }
         std::cout << "Final SRC correction (ppm): "

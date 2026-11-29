@@ -40,6 +40,12 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_audio_stream_spec PRIVATE grafite_core)
     add_test(NAME audio_stream_spec COMMAND test_audio_stream_spec)
 
+    add_executable(test_loopback_config tests/io/test_loopback_config.cpp)
+    target_include_directories(test_loopback_config PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    target_link_libraries(test_loopback_config PRIVATE grafite_core)
+    add_test(NAME loopback_config COMMAND test_loopback_config)
+
     add_executable(
         test_audio_buffer
         tests/core/test_audio_buffer.cpp
