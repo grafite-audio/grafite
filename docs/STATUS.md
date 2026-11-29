@@ -460,6 +460,43 @@ General device selection on CoreAudio, multichannel configuration,
 indefinite ALSA streaming and structured application config remain
 separate future work.
 
+macOS results for code commit cfc766bf71154b0da61e81c58eb64ed4b2682551
+(CI run 46264860343 passed):
+- A, defaults: captured 1441280, final domain/output 1323706,
+  FIFO mean/stddev 5024.358/175.773, mean correction +29.426 ppm.
+- B, FIFO target 2400: same frame accounting, FIFO mean/stddev
+  2105.608/175.192, mean correction +14.719 ppm.
+  A/B: zero render errors, FIFO drops/overflow/underflow/recovery,
+  invalid output callbacks and nonfinite output samples.
+- C, block size 256, default FIFO target: 2815 capture callbacks,
+  2815 render errors, zero captured frames and zero output level.
+  Domain/output timeline still matched; startup silence is not
+  counted as an underflow, so the former example could report success.
+  Static review found that AUHAL input was rendered in artificial
+  subrequests instead of rendering the native callback slice once.
+  Native OSStatus was not recorded; the precise original error is
+  unknown. Linux hardware is temporarily unavailable.
+
+### 5.6.7c.2 CoreAudio capture slice handling (implemented; validation pending)
+
+Use one AudioUnitRender per native input callback with its complete
+frame count and original timestamp (AUHAL input bus 1). Query
+MaximumFramesPerSlice after initialization and allocate the native
+render buffer on the control thread, independently of DSP block cap.
+Reject oversized callbacks instead of allocating or truncating.
+Dispatch successfully rendered data to AudioInputSink as bounded
+zero-copy planar subviews. Add portable dispatch tests (512/256,
+partial final blocks, multichannel stride, zero frames). Retain last
+nonzero OSStatus and print native render capacity/final diagnostics.
+The example fails on capture failure, invalid callbacks, FIFO
+transfer errors and timeline/sample accounting mismatch. Silence
+alone is not an error. No changes to ALSA transfer or DSP algorithms.
+See Apple TN2091 and QA1533. Dynamic device changes remain unsupported.
+Expected test counts: 32 macOS, 37 Linux with ALSA and examples.
+Repeat test C first, then A/B regressions; only proceed to further
+macOS FIFO tuning after C succeeds. Defer Linux hardware validation
+explicitly; CI/null tests are not a substitute.
+
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.

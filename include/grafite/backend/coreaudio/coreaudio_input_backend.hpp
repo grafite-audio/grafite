@@ -26,11 +26,13 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 #include "grafite/core/audio_buffer.hpp"
 #include "grafite/io/audio_input_sink.hpp"
 #include "grafite/io/audio_stream_spec.hpp"
+#include "grafite/io/detail/input_block_dispatch.hpp"
 
 namespace grafite::io {
 
@@ -46,8 +48,7 @@ public:
         FrameCount max_block_size
     )
         : stream_spec_{sample_rate, 1, max_block_size},
-          sink_(sink),
-          buffer_(1, max_block_size)
+          sink_(sink)
     {
         if (!stream_spec_.valid()) {
             throw std::invalid_argument("Invalid input configuration");
@@ -141,7 +142,26 @@ public:
 
             check(AudioUnitInitialize(unit_), "Cannot initialize HAL input");
             initialized_ = true;
+
+            // AUHAL renders a native callback slice, independent of the
+            // client's maximum DSP block size. Allocate before start.
+            UInt32 maximum_frames = 0;
+            size = sizeof(maximum_frames);
+            check(AudioUnitGetProperty(
+                unit_, kAudioUnitProperty_MaximumFramesPerSlice,
+                kAudioUnitScope_Global, 0, &maximum_frames, &size
+            ), "Cannot query HAL maximum render slice");
+            if (size != sizeof(maximum_frames) || maximum_frames == 0 ||
+                maximum_frames >
+                    std::numeric_limits<UInt32>::max() / sizeof(Sample)) {
+                throw std::runtime_error("Invalid HAL maximum render slice");
+            }
+            buffer_.resize(1, maximum_frames);
         } catch (...) {
+            if (initialized_) {
+                AudioUnitUninitialize(unit_);
+                initialized_ = false;
+            }
             AudioComponentInstanceDispose(unit_);
             unit_ = nullptr;
             throw;
@@ -167,6 +187,19 @@ public:
     [[nodiscard]] AudioStreamSpec stream_spec() const noexcept
     {
         return stream_spec_;
+    }
+
+    /// Preallocated native render capacity, not the DSP block limit.
+    [[nodiscard]] FrameCount native_render_capacity_frames() const noexcept
+    {
+        return buffer_.frames();
+    }
+
+    /// Last nonzero render status (including local callback validation).
+    /// Readable during streaming; zero means no error recorded.
+    [[nodiscard]] OSStatus last_render_status() const noexcept
+    {
+        return last_render_status_.load(std::memory_order_relaxed);
     }
 
     struct Diagnostics {
@@ -245,48 +278,57 @@ private:
             return noErr;
         }
 
-        // Split unusually large callbacks without allocating. All calls
-        // share the same AudioUnit input clock and capture timeline.
-        UInt32 offset = 0;
-        while (offset < frames) {
-            const auto count = static_cast<UInt32>(
-                std::min<FrameCount>(
-                    frames - offset, self.buffer_.frames()
-                )
-            );
-            AudioBufferList list{};
-            list.mNumberBuffers = 1;
-            list.mBuffers[0].mNumberChannels = 1;
-            list.mBuffers[0].mDataByteSize = count * sizeof(Sample);
-            list.mBuffers[0].mData = self.buffer_.channel(0);
-
-            AudioTimeStamp at = *timestamp;
-            if ((at.mFlags & kAudioTimeStampSampleTimeValid) != 0) {
-                at.mSampleTime += offset;
-            }
-            const OSStatus status = AudioUnitRender(
-                self.unit_, flags, &at, 1, count, &list
-            );
-            if (status != noErr) {
-                self.render_errors_.fetch_add(
-                    1, std::memory_order_relaxed
-                );
-                return status;
-            }
-            self.captured_frames_.fetch_add(
-                count, std::memory_order_relaxed
-            );
-            self.sink_.process_input(
-                ConstAudioBufferView(self.buffer_.view()), count
-            );
-            offset += count;
+        // AUHAL requires the timestamp and complete frame count from
+        // the input callback. Only split the successfully rendered data.
+        const auto fail = [&self](OSStatus status) noexcept {
+            self.last_render_status_.store(status, std::memory_order_relaxed);
+            self.render_errors_.fetch_add(1, std::memory_order_relaxed);
+            return status;
+        };
+        if (timestamp == nullptr) {
+            return fail(kAudioUnitErr_InvalidParameter);
         }
+        if (frames > self.buffer_.frames()) {
+            return fail(kAudioUnitErr_TooManyFramesToProcess);
+        }
+
+        AudioBufferList list{};
+        list.mNumberBuffers = 1;
+        list.mBuffers[0].mNumberChannels = 1;
+        const auto bytes = static_cast<UInt32>(frames * sizeof(Sample));
+        list.mBuffers[0].mDataByteSize = bytes;
+        list.mBuffers[0].mData = self.buffer_.channel(0);
+
+        // Bus 1 is the AUHAL input element configured during setup.
+        const OSStatus status = AudioUnitRender(
+            self.unit_, flags, timestamp, 1, frames, &list
+        );
+        if (status != noErr) {
+            return fail(status);
+        }
+        if (list.mNumberBuffers != 1 ||
+            list.mBuffers[0].mNumberChannels != 1 ||
+            list.mBuffers[0].mData == nullptr ||
+            list.mBuffers[0].mDataByteSize < bytes) {
+            return fail(kAudioUnitErr_InvalidParameter);
+        }
+
+        self.captured_frames_.fetch_add(frames, std::memory_order_relaxed);
+        detail::deliver_input_blocks(
+            self.sink_,
+            ConstAudioBufferView(
+                static_cast<const Sample*>(list.mBuffers[0].mData),
+                1, frames, frames
+            ),
+            self.stream_spec_.max_block_size
+        );
         return noErr;
     }
 
     std::atomic<std::uint64_t> callback_count_{0};
     std::atomic<std::uint64_t> captured_frames_{0};
     std::atomic<std::uint64_t> render_errors_{0};
+    std::atomic<OSStatus> last_render_status_{noErr};
     std::atomic<std::uint64_t> maximum_gap_ns_{0};
     // Accessed only by the serial capture callback, except during start.
     std::uint64_t previous_host_time_ = 0;

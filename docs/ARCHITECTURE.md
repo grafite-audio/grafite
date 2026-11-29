@@ -426,7 +426,9 @@ CoreAudio input/output, ALSA capture/playback and FileAudioBackend
 expose stream_spec() by value. For ALSA processor mode and capture,
 the effective maximum is min(requested DSP block, applied PCM period);
 precomputed playback reports the period-sized transfer cap. CoreAudio
-splits larger callbacks into bounded processing blocks. Its client
+renders each complete native input slice into a preallocated buffer,
+then dispatches bounded client blocks. Output rendering splits large
+callbacks into bounded processing blocks. Its client
 stream format is checked during setup. Neither the reported block cap
 nor the client sample rate establishes the hardware period, physical
 clock or end-to-end latency. Device selection, native PCM negotiation,

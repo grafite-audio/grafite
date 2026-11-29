@@ -298,6 +298,8 @@ int main(int argc, char* argv[])
                   << "\nCapture/playback max block frames: "
                   << capture_spec.max_block_size << " / "
                   << playback_spec.max_block_size
+                  << "\nCapture native render capacity frames: "
+                  << input.native_render_capacity_frames()
                   << "\nFIFO startup frames: " << startup
                   << "\nFIFO capacity frames: " << capacity
                   << "\nFIFO target (ms at input rate): "
@@ -390,6 +392,8 @@ int main(int argc, char* argv[])
         const auto output_diagnostics = output.diagnostics();
         input.stop();
         output.stop();
+        const auto final_input = input.diagnostics();
+        const auto final_output = output.diagnostics();
 
         std::cout << std::fixed << std::setprecision(3)
                   << "Mode: "
@@ -424,6 +428,11 @@ int main(int argc, char* argv[])
                   << input_diagnostics.frames
                   << "\nCapture render errors: "
                   << input_diagnostics.render_errors
+                  << "\nFinal captured frames: " << final_input.frames
+                  << "\nFinal capture render errors: "
+                  << final_input.render_errors
+                  << "\nLast capture render status: "
+                  << input.last_render_status()
                   << "\nMaximum capture callback gap (ms): "
                   << (static_cast<double>(
                           input_diagnostics.maximum_callback_gap_ns
@@ -465,9 +474,19 @@ int main(int argc, char* argv[])
             return 1;
         }
 
+        if (final_input.frames < startup || final_input.render_errors != 0 ||
+            final_output.requested_frames == 0 ||
+            final_output.invalid_output_callbacks != 0 ||
+            sink.dropped() != 0 || sink.overflow_events() != 0 ||
+            source.underflow_events() != 0 ||
+            source.underflow_frames() != 0 || source.recovery_events() != 0 ||
+            measured.samples() != 2 * final_output.requested_frames) {
+            std::cerr << "CoreAudio loopback transfer validation failed\n";
+            return 1;
+        }
+
         if (multigraph) {
             // Read the non-atomic domain timeline only after playback stops.
-            const auto final_output = output.diagnostics();
             const auto processed = domain->domain.frame_position();
             std::cout << "Domain graphs: " << domain->domain.graph_count()
                       << "\nDomain processed frames: " << processed
@@ -479,6 +498,9 @@ int main(int argc, char* argv[])
                 std::cerr << "Domain/output frame accounting failed\n";
                 return 1;
             }
+        } else if (engine->frame_position() != final_output.requested_frames) {
+            std::cerr << "Engine/output frame accounting failed\n";
+            return 1;
         }
     } catch (const std::exception& error) {
         std::cerr << "CoreAudio Engine example failed: "

@@ -46,6 +46,11 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_loopback_config PRIVATE grafite_core)
     add_test(NAME loopback_config COMMAND test_loopback_config)
 
+    add_executable(test_input_block_dispatch
+        tests/io/test_input_block_dispatch.cpp)
+    target_link_libraries(test_input_block_dispatch PRIVATE grafite_core)
+    add_test(NAME input_block_dispatch COMMAND test_input_block_dispatch)
+
     add_executable(
         test_audio_buffer
         tests/core/test_audio_buffer.cpp
