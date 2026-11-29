@@ -1,6 +1,10 @@
 # Build directories
 build/
 
+# Local benchmark reports and Python caches
+develop/output/
+__pycache__/
+
 # macOS
 .DS_Store
 

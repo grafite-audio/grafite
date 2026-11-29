@@ -74,6 +74,43 @@ dropped frames, underflow/overflow and recovery. Repeat the longer
 configuration and results rather than relying solely on a successful exit.
 Hardware-dependent results must come from an actual local run.
 
+## Native loopback benchmark sweeps
+
+From the repository root, after building the intended revision, run:
+
+```sh
+python3 develop/loopback_sweep.py --backend coreaudio \
+    --targets 1200 960 720 480
+```
+
+The Python 3.8+ standard-library runner creates a unique directory under
+develop/output/loopback (ignored by Git). Only the summary.txt path is
+printed to the terminal; the summary contains exact commands, Git HEAD,
+working-tree status, host, selected diagnostics and per-run exit codes.
+Each invocation of the native executable has a complete separate log.
+The runner stops at the first failure by default; --repeat N repeats
+each target, and --continue-on-failure explicitly disables fail-fast.
+It returns nonzero on any failed run. --output-dir overrides the root
+of the report directory. --build-dir selects an existing build; default
+build for CoreAudio and build-gcc10 for ALSA. The script does not build
+or verify that a binary corresponds to the recorded Git revision.
+
+ALSA example (only on supported hardware):
+
+```sh
+python3 develop/loopback_sweep.py --backend alsa \
+    --targets 9600 4800 --pcm-period 512 --pcm-buffer 2048
+```
+
+Use --help for additional arguments. The runner is multigraph,
+adaptive by default (--fixed disables adaptation), with low gain 0.1.
+Use headphones and low output volume. A target sweep is not a direct
+latency measurement. Run the runner's hardware-independent tests with:
+
+```sh
+python3 -m unittest discover -s develop/tests
+```
+
 ## Code conventions
 
 - C++20, CMake, portable core, explicit platform isolation.

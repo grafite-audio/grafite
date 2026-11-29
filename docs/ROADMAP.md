@@ -60,7 +60,9 @@ next step belong in [STATUS.md](STATUS.md).
                c.2. Correct native CoreAudio capture slice handling
                     (macOS A/B/C numerical regressions and CI passed).
        5.6.7d. Controlled buffer tuning and latency characterization
-               (next on macOS; Linux hardware checks deferred).
+               (in progress on macOS; Linux hardware checks deferred).
+               d.1. Initial sweep and file-based benchmark runner.
+               d.2. Review shutdown ordering, then repeat boundary tests.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual

@@ -535,6 +535,34 @@ in milliseconds is a buffering proxy, not end-to-end latency.
 Keep defaults unchanged. Linux CLI/hardware and independent clock
 validation remain open; no new code is required for the initial sweep.
 
+### 5.6.7d.1 Initial FIFO sweep and file-based benchmark runner
+
+Developer ran a local shell sweep on code commit 56872ab, macOS,
+30 s per target, adaptive, block 512, default capacity/rates and
+gain 0.1. D (target 1200): FIFO mean/stddev 1530.018/169.597,
+min/max 1421/2027, mean correction +78.026 ppm, final +67.104 ppm,
+captured 1441280, final domain/output 1323706, zero errors,
+underflows/recoveries or dropped frames, exit 0.
+E (target 960): FIFO mean/stddev 828.430/247.067, min/max 503/1023,
+mean correction +5.877 ppm, final correction 0, final captured
+1440256, remaining FIFO 0, one underflow event (8 frames),
+no recovery, no capture/render/overflow/nonfinite errors, exit 1.
+F/G not run due to fail-fast. The error may have occurred during
+shutdown: input currently stops before output, and final capture
+count was lower than in D. No per-event timestamp establishes when
+the underflow occurred. Do not treat 960 as an established steady
+state stability threshold.
+
+Add develop/loopback_sweep.py (Python standard library) for both
+backends: unique report directory, complete logs and compact
+summary.txt, metadata and exact commands, fail-fast, repetitions,
+nonzero overall status. Terminal prints only report location.
+No runtime changes. Runner unit tests provided; validate locally.
+Next: distinguish running vs shutdown failures; review stop order
+so capture remains active until output stops, then re-run D/E
+before testing smaller targets. Linux hardware remains deferred.
+No changes to default buffering.
+
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.
