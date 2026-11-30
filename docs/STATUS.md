@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-11-28.
+Updated: 2026-11-30.
 
 ## Last validated runtime baseline (5.5.7)
 
@@ -632,14 +632,66 @@ No universal minimum latency or device-independent stability claim.
 Output levels were low and stimulus uncontrolled; acoustic validation
 at these targets remains open.
 
-Next: 5.6.7d.4 long-duration validation at target 960, 600 s,
-window 30 s, block cap 512, otherwise identical. If stable, optionally
-repeat at 720; if 960 fails, use 1200 or increase target as needed.
-Do not change defaults yet. Avoid further short sweeps at 480 with
-current native period. Then consider native buffer configuration
-and actual end-to-end latency measurement. Linux CLI/hardware and
-independent physical clocks still need validation. No runtime changes
-in this documentation checkpoint.
+### 5.6.7d.4 Long-duration FIFO validation (macOS, 2026-11-30)
+
+The developer supplied the file-based sweep summary and complete log
+(UTC 2026-11-30 20:12:45). Git checkout 6a80a33ab7a0aa08ccbbd68ff7b4d238b70d64bc
+was clean; the runner does not independently verify executable provenance.
+The preceding runtime code commit is 9dc6cb0. One 600-second adaptive
+four-graph CoreAudio loopback passed at FIFO target 960 input frames
+(20 ms nominal), capacity 48000, client rates 48000/44100, DSP block
+cap 512, native capture render capacity 512, gain 0.1 and 30 s windows.
+
+| Metric | Result |
+| --- | ---: |
+| FIFO mean / stddev (frames) | 1027.079 / 258.102 |
+| Sampled FIFO min / max (frames) | 480 / 1522 |
+| FIFO trend (frames/s) | -0.797 |
+| Running / post-output-stop / final FIFO (frames) | 993 / 993 / 993 |
+| SRC correction mean / stddev (ppm) | +18.534 / 14.399 |
+| SRC correction min / max (ppm) | +3.220 / +56.221 |
+| Final SRC correction (ppm) | +3.220 |
+| Capture / output callbacks | 56253 / 56250 |
+| Final captured frames | 28801536 |
+| Final domain / requested output frames | 26460000 / 26460000 |
+| Output level samples | 52920000 |
+| Output RMS / peak | 3.039950e-04 / 3.856371e-02 |
+| Maximum capture / output callback gap (ms) | 10.667 / 10.676 |
+
+All running and shutdown underflow, recovery, drop and overflow
+counters were zero; capture render errors, invalid output callbacks
+and nonfinite output samples were also zero. Exit status 0.
+
+Window statistics expose a slow transient: mean FIFO occupancy
+decreases from 1377.346 frames (5--30 s) to 873.623 (570--600 s),
+with sampled minima 946 and 480 respectively. Window mean correction
+decreases from +52.974 to +3.465 ppm. Instantaneous observations show
+two recurrent occupancy levels separated by approximately 512 frames,
+consistent with callback granularity. The decay is consistent with the
+first-order approximation tau = 1/(48000 * 0.1 * 1e-6) = 208.3 s for
+the existing bounded proportional controller (0.1 ppm/frame,
++/-300 ppm, occupancy smoothing 0.25 s). This is an interpretation
+of the transient, not an independent physical clock measurement.
+The controller samples occupancy before consumption on the consumer
+thread, unlike the asynchronous monitor. The final FIFO snapshot
+is not the steady-state mean. Asymptotic equilibrium and robustness
+to independently clocked devices remain unverified.
+
+Accept target 960 as an experimental working point for this specific
+Mac/configuration, not as a universal default or a latency guarantee.
+Keep current defaults and controller unchanged. The 720-frame target
+has short-duration evidence only; a further long test is optional
+rather than a prerequisite to development. Avoid further short sweeps
+at 480 with the current native period. No acoustic stimulus or listening
+check was supplied for this run; FIFO residence is not measured
+end-to-end latency.
+
+Next: document this checkpoint, then review the hierarchical composition
+contract (composite nodes/subgraphs) before implementing it. Native
+buffer configuration, physical latency measurement, independent
+physical clock validation and Linux CLI/hardware regressions remain
+open under 5.6.7. Milestone 5.6 is not formally closed. No runtime
+or default changes in this documentation checkpoint.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

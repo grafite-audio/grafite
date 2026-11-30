@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated: 2026-11-28. This document orders work; architectural contracts
+Updated: 2026-11-30. This document orders work; architectural contracts
 belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
 next step belong in [STATUS.md](STATUS.md).
 
@@ -67,7 +67,11 @@ next step belong in [STATUS.md](STATUS.md).
                     (macOS and CI passed).
                d.3. Short FIFO sweep (720/960/1200 pass 3/3 each;
                     480 fails during streaming on tested Mac).
-               d.4. Long-duration validation at target 960 (next).
+               d.4. Long-duration validation at target 960 (macOS,
+                    one 600 s adaptive multigraph run passed; see STATUS.md).
+               Remaining: Linux hardware validation, native buffer
+               configuration, physical end-to-end latency measurement
+               and independent physical clock validation. Keep defaults.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual
@@ -75,8 +79,13 @@ implementations. JACK and other backends are optional later work.
 Latency tuning and unrelated DSP features are outside 5.6.1.
 
 ## Subsequent priorities (order indicative)
+
+The next portable-core design task may proceed while the remaining
+native hardware checks are deferred. Milestone 5.6 remains open.
+
 - Hierarchical composition (composite nodes and subgraphs), reusable
-  modules and graph description/serialization.
+  modules and graph description/serialization. First review the
+  composition contract; keep it distinct from execution-domain routing.
 - Parameter control, sample-accurate external events and MIDI,
   real-time-safe control-to-audio communication and state inspection.
 - Expand DSP nodes incrementally; build a minimal synthesizer
