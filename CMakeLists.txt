@@ -282,6 +282,10 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_graph_event_io PRIVATE grafite_core)
     add_test(NAME graph_event_io COMMAND test_graph_event_io)
 
+    add_executable(test_composite_node tests/core/test_composite_node.cpp)
+    target_link_libraries(test_composite_node PRIVATE grafite_core)
+    add_test(NAME composite_node COMMAND test_composite_node)
+
     add_executable(
         test_wav_reader
         tests/io/test_wav_reader.cpp

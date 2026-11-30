@@ -85,10 +85,10 @@ Milestone 5.6 remains open. See ARCHITECTURE.md section 5.8.
 
 5.7.1. External graph event ports: declaration, typed connections,
        runtime binding and fixed-capacity event transfer, tests and
-       documentation (implemented; local build and tests pending).
+       documentation (validated on macOS and CI).
 5.7.2. Nested CompositeNode: reusable graph construction, audio/event
        boundary mapping, lifecycle, deterministic same-block execution
-       and integration tests (next after 5.7.1 validation).
+       and integration tests (implemented; local validation pending).
 
 Group related changes into functional increments. Do not fragment
 structural declarations, runtime bindings and their tests into separate

@@ -710,11 +710,35 @@ external/internal source exclusivity, event order/offset/payload,
 fan-out, output aliases, zero capacity, zero/variable blocks and
 cached references after move. No Engine/ExecutionDomain or backend
 changes. Expected CTest counts: 33 macOS, 38 Linux with ALSA and
-examples. Local compilation/tests and CI not yet verified.
+examples. Developer confirmed all local tests passed; CI run
+46512492620 completed successfully. The 30 s CoreAudio multigraph
+regression on clean checkout cc820ce (UTC 2026-11-30 21:08:08)
+passed at FIFO target 960, block cap 512, rates 48000/44100,
+capacity 48000 and gain 0.1. All streaming/shutdown errors,
+underflows/overflows, drops, recoveries and nonfinite samples zero;
+domain/output 1322765 frames each. FIFO mean/stddev 1398.834/194.260,
+sampled range 946--1522 frames; SRC mean/final +52.974/+49.858 ppm.
+Consistent with the preceding long-run initial transient. Executable
+provenance not independently verified. 5.7.1 validated on macOS.
 
-Next: validate 5.7.1 locally, then implement the complete audio/event
-CompositeNode (5.7.2) with nested/lifecycle/integration tests in one
-coherent code increment. Engine/domain event injection and routing,
+5.7.2 implements CompositeNode in a standalone public core header.
+An owned copyable factory constructs fresh graphs, the constructor
+freezes the typed boundary schema, and prepare compiles and resolves
+all bindings before replacing the previous prepared runtime.
+The block path copies bounded audio/event sequences, executes the
+child with the parent's absolute position, and copies outputs back.
+No new scheduler, thread, Engine, domain, backend or external
+dependency. The new composite_node CTest covers nested/flat
+equivalence, independent instances, same-block events and audio,
+variable/zero blocks, capacity, reset/reprepare, schema/factory/
+compilation failures, move, silence and Engine/connected-domain
+integration. Expected CTest counts 34 macOS and 39 Linux with ALSA
+and examples; compilation/tests and CI not yet verified. Independent
+allocation instrumentation is pending; no claim of certification.
+
+Next: validate 5.7.2 locally and close milestone 5.7 if successful.
+Then review the control/event ingress contract for sample-accurate
+external events and MIDI. Engine/domain event injection and routing,
 physical latency and independent clock checks remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.

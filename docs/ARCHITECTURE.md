@@ -66,7 +66,7 @@ callback drives the DSP in the current real-time example. Offline
 FileAudioBackend uses the same processing interface. The portable core
 does not depend on CoreAudio. Internal event connections and external
 graph-level event ports are supported by the graph runtime (5.7.1,
-pending local validation); domain-level event routing is not implemented.
+validated); domain-level event routing is not implemented.
 
 ## 3. Target separation of responsibilities
 
@@ -521,7 +521,7 @@ semantics; external inputs are cleared by the caller before reuse.
 Engine/domain event injection and inter-graph event routing are not
 part of this increment. Existing audio APIs and scheduling are unchanged.
 
-#### 5.8.2 Composite node (5.7.2, planned)
+#### 5.8.2 Composite node (5.7.2, implemented; validation pending)
 
 A CompositeNode exposes the child graph's audio and event interfaces
 in declaration order within each typed direction. Structural ports
@@ -531,11 +531,17 @@ graph construction recipe/factory returning a fresh graph for preparation,
 not an attempt to recompile a consumed graph. Derive and freeze the
 boundary schema at construction; a new preparation must reproduce
 that schema (type, direction, order, name and audio channel count).
-Graph-local numeric IDs need not be shared across instances. Separate
-instances own independent DSP state. Reprepare is control-side and
-rebuilds child state; preserve the previous prepared state on failure
-where practical, with no dangling cached bindings. Do not retain
-borrowed references to child nodes across preparation.
+Graph-local numeric IDs and cross-direction declaration order need
+not be shared across instances. CompositeNode::GraphFactory is a
+std::function<std::unique_ptr<Graph>()>; it must be copyable and
+return a nonnull independently owned graph. It runs once at construction
+for schema discovery (that graph is discarded), and on each prepare.
+Captured configuration must remain valid for the node lifetime.
+Separate instances own independent DSP state. Reprepare is control-side,
+builds a replacement runtime before publishing it, and retains the
+previous prepared runtime if factory, schema validation, compilation
+or binding setup fails. A successful reprepare starts fresh child
+state. Do not retain borrowed child references across preparation.
 
 Compile the child with the parent's full ProcessSpec, including
 event capacity. Resolve boundary bindings during prepare. On each
@@ -548,7 +554,11 @@ empty events, variable blocks and repeated reset/prepare. Do not
 cache a ProcessContext or a const event view across calls. No
 allocation, structural lookup, locks or extra block of latency in
 process(); boundary copies are explicit bounded work, not zero-copy.
-Child reset propagates; no separate timeline is maintained.
+Child reset propagates; no separate timeline is maintained. A zero-frame
+call is a no-op, including before prepare; reset before prepare is safe.
+Nonzero calls require a prepared node and matching context, as with
+other nodes. The bounded event-copy capacity invariant is asserted
+in Debug. Independent real-time allocation instrumentation is pending.
 
 Arbitrary finite nested ownership is allowed; recursive factory
 construction is not supported. The parent scheduler treats the

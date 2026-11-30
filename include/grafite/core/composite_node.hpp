@@ -1,0 +1,278 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#ifndef GRAFITE_CORE_COMPOSITE_NODE_HPP
+#define GRAFITE_CORE_COMPOSITE_NODE_HPP
+
+#include <algorithm>
+#include <cassert>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include "grafite/core/graph.hpp"
+
+namespace grafite {
+
+/// Encapsulates a fresh, independently owned graph as an ordinary node.
+///
+/// The copyable factory is called on the control side at construction (to
+/// discover the immutable boundary schema) and at every prepare() (to
+/// construct a fresh child graph). It must return a nonnull, independently
+/// owned Graph with the same names, channel counts and declaration order
+/// within each typed port direction. Numeric child IDs may differ.
+/// Captured configuration must remain valid for the lifetime of the node.
+/// Factories must terminate; recursive factory construction is unsupported.
+///
+/// prepare() compiles the child with the full parent specification and
+/// resolves all buffer bindings before replacing the old prepared state.
+/// process() requires a prepared node and a matching ProcessContext.
+/// It performs bounded boundary copies, then runs the child on the parent's
+/// timeline within the same block. No additional block delay, allocation,
+/// structural lookup or independent execution thread is introduced.
+/// As with other nodes, serialize setup/reset/destruction with processing.
+class CompositeNode final : public Node {
+public:
+    using GraphFactory = std::function<std::unique_ptr<Graph>()>;
+
+    explicit CompositeNode(GraphFactory factory)
+        : factory_(std::move(factory))
+    {
+        if (!factory_) {
+            throw std::invalid_argument("Composite graph factory is empty");
+        }
+
+        const auto graph = make_graph();
+        audio_schema_ = ordered_ports(graph->audio_ports());
+        event_schema_ = ordered_ports(graph->event_ports());
+
+        for (const auto& port : audio_schema_) {
+            if (port.direction == GraphPortDirection::input) {
+                (void)add_audio_input(port.channels);
+            } else {
+                (void)add_audio_output(port.channels);
+            }
+        }
+
+        for (const auto& port : event_schema_) {
+            if (port.direction == GraphPortDirection::input) {
+                (void)add_event_input();
+            } else {
+                (void)add_event_output();
+            }
+        }
+    }
+
+    /// Rebuilds the child from its factory; successful preparation resets
+    /// child state. A failed rebuild leaves the previous runtime intact.
+    void prepare(const ProcessSpec& spec) override
+    {
+        auto graph = make_graph();
+        validate_schema(*graph);
+
+        auto next = std::make_unique<Prepared>(
+            std::move(*graph).compile(spec)
+        );
+        prepared_.swap(next);
+    }
+
+    /// Processes the valid region of all parent buses. Event order and
+    /// block-relative offsets are unchanged. Only matching contexts with
+    /// the prepared event capacity and frame cap are supported.
+    void process(const ProcessContext& context) noexcept override
+    {
+        const auto frames = context.frames();
+        if (frames == 0) {
+            return;
+        }
+
+        assert(prepared_);
+        auto& state = *prepared_;
+        assert(frames <= state.graph.spec().max_block_size);
+        assert(context.audio_input_count() == state.audio_inputs.size());
+        assert(context.audio_output_count() == state.audio_outputs.size());
+        assert(context.event_input_count() == state.event_inputs.size());
+        assert(context.event_output_count() == state.event_outputs.size());
+
+        for (std::size_t i = 0; i < state.audio_inputs.size(); ++i) {
+            copy_audio(
+                context.audio_input(AudioInputIndex{i}),
+                state.audio_inputs[i], frames
+            );
+        }
+
+        for (std::size_t i = 0; i < state.event_inputs.size(); ++i) {
+            copy_events(
+                context.event_input(EventInputIndex{i}),
+                state.event_inputs[i]
+            );
+        }
+
+        state.graph.process(frames, context.frame_position());
+
+        for (std::size_t i = 0; i < state.audio_outputs.size(); ++i) {
+            copy_audio(
+                state.audio_outputs[i],
+                context.audio_output(AudioOutputIndex{i}), frames
+            );
+        }
+
+        for (std::size_t i = 0; i < state.event_outputs.size(); ++i) {
+            copy_events(
+                state.event_outputs[i]->view(),
+                context.event_output(EventOutputIndex{i})
+            );
+        }
+    }
+
+    /// Resets the prepared child without rebuilding it.
+    void reset() noexcept override
+    {
+        if (prepared_) {
+            prepared_->graph.reset();
+        }
+    }
+
+private:
+    struct Prepared {
+        explicit Prepared(CompiledGraph child)
+            : graph(std::move(child))
+        {
+            for (const auto& port : graph.audio_ports()) {
+                if (port.direction == GraphPortDirection::input) {
+                    audio_inputs.push_back(graph.audio_input_buffer(
+                        GraphAudioInputId{port.id}
+                    ));
+                } else {
+                    audio_outputs.push_back(graph.audio_output_buffer(
+                        GraphAudioOutputId{port.id}
+                    ));
+                }
+            }
+
+            for (const auto& port : graph.event_ports()) {
+                if (port.direction == GraphPortDirection::input) {
+                    event_inputs.push_back(graph.event_input_buffer(
+                        GraphEventInputId{port.id}
+                    ));
+                } else {
+                    event_outputs.push_back(&graph.event_output_buffer(
+                        GraphEventOutputId{port.id}
+                    ));
+                }
+            }
+        }
+
+        CompiledGraph graph;
+        std::vector<AudioBufferView> audio_inputs;
+        std::vector<ConstAudioBufferView> audio_outputs;
+        std::vector<event::EventBufferView> event_inputs;
+        std::vector<const event::EventBuffer*> event_outputs;
+    };
+
+    [[nodiscard]]
+    std::unique_ptr<Graph> make_graph() const
+    {
+        auto graph = factory_();
+        if (!graph) {
+            throw std::invalid_argument("Composite graph factory returned null");
+        }
+        return graph;
+    }
+
+    // Normalize cross-direction declaration order, retaining the relative
+    // order within each direction. This matches the typed Node indices.
+    template <typename PortType>
+    [[nodiscard]]
+    static std::vector<PortType> ordered_ports(
+        const std::vector<PortType>& ports
+    )
+    {
+        std::vector<PortType> ordered;
+        ordered.reserve(ports.size());
+        for (const auto direction : {
+                 GraphPortDirection::input, GraphPortDirection::output
+             }) {
+            for (const auto& port : ports) {
+                if (port.direction == direction) {
+                    ordered.push_back(port);
+                }
+            }
+        }
+        return ordered;
+    }
+
+    void validate_schema(const Graph& graph) const
+    {
+        const auto audio = ordered_ports(graph.audio_ports());
+        const auto events = ordered_ports(graph.event_ports());
+        if (audio.size() != audio_schema_.size() ||
+            events.size() != event_schema_.size()) {
+            throw std::invalid_argument("Composite port schema changed");
+        }
+
+        for (std::size_t i = 0; i < audio.size(); ++i) {
+            if (audio[i].direction != audio_schema_[i].direction ||
+                audio[i].name != audio_schema_[i].name ||
+                audio[i].channels != audio_schema_[i].channels) {
+                throw std::invalid_argument("Composite audio schema changed");
+            }
+        }
+
+        for (std::size_t i = 0; i < events.size(); ++i) {
+            if (events[i].direction != event_schema_[i].direction ||
+                events[i].name != event_schema_[i].name) {
+                throw std::invalid_argument("Composite event schema changed");
+            }
+        }
+    }
+
+    static void copy_audio(
+        ConstAudioBufferView source, AudioBufferView destination,
+        FrameCount frames
+    ) noexcept
+    {
+        assert(source.channels() == destination.channels());
+        assert(source.frames() >= frames && destination.frames() >= frames);
+        for (ChannelCount ch = 0; ch < destination.channels(); ++ch) {
+            std::copy_n(source.channel(ch), frames, destination.channel(ch));
+        }
+    }
+
+    static void copy_events(
+        event::ConstEventBufferView source,
+        event::EventBufferView destination
+    ) noexcept
+    {
+        assert(source.size() <= destination.capacity());
+        destination.clear();
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            const bool pushed = destination.push(source[i]);
+            assert(pushed);
+            (void)pushed;
+        }
+    }
+
+    GraphFactory factory_;
+    std::vector<GraphAudioPort> audio_schema_;
+    std::vector<GraphEventPort> event_schema_;
+    std::unique_ptr<Prepared> prepared_;
+};
+
+}  // namespace grafite
+
+#endif  // GRAFITE_CORE_COMPOSITE_NODE_HPP
