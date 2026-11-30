@@ -23,6 +23,7 @@
 #include "grafite/core/engine.hpp"
 #include "grafite/core/execution_domain.hpp"
 #include "grafite/event/scheduled_event_queue.hpp"
+#include "grafite/io/processing_clock.hpp"
 
 namespace grafite::io {
 
@@ -81,14 +82,43 @@ public:
         return domain_ == &domain;
     }
 
-    /// Consumer only; call exactly once before processing a nonzero block.
+    /// Setup-only opt-in. The borrowed clock has exactly one publisher:
+    /// this ingress. It must remain alive until both threads have stopped.
+    /// Clock rate must match the DSP timeline, not a capture device rate.
+    void attach_clock(ProcessingClock& clock)
+    {
+        const auto rate = engine_ ? engine_->spec().sample_rate :
+            domain_->spec().sample_rate;
+        if (clock_ || clock.sample_rate() != rate) {
+            throw std::invalid_argument("Invalid event ingress clock binding");
+        }
+        clock_ = &clock;
+    }
+
+    /// Consumer only; sample the monotonic clock only when opted in.
+    /// The timestamp describes entry into DSP ingress, not DAC playback.
     void prepare_block(FrameCount frames) noexcept
+    {
+        if (frames == 0) {
+            return;
+        }
+        prepare_block(frames, clock_ ? monotonic_now() : HostTime{0});
+    }
+
+    /// Consumer only. Explicit timestamp for deterministic drivers/tests
+    /// or native drivers with a consistently defined shared timebase.
+    /// Must denote the start of this processing block, not a future
+    /// presentation time unless all mapping semantics are adjusted.
+    void prepare_block(FrameCount frames, HostTime time) noexcept
     {
         if (frames == 0) {
             return;
         }
         const auto start = engine_ ? engine_->frame_position() :
             domain_->frame_position();
+        if (clock_) {
+            clock_->publish(time, start);
+        }
         clear_inputs();
         for (auto& binding : bindings_) {
             binding.queue->drain(start, frames, binding.destination);
@@ -103,6 +133,9 @@ public:
             binding.queue->reset();
         }
         clear_inputs();
+        if (clock_) {
+            clock_->reset();
+        }
     }
 
 private:
@@ -138,6 +171,7 @@ private:
         }
     }
 
+    ProcessingClock* clock_ = nullptr;
     Engine* engine_ = nullptr;
     ExecutionDomain* domain_ = nullptr;
     std::vector<Binding> bindings_;

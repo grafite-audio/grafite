@@ -1,0 +1,213 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+
+#include "grafite/core/graph.hpp"
+#include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/io/timed_midi_input.hpp"
+
+namespace {
+
+using namespace grafite;
+using namespace grafite::event;
+using namespace grafite::io;
+
+template <typename F>
+void expect_invalid(F&& operation)
+{
+    bool rejected = false;
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+void test_mapping()
+{
+    expect_invalid([] { ProcessingClock bad(0); });
+    expect_invalid([] {
+        ProcessingClock bad(std::numeric_limits<double>::infinity());
+    });
+    ProcessingClock clock(48000);
+    assert(!clock.snapshot());
+    clock.publish(1000000000, 48000);
+    const auto anchor = clock.snapshot();
+    assert(anchor && anchor->frame == 48000);
+    assert(anchor->host_time == 1000000000);
+    assert(clock.map(*anchor, 1001000000, 128) == 48176);
+    assert(clock.map(*anchor, 999000000, 128) == 48080);
+    assert(clock.map(*anchor, 999000000, 0) == 47952);
+    assert(clock.map(*anchor, 1000010000, 0) == 48000);
+    assert(clock.map(*anchor, 1000011000, 0) == 48001);
+    assert(!clock.map(*anchor, 1001000000, 0, 999999));
+    assert(!clock.map({0, 0}, -1000000, 0));
+    assert(clock.map({0, 0}, -1000000, 48) == 0);
+    constexpr auto max = std::numeric_limits<FrameIndex>::max();
+    assert(clock.map({0, max}, 0, 0) == max);
+    assert(!clock.map({0, max}, 0, 1));
+    assert(!clock.map({0, max}, 1000000, 0));
+    assert(!clock.map({std::numeric_limits<HostTime>::min(), 0},
+                      std::numeric_limits<HostTime>::max(), 0));
+    clock.reset();
+    assert(!clock.snapshot());
+}
+
+void test_concurrent_snapshots()
+{
+    ProcessingClock clock(48000);
+    std::atomic<bool> done{false};
+    constexpr FrameIndex count = 50000;
+    std::thread writer([&] {
+        for (FrameIndex i = 1; i <= count; ++i) {
+            clock.publish(static_cast<HostTime>(i * 3), i);
+        }
+        done.store(true, std::memory_order_release);
+    });
+    FrameIndex previous = 0;
+    while (!done.load(std::memory_order_acquire)) {
+        if (const auto anchor = clock.snapshot()) {
+            assert(anchor->host_time == static_cast<HostTime>(anchor->frame * 3));
+            assert(anchor->frame >= previous);
+            previous = anchor->frame;
+        }
+    }
+    writer.join();
+    const auto final = clock.snapshot();
+    assert(final && final->frame == count);
+    assert(final->host_time == static_cast<HostTime>(count * 3));
+}
+
+void test_midi()
+{
+    ProcessingClock clock(48000);
+    ScheduledEventQueue queue(3);
+    TimedMidiInput midi(clock, queue, 48);
+    const std::array<std::uint8_t, 3> note{0x91, 60, 100};
+    const std::array<std::uint8_t, 2> program{0xc1, 7};
+    const std::array<std::uint8_t, 1> realtime{0xf8};
+    const std::array<std::uint8_t, 2> malformed{0x90, 60};
+    const std::array<std::uint8_t, 3> bad_data{0x90, 0x80, 1};
+    const std::array<std::uint8_t, 1> sysex{0xf0};
+    const auto check = [&](HostTime t, auto bytes, MidiSubmitResult expected) {
+        const auto result = midi.submit(t, bytes);
+        assert(result == expected);
+        (void)result;
+    };
+    check(0, note, MidiSubmitResult::clock_unavailable);
+    check(0, malformed, MidiSubmitResult::invalid_message);
+    check(0, bad_data, MidiSubmitResult::invalid_message);
+    check(0, sysex, MidiSubmitResult::invalid_message);
+    clock.publish(0, 100);
+    check(2000000000, note, MidiSubmitResult::timestamp_out_of_range);
+    check(0, note, MidiSubmitResult::accepted);
+    check(0, program, MidiSubmitResult::accepted);
+    check(1000000, realtime, MidiSubmitResult::accepted);
+    check(1000000, note, MidiSubmitResult::full);
+    check(0, note, MidiSubmitResult::out_of_order);
+    EventBuffer buffer(3);
+    queue.drain(148, 48, buffer.view());
+    assert(buffer.size() == 2);
+    assert(buffer[0].frame_offset() == 0 && buffer[1].frame_offset() == 0);
+    assert(MidiEvent::size(buffer[0]) == 3 && MidiEvent::byte(buffer[0], 0) == 0x91);
+    assert(MidiEvent::size(buffer[1]) == 2 && MidiEvent::byte(buffer[1], 1) == 7);
+    queue.drain(196, 1, buffer.view());
+    assert(buffer.size() == 1 && MidiEvent::byte(buffer[0], 0) == 0xf8);
+    assert(buffer[0].frame_offset() == 0);
+}
+
+class Relay final : public Node {
+public:
+    Relay()
+    {
+        (void)add_event_input();
+        (void)add_event_output();
+    }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        const auto input = context.event_input(EventInputIndex{0});
+        auto output = context.event_output(EventOutputIndex{0});
+        for (std::size_t i = 0; i < input.size(); ++i) {
+            const bool pushed = output.push(input[i]);
+            assert(pushed);
+            (void)pushed;
+        }
+    }
+};
+
+void test_ingress()
+{
+    Graph graph;
+    auto input = graph.add_event_input("midi in");
+    auto output = graph.add_event_output("midi out");
+    auto& node = graph.add_node<Relay>();
+    graph.connect(input, node, EventInputIndex{0});
+    graph.connect(node, EventOutputIndex{0}, output);
+    Engine engine(std::move(graph).compile({48000, 8, 8}));
+    ProcessingClock clock(48000), wrong(44100);
+    EventIngress ingress(engine);
+    expect_invalid([&] { ingress.attach_clock(wrong); });
+    ingress.attach_clock(clock);
+    expect_invalid([&] { ingress.attach_clock(clock); });
+    auto& queue = ingress.add_input(input, 8);
+    TimedMidiInput midi(clock, queue, 4);
+    const auto& events = engine.event_output_buffer(output);
+    ingress.prepare_block(0, 1000000000);
+    assert(!clock.snapshot());
+    ingress.prepare_block(4, 1000000000);
+    engine.process(4);
+    assert(clock.snapshot()->frame == 0);
+    const std::array<std::uint8_t, 3> note{0x90, 60, 100};
+    // 41667 ns -> two samples, plus four frames of lead -> frame 6.
+    const auto result = midi.submit(1000041667, note);
+    assert(result == MidiSubmitResult::accepted);
+    ingress.prepare_block(3, 1000083333);
+    engine.process(3);
+    assert(events.size() == 1 && events[0].frame_offset() == 2);
+    assert(MidiEvent::byte(events[0], 1) == 60);
+    assert(clock.snapshot()->frame == 4);
+    ingress.prepare_block(0, 2000000000);
+    assert(clock.snapshot()->host_time == 1000083333);
+    ingress.reset();
+    engine.reset();
+    assert(!clock.snapshot());
+    // Existing adapter automatically publishes an opt-in steady-clock
+    // observation, without changing its audio/backend signature.
+    EngineAudioProcessor adapter(engine, {}, {}, &ingress);
+    adapter.process({}, {}, 3);
+    assert(clock.snapshot() && clock.snapshot()->frame == 0);
+    adapter.process({}, {}, 2);
+    assert(clock.snapshot()->frame == 3 && engine.frame_position() == 5);
+}
+
+}  // namespace
+
+int main()
+{
+    test_mapping();
+    test_concurrent_snapshots();
+    test_midi();
+    test_ingress();
+}

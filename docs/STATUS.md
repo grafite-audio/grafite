@@ -780,14 +780,28 @@ ARCHITECTURE.md 5.9.2. New parameter_control CTest covers descriptor
 validation, payloads, rejection, reset, graph/composite exposure,
 schema change rejection, nested audio automation and independent
 domain addressing. Expected counts 36 macOS, 41 Linux with ALSA
-and examples; local compilation/tests and CI not yet verified.
+and examples; developer confirmed all local tests passed on macOS
+for b3063cd. CI run 46517646121 was queued at initial review.
 No backend or scheduling change; no new native hardware test
 required for this increment.
 
-Next: validate 5.8.2, then define native MIDI ingress and
-host-clock/sample-timeline mapping. Smoothing, broader parameter
-types, state publication, multi-source merging, physical latency
-and independent clock checks remain pending.
+5.8.3a implements ProcessingClock and TimedMidiInput, plus opt-in
+clock attachment to EventIngress. Coherent lock-free clock observations,
+bounded snapshot attempts, checked nominal-rate timestamp mapping,
+explicit lookahead and complete short-message validation. No clock
+call in unbound ingress; reset invalidates observations. This is a
+processing-time clock, not a measured hardware presentation clock.
+New timed_midi_input CTest covers mapping and limits, concurrent
+publication, MIDI validation and queue errors, explicit timestamp
+ingress, reset, and existing adapter integration. Expected counts
+37 macOS, 42 Linux with ALSA and examples. Local compilation/tests
+and CI not yet verified. Native timestamp conversion, packet parsing,
+MIDI device lifecycle and actual timing measurements remain open.
+
+Next: validate 5.8.3a, then implement CoreMIDI input and exercise
+real hardware (5.8.3b). ALSA Sequencer follows separately (5.8.3c).
+Smoothing, broader parameter types, state publication, multi-source
+merging, physical latency and independent clock checks remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

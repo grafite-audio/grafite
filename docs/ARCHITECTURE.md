@@ -636,13 +636,13 @@ a timeline, while all producers and consumers are stopped.
 
 An event is sample-accurate if submitted in time for the block
 snapshot and processed by a node respecting its offset. The API
-does not publish the current timeline to producer threads or map
-wall/host/MIDI clock timestamps. Live clock synchronization,
-bounded multi-source merging and external state publication remain
-subsequent work. Independent allocation
+initially accepted absolute frames only; section 5.9.3 adds optional
+processing-clock publication and nominal-rate mapping. Native clock
+synchronization, bounded multi-source merging and external state
+publication remain subsequent work. Independent allocation
 and race instrumentation are still pending.
 
-#### 5.9.2 Scalar parameter model (5.8.2, validation pending)
+#### 5.9.2 Scalar parameter model (5.8.2, locally validated)
 
 A ParameterId is a nonzero stable uint32 identifier scoped to one
 event input, not a global ID, NodeId or dense storage index. A
@@ -699,6 +699,55 @@ and one parameter event input, with a linear amplitude ratio in
 [0,4], configurable default and immediate sample-accurate steps.
 This is not yet a full DSP library or a smoothed production gain.
 No changes to backend or scheduling contracts are required.
+
+#### 5.9.3 Processing clock and timed MIDI input (5.8.3a)
+
+ProcessingClock is an opt-in, single-writer, multi-reader observation
+of the DSP timeline. EventIngress attaches one borrowed clock with
+the same sample rate as its Engine/domain and publishes a pair of
+monotonic nanoseconds and block-start FrameIndex immediately before
+draining events. No clock call for unbound ingress or zero blocks.
+The ordinary adapter path uses process-local steady_clock; drivers
+may supply an explicit timestamp in a consistent shared timebase.
+The steady_clock call's real-time behavior is platform-dependent.
+Reset invalidates the observation while all threads are stopped.
+
+The pair is published with lock-free atomic fields and an odd/even
+sequence, using sequential consistency for coherent bounded reads.
+A reader never spins: no snapshot before publication or if concurrent
+publication overlaps the attempt. The clock must outlive all readers
+and its single publisher. Never read a mutable Engine/domain position
+directly from a producer.
+
+Map timestamp t from anchor (t0,f0) using
+f = f0 + round((t-t0)*sample_rate/1e9) + lead_frames.
+Use checked frame arithmetic and a configurable maximum timestamp
+distance (default one second). Reject unrepresentable times or missing
+observations. The explicit lead is scheduling lookahead, typically
+at least one maximum DSP block for initial live tests, not a
+guarantee against late arrivals. The queue retains its existing
+late/overflow rules; nominal-rate reanchoring may produce a
+nonmonotonic estimate, rejected by the queue rather than silently
+reordered. Timestamp distance bounds extrapolation, not actual
+snapshot age or device clock accuracy.
+
+TimedMidiInput is a portable producer-side adapter for complete
+MIDI 1.0 short messages (channel voice and supported system
+common/realtime messages). It checks status/length/data bytes,
+maps the supplied monotonic timestamp, and submits the existing
+MidiEvent to a ScheduledEventQueue. Missing/busy clock, invalid
+message, out-of-range time, full queue and out-of-order timestamp
+are explicit results. Native packet parsing, running status,
+SysEx, MIDI 2.0, device enumeration and callback lifecycle are
+not implemented by this adapter.
+
+The observed time is DSP ingress, not DAC presentation time.
+No calibrated clock-rate estimation, hardware timestamp conversion,
+or physical latency compensation is claimed. Native CoreMIDI and
+ALSA Sequencer adapters must establish their own timestamp conversion
+and producer serialization (or use arrival time as an explicitly
+documented fallback). Live sample accuracy must be characterized
+separately. No changes to native backend signatures or DSP scheduling.
 
 ## 6. Platform and application architecture
 

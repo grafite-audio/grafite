@@ -102,9 +102,14 @@ remain subsequent work.
        (locally validated on macOS, including native regression).
 5.8.2. Parameter descriptors and sample-accurate parameter events,
        explicit addressing/exposure and DSP-side control semantics
-       (implemented; local validation pending).
-5.8.3. Native MIDI ingress, host-clock to sample-timeline mapping
-       and application-level event handling (planned; scope may evolve).
+       (locally validated on macOS).
+5.8.3. Native MIDI ingress and host-clock to sample-timeline mapping.
+       a. Portable processing-clock publication, nominal timestamp
+          mapping and timed MIDI short-message adapter
+          (implemented; local validation pending).
+       b. CoreMIDI input, native timestamp conversion and macOS
+          device validation (next).
+       c. ALSA Sequencer input and Linux device validation (planned).
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks
 and control transport independent of the portable event data plane.

@@ -293,6 +293,10 @@ if(GRAFITE_BUILD_TESTS)
     add_executable(test_parameter_control tests/core/test_parameter_control.cpp)
     target_link_libraries(test_parameter_control PRIVATE grafite_core)
     add_test(NAME parameter_control COMMAND test_parameter_control)
+    add_executable(test_timed_midi_input tests/io/test_timed_midi_input.cpp)
+    target_link_libraries(test_timed_midi_input PRIVATE grafite_core Threads::Threads)
+    add_test(NAME timed_midi_input COMMAND test_timed_midi_input)
+    set_tests_properties(timed_midi_input PROPERTIES TIMEOUT 20)
     set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
 
     add_executable(
