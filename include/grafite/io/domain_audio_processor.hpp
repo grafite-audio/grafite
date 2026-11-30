@@ -24,6 +24,7 @@
 
 #include "grafite/core/execution_domain.hpp"
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/event_ingress.hpp"
 
 namespace grafite::io {
 
@@ -39,10 +40,14 @@ public:
     DomainAudioProcessor(
         ExecutionDomain& domain,
         const std::vector<DomainAudioInputAddress>& input_ids,
-        const std::vector<DomainAudioOutputAddress>& output_ids
+        const std::vector<DomainAudioOutputAddress>& output_ids,
+        EventIngress* ingress = nullptr
     )
-        : domain_(domain)
+        : domain_(domain), ingress_(ingress)
     {
+        if (ingress_ && !ingress_->matches(domain)) {
+            throw std::invalid_argument("Event ingress owner mismatch");
+        }
         inputs_.reserve(input_ids.size());
         outputs_.reserve(output_ids.size());
 
@@ -69,6 +74,8 @@ public:
     /// Buffer counts and channel counts must match the configured buses.
     /// These conditions are assertions rather than callback-time exceptions.
     /// Inputs are cleared before copying; outputs are overwritten after DSP.
+    /// If supplied, the borrowed ingress clears and fills event inputs
+    /// immediately before DSP; otherwise event inputs are caller-managed.
     void process(
         std::span<const ConstAudioBufferView> inputs,
         std::span<AudioBufferView> outputs,
@@ -102,6 +109,9 @@ public:
             }
         }
 
+        if (ingress_) {
+            ingress_->prepare_block(frames);
+        }
         domain_.process(frames);
 
         for (std::size_t bus = 0; bus < outputs_.size(); ++bus) {
@@ -124,6 +134,7 @@ public:
 
 private:
     ExecutionDomain& domain_;
+    EventIngress* ingress_;
     std::vector<AudioBufferView> inputs_;
     std::vector<ConstAudioBufferView> outputs_;
 };

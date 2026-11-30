@@ -78,7 +78,7 @@ coverage. Derive shared lifecycle/configuration interfaces from actual
 implementations. JACK and other backends are optional later work.
 Latency tuning and unrelated DSP features are outside 5.6.1.
 
-## Current portable-core milestone 5.7: hierarchical composition
+## Completed portable-core milestone 5.7: hierarchical composition
 
 Proceed while the remaining native hardware checks are deferred.
 Milestone 5.6 remains open. See ARCHITECTURE.md section 5.8.
@@ -88,19 +88,34 @@ Milestone 5.6 remains open. See ARCHITECTURE.md section 5.8.
        documentation (validated on macOS and CI).
 5.7.2. Nested CompositeNode: reusable graph construction, audio/event
        boundary mapping, lifecycle, deterministic same-block execution
-       and integration tests (implemented; local validation pending).
+       and integration tests (developer confirmed all local tests passed).
 
 Group related changes into functional increments. Do not fragment
 structural declarations, runtime bindings and their tests into separate
 commits. Graph description/serialization and broader control APIs
 remain subsequent work.
 
+## Current portable-core milestone 5.8: control plane and events
+
+5.8.1. Qualified external event access, bounded absolute-frame SPSC
+       queues, block ingress and optional audio adapter integration
+       (implemented; validation pending).
+5.8.2. Parameter descriptors and sample-accurate parameter events,
+       explicit addressing/exposure and DSP-side control semantics
+       (design next after 5.8.1 validation).
+5.8.3. Native MIDI ingress, host-clock to sample-timeline mapping
+       and application-level event handling (planned; scope may evolve).
+
+Avoid direct cross-thread state mutation. Keep device-specific clocks
+and control transport independent of the portable event data plane.
+State publication and graph-level event routing are separate design
+tasks when needed.
+
 ## Subsequent priorities (order indicative)
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.
-- Parameter control, sample-accurate external events and MIDI,
-  real-time-safe control-to-audio communication and state inspection.
+- Broader control model and real-time-safe state inspection.
 - Expand DSP nodes incrementally; build a minimal synthesizer
   demonstration (external MIDI, no mandatory on-screen keyboard).
   A standalone frontend and routing view exercise core functionality

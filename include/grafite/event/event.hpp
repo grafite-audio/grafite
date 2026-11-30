@@ -47,6 +47,15 @@ public:
         return frame_offset_;
     }
 
+    /// Returns a copy with a new block-relative offset, preserving payload.
+    [[nodiscard]]
+    constexpr Event with_frame_offset(FrameCount offset) const noexcept
+    {
+        Event result = *this;
+        result.frame_offset_ = offset;
+        return result;
+    }
+
     [[nodiscard]]
     constexpr EventType type() const noexcept
     {

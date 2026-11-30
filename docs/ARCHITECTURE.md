@@ -518,10 +518,10 @@ output event buffers are cleared by their producer's next nonzero
 processing block. Reset retains the existing graph state-reset
 semantics; external inputs are cleared by the caller before reuse.
 
-Engine/domain event injection and inter-graph event routing are not
-part of this increment. Existing audio APIs and scheduling are unchanged.
+Engine/domain event injection is extended in section 5.9; inter-graph
+event routing remains separate. Existing audio scheduling is unchanged.
 
-#### 5.8.2 Composite node (5.7.2, implemented; validation pending)
+#### 5.8.2 Composite node (5.7.2, locally validated)
 
 A CompositeNode exposes the child graph's audio and event interfaces
 in declaration order within each typed direction. Structural ports
@@ -576,6 +576,71 @@ ports; moves of the containing compiled graph; regressions through
 Engine and ExecutionDomain. Test allocation behavior or explicitly
 record that instrumentation remains pending. Do not change backend
 defaults or introduce application-specific dependencies.
+
+### 5.9 Control plane and external event ingress (milestone 5.8)
+
+Separate non-real-time configuration, parameter addressing and state
+inspection from the real-time event/data plane. Frontends and native
+MIDI producers must not mutate DSP nodes or graph buffers concurrently.
+The domain sample timeline is authoritative; external clock mapping
+is a separate service, not an implicit property of the event queue.
+Parameter descriptors, parameter events, smoothing and state publication
+will be defined separately, without making MIDI the generic control API.
+
+#### 5.9.1 Absolute-frame event ingress (implemented; validation pending)
+
+Engine and ExecutionDomain expose setup-resolved event input views
+and output buffer references, mirroring CompiledGraph; qualified
+DomainEventInputAddress and DomainEventOutputAddress select a member
+graph. Direct synchronous access is caller-serialized. Clear inputs
+before each nonzero block; process() does not clear supplied events.
+Output references remain graph-owned; obtain a fresh const view
+after each block. Inter-graph event routing is not introduced here.
+
+ScheduledEventQueue owns a fixed-capacity SPSC ring. Each queue has
+one producer and one consumer; atomic index publication uses acquire/
+release ordering and lock-free atomics. Setup allocates storage;
+submit and drain allocate nothing. The producer supplies an absolute
+FrameIndex, independent of Event's original block offset. Accepted
+timestamps must be nondecreasing until reset; equal timestamps preserve
+submission order. Invalid, out-of-order and full submissions are
+explicitly rejected, with no overwrite or timestamp advance.
+Multi-producer merging and arbitrary-order scheduling are not provided.
+
+The consumer snapshots the published write index at block ingress,
+so work is bounded by the queue capacity even if the producer is active.
+For a nonzero block starting at b with N frames, timestamps in
+[b,b+N) become offsets timestamp-b. End-boundary and future events
+stay queued. Late events are clamped to offset zero and counted.
+Excess due events beyond the graph port capacity are dropped and
+counted, not silently shifted to another block. The producer must
+handle rejected submissions; application-specific recovery (e.g.
+MIDI note-off loss) is not automatic. Statistics are consumer-owned
+and read only when both threads are stopped. Zero blocks change
+nothing. Reset requires both threads quiescent; it discards pending
+events, diagnostics and the producer timestamp watermark.
+
+EventIngress owns one queue per selected Engine or domain input,
+resolves all bindings during setup, rejects duplicate destinations
+and exposes stable queue references. The bound owner and ingress
+must remain stationary and alive. Before each nonzero block the
+consumer clears all external event inputs, including unbound ports,
+then drains each queue. The ingress is the exclusive event-input
+writer when attached. Existing EngineAudioProcessor and
+DomainAudioProcessor accept an optional borrowed EventIngress
+matching their owner, and invoke it immediately before DSP.
+Without ingress, event inputs remain caller-managed. Backends and
+AudioProcessor signatures are unchanged; no new runtime thread.
+Call ingress.reset() as well as owner.reset() when restarting
+a timeline, while all producers and consumers are stopped.
+
+An event is sample-accurate if submitted in time for the block
+snapshot and processed by a node respecting its offset. The API
+does not publish the current timeline to producer threads or map
+wall/host/MIDI clock timestamps. Live clock synchronization,
+bounded multi-source merging, parameter addressing and external
+state publication remain subsequent work. Independent allocation
+and race instrumentation are still pending.
 
 ## 6. Platform and application architecture
 

@@ -112,6 +112,27 @@ public:
         return domain_.audio_output_buffer(id);
     }
 
+    /// Resolve external event bindings at setup. Buffer access must be
+    /// serialized with processing; use EventIngress for asynchronous input.
+    [[nodiscard]]
+    event::EventBufferView event_input_buffer(GraphEventInputId id)
+    {
+        return domain_.event_input_buffer(id);
+    }
+
+    /// Cache the buffer reference, then obtain a fresh view each block.
+    [[nodiscard]]
+    const event::EventBuffer& event_output_buffer(GraphEventOutputId id) const
+    {
+        return domain_.event_output_buffer(id);
+    }
+
+    /// Clear event inputs before filling each nonzero block.
+    void clear_event_inputs() noexcept
+    {
+        domain_.clear_event_inputs();
+    }
+
     /// Clears external input samples for the next processing block.
     ///
     /// Call before filling external inputs for each block. Unwritten

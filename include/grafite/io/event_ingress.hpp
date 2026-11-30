@@ -1,0 +1,148 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#ifndef GRAFITE_IO_EVENT_INGRESS_HPP
+#define GRAFITE_IO_EVENT_INGRESS_HPP
+
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/core/engine.hpp"
+#include "grafite/core/execution_domain.hpp"
+#include "grafite/event/scheduled_event_queue.hpp"
+
+namespace grafite::io {
+
+/// Owns one scheduled event queue per selected external event input.
+/// The bound Engine or ExecutionDomain must outlive this object and remain
+/// stationary. Set up bindings before starting either thread. Each queue
+/// has one producer; all queues share the audio consumer. Producer code
+/// must not access the engine/domain timeline concurrently.
+/// On each nonzero block the consumer clears ALL graph event inputs,
+/// drains bound queues and then the driver processes the same block.
+/// Do not mix direct buffer writes with this ingress. No graph lookup,
+/// allocation or locking in prepare_block(). An adapter may borrow this
+/// object; keep it alive and stationary until the adapter stops.
+class EventIngress {
+public:
+    explicit EventIngress(Engine& engine) noexcept : engine_(&engine) {}
+    explicit EventIngress(ExecutionDomain& domain) noexcept : domain_(&domain) {}
+
+    EventIngress(const EventIngress&) = delete;
+    EventIngress& operator=(const EventIngress&) = delete;
+
+    /// Setup-only. Returned queue reference is stable until destruction.
+    [[nodiscard]]
+    event::ScheduledEventQueue& add_input(
+        GraphEventInputId id, std::size_t capacity
+    )
+    {
+        if (!engine_) {
+            throw std::invalid_argument("Ingress is not bound to an Engine");
+        }
+        return bind({primary_domain_graph_id, id},
+                    engine_->event_input_buffer(id), capacity);
+    }
+
+    [[nodiscard]]
+    event::ScheduledEventQueue& add_input(
+        DomainEventInputAddress address, std::size_t capacity
+    )
+    {
+        if (!domain_) {
+            throw std::invalid_argument("Ingress is not bound to a domain");
+        }
+        return bind(address, domain_->qualified_event_input_buffer(address),
+                    capacity);
+    }
+
+    [[nodiscard]]
+    bool matches(const Engine& engine) const noexcept
+    {
+        return engine_ == &engine;
+    }
+
+    [[nodiscard]]
+    bool matches(const ExecutionDomain& domain) const noexcept
+    {
+        return domain_ == &domain;
+    }
+
+    /// Consumer only; call exactly once before processing a nonzero block.
+    void prepare_block(FrameCount frames) noexcept
+    {
+        if (frames == 0) {
+            return;
+        }
+        const auto start = engine_ ? engine_->frame_position() :
+            domain_->frame_position();
+        clear_inputs();
+        for (auto& binding : bindings_) {
+            binding.queue->drain(start, frames, binding.destination);
+        }
+    }
+
+    /// Both threads stopped. Pair with Engine/domain reset if restarting
+    /// the timeline. Does not itself reset DSP state or frame position.
+    void reset() noexcept
+    {
+        for (auto& binding : bindings_) {
+            binding.queue->reset();
+        }
+        clear_inputs();
+    }
+
+private:
+    struct Binding {
+        DomainEventInputAddress address;
+        event::EventBufferView destination;
+        std::unique_ptr<event::ScheduledEventQueue> queue;
+    };
+
+    event::ScheduledEventQueue& bind(
+        DomainEventInputAddress address, event::EventBufferView destination,
+        std::size_t capacity
+    )
+    {
+        for (const auto& binding : bindings_) {
+            if (binding.address.graph.value == address.graph.value &&
+                binding.address.port.value == address.port.value) {
+                throw std::invalid_argument("Duplicate event ingress binding");
+            }
+        }
+        auto queue = std::make_unique<event::ScheduledEventQueue>(capacity);
+        auto& reference = *queue;
+        bindings_.push_back({address, destination, std::move(queue)});
+        return reference;
+    }
+
+    void clear_inputs() noexcept
+    {
+        if (engine_) {
+            engine_->clear_event_inputs();
+        } else {
+            domain_->clear_event_inputs();
+        }
+    }
+
+    Engine* engine_ = nullptr;
+    ExecutionDomain* domain_ = nullptr;
+    std::vector<Binding> bindings_;
+};
+
+}  // namespace grafite::io
+
+#endif  // GRAFITE_IO_EVENT_INGRESS_HPP

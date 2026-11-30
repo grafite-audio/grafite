@@ -256,6 +256,50 @@ public:
         return graph_.audio_output_buffer(id);
     }
 
+    /// Resolve event bindings during setup; use only on the processing
+    /// thread (or while stopped). Event routes between graphs are not
+    /// implemented: all graph event inputs are external.
+    [[nodiscard]]
+    event::EventBufferView qualified_event_input_buffer(
+        DomainEventInputAddress address
+    )
+    {
+        return graph_at(graph_index(address.graph)).event_input_buffer(
+            address.port
+        );
+    }
+
+    /// Cache the buffer reference at setup, not its size-snapshot view.
+    [[nodiscard]]
+    const event::EventBuffer& qualified_event_output_buffer(
+        DomainEventOutputAddress address
+    ) const
+    {
+        return graph(address.graph).event_output_buffer(address.port);
+    }
+
+    [[nodiscard]]
+    event::EventBufferView event_input_buffer(GraphEventInputId id)
+    {
+        return qualified_event_input_buffer({primary_domain_graph_id, id});
+    }
+
+    [[nodiscard]]
+    const event::EventBuffer& event_output_buffer(GraphEventOutputId id) const
+    {
+        return qualified_event_output_buffer({primary_domain_graph_id, id});
+    }
+
+    /// Clear event inputs before supplying each nonzero block.
+    /// process() deliberately does not clear supplied events.
+    void clear_event_inputs() noexcept
+    {
+        graph_.clear_event_inputs();
+        for (auto& member : additional_graphs_) {
+            member.clear_event_inputs();
+        }
+    }
+
     /// Clears all member graphs' external inputs for the next block.
     ///
     /// Call before filling external inputs for each block. Unwritten

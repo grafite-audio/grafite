@@ -692,7 +692,7 @@ physical clock validation and Linux CLI/hardware regressions remain
 open under 5.6.7. Milestone 5.6 is not formally closed. No runtime
 or default changes in this documentation checkpoint.
 
-## Current portable-core milestone 5.7 (2026-11-30)
+## Completed portable-core milestone 5.7 (2026-11-30)
 
 Reviewed Node, Graph, CompiledGraph, ProcessContext, EventBuffer,
 Engine and ExecutionDomain on base 435f6fc. Graph is nonmovable;
@@ -733,13 +733,34 @@ equivalence, independent instances, same-block events and audio,
 variable/zero blocks, capacity, reset/reprepare, schema/factory/
 compilation failures, move, silence and Engine/connected-domain
 integration. Expected CTest counts 34 macOS and 39 Linux with ALSA
-and examples; compilation/tests and CI not yet verified. Independent
-allocation instrumentation is pending; no claim of certification.
+and examples; developer confirmed all local tests passed on macOS
+for code commit addb9c9. CI run 46514414915 was in progress at the
+start of the next increment. Independent allocation instrumentation
+is pending; no claim of certification. Milestone 5.7 is locally
+validated. No new hardware run was required for this increment.
 
-Next: validate 5.7.2 locally and close milestone 5.7 if successful.
-Then review the control/event ingress contract for sample-accurate
-external events and MIDI. Engine/domain event injection and routing,
-physical latency and independent clock checks remain pending.
+## Current portable-core milestone 5.8 (2026-11-30)
+
+5.8.1 implements qualified synchronous Engine/domain event access,
+ScheduledEventQueue with bounded absolute-frame SPSC transfer,
+EventIngress with setup-resolved per-port bindings and optional
+integration with EngineAudioProcessor and DomainAudioProcessor.
+See ARCHITECTURE.md section 5.9. No changes to native backends,
+audio scheduling, resampling, or existing AudioProcessor signatures.
+Event order and exact offsets preserved for on-time submissions;
+late clamp, queue rejection, destination overflow and reset are
+explicit. Native clock mapping, inter-graph event routing, generic
+parameter events and multi-producer merging are not implemented.
+New event_ingress CTest covers queue boundaries, order, rejection,
+capacity, late and reset semantics, concurrent SPSC slot reuse,
+direct access and adapter-driven nested composite processing
+in Engine and a two-graph ExecutionDomain. Expected CTest counts:
+35 macOS, 40 Linux with ALSA and examples. Local compilation/tests
+and CI not yet verified; race/allocation instrumentation is pending.
+
+Next: validate 5.8.1, then define parameter descriptors, parameter
+events and their DSP-side application (5.8.2). Physical latency
+and independent clock checks under 5.6 remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

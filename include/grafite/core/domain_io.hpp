@@ -42,6 +42,18 @@ struct DomainAudioOutputAddress {
     GraphAudioOutputId port;
 };
 
+/// Qualified address of an external graph event input.
+struct DomainEventInputAddress {
+    DomainGraphId graph;
+    GraphEventInputId port;
+};
+
+/// Qualified address of an external graph event output.
+struct DomainEventOutputAddress {
+    DomainGraphId graph;
+    GraphEventOutputId port;
+};
+
 /// Declarative audio dependency between two member graphs.
 /// Does not activate routing or change the execution order.
 struct DomainAudioConnection {

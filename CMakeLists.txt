@@ -286,6 +286,12 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_composite_node PRIVATE grafite_core)
     add_test(NAME composite_node COMMAND test_composite_node)
 
+    find_package(Threads REQUIRED)
+    add_executable(test_event_ingress tests/io/test_event_ingress.cpp)
+    target_link_libraries(test_event_ingress PRIVATE grafite_core Threads::Threads)
+    add_test(NAME event_ingress COMMAND test_event_ingress)
+    set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
+
     add_executable(
         test_wav_reader
         tests/io/test_wav_reader.cpp
