@@ -1,0 +1,264 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#include <array>
+#include <cassert>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include "grafite/control/parameter_bank.hpp"
+#include "grafite/core/composite_node.hpp"
+#include "grafite/dsp/gain.hpp"
+#include "grafite/event/midi_event.hpp"
+#include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/io/domain_audio_processor.hpp"
+
+namespace {
+using namespace grafite;
+using namespace grafite::event;
+using namespace grafite::io;
+
+template <typename F>
+void expect_invalid(F&& operation)
+{
+    bool rejected = false;
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+}
+
+ParameterDescriptor descriptor()
+{
+    return {{17}, "cutoff", "Cutoff", "Hz", 20, 20000, 1000};
+}
+
+void test_parameters()
+{
+    auto d = descriptor();
+    ParameterBank bank({d});
+    assert(bank.descriptors().size() == 1 && bank.value(0) == 1000);
+    const auto event = ParameterEvent::make(7, d.id, 1234.125);
+    assert(event.type() == EventType::parameter && event.payload_size() == 12);
+    const auto change = ParameterEvent::decode(event.with_frame_offset(2));
+    assert(change && change->id == d.id && change->value == 1234.125);
+    assert(event.frame_offset() == 7);
+    assert(event.with_frame_offset(2).frame_offset() == 2);
+    const auto applied = bank.apply(event);
+    assert(applied == ParameterUpdate::applied && bank.value(0) == 1234.125);
+    const auto outside = bank.apply(ParameterEvent::make(0, d.id, 20001));
+    assert(outside == ParameterUpdate::out_of_range && bank.value(0) == 1234.125);
+    const auto unknown = bank.apply(ParameterEvent::make(0, {18}, 100));
+    assert(unknown == ParameterUpdate::unknown_id);
+    const auto midi = bank.apply(MidiEvent::make(0, 0x90, 60, 100));
+    assert(midi == ParameterUpdate::not_parameter);
+    assert(!ParameterEvent::decode(MidiEvent::make(0, 0x90)));
+    assert(ParameterEvent::make(0, {}, 1).type() == EventType::invalid);
+    assert(ParameterEvent::make(0, d.id,
+        std::numeric_limits<double>::infinity()).type() == EventType::invalid);
+    assert(ParameterEvent::make(0, d.id,
+        std::numeric_limits<double>::quiet_NaN()).type() == EventType::invalid);
+    bank.reset();
+    assert(bank.value(0) == d.default_value);
+    expect_invalid([&] { ParameterBank bad({d, d}); });
+    auto duplicate = d;
+    duplicate.id = {18};
+    expect_invalid([&] { ParameterBank bad({d, duplicate}); });
+    d.default_value = -1;
+    expect_invalid([&] { ParameterBank bad({d}); });
+    d = descriptor();
+    d.minimum = d.maximum;
+    expect_invalid([&] { ParameterBank bad({d}); });
+    expect_invalid([] { dsp::GainNode bad(0); });
+    expect_invalid([] { dsp::GainNode bad(1, 5); });
+}
+
+struct Ports {
+    GraphAudioInputId audio_in;
+    GraphAudioOutputId audio_out;
+    GraphEventInputId control;
+};
+
+Ports boundary(Graph& graph)
+{
+    return {graph.add_audio_input("in", 2),
+            graph.add_audio_output("out", 2),
+            graph.add_event_input("control")};
+}
+
+void connect(Graph& graph, Ports ports, Node& node)
+{
+    graph.connect(ports.audio_in, node, AudioInputIndex{0});
+    graph.connect(node, AudioOutputIndex{0}, ports.audio_out);
+    graph.connect(ports.control, node, EventInputIndex{0});
+    for (const auto& d : node.parameter_descriptors(EventInputIndex{0})) {
+        graph.expose_parameter(ports.control, d);
+    }
+}
+
+std::unique_ptr<Graph> module(double initial = 1)
+{
+    auto graph = std::make_unique<Graph>();
+    const auto ports = boundary(*graph);
+    auto& node = graph->add_node<dsp::GainNode>(2, initial);
+    connect(*graph, ports, node);
+    return graph;
+}
+
+std::unique_ptr<Graph> nested()
+{
+    auto graph = std::make_unique<Graph>();
+    const auto ports = boundary(*graph);
+    auto& composite = graph->add_node<CompositeNode>([] { return module(); });
+    connect(*graph, ports, composite);
+    return graph;
+}
+
+void test_schema()
+{
+    Graph graph;
+    auto p = boundary(graph);
+    const auto output = graph.add_event_output("out");
+    auto d = descriptor();
+    graph.expose_parameter(p.control, d);
+    expect_invalid([&] { graph.expose_parameter(p.control, d); });
+    expect_invalid([&] {
+        graph.expose_parameter(GraphEventInputId{output.value}, d);
+    });
+    const auto other = graph.add_event_input("other");
+    graph.expose_parameter(other, d); // ID/key scope is per port
+    assert(graph.parameters().size() == 2);
+    auto compiled = std::move(graph).compile({48000, 8, 4});
+    assert(compiled.parameters()[0].descriptor == d);
+
+    double initial = 1;
+    CompositeNode node([&] { return module(initial); });
+    assert(node.parameter_descriptors(EventInputIndex{0}).size() == 1);
+    assert(node.parameter_descriptors(EventInputIndex{1}).empty());
+    node.prepare({48000, 8, 4});
+    initial = 2;
+    expect_invalid([&] { node.prepare({48000, 8, 4}); });
+    assert(node.parameter_descriptors(EventInputIndex{0})[0].default_value == 1);
+
+    // An internal parameter is private unless explicitly exposed.
+    CompositeNode hidden([] {
+        auto graph = std::make_unique<Graph>();
+        auto ports = boundary(*graph);
+        auto& gain = graph->add_node<dsp::GainNode>(2);
+        graph->connect(ports.audio_in, gain, AudioInputIndex{0});
+        graph->connect(gain, AudioOutputIndex{0}, ports.audio_out);
+        graph->connect(ports.control, gain, EventInputIndex{0});
+        return graph;
+    });
+    assert(hidden.parameter_descriptors(EventInputIndex{0}).empty());
+}
+
+void submit(ScheduledEventQueue& queue, FrameIndex frame, double value,
+            ParameterId id = dsp::GainNode::gain_id)
+{
+    const auto result = queue.submit(frame, ParameterEvent::make(0, id, value));
+    assert(result == SubmitResult::accepted);
+    (void)result;
+}
+
+void test_sample_accurate_gain()
+{
+    Graph graph;
+    const auto ports = boundary(graph);
+    auto& node = graph.add_node<CompositeNode>(nested);
+    connect(graph, ports, node);
+    Engine engine(std::move(graph).compile({48000, 8, 8}));
+    assert(engine.graph().parameters().size() == 1);
+    assert(engine.graph().parameters()[0].descriptor.key == "gain");
+    EventIngress ingress(engine);
+    auto& queue = ingress.add_input(ports.control, 16);
+    EngineAudioProcessor adapter(engine, {ports.audio_in}, {ports.audio_out},
+                                 &ingress);
+    AudioBuffer in(2, 8), out(2, 8);
+    for (FrameCount i = 0; i < 8; ++i) {
+        in.view()(0, i) = 2;
+        in.view()(1, i) = -3;
+    }
+    std::array<ConstAudioBufferView, 1> inputs{in.view()};
+    std::array<AudioBufferView, 1> outputs{out.view()};
+    submit(queue, 2, 0.5);
+    submit(queue, 2, 0.25);
+    submit(queue, 3, 5); // out of range, ignored
+    submit(queue, 4, 3);
+    submit(queue, 5, 0, {99}); // unknown ID, ignored
+    submit(queue, 7, 0);
+    adapter.process(inputs, outputs, 4);
+    assert(outputs[0](0, 0) == 2 && outputs[0](0, 1) == 2);
+    assert(outputs[0](0, 2) == 0.5F && outputs[0](0, 3) == 0.5F);
+    assert(outputs[0](1, 2) == -0.75F);
+    adapter.process(inputs, outputs, 3);
+    assert(outputs[0](0, 0) == 6 && outputs[0](0, 2) == 6);
+    adapter.process(inputs, outputs, 0);
+    assert(engine.frame_position() == 7);
+    adapter.process(inputs, outputs, 1);
+    assert(outputs[0](0, 0) == 0 && engine.frame_position() == 8);
+    adapter.process(inputs, outputs, 2);
+    assert(outputs[0](0, 1) == 0);
+    engine.reset();
+    ingress.reset();
+    adapter.process(inputs, outputs, 1);
+    assert(outputs[0](0, 0) == 2 && outputs[0](1, 0) == -3);
+}
+
+void test_domain_scope()
+{
+    Graph a, b;
+    auto pa = boundary(a), pb = boundary(b);
+    auto& ga = a.add_node<dsp::GainNode>(2);
+    auto& gb = b.add_node<dsp::GainNode>(2, 2);
+    connect(a, pa, ga);
+    connect(b, pb, gb);
+    const ProcessSpec spec{48000, 8, 4};
+    std::vector<CompiledGraph> additional;
+    additional.push_back(std::move(b).compile(spec));
+    ExecutionDomain domain(std::move(a).compile(spec), std::move(additional));
+    EventIngress ingress(domain);
+    auto& qa = ingress.add_input({{1}, pa.control}, 4);
+    auto& qb = ingress.add_input({{2}, pb.control}, 4);
+    DomainAudioProcessor adapter(domain, {{{1}, pa.audio_in}, {{2}, pb.audio_in}},
+                                 {{{1}, pa.audio_out}, {{2}, pb.audio_out}},
+                                 &ingress);
+    AudioBuffer input(2, 8), out_a(2, 8), out_b(2, 8);
+    for (FrameCount i = 0; i < 8; ++i) {
+        input.view()(0, i) = 1;
+    }
+    std::array<ConstAudioBufferView, 2> inputs{input.view(), input.view()};
+    std::array<AudioBufferView, 2> outputs{out_a.view(), out_b.view()};
+    submit(qa, 1, 0.5);
+    submit(qb, 2, 4);
+    adapter.process(inputs, outputs, 3);
+    assert(outputs[0](0, 0) == 1 && outputs[0](0, 1) == 0.5F);
+    assert(outputs[1](0, 1) == 2 && outputs[1](0, 2) == 4);
+}
+
+}  // namespace
+
+int main()
+{
+    test_parameters();
+    test_schema();
+    test_sample_accurate_gain();
+    test_domain_scope();
+}

@@ -755,12 +755,39 @@ New event_ingress CTest covers queue boundaries, order, rejection,
 capacity, late and reset semantics, concurrent SPSC slot reuse,
 direct access and adapter-driven nested composite processing
 in Engine and a two-graph ExecutionDomain. Expected CTest counts:
-35 macOS, 40 Linux with ALSA and examples. Local compilation/tests
-and CI not yet verified; race/allocation instrumentation is pending.
+35 macOS, 40 Linux with ALSA and examples. Developer confirmed all
+local tests passed on macOS. CoreAudio 30 s regression on clean
+checkout 9011bdc (UTC 2026-11-30 21:24:47) passed at FIFO target
+960, block cap 512, rates 48000/44100, capacity 48000 and gain 0.1.
+All running/shutdown errors, drops, underflows/overflows, recoveries
+and nonfinite samples zero; domain/output 1322765 frames each.
+FIFO mean/stddev 1448.859/136.912, range 946--1522 frames; SRC
+mean/final +52.974/+49.858 ppm. One additional 512-frame capture
+slice during shutdown, consistent with output-first stop.
+Executable provenance not independently verified. CI run
+46516160699 was queued at initial review. Race/allocation
+instrumentation is pending.
 
-Next: validate 5.8.1, then define parameter descriptors, parameter
-events and their DSP-side application (5.8.2). Physical latency
-and independent clock checks under 5.6 remain pending.
+5.8.2 implements scalar ParameterId/ParameterDescriptor,
+ParameterEvent, ParameterBank, node metadata, explicit graph
+parameter exposure and composite schema propagation. Public
+dsp::GainNode demonstrates immediate sample-accurate gain changes.
+Parameter IDs are scoped to event inputs, range-invalid updates
+are rejected, reset restores declared defaults, and no mutable
+state is shared with control threads. Metadata is explicit rather
+than an automatic mapping of all internal node parameters. See
+ARCHITECTURE.md 5.9.2. New parameter_control CTest covers descriptor
+validation, payloads, rejection, reset, graph/composite exposure,
+schema change rejection, nested audio automation and independent
+domain addressing. Expected counts 36 macOS, 41 Linux with ALSA
+and examples; local compilation/tests and CI not yet verified.
+No backend or scheduling change; no new native hardware test
+required for this increment.
+
+Next: validate 5.8.2, then define native MIDI ingress and
+host-clock/sample-timeline mapping. Smoothing, broader parameter
+types, state publication, multi-source merging, physical latency
+and independent clock checks remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

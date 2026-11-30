@@ -76,6 +76,13 @@ public:
         return event_ports_;
     }
 
+    /// Explicit graph boundary parameter metadata, independent of state.
+    [[nodiscard]]
+    const std::vector<GraphParameter>& parameters() const noexcept
+    {
+        return parameters_;
+    }
+
     /// Returns the number of processing nodes.
     [[nodiscard]]
     std::size_t node_count() const noexcept
@@ -321,7 +328,8 @@ private:
             audio_output_connections,
         std::vector<GraphEventPort> event_ports,
         std::vector<GraphEventInputConnection> event_input_connections,
-        std::vector<GraphEventOutputConnection> event_output_connections
+        std::vector<GraphEventOutputConnection> event_output_connections,
+        std::vector<GraphParameter> parameters
     )
         : spec_(spec),
           nodes_(std::move(nodes)),
@@ -337,7 +345,8 @@ private:
           ),
           event_ports_(std::move(event_ports)),
           event_input_connections_(std::move(event_input_connections)),
-          event_output_connections_(std::move(event_output_connections))
+          event_output_connections_(std::move(event_output_connections)),
+          parameters_(std::move(parameters))
     {
         validate_spec();
         allocate_output_resources();
@@ -801,6 +810,7 @@ private:
     std::vector<GraphEventPort> event_ports_;
     std::vector<GraphEventInputConnection> event_input_connections_;
     std::vector<GraphEventOutputConnection> event_output_connections_;
+    std::vector<GraphParameter> parameters_;
 };
 
 }  // namespace grafite

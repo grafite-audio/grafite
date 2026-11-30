@@ -584,10 +584,10 @@ inspection from the real-time event/data plane. Frontends and native
 MIDI producers must not mutate DSP nodes or graph buffers concurrently.
 The domain sample timeline is authoritative; external clock mapping
 is a separate service, not an implicit property of the event queue.
-Parameter descriptors, parameter events, smoothing and state publication
-will be defined separately, without making MIDI the generic control API.
+Parameter descriptors and scalar events are defined below. Smoothing and
+state publication remain separate from the generic control API.
 
-#### 5.9.1 Absolute-frame event ingress (implemented; validation pending)
+#### 5.9.1 Absolute-frame event ingress (locally validated)
 
 Engine and ExecutionDomain expose setup-resolved event input views
 and output buffer references, mirroring CompiledGraph; qualified
@@ -638,9 +638,67 @@ An event is sample-accurate if submitted in time for the block
 snapshot and processed by a node respecting its offset. The API
 does not publish the current timeline to producer threads or map
 wall/host/MIDI clock timestamps. Live clock synchronization,
-bounded multi-source merging, parameter addressing and external
-state publication remain subsequent work. Independent allocation
+bounded multi-source merging and external state publication remain
+subsequent work. Independent allocation
 and race instrumentation are still pending.
+
+#### 5.9.2 Scalar parameter model (5.8.2, validation pending)
+
+A ParameterId is a nonzero stable uint32 identifier scoped to one
+event input, not a global ID, NodeId or dense storage index. A
+ParameterDescriptor provides ID, stable key, presentation label, unit,
+finite minimum/maximum and default. Values use the declared unit
+rather than an implicit normalized range. IDs and keys are unique
+within an input; distinct inputs/instances may reuse them. Reject
+invalid descriptors at setup and out-of-range updates at the receiver;
+do not silently clip. Initial scope is continuous scalar values.
+Discrete/enumerated parameters, display curves, modulation and
+parameter ramps/smoothing require their own contracts.
+
+Node::parameter_descriptors(EventInputIndex) exposes immutable
+metadata, default empty. ParameterBank is optional node-owned
+storage for one event input, with fixed descriptors and dense values.
+Construction validates and allocates; apply() uses a bounded local
+ID scan, not graph lookup. Mutable values belong to the processing
+thread; do not read them concurrently. Reset restores declared
+defaults. Nodes control when an update takes effect within a block.
+
+ParameterEvent carries a 32-bit ID and binary64 value in the
+existing fixed-size Event payload (12 little-endian bytes).
+Nonfinite values and zero IDs cannot be constructed as valid
+parameter events. The payload representation is internal, not an
+IPC or persistent serialization protocol. EventIngress supplies the
+absolute-frame scheduling already defined in 5.9.1. On-time events
+are applied before rendering the addressed sample; equal offsets
+retain stream order, with the last valid update winning for the
+same parameter. Nodes receive events in nondecreasing offset order;
+direct writers/internal producers must preserve that order. No
+automatic smoothing or cross-thread mutable state publication.
+
+Graph::expose_parameter declares public metadata on an existing
+external event input, preserved in CompiledGraph::parameters().
+The declaration does not create routing or prove that arbitrary
+DSP receivers honor its semantics. The graph author connects
+compatible consumers or a translator; intentional fan-out can
+broadcast an ID to compatible receivers. CompositeNode derives
+its public parameter metadata only from explicit graph exposure,
+mapped to typed event-input indices. Unexposed metadata stays private
+(not an access-control boundary); no automatic ID remapping.
+Reprepare requires identical per-input descriptor schema (including
+defaults), independent of graph-local numeric port IDs.
+
+An external control address is graph/event input plus ParameterId
+(domain-qualified when applicable). A frontend resolves these at
+setup and submits events through the appropriate queue; no direct
+Node pointer or shared mutable parameter memory. A node may expose
+different banks on different event inputs. Multiple producers for
+one queue remain unsupported.
+
+The reference dsp::GainNode uses a multichannel audio input/output
+and one parameter event input, with a linear amplitude ratio in
+[0,4], configurable default and immediate sample-accurate steps.
+This is not yet a full DSP library or a smoothed production gain.
+No changes to backend or scheduling contracts are required.
 
 ## 6. Platform and application architecture
 

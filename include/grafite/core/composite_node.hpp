@@ -59,6 +59,7 @@ public:
         const auto graph = make_graph();
         audio_schema_ = ordered_ports(graph->audio_ports());
         event_schema_ = ordered_ports(graph->event_ports());
+        parameter_schema_ = parameter_schema(*graph);
 
         for (const auto& port : audio_schema_) {
             if (port.direction == GraphPortDirection::input) {
@@ -75,6 +76,18 @@ public:
                 (void)add_event_output();
             }
         }
+    }
+
+    /// Only explicitly exposed child parameters are public.
+    [[nodiscard]]
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        if (index.value >= parameter_schema_.size()) {
+            return {};
+        }
+        return parameter_schema_[index.value];
     }
 
     /// Rebuilds the child from its factory; successful preparation resets
@@ -216,10 +229,33 @@ private:
         return ordered;
     }
 
+    // Map graph-local event IDs to the typed input order of the composite.
+    static std::vector<std::vector<ParameterDescriptor>> parameter_schema(
+        const Graph& graph
+    )
+    {
+        std::vector<std::vector<ParameterDescriptor>> schema;
+        for (const auto& port : graph.event_ports()) {
+            if (port.direction != GraphPortDirection::input) {
+                continue;
+            }
+            schema.emplace_back();
+            for (const auto& entry : graph.parameters()) {
+                if (entry.input.value == port.id) {
+                    schema.back().push_back(entry.descriptor);
+                }
+            }
+        }
+        return schema;
+    }
+
     void validate_schema(const Graph& graph) const
     {
         const auto audio = ordered_ports(graph.audio_ports());
         const auto events = ordered_ports(graph.event_ports());
+        if (parameter_schema(graph) != parameter_schema_) {
+            throw std::invalid_argument("Composite parameter schema changed");
+        }
         if (audio.size() != audio_schema_.size() ||
             events.size() != event_schema_.size()) {
             throw std::invalid_argument("Composite port schema changed");
@@ -270,6 +306,7 @@ private:
     GraphFactory factory_;
     std::vector<GraphAudioPort> audio_schema_;
     std::vector<GraphEventPort> event_schema_;
+    std::vector<std::vector<ParameterDescriptor>> parameter_schema_;
     std::unique_ptr<Prepared> prepared_;
 };
 

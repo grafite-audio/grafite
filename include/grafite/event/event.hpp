@@ -27,7 +27,8 @@ namespace grafite::event {
 /// Identifies the semantic type of a real-time event.
 enum class EventType : std::uint8_t {
     invalid,
-    midi
+    midi,
+    parameter
 };
 
 /// Small, fixed-size event suitable for sample-accurate real-time processing.
@@ -76,6 +77,7 @@ public:
 
 private:
     friend class MidiEvent;
+    friend class ParameterEvent;
 
     FrameCount frame_offset_ = 0;
     EventType type_ = EventType::invalid;

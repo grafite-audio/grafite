@@ -290,6 +290,9 @@ if(GRAFITE_BUILD_TESTS)
     add_executable(test_event_ingress tests/io/test_event_ingress.cpp)
     target_link_libraries(test_event_ingress PRIVATE grafite_core Threads::Threads)
     add_test(NAME event_ingress COMMAND test_event_ingress)
+    add_executable(test_parameter_control tests/core/test_parameter_control.cpp)
+    target_link_libraries(test_parameter_control PRIVATE grafite_core)
+    add_test(NAME parameter_control COMMAND test_parameter_control)
     set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
 
     add_executable(

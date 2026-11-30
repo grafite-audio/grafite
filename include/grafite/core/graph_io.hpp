@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <string>
 
+#include "grafite/control/parameter.hpp"
 #include "grafite/core/connection.hpp"
 #include "grafite/core/types.hpp"
 
@@ -69,6 +70,13 @@ struct GraphEventPort {
     GraphPortId id = invalid_graph_port_id;
     std::string name;
     GraphPortDirection direction = GraphPortDirection::input;
+};
+
+/// Explicit public parameter exposure on a graph event input.
+/// Routing is defined by ordinary event connections, not this metadata.
+struct GraphParameter {
+    GraphEventInputId input;
+    ParameterDescriptor descriptor;
 };
 
 /// Connects an external event input to a node event input.

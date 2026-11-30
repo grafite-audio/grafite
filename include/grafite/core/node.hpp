@@ -16,7 +16,10 @@
 #ifndef GRAFITE_CORE_NODE_HPP
 #define GRAFITE_CORE_NODE_HPP
 
+#include <span>
 #include <vector>
+
+#include "grafite/control/parameter.hpp"
 
 #include "grafite/core/port.hpp"
 #include "grafite/core/process_context.hpp"
@@ -138,6 +141,18 @@ public:
     bool has_port(EventOutputIndex index) const noexcept
     {
         return index.value < event_output_ports_.size();
+    }
+
+    /// Immutable parameter metadata scoped to one event input.
+    /// Empty for ordinary event inputs and unknown indices. Inspection
+    /// does not grant access to mutable parameter values.
+    [[nodiscard]]
+    virtual std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept
+    {
+        (void)index;
+        return {};
     }
 
     /// Prepares the node for processing.

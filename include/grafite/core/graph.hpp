@@ -191,6 +191,29 @@ public:
         return event_output_connections_;
     }
 
+    /// Publishes immutable parameter metadata on an existing input.
+    /// The graph author must connect the input to compatible receivers
+    /// (or an explicit translator); this does not add a connection.
+    void expose_parameter(GraphEventInputId input, ParameterDescriptor descriptor)
+    {
+        require_event_port(input.value, GraphPortDirection::input);
+        validate_parameter_descriptor(descriptor);
+        for (const auto& entry : parameters_) {
+            if (entry.input.value == input.value &&
+                (entry.descriptor.id == descriptor.id ||
+                 entry.descriptor.key == descriptor.key)) {
+                throw std::invalid_argument("Duplicate graph parameter");
+            }
+        }
+        parameters_.push_back({input, std::move(descriptor)});
+    }
+
+    [[nodiscard]]
+    const std::vector<GraphParameter>& parameters() const noexcept
+    {
+        return parameters_;
+    }
+
     /// Connects an external event input to a node event input.
     void connect(
         GraphEventInputId source,
@@ -602,7 +625,8 @@ public:
             std::move(audio_output_connections_),
             std::move(event_ports_),
             std::move(event_input_connections_),
-            std::move(event_output_connections_)
+            std::move(event_output_connections_),
+            std::move(parameters_)
         };
     }
 
@@ -829,6 +853,7 @@ private:
     std::vector<GraphEventPort> event_ports_;
     std::vector<GraphEventInputConnection> event_input_connections_;
     std::vector<GraphEventOutputConnection> event_output_connections_;
+    std::vector<GraphParameter> parameters_;
 };
 
 }  // namespace grafite

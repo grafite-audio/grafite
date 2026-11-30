@@ -99,10 +99,10 @@ remain subsequent work.
 
 5.8.1. Qualified external event access, bounded absolute-frame SPSC
        queues, block ingress and optional audio adapter integration
-       (implemented; validation pending).
+       (locally validated on macOS, including native regression).
 5.8.2. Parameter descriptors and sample-accurate parameter events,
        explicit addressing/exposure and DSP-side control semantics
-       (design next after 5.8.1 validation).
+       (implemented; local validation pending).
 5.8.3. Native MIDI ingress, host-clock to sample-timeline mapping
        and application-level event handling (planned; scope may evolve).
 
