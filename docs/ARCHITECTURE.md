@@ -7,7 +7,7 @@ compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
 Connected hardware runtime tests and qualitative acoustic listening passed.  
 **Baseline:** develop, `cb77b93` (2026-10-29).  
-**Updated:** 2026-11-28.
+**Updated:** 2026-11-30.
 
 See [roadmap](ROADMAP.md), [development workflow](DEVELOPMENT.md) and
 [current checkpoint](STATUS.md).
@@ -64,8 +64,9 @@ Capture and playback can have different physical clocks. The FIFO and
 resampler bridge that difference outside the DSP core. The playback
 callback drives the DSP in the current real-time example. Offline
 FileAudioBackend uses the same processing interface. The portable core
-does not depend on CoreAudio. External graph-level event ports are not
-implemented yet; internal event connections exist.
+does not depend on CoreAudio. Internal event connections and external
+graph-level event ports are supported by the graph runtime (5.7.1,
+pending local validation); domain-level event routing is not implemented.
 
 ## 3. Target separation of responsibilities
 
@@ -479,6 +480,92 @@ no native lifecycle or general rewind/restart contract is implied.
 These semantics are documented, not newly unified. A future native
 stream lifecycle API should be driven by continuous ALSA streaming,
 actual application requirements and explicit error/recovery contracts.
+
+### 5.8 Hierarchical graph composition (milestone 5.7)
+
+The goal is to represent a reusable graph as one ordinary processing
+node, without conflating encapsulation with ExecutionDomain scheduling.
+The first implementation uses nested CompiledGraph instances rather
+than compile-time flattening. Each compiled child owns its nodes,
+buffers and bindings. The parent sees only the child's declared
+boundary ports; child node/port identifiers remain local. No new
+thread, backend, clock, Engine or ExecutionDomain is required.
+
+#### 5.8.1 Graph event boundaries (5.7.1)
+
+GraphEventInputId and GraphEventOutputId are distinct from audio IDs
+and from each other. GraphEventPort descriptors have a direction and
+nonempty name unique within each event direction; audio/event names
+may coincide. All graph boundary IDs share the graph-local allocator.
+External event connections mirror audio: one source per node input
+(internal or external), one source per external output, fan-out
+allowed, invalid endpoints rejected at setup. Internal audio and
+event edges both participate in existing topological sorting.
+
+Each external event input has fixed-capacity storage sized by
+ProcessSpec::max_events_per_port. Resolve its mutable EventBufferView
+during setup; clear it before filling each nonzero block. The caller
+is responsible for valid block-relative frame offsets and observes
+push() returning false on capacity exhaustion. No implicit sorting,
+merging, filtering or time translation. process() does not discard
+supplied inputs. Outputs reference the producing node's EventBuffer
+(or immutable empty storage when unconnected). Resolve a const buffer
+reference at setup and obtain a fresh view after processing: a const
+view captures size at creation, unlike a mutable view. Storage and
+references survive ownership-transferring moves. No allocation or
+structural lookup during processing. A zero-frame process is a no-op;
+output event buffers are cleared by their producer's next nonzero
+processing block. Reset retains the existing graph state-reset
+semantics; external inputs are cleared by the caller before reuse.
+
+Engine/domain event injection and inter-graph event routing are not
+part of this increment. Existing audio APIs and scheduling are unchanged.
+
+#### 5.8.2 Composite node (5.7.2, planned)
+
+A CompositeNode exposes the child graph's audio and event interfaces
+in declaration order within each typed direction. Structural ports
+are declared at construction and never mutated during prepare/process.
+Graph is nonmovable and compilation consumes its nodes: use an owned
+graph construction recipe/factory returning a fresh graph for preparation,
+not an attempt to recompile a consumed graph. Derive and freeze the
+boundary schema at construction; a new preparation must reproduce
+that schema (type, direction, order, name and audio channel count).
+Graph-local numeric IDs need not be shared across instances. Separate
+instances own independent DSP state. Reprepare is control-side and
+rebuilds child state; preserve the previous prepared state on failure
+where practical, with no dangling cached bindings. Do not retain
+borrowed references to child nodes across preparation.
+
+Compile the child with the parent's full ProcessSpec, including
+event capacity. Resolve boundary bindings during prepare. On each
+nonzero block copy only valid audio samples and event sequences into
+child inputs, run child.process(frames, frame_position), then copy
+audio outputs and event sequences into parent outputs. Event offsets
+and order are preserved; under the valid parent context contract
+equal per-port capacities suffice for the copies. Handle silence,
+empty events, variable blocks and repeated reset/prepare. Do not
+cache a ProcessContext or a const event view across calls. No
+allocation, structural lookup, locks or extra block of latency in
+process(); boundary copies are explicit bounded work, not zero-copy.
+Child reset propagates; no separate timeline is maintained.
+
+Arbitrary finite nested ownership is allowed; recursive factory
+construction is not supported. The parent scheduler treats the
+composite as an indivisible vertex: cycles at that boundary remain
+rejected even when a flattened dependency graph might be acyclic.
+Flattening, aliasing boundary buffers, feedback/delay scheduling,
+serialization, parameter exposure and live topology replacement
+remain separate future design tasks.
+
+Acceptance: audio/event ports and mixed processing; same-block
+numerical equivalence to a flat graph; nested composites; multiple
+instances; variable and zero blocks; correct absolute timeline
+and event offsets; reset/reprepare and schema rejection; unconnected
+ports; moves of the containing compiled graph; regressions through
+Engine and ExecutionDomain. Test allocation behavior or explicitly
+record that instrumentation remains pending. Do not change backend
+defaults or introduce application-specific dependencies.
 
 ## 6. Platform and application architecture
 

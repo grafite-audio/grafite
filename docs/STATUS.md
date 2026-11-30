@@ -686,12 +686,36 @@ at 480 with the current native period. No acoustic stimulus or listening
 check was supplied for this run; FIFO residence is not measured
 end-to-end latency.
 
-Next: document this checkpoint, then review the hierarchical composition
-contract (composite nodes/subgraphs) before implementing it. Native
+Next: hierarchical composition (see milestone 5.7 checkpoint below). Native
 buffer configuration, physical latency measurement, independent
 physical clock validation and Linux CLI/hardware regressions remain
 open under 5.6.7. Milestone 5.6 is not formally closed. No runtime
 or default changes in this documentation checkpoint.
+
+## Current portable-core milestone 5.7 (2026-11-30)
+
+Reviewed Node, Graph, CompiledGraph, ProcessContext, EventBuffer,
+Engine and ExecutionDomain on base 435f6fc. Graph is nonmovable;
+compilation consumes nodes; internal event connections exist but
+external graph event ports were absent. Adopt nested compiled
+subgraphs as ordinary nodes, rather than flattening. See the contract
+in ARCHITECTURE.md section 5.8. Group work into functional increments.
+
+5.7.1 implements graph-level event declarations and typed connections,
+external input storage, output binding to the producing event buffer,
+and setup-resolved cached access. The const output view must be
+refreshed after each block to observe the current size. New
+graph_event_io CTest covers structure, duplicate/invalid endpoints,
+external/internal source exclusivity, event order/offset/payload,
+fan-out, output aliases, zero capacity, zero/variable blocks and
+cached references after move. No Engine/ExecutionDomain or backend
+changes. Expected CTest counts: 33 macOS, 38 Linux with ALSA and
+examples. Local compilation/tests and CI not yet verified.
+
+Next: validate 5.7.1 locally, then implement the complete audio/event
+CompositeNode (5.7.2) with nested/lifecycle/integration tests in one
+coherent code increment. Engine/domain event injection and routing,
+physical latency and independent clock checks remain pending.
 
 This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;

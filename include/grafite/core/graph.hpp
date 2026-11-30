@@ -154,6 +154,92 @@ public:
         return audio_ports_;
     }
 
+    /// Declares an external event input.
+    GraphEventInputId add_event_input(std::string name)
+    {
+        return GraphEventInputId{
+            add_event_port(std::move(name), GraphPortDirection::input)
+        };
+    }
+
+    /// Declares an external event output.
+    GraphEventOutputId add_event_output(std::string name)
+    {
+        return GraphEventOutputId{
+            add_event_port(std::move(name), GraphPortDirection::output)
+        };
+    }
+
+    /// Returns external event port declarations in declaration order.
+    [[nodiscard]]
+    const std::vector<GraphEventPort>& event_ports() const noexcept
+    {
+        return event_ports_;
+    }
+
+    [[nodiscard]]
+    const std::vector<GraphEventInputConnection>&
+    event_input_connections() const noexcept
+    {
+        return event_input_connections_;
+    }
+
+    [[nodiscard]]
+    const std::vector<GraphEventOutputConnection>&
+    event_output_connections() const noexcept
+    {
+        return event_output_connections_;
+    }
+
+    /// Connects an external event input to a node event input.
+    void connect(
+        GraphEventInputId source,
+        Node& destination,
+        EventInputIndex destination_index
+    )
+    {
+        require_event_port(source.value, GraphPortDirection::input);
+        validate_node_membership(destination);
+
+        if (!destination.has_port(destination_index)) {
+            throw std::out_of_range("Event input index is out of range");
+        }
+
+        const PortAddress address{
+            destination.id(), destination.port_id(destination_index)
+        };
+        validate_input_available(address);
+        event_input_connections_.push_back({source, address});
+    }
+
+    /// Connects a node event output to an external event output.
+    void connect(
+        Node& source,
+        EventOutputIndex source_index,
+        GraphEventOutputId destination
+    )
+    {
+        require_event_port(destination.value, GraphPortDirection::output);
+        validate_node_membership(source);
+
+        if (!source.has_port(source_index)) {
+            throw std::out_of_range("Event output index is out of range");
+        }
+
+        for (const auto& connection : event_output_connections_) {
+            if (connection.destination.value == destination.value) {
+                throw std::invalid_argument(
+                    "Graph event output is already connected"
+                );
+            }
+        }
+
+        event_output_connections_.push_back({
+            PortAddress{source.id(), source.port_id(source_index)},
+            destination
+        });
+    }
+
     /// Returns all structural connections in the graph.
     [[nodiscard]]
     const std::vector<Connection>& connections() const noexcept
@@ -206,7 +292,7 @@ public:
             destination_port_id
         };
 
-        validate_audio_input_available(address);
+        validate_input_available(address);
 
         audio_input_connections_.push_back(
             GraphAudioInputConnection{source, address}
@@ -513,7 +599,10 @@ public:
             std::move(connections_),
             std::move(audio_ports_),
             std::move(audio_input_connections_),
-            std::move(audio_output_connections_)
+            std::move(audio_output_connections_),
+            std::move(event_ports_),
+            std::move(event_input_connections_),
+            std::move(event_output_connections_)
         };
     }
 
@@ -536,8 +625,25 @@ private:
         );
     }
 
-    /// Ensures that a node audio input has no existing connection.
-    void validate_audio_input_available(
+    /// Validates an external event port identifier and direction.
+    void require_event_port(
+        GraphPortId id,
+        GraphPortDirection direction
+    ) const
+    {
+        for (const auto& port : event_ports_) {
+            if (port.id == id && port.direction == direction) {
+                return;
+            }
+        }
+
+        throw std::invalid_argument(
+            "Unknown or incompatible graph event port"
+        );
+    }
+
+    /// Ensures that a node input has no existing connection.
+    void validate_input_available(
         PortAddress destination
     ) const
     {
@@ -557,6 +663,14 @@ private:
                     destination.node_id &&
                 connection.destination.port_id ==
                     destination.port_id) {
+                throw std::invalid_argument(
+                    "Destination input is already connected"
+                );
+            }
+        }
+        for (const auto& connection : event_input_connections_) {
+            if (connection.destination.node_id == destination.node_id &&
+                connection.destination.port_id == destination.port_id) {
                 throw std::invalid_argument(
                     "Destination input is already connected"
                 );
@@ -623,7 +737,7 @@ private:
         PortAddress destination
     )
     {
-        validate_audio_input_available(destination);
+        validate_input_available(destination);
 
         connections_.push_back(
             Connection{
@@ -677,6 +791,32 @@ private:
         return id;
     }
 
+    /// Registers an event port; IDs share the audio port ID namespace.
+    GraphPortId add_event_port(
+        std::string name,
+        GraphPortDirection direction
+    )
+    {
+        if (name.empty()) {
+            throw std::invalid_argument(
+                "Graph event port name must not be empty"
+            );
+        }
+
+        for (const auto& port : event_ports_) {
+            if (port.name == name && port.direction == direction) {
+                throw std::invalid_argument(
+                    "Duplicate graph event port name"
+                );
+            }
+        }
+
+        const GraphPortId id = next_graph_port_id_;
+        event_ports_.push_back({id, std::move(name), direction});
+        ++next_graph_port_id_;
+        return id;
+    }
+
     NodeId next_node_id_ = 1;
 
     std::vector<std::unique_ptr<Node>> nodes_;
@@ -686,6 +826,9 @@ private:
     std::vector<GraphAudioPort> audio_ports_;
     std::vector<GraphAudioInputConnection> audio_input_connections_;
     std::vector<GraphAudioOutputConnection> audio_output_connections_;
+    std::vector<GraphEventPort> event_ports_;
+    std::vector<GraphEventInputConnection> event_input_connections_;
+    std::vector<GraphEventOutputConnection> event_output_connections_;
 };
 
 }  // namespace grafite

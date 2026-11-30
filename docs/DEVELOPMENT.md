@@ -1,6 +1,6 @@
 # Development workflow and conventions
 
-Updated: 2026-11-28.
+Updated: 2026-11-30.
 
 ## Branch and change policy
 
@@ -27,6 +27,13 @@ For each increment:
    next code increment until results are confirmed or failures resolved.
 6. Record validated progress and the next step in STATUS.md. Update the
    architecture or roadmap when decisions change.
+
+Prefer complete functional increments over micro-increments. Combine
+closely coupled API declarations, implementation, tests and relevant
+documentation when they share one acceptance gate. Split changes at
+independent architectural contracts, risky runtime transitions or
+validation dependencies. Never reduce test coverage or advance an
+unvalidated code increment merely to shorten the workflow.
 
 For a local patch fallback, use unique contextual anchors or a unified diff
 against an explicitly verified base commit. Do not rely on line numbers

@@ -276,6 +276,13 @@ if(GRAFITE_BUILD_TESTS)
     )
 
     add_executable(
+        test_graph_event_io
+        tests/core/test_graph_event_io.cpp
+    )
+    target_link_libraries(test_graph_event_io PRIVATE grafite_core)
+    add_test(NAME graph_event_io COMMAND test_graph_event_io)
+
+    add_executable(
         test_wav_reader
         tests/io/test_wav_reader.cpp
     )

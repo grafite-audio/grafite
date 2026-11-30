@@ -41,6 +41,15 @@ struct GraphAudioOutputId {
     GraphPortId value = invalid_graph_port_id;
 };
 
+/// Typed identifiers for external event inputs and outputs.
+struct GraphEventInputId {
+    GraphPortId value = invalid_graph_port_id;
+};
+
+struct GraphEventOutputId {
+    GraphPortId value = invalid_graph_port_id;
+};
+
 /// Direction of an external graph port.
 enum class GraphPortDirection {
     input,
@@ -53,6 +62,25 @@ struct GraphAudioPort {
     std::string name;
     GraphPortDirection direction = GraphPortDirection::input;
     ChannelCount channels = 0;
+};
+
+/// Declarative description of an external event port.
+struct GraphEventPort {
+    GraphPortId id = invalid_graph_port_id;
+    std::string name;
+    GraphPortDirection direction = GraphPortDirection::input;
+};
+
+/// Connects an external event input to a node event input.
+struct GraphEventInputConnection {
+    GraphEventInputId source;
+    PortAddress destination;
+};
+
+/// Connects a node event output to an external event output.
+struct GraphEventOutputConnection {
+    PortAddress source;
+    GraphEventOutputId destination;
 };
 
 /// Connects an external audio input to a node audio input.

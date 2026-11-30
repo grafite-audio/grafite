@@ -78,14 +78,27 @@ coverage. Derive shared lifecycle/configuration interfaces from actual
 implementations. JACK and other backends are optional later work.
 Latency tuning and unrelated DSP features are outside 5.6.1.
 
+## Current portable-core milestone 5.7: hierarchical composition
+
+Proceed while the remaining native hardware checks are deferred.
+Milestone 5.6 remains open. See ARCHITECTURE.md section 5.8.
+
+5.7.1. External graph event ports: declaration, typed connections,
+       runtime binding and fixed-capacity event transfer, tests and
+       documentation (implemented; local build and tests pending).
+5.7.2. Nested CompositeNode: reusable graph construction, audio/event
+       boundary mapping, lifecycle, deterministic same-block execution
+       and integration tests (next after 5.7.1 validation).
+
+Group related changes into functional increments. Do not fragment
+structural declarations, runtime bindings and their tests into separate
+commits. Graph description/serialization and broader control APIs
+remain subsequent work.
+
 ## Subsequent priorities (order indicative)
 
-The next portable-core design task may proceed while the remaining
-native hardware checks are deferred. Milestone 5.6 remains open.
-
-- Hierarchical composition (composite nodes and subgraphs), reusable
-  modules and graph description/serialization. First review the
-  composition contract; keep it distinct from execution-domain routing.
+- Reusable module definitions and graph description/serialization
+  beyond the initial composite node.
 - Parameter control, sample-accurate external events and MIDI,
   real-time-safe control-to-audio communication and state inspection.
 - Expand DSP nodes incrementally; build a minimal synthesizer

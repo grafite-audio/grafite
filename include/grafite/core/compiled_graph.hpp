@@ -69,6 +69,13 @@ public:
         return audio_ports_;
     }
 
+    /// Returns the external event port descriptions for setup/inspection.
+    [[nodiscard]]
+    const std::vector<GraphEventPort>& event_ports() const noexcept
+    {
+        return event_ports_;
+    }
+
     /// Returns the number of processing nodes.
     [[nodiscard]]
     std::size_t node_count() const noexcept
@@ -206,6 +213,43 @@ public:
         }
     }
 
+    /// Resolves a writable, fixed-capacity external event input at setup.
+    /// The view tracks the current size and remains valid while the graph
+    /// owns its storage, including across moves. Clear before each block
+    /// and supply events with offsets smaller than that block's frame count.
+    /// Unknown identifiers throw; do not resolve them on the audio thread.
+    [[nodiscard]]
+    event::EventBufferView event_input_buffer(GraphEventInputId id)
+    {
+        return external_event_input_resource(id).view();
+    }
+
+    /// Resolves a read-only event buffer at setup. Cache the reference (or
+    /// its address), not its view: view() snapshots the current event count
+    /// and must be obtained anew after each nonzero processing block.
+    /// Unconnected outputs reference an empty buffer. Storage remains valid
+    /// across graph moves; unknown identifiers throw.
+    [[nodiscard]]
+    const event::EventBuffer& event_output_buffer(GraphEventOutputId id) const
+    {
+        for (const auto& binding : external_event_outputs_) {
+            if (binding.id.value == id.value) {
+                return *binding.buffer;
+            }
+        }
+
+        throw std::invalid_argument("External event output was not found");
+    }
+
+    /// Clears all external event inputs without allocation or lookup.
+    /// process() deliberately does not clear supplied external inputs.
+    void clear_event_inputs() noexcept
+    {
+        for (auto& resource : external_event_inputs_) {
+            resource.buffer->clear();
+        }
+    }
+
     /// Resets the internal processing state of all nodes.
     ///
     /// This method does not alter graph structure, runtime bindings, or the
@@ -240,6 +284,16 @@ private:
         std::unique_ptr<event::EventBuffer> buffer;
     };
 
+    struct ExternalEventInputResource {
+        GraphEventInputId id;
+        std::unique_ptr<event::EventBuffer> buffer;
+    };
+
+    struct ExternalEventOutputBinding {
+        GraphEventOutputId id;
+        const event::EventBuffer* buffer;
+    };
+
     struct SilentAudioResource {
         ChannelCount channels = 0;
         std::unique_ptr<AudioBuffer> buffer;
@@ -264,7 +318,10 @@ private:
         std::vector<GraphAudioInputConnection>
             audio_input_connections,
         std::vector<GraphAudioOutputConnection>
-            audio_output_connections
+            audio_output_connections,
+        std::vector<GraphEventPort> event_ports,
+        std::vector<GraphEventInputConnection> event_input_connections,
+        std::vector<GraphEventOutputConnection> event_output_connections
     )
         : spec_(spec),
           nodes_(std::move(nodes)),
@@ -277,13 +334,18 @@ private:
           ),
           audio_output_connections_(
               std::move(audio_output_connections)
-          )
+          ),
+          event_ports_(std::move(event_ports)),
+          event_input_connections_(std::move(event_input_connections)),
+          event_output_connections_(std::move(event_output_connections))
     {
         validate_spec();
         allocate_output_resources();
         allocate_external_audio_inputs();
+        allocate_external_event_inputs();
         build_runtime_nodes(connections);
         bind_external_audio_outputs();
+        bind_external_event_outputs();
 
         for (auto& node : nodes_) {
             node->prepare(spec_);
@@ -352,6 +414,31 @@ private:
         }
 
         return nullptr;
+    }
+
+    [[nodiscard]]
+    const GraphEventInputConnection*
+    find_external_event_input_connection(PortAddress destination) const noexcept
+    {
+        for (const auto& connection : event_input_connections_) {
+            if (same_address(connection.destination, destination)) {
+                return &connection;
+            }
+        }
+
+        return nullptr;
+    }
+
+    [[nodiscard]]
+    event::EventBuffer& external_event_input_resource(GraphEventInputId id)
+    {
+        for (auto& resource : external_event_inputs_) {
+            if (resource.id.value == id.value) {
+                return *resource.buffer;
+            }
+        }
+
+        throw std::invalid_argument("External event input was not found");
     }
 
     [[nodiscard]]
@@ -519,6 +606,41 @@ private:
         }
     }
 
+    void allocate_external_event_inputs()
+    {
+        for (const auto& port : event_ports_) {
+            if (port.direction == GraphPortDirection::input) {
+                external_event_inputs_.push_back({
+                    GraphEventInputId{port.id},
+                    std::make_unique<event::EventBuffer>(
+                        spec_.max_events_per_port
+                    )
+                });
+            }
+        }
+    }
+
+    void bind_external_event_outputs()
+    {
+        for (const auto& port : event_ports_) {
+            if (port.direction != GraphPortDirection::output) {
+                continue;
+            }
+
+            const event::EventBuffer* buffer = empty_event_buffer_.get();
+            for (const auto& connection : event_output_connections_) {
+                if (connection.destination.value == port.id) {
+                    buffer = &event_resource(connection.source);
+                    break;
+                }
+            }
+
+            external_event_outputs_.push_back({
+                GraphEventOutputId{port.id}, buffer
+            });
+        }
+    }
+
     void build_runtime_nodes(
         const std::vector<Connection>& connections
     )
@@ -602,8 +724,15 @@ private:
                     event::EventBuffer* source = nullptr;
 
                     if (connection == nullptr) {
-                        source =
-                            empty_event_buffer_.get();
+                        const auto* external_connection =
+                            find_external_event_input_connection(address);
+                        if (external_connection != nullptr) {
+                            source = &external_event_input_resource(
+                                external_connection->source
+                            );
+                        } else {
+                            source = empty_event_buffer_.get();
+                        }
                     } else {
                         source =
                             &event_resource(
@@ -645,6 +774,8 @@ private:
 
     std::vector<AudioResource> audio_resources_;
     std::vector<EventResource> event_resources_;
+    std::vector<ExternalEventInputResource> external_event_inputs_;
+    std::vector<ExternalEventOutputBinding> external_event_outputs_;
 
     std::vector<ExternalAudioInputResource>
         external_audio_inputs_;
@@ -667,6 +798,9 @@ private:
 
     std::vector<GraphAudioOutputConnection>
         audio_output_connections_;
+    std::vector<GraphEventPort> event_ports_;
+    std::vector<GraphEventInputConnection> event_input_connections_;
+    std::vector<GraphEventOutputConnection> event_output_connections_;
 };
 
 }  // namespace grafite
