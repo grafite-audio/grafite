@@ -765,7 +765,7 @@ FIFO mean/stddev 1448.859/136.912, range 946--1522 frames; SRC
 mean/final +52.974/+49.858 ppm. One additional 512-frame capture
 slice during shutdown, consistent with output-first stop.
 Executable provenance not independently verified. CI run
-46516160699 was queued at initial review. Race/allocation
+46516160699 completed successfully. Race/allocation
 instrumentation is pending.
 
 5.8.2 implements scalar ParameterId/ParameterDescriptor,
@@ -781,7 +781,8 @@ validation, payloads, rejection, reset, graph/composite exposure,
 schema change rejection, nested audio automation and independent
 domain addressing. Expected counts 36 macOS, 41 Linux with ALSA
 and examples; developer confirmed all local tests passed on macOS
-for b3063cd. CI run 46517646121 was queued at initial review.
+for b3063cd. CI run 46517646121 was still in progress at the
+session checkpoint; the descendant 7ac2210 CI passed.
 No backend or scheduling change; no new native hardware test
 required for this increment.
 
@@ -794,12 +795,27 @@ processing-time clock, not a measured hardware presentation clock.
 New timed_midi_input CTest covers mapping and limits, concurrent
 publication, MIDI validation and queue errors, explicit timestamp
 ingress, reset, and existing adapter integration. Expected counts
-37 macOS, 42 Linux with ALSA and examples. Local compilation/tests
-and CI not yet verified. Native timestamp conversion, packet parsing,
+37 macOS, 42 Linux with ALSA and examples. Developer confirmed all
+local tests passed on macOS for 7ac2210; CI run 46519247878 completed
+successfully. No additional hardware regression was required because
+the clock is opt-in. Native timestamp conversion, packet parsing,
 MIDI device lifecycle and actual timing measurements remain open.
 
-Next: validate 5.8.3a, then implement CoreMIDI input and exercise
-real hardware (5.8.3b). ALSA Sequencer follows separately (5.8.3c).
+Session checkpoint (2026-11-30): 5.8.3a validated, no code changes
+pending in this handover. Resume at 5.8.3b, not at clock implementation.
+First inspect current develop HEAD and the existing native backend
+layout/CMake conventions; then design and implement a coherent CoreMIDI
+input increment with device enumeration/selection, lifecycle, complete
+short-message decoding, timestamp conversion to the shared monotonic
+timebase (explicit arrival-time fallback where necessary), serialized
+single-producer queue access, diagnostics and portable tests plus an
+optional macOS example for actual device validation. Avoid assuming
+one packet equals one message. Preserve the existing DSP/AudioProcessor
+contracts. Address callback shutdown and object lifetimes explicitly.
+Do not claim hardware sample accuracy from the nominal-rate mapper.
+ALSA Sequencer follows separately (5.8.3c). Prefer complete functional
+increments with tests and docs, not micro-increments; verify locally
+before advancing.
 Smoothing, broader parameter types, state publication, multi-source
 merging, physical latency and independent clock checks remain pending.
 

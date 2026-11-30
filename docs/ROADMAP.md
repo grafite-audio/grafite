@@ -106,7 +106,7 @@ remain subsequent work.
 5.8.3. Native MIDI ingress and host-clock to sample-timeline mapping.
        a. Portable processing-clock publication, nominal timestamp
           mapping and timed MIDI short-message adapter
-          (implemented; local validation pending).
+          (validated on macOS and CI).
        b. CoreMIDI input, native timestamp conversion and macOS
           device validation (next).
        c. ALSA Sequencer input and Linux device validation (planned).

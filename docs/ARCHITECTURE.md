@@ -700,7 +700,7 @@ and one parameter event input, with a linear amplitude ratio in
 This is not yet a full DSP library or a smoothed production gain.
 No changes to backend or scheduling contracts are required.
 
-#### 5.9.3 Processing clock and timed MIDI input (5.8.3a)
+#### 5.9.3 Processing clock and timed MIDI input (5.8.3a, validated on macOS and CI)
 
 ProcessingClock is an opt-in, single-writer, multi-reader observation
 of the DSP timeline. EventIngress attaches one borrowed clock with
