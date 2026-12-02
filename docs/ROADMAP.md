@@ -131,11 +131,11 @@ completion contracts before choosing the implementation; see STATUS.md.
 Portable VoiceAllocator/PolyphonicVoiceNode and opt-in real-time
 reset/completion contracts locally validated. Native polyphonic synthesis
 example implemented using shared example DSP wiring (validation pending).
-Native two-voice listening/transport check reported successful; final
-release state requires clarification. Opt-in timing profiler, allocation
-diagnostics and offline saturation benchmark implemented (validation
-pending). Next: validate and measure Release builds, assess real-time
-headroom, click mitigation and broader parameter control.
+Native listening, final release and profiling validated on macOS;
+offline saturation sweeps show headroom through 128 voices. Retain
+serial execution. Shared polyphonic scalar parameter bank and explicit
+child routing implemented (validation pending). Next: dynamic envelope
+and modulation controls, click mitigation and native frontend/control.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

@@ -229,6 +229,18 @@ timing totals cover all blocks. If retained < blocks, quantiles are not
 whole-run. over_budget is not an actual deadline miss count. Profiling adds
 clock and storage overhead; do not infer physical MIDI latency.
 
+## Shared instrument parameters
+
+The optional final control argument to connect_polyphonic_voice is a
+GraphEventInputId, distinct from MIDI. Connect EventIngress to this bus
+and submit ParameterEvent::make(0, id, value) with the absolute target
+frame. Graph metadata lists only enabled controls and their ranges.
+For example, cutoff ID 10 is Hz, Q ID 11 is a ratio. Master gain ID 1
+is 0..1, divided by pool capacity. An explicit Engine reset restores
+defaults; MIDI CC120/121/123 preserve patch settings. Current values are
+processing-owner/stopped inspection only. No live CLI/GUI mapping yet.
+Run shared_voice_parameters CTest for exact sample and lifecycle checks.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

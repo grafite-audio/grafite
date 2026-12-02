@@ -1057,7 +1057,7 @@ callbacks or nonfinite samples. Final active=2, idle=0: whether all keys
 and pedal had been released is not established. Do not treat final release
 as verified. Detailed local CTest output for this revision not supplied.
 
-### Processing profiling and polyphony benchmark (implementation pending validation)
+### Processing profiling and polyphony benchmark (locally validated)
 
 Opt-in --profile, portable ProcessingProfiler/ProfiledAudioProcessor,
 voice allocation counters and final pressed/pedal/debt/per-slot diagnostics.
@@ -1066,8 +1066,30 @@ presets, held/traffic workloads; CSV, 16 warmup blocks after initialization,
 no timing-based test failures. Timings are nominal budget comparisons,
 not hardware deadline or XRUN measurements. New deterministic profiler
 test, allocator counter assertions and benchmark smoke test. Expected
-47 macOS / 52 Linux CTests with examples (Linux also ALSA). No execution
-or performance results claimed. Repeat native final-release check.
+47 macOS / 52 Linux CTests with examples (Linux also ALSA). Developer
+confirmed all local tests for 86ae93a4dfead977a999610ddcd18b9521fd0970.
+Native two-voice run: 70/70 events, 35/35 Note On/Off, 7 steals,
+2 stale releases, 2/2 idle at end; P99 nominal load 0.505856%,
+max 0.573431%. Full 16-voice run: 238/238 events, 119/119 Note On/Off,
+peak 5 active / 6 occupied, 16/16 idle at end, P99 3.02305%,
+max 3.73632%. Both runs zero budget exceedances, nonfinite samples,
+invalid output callbacks, late or dropped events; no pending releases.
+Offline sweeps reported complete for 128/256/512 frames at 48 kHz,
+all 128 voices occupied in the saturation workload, no reported budget
+exceedances. Native saturation at 128 voices not established. Serial
+execution remains the baseline; no current case for parallelization.
+
+### Shared polyphonic parameters (implementation pending validation)
+
+Separate instrument parameter event input; authoritative ParameterBank,
+explicit per-bus routes, receiver schema and capacity validation,
+dirty snapshot replay after assignment reset and across idle/release.
+Example exposes master gain, cutoff/Q and enabled LFO rates. Added
+shared_voice_parameters CTest covering exact sample values, partition
+equivalence, EventIngress, invalid updates, reset/steal and schema.
+Expected 48 macOS / 53 Linux CTests with examples (Linux also ALSA).
+No test execution claimed for this revision. Next: dynamic ADSR and
+modulation depth controls, anti-click stealing, native control frontend.
 ALSA Sequencer and intermittent MIDI initialization remain deferred.
 
 ## Known technical debt (not immediate blockers)

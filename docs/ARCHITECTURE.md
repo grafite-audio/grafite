@@ -951,7 +951,7 @@ CompiledGraphs built by a factory in prepare(). The pool owns six mono
 sampled inputs (frequency Hz, gate, velocity, wheel, normalized bend,
 sustain), N-channel audio output and mono completion output per voice.
 Unused controls may be left unconnected; both outputs must be connected.
-No extra external child buses in this increment. Child graphs must
+Additional explicitly declared parameter input buses are described in 5.9.13. Child graphs must
 explicitly guarantee that after completion their output remains silent
 and completion positive until reset, and support arbitrary subblocks.
 Completion is meaningful only during releasing; it is synchronous and
@@ -966,7 +966,8 @@ after prepare off the audio thread. CompiledGraph requires all nodes
 to opt in; CompositeNode delegates recursively to its prepared child.
 Existing reset semantics are otherwise unchanged. The audited synth
 nodes opt in. Each new voice assignment resets its entire prepared
-graph, including parameter defaults. No generic reset guarantee is
+graph, including parameter defaults; shared patch values are restored as
+specified in 5.9.13. No generic reset guarantee is
 inferred from noexcept. No prepare or reconstruction during process.
 Idle graphs do not run. CC120 resets the pool and silences immediately.
 An instrument can use nested CompositeNodes when their children opt in.
@@ -1006,7 +1007,7 @@ sequence. After audio stop the example reports idle/active/releasing
 slot counts, not a history of allocations or a timing measurement.
 No backend or portable core changes in this increment.
 
-#### 5.9.12 Opt-in processing profiling (validation pending)
+#### 5.9.12 Opt-in processing profiling (locally validated)
 
 ProcessingProfiler records bounded elapsed-time samples plus whole-run
 totals and maxima, per-call nominal frame budgets, and over-budget counts.
@@ -1023,6 +1024,42 @@ VoiceAllocator counts accepted allocations, cap rejections, valid Note Offs,
 stale/unmatched Note Offs, steals and peaks of active/occupied slots. Counters
 reset with allocator reset, not CC120/123; final state inspected after stop.
 No note allocation policy change.
+
+#### 5.9.13 Shared polyphonic instrument parameters (validation pending)
+
+PolyphonicVoiceNode exposes a separate parameter event input (index 1,
+MIDI remains index 0). ParameterBank owns the authoritative patch,
+including master_gain (ID 1). VoiceParameterBus declares child event
+inputs and VoiceParameterRoute maps instrument IDs to receiver-local IDs.
+Schema is explicit before prepare; all direct receivers must have the
+target ID, compatible unit/range and identical default. Each bus has
+unique local IDs and sufficient event capacity for complete replay.
+A bus may fan out to compatible receivers. No graph lookup on the
+processing path; prepared event buffer views are cached.
+
+Merge boundaries of both ordered streams, MIDI first then parameter
+updates at equal offsets, before rendering the corresponding sample.
+The last valid parameter update wins. Unknown/invalid/out-of-range
+values do not change the bank. Dirty slots receive the current snapshot
+as zero-offset child events once before their next nonempty segment.
+Active and releasing slots update immediately; idle slots remain dormant.
+Assignment reset (including steal) marks the slot dirty; CC120 clears
+sound/history but preserves patch; CC121/123 likewise do not reset patch.
+Explicit node/Engine reset or successful reprepare restores defaults.
+The same replay strategy applies even to a nested composite receiver
+that correctly implements its published parameter interface.
+No concurrent reads of live parameter values. No smoothing, automation
+interpolation, arbitrary topology change or generic parameter snapshots
+across threads. Receiver parameters must be idempotent scalar settings,
+not action triggers, because complete bus snapshots may be replayed.
+
+Example stable public IDs: master gain 1, filter cutoff/Q 10/11,
+vibrato/tremolo/wah rates 20/21/22 (only present for enabled components).
+Wah modulation depth in Hz remains based on initial cutoff. ADSR times,
+waveform, filter mode, modulation depths and topology remain setup-only.
+The optional external control bus on connect_polyphonic_voice is
+explicitly exposed via Graph::expose_parameter and can use EventIngress.
+No MIDI CC mapping or live GUI in this increment.
 
 ## 6. Platform and application architecture
 

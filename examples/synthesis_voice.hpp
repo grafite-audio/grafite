@@ -35,6 +35,10 @@ enum class VoiceControl { frequency, gate, velocity, wheel, kill };
 struct SynthesisVoice {
     dsp::VcaNode& audio;
     dsp::AdsrNode& envelope;
+    dsp::StateVariableFilterNode* filter = nullptr;
+    dsp::LfoNode* vibrato = nullptr;
+    dsp::LfoNode* tremolo = nullptr;
+    dsp::LfoNode* wah = nullptr;
 };
 
 /// Shared example-local DSP topology. The caller supplies sampled controls
@@ -69,8 +73,10 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     graph.connect(envelope, AudioOutputIndex{0}, velocity, AudioInputIndex{0});
     connect_control(VoiceControl::velocity, velocity, AudioInputIndex{1});
 
+    SynthesisVoice voice{vca, envelope};
     if (vibrato) {
         auto& lfo = graph.add_node<dsp::LfoNode>(5);
+        voice.vibrato = &lfo;
         auto& ratio = graph.add_node<ControlMathNode>(
             ControlOperation::add, 0.02, 1);
         auto& pitch = graph.add_node<ControlMathNode>(ControlOperation::multiply);
@@ -91,10 +97,12 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     }
     if (filter) {
         auto& svf = graph.add_node<dsp::StateVariableFilterNode>(2, *filter);
+        voice.filter = &svf;
         graph.connect(oscillator, AudioOutputIndex{0}, svf, AudioInputIndex{0});
         graph.connect(svf, AudioOutputIndex{0}, vca, AudioInputIndex{0});
         if (wah) {
             auto& lfo = graph.add_node<dsp::LfoNode>(2);
+            voice.wah = &lfo;
             auto& depth = graph.add_node<ControlMathNode>(
                 ControlOperation::add, 0.8 * filter->cutoff, 0);
             graph.connect(lfo, AudioOutputIndex{0}, depth, AudioInputIndex{0});
@@ -105,6 +113,7 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     }
     if (tremolo) {
         auto& lfo = graph.add_node<dsp::LfoNode>(4);
+        voice.tremolo = &lfo;
         auto& depth = graph.add_node<ControlMathNode>(
             ControlOperation::add, 0.4, 0.6);
         auto& amplitude = graph.add_node<ControlMathNode>(
@@ -116,7 +125,7 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     } else {
         graph.connect(velocity, AudioOutputIndex{0}, vca, AudioInputIndex{1});
     }
-    return {vca, envelope};
+    return voice;
 }
 
 }  // namespace grafite::examples

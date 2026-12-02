@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "grafite/control/parameter_bank.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/voice_allocator.hpp"
 #include "grafite/event/midi_event.hpp"
@@ -39,27 +40,45 @@ namespace grafite::dsp {
 struct VoiceGraphPorts {
     GraphAudioInputId frequency, gate, velocity, wheel, bend, sustain;
     GraphAudioOutputId audio, complete;
+    // One event input per declared parameter bus, in declaration order.
+    std::vector<GraphEventInputId> parameters;
+};
+
+/// Public instrument descriptor and receiver-local parameter ID.
+/// A bus can fan out to compatible receivers with identical local schema.
+struct VoiceParameterRoute {
+    ParameterDescriptor parameter;
+    ParameterId child_id;
+};
+
+struct VoiceParameterBus {
+    std::string name;
+    std::vector<VoiceParameterRoute> routes;
 };
 
 /// A MIDI-controlled instrument composed from independently prepared graphs.
 /// Factory runs only in prepare(), once per slot, and must build a voice
 /// with the supplied boundary (no additional external ports). Children must
 /// explicitly support real-time reset and arbitrary nonzero subblocks.
-/// Each assignment resets the entire child (including parameter defaults).
+/// Each assignment resets the entire child, then restores shared values.
+/// The separate control port accepts sample-accurate ParameterEvents.
 /// One MIDI channel; no shared mutable state between instances.
-/// Constant gain = master_gain / capacity, independent of active count.
+/// Gain = current master_gain / capacity, independent of active count.
 /// A hard steal can click. No output clipping or normalization.
 class PolyphonicVoiceNode final : public Node {
 public:
     using VoiceFactory = std::function<void(Graph&, const VoiceGraphPorts&)>;
+    static constexpr ParameterId master_gain_id{1};
+    static constexpr EventInputIndex midi_input{0}, parameter_input{1};
 
     explicit PolyphonicVoiceNode(VoiceFactory factory, std::size_t capacity = 8,
         ChannelCount channels = 2, unsigned channel = 0,
-        double master_gain = 0.1, double bend_range = 2)
+        double master_gain = 0.1, double bend_range = 2,
+        std::vector<VoiceParameterBus> buses = {})
         : factory_(std::move(factory)), allocator_(capacity),
           channels_(channels), channel_(channel),
-          gain_(master_gain / static_cast<double>(capacity)),
-          bend_range_(bend_range)
+          bend_range_(bend_range), buses_(std::move(buses)),
+          parameters_(descriptors(master_gain, buses_))
     {
         if (!factory_ || !channels || channel > 15 ||
             !std::isfinite(master_gain) || master_gain < 0 ||
@@ -67,7 +86,8 @@ public:
             bend_range < 0 || bend_range > 24) {
             throw std::invalid_argument("Invalid polyphonic voice configuration");
         }
-        (void)add_event_input();
+        (void)add_event_input(); // MIDI
+        (void)add_event_input(); // shared parameters
         (void)add_audio_output(channels);
         for (std::size_t n = 0; n < frequency_.size(); ++n) {
             frequency_[n] = static_cast<Sample>(
@@ -82,7 +102,7 @@ public:
         next.reserve(allocator_.size());
         for (std::size_t i = 0; i < allocator_.size(); ++i) {
             Graph graph;
-            const VoiceGraphPorts ports{
+            VoiceGraphPorts ports{
                 graph.add_audio_input("Frequency", 1),
                 graph.add_audio_input("Gate", 1),
                 graph.add_audio_input("Velocity", 1),
@@ -90,12 +110,20 @@ public:
                 graph.add_audio_input("Bend", 1),
                 graph.add_audio_input("Sustain", 1),
                 graph.add_audio_output("Audio", channels_),
-                graph.add_audio_output("Complete", 1)
+                graph.add_audio_output("Complete", 1), {}
             };
+            for (const auto& bus : buses_) {
+                if (bus.routes.size() > spec.max_events_per_port) {
+                    throw std::invalid_argument("Voice parameter replay exceeds capacity");
+                }
+                ports.parameters.push_back(graph.add_event_input(bus.name));
+            }
             factory_(graph, ports);
-            if (graph.audio_ports().size() != 8 || !graph.event_ports().empty()) {
+            if (graph.audio_ports().size() != 8 ||
+                graph.event_ports().size() != buses_.size()) {
                 throw std::invalid_argument("Unexpected voice boundary");
             }
+            validate_routes(graph, ports);
             const auto connected = [&](GraphAudioOutputId id) {
                 const auto& connections = graph.audio_output_connections();
                 return std::any_of(connections.begin(), connections.end(),
@@ -122,10 +150,30 @@ public:
 
     void reset() noexcept override
     {
-        for (auto& slot : pool_) slot->graph.reset();
+        for (auto& slot : pool_) {
+            slot->graph.reset();
+            slot->dirty = true;
+        }
+        parameters_.reset();
         allocator_.reset();
         wheel_ = bend_ = 0;
         bend_ratio_ = 1;
+    }
+
+    [[nodiscard]]
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        return index.value == parameter_input.value ? parameters_.descriptors()
+            : std::span<const ParameterDescriptor>{};
+    }
+
+    /// Inspection by the processing owner or while stopped, not a UI snapshot.
+    [[nodiscard]]
+    double parameter_value(std::size_t index) const noexcept
+    {
+        return parameters_.value(index);
     }
 
     /// Inspection only by the processing owner or while stopped.
@@ -142,9 +190,11 @@ public:
         for (ChannelCount ch = 0; ch < channels_; ++ch) {
             std::fill_n(output.channel(ch), context.frames(), Sample{0});
         }
-        const auto events = context.event_input(EventInputIndex{0});
+        const auto events = context.event_input(midi_input);
+        const auto controls = context.event_input_count() > 1
+            ? context.event_input(parameter_input) : event::ConstEventBufferView{};
         FrameCount start = 0;
-        std::size_t cursor = 0;
+        std::size_t cursor = 0, control_cursor = 0;
         while (start < context.frames()) {
             // Ordered events; consume all equal offsets before rendering.
             while (cursor < events.size() &&
@@ -152,15 +202,87 @@ public:
                 if (events[cursor].frame_offset() == start) apply(events[cursor]);
                 ++cursor;
             }
-            const auto end = cursor < events.size()
+            // Independent streams: MIDI first, then parameter updates;
+            // both are applied before rendering the sample.
+            while (control_cursor < controls.size() &&
+                   controls[control_cursor].frame_offset() <= start) {
+                if (controls[control_cursor].frame_offset() == start) {
+                    apply_parameter(controls[control_cursor]);
+                }
+                ++control_cursor;
+            }
+            auto end = cursor < events.size()
                 ? std::min(context.frames(), events[cursor].frame_offset())
                 : context.frames();
+            if (control_cursor < controls.size()) {
+                end = std::min(end, controls[control_cursor].frame_offset());
+            }
             render(output, start, end - start, context.frame_position());
             start = end;
         }
     }
 
 private:
+    static std::vector<ParameterDescriptor> descriptors(
+        double master, const std::vector<VoiceParameterBus>& buses)
+    {
+        std::vector<ParameterDescriptor> result{
+            {master_gain_id, "master_gain", "Master gain", "ratio", 0, 1, master}
+        };
+        for (const auto& bus : buses) {
+            if (bus.name.empty() || bus.routes.empty()) {
+                throw std::invalid_argument("Empty voice parameter bus");
+            }
+            for (std::size_t i = 0; i < bus.routes.size(); ++i) {
+                const auto& route = bus.routes[i];
+                if (!route.child_id.value) {
+                    throw std::invalid_argument("Invalid voice parameter target");
+                }
+                for (std::size_t j = 0; j < i; ++j) {
+                    if (bus.routes[j].child_id == route.child_id) {
+                        throw std::invalid_argument("Duplicate voice target ID");
+                    }
+                }
+                result.push_back(route.parameter);
+            }
+        }
+        return result;
+    }
+
+    // Validate every direct receiver off-thread. Require the declared
+    // target ID, range compatibility and identical defaults.
+    void validate_routes(const Graph& graph, const VoiceGraphPorts& ports) const
+    {
+        for (std::size_t i = 0; i < buses_.size(); ++i) {
+            bool connected = false;
+            for (const auto& c : graph.event_input_connections()) {
+                if (c.source.value != ports.parameters[i].value) continue;
+                connected = true;
+                const auto* node = graph.node(c.destination.node_id);
+                std::size_t index = 0;
+                while (node && node->has_port(EventInputIndex{index}) &&
+                       node->port_id(EventInputIndex{index}) != c.destination.port_id) {
+                    ++index;
+                }
+                if (!node || !node->has_port(EventInputIndex{index})) {
+                    throw std::invalid_argument("Invalid voice parameter receiver");
+                }
+                const auto schema = node->parameter_descriptors(EventInputIndex{index});
+                for (const auto& route : buses_[i].routes) {
+                    const auto& d = route.parameter;
+                    const auto target = std::find_if(schema.begin(), schema.end(),
+                        [&](const auto& x) { return x.id == route.child_id; });
+                    if (target == schema.end() || target->unit != d.unit ||
+                        d.minimum < target->minimum || d.maximum > target->maximum ||
+                        d.default_value != target->default_value) {
+                        throw std::invalid_argument("Incompatible voice parameter schema");
+                    }
+                }
+            }
+            if (!connected) throw std::invalid_argument("Unconnected voice parameter bus");
+        }
+    }
+
     struct Prepared {
         Prepared(CompiledGraph child, const VoiceGraphPorts& p)
             : graph(std::move(child)),
@@ -172,20 +294,57 @@ private:
                      graph.audio_input_buffer(p.sustain)},
               audio(graph.audio_output_buffer(p.audio)),
               complete(graph.audio_output_buffer(p.complete))
-        {}
+        {
+            for (auto id : p.parameters) {
+                controls.push_back(graph.event_input_buffer(id));
+            }
+        }
         CompiledGraph graph;
         std::array<AudioBufferView, 6> inputs;
         ConstAudioBufferView audio, complete;
+        std::vector<event::EventBufferView> controls;
+        bool dirty = true;
     };
+
+    void apply_parameter(const event::Event& e) noexcept
+    {
+        if (parameters_.apply(e) != ParameterUpdate::applied) return;
+        const auto change = event::ParameterEvent::decode(e);
+        if (change && change->id != master_gain_id) {
+            for (auto& slot : pool_) slot->dirty = true;
+        }
+    }
+
+    void replay(Prepared& slot) noexcept
+    {
+        std::size_t index = 1; // master gain belongs to the pool
+        for (std::size_t i = 0; i < buses_.size(); ++i) {
+            auto& target = slot.controls[i];
+            target.clear();
+            for (const auto& route : buses_[i].routes) {
+                const bool ok = target.push(event::ParameterEvent::make(
+                    0, route.child_id, parameters_.value(index++)));
+                assert(ok); (void)ok; // capacity verified in prepare
+            }
+        }
+        slot.dirty = false;
+    }
 
     void render(AudioBufferView output, FrameCount start, FrameCount frames,
                 FrameIndex position) noexcept
     {
+        const double gain = parameters_.value(0) /
+                            static_cast<double>(allocator_.size());
         for (std::size_t i = 0; i < pool_.size(); ++i) {
             const auto& v = allocator_.voice(i);
             if (v.phase == VoicePhase::idle) continue;
             auto& slot = *pool_[i];
-            if (allocator_.take_reset(i)) slot.graph.reset();
+            if (allocator_.take_reset(i)) {
+                slot.graph.reset();
+                slot.dirty = true;
+            }
+            const bool replayed = slot.dirty;
+            if (replayed) replay(slot);
             const std::array<Sample, 6> values{
                 static_cast<Sample>(frequency_[v.note] * bend_ratio_),
                 v.phase == VoicePhase::active ? 1.0F : 0.0F,
@@ -196,10 +355,13 @@ private:
                 std::fill_n(slot.inputs[k].channel(0), frames, values[k]);
             }
             slot.graph.process(frames, position + start);
+            if (replayed) {
+                for (auto& target : slot.controls) target.clear();
+            }
             for (ChannelCount ch = 0; ch < channels_; ++ch) {
                 for (FrameCount j = 0; j < frames; ++j) {
                     output(ch, start + j) +=
-                        static_cast<Sample>(slot.audio(ch, j) * gain_);
+                        static_cast<Sample>(slot.audio(ch, j) * gain);
                 }
             }
             if (v.phase == VoicePhase::releasing &&
@@ -223,7 +385,10 @@ private:
         case 1: wheel_ = static_cast<Sample>(value) / 127.0F; break;
         case 64: allocator_.set_sustain(value >= 64); break;
         case 120:
-            for (auto& slot : pool_) slot->graph.reset();
+            for (auto& slot : pool_) {
+                slot->graph.reset();
+                slot->dirty = true;
+            }
             allocator_.all_sound_off();
             break;
         case 121:
@@ -261,7 +426,9 @@ private:
     VoiceAllocator allocator_;
     const ChannelCount channels_;
     const unsigned channel_;
-    const double gain_, bend_range_;
+    const double bend_range_;
+    const std::vector<VoiceParameterBus> buses_;
+    ParameterBank parameters_;
     std::array<Sample, 128> frequency_{};
     std::vector<std::unique_ptr<Prepared>> pool_;
     Sample wheel_ = 0, bend_ = 0;
