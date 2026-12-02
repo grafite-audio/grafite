@@ -970,7 +970,7 @@ EnvelopeNode include in the older regression test (571e2f0).
 Developer confirmed all checks and all four audio experiments passed
 on macOS at that commit. CI not independently confirmed.
 
-### Advanced MIDI controls (implemented; validation pending)
+### Advanced MIDI controls (locally and acoustically validated, 2026-12-02)
 
 Extend MidiNoteController with 14-bit pitch bend (default +/-2
 semitones, construction range 0..24), CC1 wheel, CC64 sustain,
@@ -985,8 +985,45 @@ attack from zero. Example --mod=wheel maps CC1 to vibrato depth;
 New midi_controls CTest covers channel isolation, pedal, bend,
 reset, kill, sample order and wheel-controlled native voice graph
 offline across partitions. Expected 43 macOS / 48 Linux CTests.
-Build, CI and hardware listening pending. Next: fixed-capacity
-polyphony, voice lifecycle and allocation policy.
+The reset regression test was corrected in e609c7a: Engine::reset
+resets node state and timeline but does not clear external events;
+the test now explicitly clears input events and exercises reset from
+a non-default controller state. No DSP or engine changes in that fix.
+Developer confirmed all 43 macOS CTests and the complete local
+check sequence passed, followed by successful acoustic checks with
+a physical MIDI keyboard (pitch bend, wheel, sustain and combined
+configuration). Exact diagnostic counters and independent CI results
+were not supplied. CC120/121/123 are covered by portable tests;
+hardware generation of those individual messages not separately
+confirmed.
+
+### Resume checkpoint: fixed-capacity polyphony (2026-12-02)
+
+Validated code revision: e609c7a64d84c9d1517f9ca60a935c1712008ced.
+Next increment is polyphony; no polyphonic implementation yet.
+Start by reviewing the existing CompositeNode, compiled graph,
+event buffer, ADSR state and example voice contracts. Prefer
+composition and reuse of the validated DSP nodes over duplicating
+oscillator/filter/envelope algorithms. Keep musical voice policy
+out of the generic graph scheduler. Define a fixed-capacity voice
+pool and deterministic note allocation/lifecycle (idle, active,
+releasing), release completion, sustain and channel controller
+distribution, repeated-note and stale note-off semantics, and
+voice stealing (prefer idle, then releasing, then active with a
+documented deterministic tie-break). Initial target 8 or 16 voices.
+Assess sample-accurate voice reset/retrigger and feedback of release
+completion before selecting the graph composition mechanism; do not
+assume CompositeNode already supports these. Avoid callback heap
+allocation, locks, graph recompilation or dynamic node creation.
+Use fixed, predictable gain staging rather than active-count
+normalization. Validate portable offline behavior across block
+partitions, overflow/stealing, reset, controller routing and finite
+mixed audio; then add a native CoreMIDI/CoreAudio polyphonic example.
+Treat these as design goals pending detailed review, not frozen APIs.
+Group related changes into coherent increments; stop for local
+validation before proceeding. Use fail-fast && chained commands.
+macOS remains the immediate hardware target; ALSA Sequencer and
+Linux hardware validation remain deferred.
 
 ## Known technical debt (not immediate blockers)
 

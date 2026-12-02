@@ -125,8 +125,9 @@ cancelled. The first reusable monophonic MIDI-controlled voice and audible nativ
 example are locally validated. Multiple waveforms are locally validated. A TPT state variable filter
 with event and CV controls is locally validated. Modular ADSR, VCA,
 LFO and control operators are locally validated. Advanced MIDI
-controls are implemented, pending validation. Next: fixed-allocation
-polyphony and explicit voice lifecycle.
+controls are locally and acoustically validated. Next: fixed-allocation
+polyphony and explicit voice lifecycle. Review composition and release
+completion contracts before choosing the implementation; see STATUS.md.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

@@ -902,7 +902,7 @@ all combines these. They are demonstration configurations, not
 instrument or preset APIs. No dynamic routing, MIDI wheel,
 LFO sync or tempo, or modulation smoothing in this increment.
 
-#### 5.9.9 Advanced monophonic MIDI controls (pending validation)
+#### 5.9.9 Advanced monophonic MIDI controls (locally validated on macOS)
 
 Extends 5.9.5 note semantics: ordered set of eligible notes (pressed
 or retained by sustain), with separate fixed pressed flags. Last
