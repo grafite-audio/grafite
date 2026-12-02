@@ -749,7 +749,7 @@ and producer serialization (or use arrival time as an explicitly
 documented fallback). Live sample accuracy must be characterized
 separately. No changes to native backend signatures or DSP scheduling.
 
-#### 5.9.4 Native CoreMIDI input (5.8.3b, pending validation)
+#### 5.9.4 Native CoreMIDI input (5.8.3b, locally validated on macOS)
 
 One selected CoreMIDI source per backend session; no hotplug, reconnect,
 multi-producer merging or MIDI output. The optional grafite_coremidi
@@ -789,8 +789,9 @@ drops are counted by ScheduledEventQueue; no automatic note-loss recovery.
 The example uses a paced event-only Engine relay and real MIDI input,
 not a physical audio presentation clock. Hardware-independent tests
 exercise decoding, timestamp conversion, admission and queue delivery.
-Actual keyboard, native lifecycle and timing behavior require macOS
-validation.
+A successful macOS keyboard monitor run is recorded in STATUS.md.
+Physical audio timing, reconnect and broader lifecycle stress testing
+remain open.
 
 ## 6. Platform and application architecture
 

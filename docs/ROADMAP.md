@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated: 2026-11-30. This document orders work; architectural contracts
+Updated: 2026-12-02. This document orders work; architectural contracts
 belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
 next step belong in [STATUS.md](STATUS.md).
 
@@ -108,8 +108,9 @@ remain subsequent work.
           mapping and timed MIDI short-message adapter
           (validated on macOS and CI).
        b. CoreMIDI input, native timestamp conversion and macOS
-          device validation (implemented; validation pending).
-       c. ALSA Sequencer input and Linux device validation (planned).
+          device validation (locally validated on macOS).
+       c. ALSA Sequencer input and Linux device validation (deferred
+          while development continues on macOS).
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks
 and control transport independent of the portable event data plane.
@@ -117,6 +118,12 @@ State publication and graph-level event routing are separate design
 tasks when needed.
 
 ## Subsequent priorities (order indicative)
+
+As of 2026-12-02, prioritize the macOS synthesis path while preserving
+portable DSP and event contracts. ALSA Sequencer remains planned, not
+cancelled. A minimal reusable MIDI-controlled voice and audible native
+example are proposed as the next functional acceptance gate; exact
+scope remains to be agreed.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

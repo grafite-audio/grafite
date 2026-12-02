@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-11-30.
+Updated: 2026-12-02.
 
 ## Last validated runtime baseline (5.5.7)
 
@@ -823,7 +823,7 @@ This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.
 
-### 5.8.3b CoreMIDI input (implemented; validation pending)
+### 5.8.3b CoreMIDI input (locally validated on macOS, 2026-12-02)
 
 Optional native CoreMIDI MIDI 1.0 input, one source per session,
 packet decoder, relative Mach-to-steady timestamp conversion, explicit
@@ -836,8 +836,39 @@ grafite_coremidi_input 0 15 monitors source index 0 for 15 seconds
 through a paced event-only Engine. No audio device is opened. Verify
 note on/off, controllers and program changes where available; inspect
 accepted/delivered, late, rejection, fallback, contention and cleanup
-counters. Native compile, CI and physical device validation pending.
-Do not advance to ALSA Sequencer until validation is confirmed.
+counters.
+
+Code commit 3a1aa4ef9dbe821a54da08439eb4a957329764ef.
+The developer confirmed ALL CHECKS PASSED on macOS (Debug CTest and
+Python checks; full logs not supplied). A real MIDI keyboard produced
+the following successful native monitor report:
+
+- 507 callbacks, 507 packets, 1521 bytes, 507 decoded messages.
+- 507 accepted and 507 delivered; zero timestamp fallbacks.
+- Zero busy callbacks/packets, invalid messages, unavailable clock,
+  out-of-range timestamps, full or out-of-order submissions, malformed
+  messages, skipped SysEx/orphan bytes, late events, destination drops
+  and cleanup errors.
+- Observed Note On with velocity 126 and Note On with velocity zero
+  representing release, on MIDI channel 1, with increasing frame indices.
+
+The first launch had an unspecified transient system error and a slow
+startup while MIDI configuration was in progress; the error did not
+recur. Cause unverified; monitor on subsequent runs. No exact device
+model, startup timing or full test log was provided. The successful
+run does not establish physical audio timing, hotplug behavior or
+general callback concurrency performance. Native monitor used a
+software-paced event-only Engine, not an audio device. CI run for this
+commit was not yet visible when checked on 2026-12-02.
+
+Current direction (developer preference, 2026-12-02): continue local
+development and validation on macOS for now. Defer 5.8.3c ALSA Sequencer
+and Linux hardware validation, without relaxing portable-core contracts.
+Suggested next functional increment: minimal reusable MIDI-controlled
+DSP voice and native CoreMIDI-to-CoreAudio audible synthesis example.
+Define note/velocity/release and sample-offset semantics first; keep
+synth application policy separate from the core. Exact next code scope
+to be agreed before implementation. No new code in this checkpoint.
 
 ## Known technical debt (not immediate blockers)
 
