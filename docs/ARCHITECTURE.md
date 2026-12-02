@@ -930,7 +930,7 @@ ratio transform; other presets retain fixed depth. --bend=N sets
 range. No generic MIDI learn, channel merging, MPE, aftertouch,
 dynamic routing, polyphony or hardware panic UI yet.
 
-#### 5.9.10 Fixed-capacity polyphonic instruments (implemented; validation pending)
+#### 5.9.10 Fixed-capacity polyphonic instruments (locally validated)
 
 VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.
 Capacity 1..128, fixed after construction. Idle slots by lowest index,
@@ -984,6 +984,27 @@ No general parameter distribution, MPE, global effects, or native
 example changes in this increment. Performance and allocation
 instrumentation remain pending; full-buffer clearing inside child
 CompiledGraph may be costly for dense events.
+
+#### 5.9.11 Native polyphonic synthesis example (validation pending)
+
+The example-local synthesis_voice.hpp shares oscillator, optional TPT
+filter, ADSR, velocity, VCA and modulation wiring between monophonic
+and polyphonic instruments. Monophonic control retains last-note legato
+and its ADSR kill pulse. Polyphonic control uses the fixed voice boundary
+and whole-graph reset; each voice has independent oscillator, filter,
+ADSR and LFO state. The ADSR is the completion source because the VCA
+follows the filter and silences its tail. LFO phase resets on assignment,
+not synchronized globally across voices. Gain is applied once at the
+pool output, with master_gain/capacity scaling.
+
+The existing grafite_coremidi_synth executable retains its original
+default and options. --voices=N selects the polyphonic path (1..128;
+even one pooled voice has different note/retrigger semantics from
+legacy monophonic legato). Same CoreMIDI and CoreAudio adapters,
+processing clock, queue, sample rate, block maximum and shutdown
+sequence. After audio stop the example reports idle/active/releasing
+slot counts, not a history of allocations or a timing measurement.
+No backend or portable core changes in this increment.
 
 ## 6. Platform and application architecture
 

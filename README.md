@@ -494,8 +494,12 @@ opt-in connected loopback passed software and native hardware runtime
 tests, including a 600-second run. A subsequent qualitative acoustic
 listening check passed (see [checkpoint](docs/STATUS.md)).
 
-Not yet implemented: ALSA, JACK,
-composite-node execution, Python bindings, and GUI/control APIs.
+Portable composite nodes, event ingress, scalar parameter control, MIDI
+synthesis nodes and fixed-capacity polyphonic instruments are implemented.
+Native CoreMIDI and experimental ALSA PCM paths have been validated on
+hardware in their documented configurations. The polyphonic native example
+is pending local validation. JACK, ALSA Sequencer, Python bindings and GUI
+remain planned.
 
 ## Getting started
 
@@ -534,6 +538,19 @@ accepts --gain (0..1, default 0.02) and reports output RMS and peak.
 Use headphones when increasing the gain. Hardware audio execution
 is not exercised by CI.
 
+### Native MIDI synthesis (macOS)
+
+```sh
+./build/grafite_coremidi_synth --list
+./build/grafite_coremidi_synth 0 30 0.1 1 sine
+./build/grafite_coremidi_synth 0 30 0.1 1 saw lp 1000 0.707 --voices=8
+```
+
+The optional --voices=N selects fixed-capacity polyphony; otherwise
+the original monophonic legato controller is used. See
+[development instructions](docs/DEVELOPMENT.md) for all options and
+validation scope. Use low playback volume.
+
 ## Build system
 
 CMake defines the portable `grafite_core` interface target and optional
@@ -559,11 +576,10 @@ Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
 are established, including the connected execution-domain listening
-check. Native ALSA is the next priority, followed by further DSP, MIDI
-and control capabilities. See the [detailed roadmap](docs/ROADMAP.md).
-
-Composite nodes, larger DSP libraries, and Python bindings remain design
-goals rather than completed features.
+check. Current work prioritizes polyphonic synthesis and further DSP,
+MIDI and control capabilities; remaining native ALSA hardware checks
+are deferred. See the [detailed roadmap](docs/ROADMAP.md).
+Larger DSP libraries and Python bindings remain design goals.
 
 ## Non-goals of the core
 

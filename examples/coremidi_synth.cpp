@@ -24,6 +24,7 @@
 #include "grafite/backend/coremidi/coremidi_input.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
 #include "monophonic_voice.hpp"
+#include "polyphonic_synth_voice.hpp"
 
 using namespace grafite;
 using namespace grafite::io;
@@ -138,12 +139,13 @@ try {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)]\n";
         return 0;
     }
     std::string mod_name = "off";
     double bend_range = 2;
-    bool mod_seen = false, bend_seen = false;
+    unsigned long voices = 0; // omitted: legacy monophonic controller
+    bool mod_seen = false, bend_seen = false, voices_seen = false;
     while (argc > 1) {
         const std::string arg(argv[argc - 1]);
         if (arg.starts_with("--mod=") && !mod_seen) {
@@ -152,6 +154,12 @@ try {
         } else if (arg.starts_with("--bend=") && !bend_seen) {
             bend_range = real(arg.c_str() + 7);
             bend_seen = true;
+        } else if (arg.starts_with("--voices=") && !voices_seen) {
+            voices = integer(arg.c_str() + 9);
+            if (!voices || voices > dsp::VoiceAllocator::max_voices) {
+                throw std::invalid_argument("Voices must be in [1,128]");
+            }
+            voices_seen = true;
         } else {
             break;
         }
@@ -186,9 +194,16 @@ try {
     Graph graph;
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
-    examples::connect_monophonic_voice(graph, in, out,
-        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter, modulation,
-        bend_range);
+    dsp::PolyphonicVoiceNode* poly = nullptr;
+    if (voices_seen) {
+        poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
+            static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
+            modulation, bend_range);
+    } else {
+        examples::connect_monophonic_voice(graph, in, out,
+            static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
+            modulation, bend_range);
+    }
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -228,7 +243,11 @@ try {
               << channel << ", waveform " << shape << ", filter " << filter_name;
     if (filter) std::cout << " " << filter->cutoff << " Hz Q=" << filter->q;
     std::cout << ", modulation " << mod_name << ", bend range " << bend_range
-              << " st, gain " << gain << ", " << seconds
+              << " st, gain " << gain;
+    if (poly) std::cout << ", voices " << voices << ", per-voice gain "
+                        << gain / static_cast<double>(voices);
+    else std::cout << ", monophonic legato";
+    std::cout << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
     midi.stop();
@@ -266,6 +285,21 @@ try {
               << " rms=" << (meter.finite ?
                   std::sqrt(meter.sum / meter.finite) : 0)
               << " peak=" << meter.peak << '\n';
+    if (poly) {
+        // Read allocator state only after audio has stopped.
+        std::size_t idle = 0, active = 0, releasing = 0;
+        const auto& allocator = poly->allocator();
+        for (std::size_t i = 0; i < allocator.size(); ++i) {
+            switch (allocator.voice(i).phase) {
+            case dsp::VoicePhase::idle: ++idle; break;
+            case dsp::VoicePhase::active: ++active; break;
+            case dsp::VoicePhase::releasing: ++releasing; break;
+            }
+        }
+        std::cout << "voice_capacity=" << allocator.size()
+                  << " idle=" << idle << " active=" << active
+                  << " releasing=" << releasing << '\n';
+    }
     return s.cleanup_errors || a.invalid_output_callbacks || meter.nonfinite
         ? 1 : 0;
 } catch (const std::exception& error) {

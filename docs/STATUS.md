@@ -1025,7 +1025,7 @@ validation before proceeding. Use fail-fast && chained commands.
 macOS remains the immediate hardware target; ALSA Sequencer and
 Linux hardware validation remain deferred.
 
-### Fixed-capacity polyphonic instruments (implementation; validation pending)
+### Fixed-capacity polyphonic instruments (locally validated)
 
 Added portable VoiceAllocator and PolyphonicVoiceNode, explicit
 prepared-graph real-time reset capability, and ADSR completion output.
@@ -1035,10 +1035,25 @@ distribution, graph segment execution, fixed gain and reset/retrigger.
 New polyphonic_voice CTest covers allocation limits, stale releases,
 sustain, reset, controller events, exact release/mix and oscillator/
 filter/ADSR graphs across block partitions. Expected totals 44 macOS
-and 49 Linux with ALSA and examples. No local or CI result claimed.
-After local validation add native CoreMIDI/CoreAudio polyphonic example
-using the existing DSP nodes. ALSA Sequencer and the intermittent native
-MIDI initialization investigation remain deferred.
+and 49 Linux with ALSA and examples. Developer confirmed the local
+tests passed for 5b954b8b39b3e93b6c81da71b021f8df204d0703 on macOS;
+detailed logs and independent CI results were not supplied.
+
+### Native polyphonic synthesis example (implementation; validation pending)
+
+Shared example DSP graph wiring for mono and poly modes; optional
+--voices=N on grafite_coremidi_synth, otherwise original mono behavior.
+All existing waveforms, filter modes, modulation presets, bend and
+sustain retained. Read pool phase counts after audio stop. Fixed
+master gain divided by capacity, no limiter. See DEVELOPMENT.md for
+native listening checks. New portable polyphonic_synth CTest exercises
+the exact example wiring, 8/16 voices, saturation, release, all
+waveforms/filter modes/modulation presets, block partition equivalence
+and fixed gain. Expected totals 45 macOS / 50 Linux with ALSA and
+examples. No tests or hardware runs for this new revision are claimed.
+Next: validate locally and acoustically, then assess profiling and
+anti-click work. ALSA Sequencer and intermittent MIDI initialization
+investigation remain deferred.
 
 ## Known technical debt (not immediate blockers)
 

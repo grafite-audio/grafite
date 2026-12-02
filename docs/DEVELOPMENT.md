@@ -162,6 +162,33 @@ Hold a note, move bend and wheel, and test pedal-down note release
 and pedal-up fallback. CC120/121/123 can be tested using a controller
 that emits them; portable tests do not require hardware.
 
+## Native polyphonic synthesis (macOS)
+
+Use the same grafite_coremidi_synth executable and append --voices=N
+(1..128). Omission preserves legacy mono legato. All previous options
+remain available; named options may appear in any order after positional
+arguments. Start with low hardware volume; gain is master amplitude
+divided by configured capacity, not the current active count.
+
+```sh
+./build/grafite_coremidi_synth --list
+./build/grafite_coremidi_synth 0 30 0.1 1 sine --voices=8
+./build/grafite_coremidi_synth 0 30 0.1 1 saw lp 1000 0.707 --voices=16 --mod=all
+./build/grafite_coremidi_synth 0 30 0.1 1 triangle --voices=8 --mod=wheel --bend=12
+./build/grafite_coremidi_synth 0 30 0.1 1 sine --voices=2
+```
+
+Play chords and arpeggios, release individual keys, test sustain and
+pedal-up, pitch bend and wheel on chords, then exceed capacity with the
+two-voice configuration. Old Note Offs must not release reassigned
+voices. Hard stealing can click. If all keys and pedal are released
+well before stop, expect idle=capacity, active=0, releasing=0.
+Inspect finite nonzero RMS/peak, MIDI accepted/delivered counts and
+late/drop/rejection counters, matching requested/DSP frames and zero
+invalid audio callbacks. The final slot counts are not allocation
+history. No CPU deadline or physical latency measurement is made.
+Repeat the legacy mono command as a regression check.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:
