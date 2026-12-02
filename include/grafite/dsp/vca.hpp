@@ -38,6 +38,9 @@ public:
         (void)add_audio_output(channels);
     }
 
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
+
     void process(const ProcessContext& context) noexcept override
     {
         const auto input = context.audio_input(AudioInputIndex{0});

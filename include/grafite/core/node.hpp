@@ -181,6 +181,12 @@ public:
     {
     }
 
+    /// Opt-in capability, queried after prepare() on the control side.
+    /// True promises that reset() is allocation-free and nonblocking on
+    /// the processing owner between process() calls, not concurrently.
+    [[nodiscard]]
+    virtual bool supports_realtime_reset() const noexcept { return false; }
+
 protected:
     /// Declares an audio input bus and returns its processing index.
     [[nodiscard]]

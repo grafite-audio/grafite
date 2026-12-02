@@ -152,6 +152,13 @@ public:
         }
     }
 
+    /// A prepared composite is reset-safe only if every child opts in.
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override
+    {
+        return prepared_ && prepared_->graph.supports_realtime_reset();
+    }
+
     /// Resets the prepared child without rebuilding it.
     void reset() noexcept override
     {

@@ -62,6 +62,9 @@ public:
 
     void reset() noexcept override { phase_ = 0; }
 
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
+
     void process(const ProcessContext& context) noexcept override
     {
         const auto frequency = context.audio_input(AudioInputIndex{0});

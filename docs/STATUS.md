@@ -1025,6 +1025,21 @@ validation before proceeding. Use fail-fast && chained commands.
 macOS remains the immediate hardware target; ALSA Sequencer and
 Linux hardware validation remain deferred.
 
+### Fixed-capacity polyphonic instruments (implementation; validation pending)
+
+Added portable VoiceAllocator and PolyphonicVoiceNode, explicit
+prepared-graph real-time reset capability, and ADSR completion output.
+See ARCHITECTURE.md 5.9.10. Fixed per-note FIFO debt, deterministic
+idle/releasing/active allocation, sustain and channel controller
+distribution, graph segment execution, fixed gain and reset/retrigger.
+New polyphonic_voice CTest covers allocation limits, stale releases,
+sustain, reset, controller events, exact release/mix and oscillator/
+filter/ADSR graphs across block partitions. Expected totals 44 macOS
+and 49 Linux with ALSA and examples. No local or CI result claimed.
+After local validation add native CoreMIDI/CoreAudio polyphonic example
+using the existing DSP nodes. ALSA Sequencer and the intermittent native
+MIDI initialization investigation remain deferred.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

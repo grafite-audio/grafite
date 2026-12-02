@@ -66,6 +66,9 @@ public:
         phase_ = 0;
     }
 
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
+
     void process(const ProcessContext& context) noexcept override
     {
         const auto events = context.event_input(EventInputIndex{0});

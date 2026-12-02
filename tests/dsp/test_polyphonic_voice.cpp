@@ -1,0 +1,239 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/core/engine.hpp"
+#include "grafite/core/composite_node.hpp"
+#include "grafite/dsp/adsr.hpp"
+#include "grafite/dsp/control_math.hpp"
+#include "grafite/dsp/oscillator.hpp"
+#include "grafite/dsp/polyphonic_voice.hpp"
+#include "grafite/dsp/state_variable_filter.hpp"
+#include "grafite/dsp/vca.hpp"
+
+using namespace grafite;
+using namespace grafite::dsp;
+using event::MidiEvent;
+
+namespace {
+
+void test_allocator()
+{
+    VoiceAllocator a(2);
+    assert(a.note_on(60, 100) == 0);
+    assert(a.note_on(64, 100) == 1);
+    assert(a.note_on(60, 110) == 0); // steal oldest pressed occurrence
+    a.note_off(60); // stale
+    assert(a.voice(0).pressed && a.voice(0).velocity == 110);
+    a.note_off(60);
+    assert(a.voice(0).phase == VoicePhase::releasing);
+    assert(a.note_on(67, 100) == 0); // prefer releasing
+    assert(a.take_reset(0) && !a.take_reset(0));
+    a.set_sustain(true);
+    a.note_off(67);
+    assert(a.voice(0).phase == VoicePhase::active && !a.voice(0).pressed);
+    a.set_sustain(false);
+    assert(a.voice(0).phase == VoicePhase::releasing);
+    a.complete_release(0);
+    assert(a.voice(0).phase == VoicePhase::idle);
+    assert(a.note_on(64, 127) == 0); // repeated without stealing
+    a.note_off(64);
+    assert(a.voice(1).phase == VoicePhase::releasing && a.voice(0).pressed);
+    a.set_sustain(true);
+    a.all_notes_off();
+    assert(a.voice(0).phase == VoicePhase::active && !a.voice(0).pressed);
+    a.all_sound_off();
+    assert(a.sustain() && a.voice(0).phase == VoicePhase::idle);
+    a.reset();
+    assert(!a.sustain());
+    VoiceAllocator one(1);
+    for (unsigned i = 0; i < VoiceAllocator::max_pending_per_note; ++i) {
+        assert(one.note_on(60, 127) == 0);
+    }
+    assert(!one.note_on(60, 127));
+    one.note_off(60);
+    assert(one.note_on(60, 127) == 0);
+}
+
+// A deliberately simple voice, distinct from the oscillator/filter graph:
+// output = envelope * velocity, so allocation and exact release are visible.
+void amplitude_voice(Graph& g, const VoiceGraphPorts& p)
+{
+    auto& env = g.add_node<AdsrNode>(AdsrSpec{0, 0, 1, 0.004});
+    auto& amp = g.add_node<ControlMathNode>(ControlOperation::multiply);
+    g.connect(p.gate, env, AudioInputIndex{0});
+    g.connect(env, AudioOutputIndex{0}, amp, AudioInputIndex{0});
+    g.connect(p.velocity, amp, AudioInputIndex{1});
+    g.connect(amp, AudioOutputIndex{0}, p.audio);
+    g.connect(env, AudioOutputIndex{1}, p.complete);
+}
+
+void test_exact_lifecycle()
+{
+    Graph g;
+    const auto midi = g.add_event_input("MIDI");
+    const auto output = g.add_audio_output("Audio", 1);
+    auto& poly = g.add_node<PolyphonicVoiceNode>(amplitude_voice, 2, 1, 0, 1);
+    g.connect(midi, poly, EventInputIndex{0});
+    g.connect(poly, AudioOutputIndex{0}, output);
+    Engine engine(std::move(g).compile({1000, 16, 16}));
+    auto events = engine.event_input_buffer(midi);
+    auto push = [&](FrameCount f, unsigned s, unsigned a, unsigned b) {
+        const bool ok = events.push(MidiEvent::make(f, s, a, b));
+        assert(ok); (void)ok;
+    };
+    push(0, 0x90, 60, 127);
+    push(1, 0x90, 64, 127);
+    push(2, 0x80, 60, 0); // release reaches zero at sample 5
+    push(6, 0x90, 67, 127); // must reuse completed idle slot
+    push(7, 0xb0, 64, 127);
+    push(8, 0x90, 67, 0);
+    push(9, 0xb0, 121, 0);
+    push(10, 0xb0, 120, 0);
+    push(10, 0x90, 69, 127); // same-sample restart
+    push(11, 0x91, 80, 127); // wrong channel
+    engine.process(12);
+    auto out = engine.audio_output_buffer(output);
+    const Sample expected[]{0.5F, 1, 0.875F, 0.75F, 0.625F, 0.5F,
+                            1, 1, 1, 0.875F, 0.5F, 0.5F};
+    for (FrameCount i = 0; i < 12; ++i) assert(out(0, i) == expected[i]);
+    assert(poly.allocator().voice(0).note == 69);
+    assert(poly.allocator().voice(1).phase == VoicePhase::idle);
+    engine.clear_event_inputs();
+    engine.process(0);
+    assert(poly.allocator().voice(0).pressed);
+    engine.reset();
+    engine.process(4);
+    for (FrameCount i = 0; i < 4; ++i) assert(out(0, i) == 0);
+}
+
+void synth_voice(Graph& g, const VoiceGraphPorts& p)
+{
+    auto& osc = g.add_node<OscillatorNode>(2, Waveform::saw);
+    auto& filter = g.add_node<StateVariableFilterNode>(
+        2, SvfSpec{FilterMode::lowpass, 1000, 0.707});
+    auto& env = g.add_node<AdsrNode>(AdsrSpec{0.002, 0.003, 0.8, 0.004});
+    auto& amp = g.add_node<ControlMathNode>(ControlOperation::multiply);
+    auto& vca = g.add_node<VcaNode>(2);
+    auto& cutoff = g.add_node<ControlMathNode>(ControlOperation::add, 800);
+    g.connect(p.frequency, osc, AudioInputIndex{0});
+    g.connect(osc, AudioOutputIndex{0}, filter, AudioInputIndex{0});
+    g.connect(p.wheel, cutoff, AudioInputIndex{0});
+    g.connect(cutoff, AudioOutputIndex{0}, filter, AudioInputIndex{1});
+    g.connect(p.gate, env, AudioInputIndex{0});
+    g.connect(env, AudioOutputIndex{0}, amp, AudioInputIndex{0});
+    g.connect(p.velocity, amp, AudioInputIndex{1});
+    g.connect(filter, AudioOutputIndex{0}, vca, AudioInputIndex{0});
+    g.connect(amp, AudioOutputIndex{0}, vca, AudioInputIndex{1});
+    g.connect(vca, AudioOutputIndex{0}, p.audio);
+    g.connect(env, AudioOutputIndex{1}, p.complete);
+}
+
+std::vector<Sample> render(FrameCount block)
+{
+    Graph g;
+    const auto midi = g.add_event_input("MIDI");
+    const auto output = g.add_audio_output("Stereo", 2);
+    auto& poly = g.add_node<PolyphonicVoiceNode>(synth_voice, 2, 2, 0, 0.2);
+    g.connect(midi, poly, EventInputIndex{0});
+    g.connect(poly, AudioOutputIndex{0}, output);
+    Engine engine(std::move(g).compile({8000, 64, 16}));
+    const auto out = engine.audio_output_buffer(output);
+    const std::vector<event::Event> score{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(19, 0x90, 64, 100),
+        MidiEvent::make(33, 0xb0, 1, 127),
+        MidiEvent::make(41, 0xe0, 127, 127),
+        MidiEvent::make(65, 0x90, 60, 100),
+        MidiEvent::make(68, 0x80, 60, 0),
+        MidiEvent::make(81, 0xb0, 64, 127),
+        MidiEvent::make(96, 0x80, 64, 0),
+        MidiEvent::make(103, 0x80, 60, 0),
+        MidiEvent::make(111, 0xb0, 121, 0),
+        MidiEvent::make(143, 0x90, 67, 90),
+        MidiEvent::make(170, 0xb0, 123, 0)
+    };
+    std::vector<Sample> samples;
+    for (FrameIndex pos = 0; pos < 256;) {
+        const auto n = std::min<FrameCount>(block, 256 - pos);
+        engine.clear_event_inputs();
+        auto events = engine.event_input_buffer(midi);
+        for (const auto& e : score) {
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n) {
+                const bool ok = events.push(e.with_frame_offset(e.frame_offset()-pos));
+                assert(ok); (void)ok;
+            }
+        }
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) {
+            assert(std::isfinite(out(0, i)) && out(0, i) == out(1, i));
+            samples.push_back(out(0, i));
+        }
+        pos += n;
+    }
+    assert(poly.allocator().voice(0).phase == VoicePhase::idle);
+    assert(poly.allocator().voice(1).phase == VoicePhase::idle);
+    double energy = 0;
+    for (auto x : samples) energy += x*x;
+    assert(energy > 0.001 && samples.back() == 0);
+    return samples;
+}
+
+class UnknownReset final : public Node {
+public:
+    UnknownReset() { (void)add_audio_output(1); }
+    void process(const ProcessContext&) noexcept override {}
+};
+
+void test_setup()
+{
+    bool rejected = false;
+    try {
+        PolyphonicVoiceNode poly([](Graph& g, const VoiceGraphPorts& p) {
+            auto& n = g.add_node<UnknownReset>();
+            g.connect(n, AudioOutputIndex{0}, p.audio);
+            g.connect(n, AudioOutputIndex{0}, p.complete);
+        }, 1, 1);
+        poly.prepare({1000, 16, 8});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    assert(rejected);
+    CompositeNode nested([] {
+        auto g = std::make_unique<Graph>();
+        (void)g->add_node<AdsrNode>();
+        return g;
+    });
+    assert(!nested.supports_realtime_reset());
+    nested.prepare({1000, 16, 8});
+    assert(nested.supports_realtime_reset());
+}
+
+}  // namespace
+
+int main()
+{
+    test_allocator();
+    test_exact_lifecycle();
+    test_setup();
+    const auto samples = render(64);
+    assert(samples == render(17));
+    assert(samples == render(1));
+}

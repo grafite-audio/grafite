@@ -930,6 +930,61 @@ ratio transform; other presets retain fixed depth. --bend=N sets
 range. No generic MIDI learn, channel merging, MPE, aftertouch,
 dynamic routing, polyphony or hardware panic UI yet.
 
+#### 5.9.10 Fixed-capacity polyphonic instruments (implemented; validation pending)
+
+VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.
+Capacity 1..128, fixed after construction. Idle slots by lowest index,
+then oldest allocated releasing, then oldest allocated active slot.
+Allocation age is an ordered slot array, not a wrapping counter.
+Duplicate Note Ons are independent occurrences; Note Off consumes FIFO
+by pitch, including a bounded per-note debt for stolen pressed notes.
+At most 65535 outstanding occurrences per pitch; excess Note Ons are
+ignored. MIDI 1.0 has no occurrence identity; this is a chosen policy.
+CC123 clears outstanding key history respecting sustain; CC120 clears
+all assignments/history immediately but retains controllers. CC121
+centers bend, clears wheel and releases unpressed sustained notes.
+A stale physical release after CC120/123 cannot be distinguished from
+a new occurrence by MIDI 1.0. No automatic lost-message recovery.
+
+PolyphonicVoiceNode is an ordinary DSP node, owning independent
+CompiledGraphs built by a factory in prepare(). The pool owns six mono
+sampled inputs (frequency Hz, gate, velocity, wheel, normalized bend,
+sustain), N-channel audio output and mono completion output per voice.
+Unused controls may be left unconnected; both outputs must be connected.
+No extra external child buses in this increment. Child graphs must
+explicitly guarantee that after completion their output remains silent
+and completion positive until reset, and support arbitrary subblocks.
+Completion is meaningful only during releasing; it is synchronous and
+belongs to the current assignment, not a delayed callback. ADSR adds
+output 1, positive when idle including the final release sample.
+A zero sustain level is not completion while gate is active.
+Graph authors with downstream effects/tails must supply their own
+completion criterion, rather than blindly expose ADSR completion.
+
+A new opt-in Node::supports_realtime_reset() defaults false, queried
+after prepare off the audio thread. CompiledGraph requires all nodes
+to opt in; CompositeNode delegates recursively to its prepared child.
+Existing reset semantics are otherwise unchanged. The audited synth
+nodes opt in. Each new voice assignment resets its entire prepared
+graph, including parameter defaults. No generic reset guarantee is
+inferred from noexcept. No prepare or reconstruction during process.
+Idle graphs do not run. CC120 resets the pool and silences immediately.
+An instrument can use nested CompositeNodes when their children opt in.
+
+Process ordered events at their exact offsets, in stream order, then
+render the segment up to the next event with the parent's absolute
+timeline. All same-offset events precede audio. Supply current controls
+to active and releasing graphs. After each segment retire releasing
+slots that report completion; no cross-graph feedback edge or extra
+block delay. A completion inside a segment is observed by the next
+allocation boundary, and the voice must remain silent meanwhile.
+Mix slots in ascending index order with constant master_gain/capacity;
+no active-count normalization or limiter. Hard stealing can click.
+No general parameter distribution, MPE, global effects, or native
+example changes in this increment. Performance and allocation
+instrumentation remain pending; full-buffer clearing inside child
+CompiledGraph may be costly for dense events.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

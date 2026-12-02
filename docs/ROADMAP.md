@@ -128,6 +128,9 @@ LFO and control operators are locally validated. Advanced MIDI
 controls are locally and acoustically validated. Next: fixed-allocation
 polyphony and explicit voice lifecycle. Review composition and release
 completion contracts before choosing the implementation; see STATUS.md.
+Initial portable VoiceAllocator/PolyphonicVoiceNode and opt-in real-time
+reset/completion contracts implemented (validation pending). After local
+validation add a native polyphonic synthesis example and hardware tests.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

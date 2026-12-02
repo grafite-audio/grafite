@@ -58,6 +58,9 @@ public:
     /// Apply all events at a sample before processing it; last valid
     /// update wins for equal offsets. Unknown/range-invalid events are
     /// ignored, and out-of-block events do not change state.
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
+
     void process(const ProcessContext& context) noexcept override
     {
         const auto input = context.audio_input(AudioInputIndex{0});

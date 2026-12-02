@@ -65,6 +65,14 @@ public:
         gate_ = false;
     }
 
+    /// True after the final release sample, even before the next advance.
+    /// Zero sustain with a positive gate is not idle.
+    [[nodiscard]] bool idle() const noexcept
+    {
+        return stage_ == Stage::idle ||
+            (stage_ == Stage::release && remaining_ == 0);
+    }
+
     [[nodiscard]] Sample next(Sample gate) noexcept
     {
         const bool on = std::isfinite(gate) && gate > 0;
@@ -143,6 +151,8 @@ private:
 /// Mono gate input and mono envelope output in [0,1].
 /// Optional second mono input: positive finite kill resets before gate.
 /// If gate is on at the same sample, attack starts from zero.
+/// Output 1 is mono completion (1 = idle, 0 = busy), after processing
+/// the current sample. Existing output 0 is unchanged.
 /// Same stage, duration and retrigger semantics as EnvelopeNode.
 class AdsrNode final : public Node {
 public:
@@ -151,10 +161,14 @@ public:
         (void)add_audio_input(1);
         (void)add_audio_input(1);
         (void)add_audio_output(1);
+        (void)add_audio_output(1);
     }
 
     void prepare(const ProcessSpec& spec) override { state_.prepare(spec); }
     void reset() noexcept override { state_.reset(); }
+
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
 
     void process(const ProcessContext& context) noexcept override
     {
@@ -166,6 +180,10 @@ public:
                 if (std::isfinite(kill) && kill > 0) state_.reset();
             }
             output(0, i) = state_.next(gate(0, i));
+            if (context.audio_output_count() > 1) {
+                context.audio_output(AudioOutputIndex{1})(0, i) =
+                    state_.idle() ? 1.0F : 0.0F;
+            }
         }
     }
 

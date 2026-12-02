@@ -100,6 +100,9 @@ public:
         last_cutoff_ = last_q_ = -1;
     }
 
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept override { return true; }
+
     void process(const ProcessContext& context) noexcept override
     {
         const auto input = context.audio_input(AudioInputIndex{0});

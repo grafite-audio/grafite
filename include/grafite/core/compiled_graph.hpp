@@ -257,6 +257,15 @@ public:
         }
     }
 
+    /// Setup-side capability query; all prepared nodes must opt in.
+    [[nodiscard]]
+    bool supports_realtime_reset() const noexcept
+    {
+        return std::all_of(nodes_.begin(), nodes_.end(), [](const auto& node) {
+            return node->supports_realtime_reset();
+        });
+    }
+
     /// Resets the internal processing state of all nodes.
     ///
     /// This method does not alter graph structure, runtime bindings, or the
