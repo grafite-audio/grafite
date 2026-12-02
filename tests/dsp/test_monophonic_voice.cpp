@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "grafite/dsp/envelope.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
 #include "grafite/io/timed_midi_input.hpp"
 #include "monophonic_voice.hpp"
