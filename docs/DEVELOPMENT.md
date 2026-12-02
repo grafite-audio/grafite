@@ -81,6 +81,23 @@ dropped frames, underflow/overflow and recovery. Repeat the longer
 configuration and results rather than relying solely on a successful exit.
 Hardware-dependent results must come from an actual local run.
 
+## Native MIDI input validation (macOS)
+
+The optional GRAFITE_BUILD_COREMIDI target defaults ON on macOS and
+is independent of CoreAudio. After the Debug build and CTest:
+
+```sh
+./build/grafite_coremidi_input --list
+./build/grafite_coremidi_input 0 15
+```
+
+Select the listed source index and play notes/controllers during the
+monitor. This runs a paced event-only Engine, not an audio device.
+Compare accepted/delivered and late/drop/rejection counters; native
+timestamps may be zero (explicit fallback). Stop is terminal and the
+example drains the remaining nominal lookahead after disconnect.
+Physical audio latency and live hardware sample accuracy are not tested.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

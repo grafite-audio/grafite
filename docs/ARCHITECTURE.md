@@ -749,6 +749,49 @@ and producer serialization (or use arrival time as an explicitly
 documented fallback). Live sample accuracy must be characterized
 separately. No changes to native backend signatures or DSP scheduling.
 
+#### 5.9.4 Native CoreMIDI input (5.8.3b, pending validation)
+
+One selected CoreMIDI source per backend session; no hotplug, reconnect,
+multi-producer merging or MIDI output. The optional grafite_coremidi
+target uses the legacy MIDI 1.0 packet block API deliberately; MIDI 2.0
+UMP and SysEx delivery are outside scope. Enumerate source endpoint
+handles and display names on the control side. Handles are not persistent
+device identities. Connect immediately during construction, stop once,
+then destroy; construct a new session for another source. Setup failures
+unwind acquired resources. The borrowed TimedMidiInput and its clock and
+queue must outlive stop; no other producer may submit to the same queue.
+
+The native callback owns its state through the copied CoreMIDI block.
+A lock-free one-shot admission gate accepts at most one callback at a
+time; overlapping callbacks are rejected and counted by list/packet, not
+estimated message counts. No locks, spinning, allocation or logging in
+the callback. Shutdown closes admission, waits for an admitted callback
+on the control thread, disconnects and disposes port/client. Late blocks
+cannot touch borrowed input after the gate closes. Cleanup failures are
+counted; no hard bound on native disposal or callback duration is claimed.
+Read producer statistics after stop, consumer statistics after both
+threads stop. No reset of the caller's queue or processing clock.
+
+Packet decoding accepts complete channel voice and supported system
+common/realtime messages, including multiple messages per packet and
+interleaved realtime bytes. Running status and split short messages
+are not supported by the native packet contract. Skip SysEx bytes,
+count orphan continuation data and malformed statuses/truncation; no
+variable-length allocation. Distinct messages use their packet timestamp,
+not invented inter-message timing. Native Mach ticks are converted
+relative to a bracketed steady-clock arrival observation with the
+Mach timebase ratio. Zero or unrepresentable timestamps fall back
+explicitly to arrival; extrapolation and queue rejections remain the
+TimedMidiInput policy. This is still nominal processing-time mapping,
+not calibrated hardware presentation time. Late clamping and destination
+drops are counted by ScheduledEventQueue; no automatic note-loss recovery.
+
+The example uses a paced event-only Engine relay and real MIDI input,
+not a physical audio presentation clock. Hardware-independent tests
+exercise decoding, timestamp conversion, admission and queue delivery.
+Actual keyboard, native lifecycle and timing behavior require macOS
+validation.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

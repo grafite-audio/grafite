@@ -108,7 +108,7 @@ remain subsequent work.
           mapping and timed MIDI short-message adapter
           (validated on macOS and CI).
        b. CoreMIDI input, native timestamp conversion and macOS
-          device validation (next).
+          device validation (implemented; validation pending).
        c. ALSA Sequencer input and Linux device validation (planned).
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks

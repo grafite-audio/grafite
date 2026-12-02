@@ -823,6 +823,22 @@ This checkpoint is suitable for resuming in a fresh development chat.
 Use the repository docs and actual current files as the source of truth;
 continue incremental commits to develop and local validation after each.
 
+### 5.8.3b CoreMIDI input (implemented; validation pending)
+
+Optional native CoreMIDI MIDI 1.0 input, one source per session,
+packet decoder, relative Mach-to-steady timestamp conversion, explicit
+fallback and rejection counters, nonblocking admission gate and
+control-side shutdown. The existing TimedMidiInput and queue contracts
+are unchanged. See ARCHITECTURE.md 5.9.4. New portable midi_packet_input
+CTest; expected totals 38 macOS and 43 Linux with ALSA and examples.
+The native example grafite_coremidi_input --list enumerates sources;
+grafite_coremidi_input 0 15 monitors source index 0 for 15 seconds
+through a paced event-only Engine. No audio device is opened. Verify
+note on/off, controllers and program changes where available; inspect
+accepted/delivered, late, rejection, fallback, contention and cleanup
+counters. Native compile, CI and physical device validation pending.
+Do not advance to ALSA Sequencer until validation is confirmed.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

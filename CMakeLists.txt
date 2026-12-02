@@ -296,6 +296,10 @@ if(GRAFITE_BUILD_TESTS)
     add_executable(test_timed_midi_input tests/io/test_timed_midi_input.cpp)
     target_link_libraries(test_timed_midi_input PRIVATE grafite_core Threads::Threads)
     add_test(NAME timed_midi_input COMMAND test_timed_midi_input)
+    add_executable(test_midi_packet_input tests/io/test_midi_packet_input.cpp)
+    target_link_libraries(test_midi_packet_input PRIVATE grafite_core Threads::Threads)
+    add_test(NAME midi_packet_input COMMAND test_midi_packet_input)
+    set_tests_properties(midi_packet_input PROPERTIES TIMEOUT 20)
     set_tests_properties(timed_midi_input PROPERTIES TIMEOUT 20)
     set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
 
@@ -728,5 +732,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         target_link_libraries(test_alsa_capture PRIVATE grafite_alsa)
         add_test(NAME alsa_capture COMMAND test_alsa_capture)
         set_tests_properties(alsa_capture PROPERTIES TIMEOUT 20)
+    endif()
+endif()
+
+# -----------------------------------------------------------------------------
+# Optional native CoreMIDI support (macOS only)
+# -----------------------------------------------------------------------------
+
+option(GRAFITE_BUILD_COREMIDI "Build native CoreMIDI input" ON)
+
+if(APPLE AND GRAFITE_BUILD_COREMIDI)
+    find_package(Threads REQUIRED)
+    add_library(grafite_coremidi STATIC src/backend/coremidi/coremidi_input.cpp)
+    target_compile_options(grafite_coremidi PRIVATE -fblocks)
+    target_link_libraries(grafite_coremidi PUBLIC grafite_core
+        Threads::Threads "-framework CoreMIDI" "-framework CoreFoundation")
+    if(GRAFITE_BUILD_EXAMPLES)
+        add_executable(grafite_coremidi_input examples/coremidi_input.cpp)
+        target_link_libraries(grafite_coremidi_input PRIVATE grafite_coremidi)
     endif()
 endif()
