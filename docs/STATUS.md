@@ -1051,9 +1051,24 @@ the exact example wiring, 8/16 voices, saturation, release, all
 waveforms/filter modes/modulation presets, block partition equivalence
 and fixed gain. Expected totals 45 macOS / 50 Linux with ALSA and
 examples. No tests or hardware runs for this new revision are claimed.
-Next: validate locally and acoustically, then assess profiling and
-anti-click work. ALSA Sequencer and intermittent MIDI initialization
-investigation remain deferred.
+Developer reported successful acoustic checks; supplied two-voice run
+delivered 204/204 events, processed 1500672/1500672 frames, no invalid
+callbacks or nonfinite samples. Final active=2, idle=0: whether all keys
+and pedal had been released is not established. Do not treat final release
+as verified. Detailed local CTest output for this revision not supplied.
+
+### Processing profiling and polyphony benchmark (implementation pending validation)
+
+Opt-in --profile, portable ProcessingProfiler/ProfiledAudioProcessor,
+voice allocation counters and final pressed/pedal/debt/per-slot diagnostics.
+Portable offline benchmark sweeps 1..128 occupied voices, simple/full
+presets, held/traffic workloads; CSV, 16 warmup blocks after initialization,
+no timing-based test failures. Timings are nominal budget comparisons,
+not hardware deadline or XRUN measurements. New deterministic profiler
+test, allocator counter assertions and benchmark smoke test. Expected
+47 macOS / 52 Linux CTests with examples (Linux also ALSA). No execution
+or performance results claimed. Repeat native final-release check.
+ALSA Sequencer and intermittent MIDI initialization remain deferred.
 
 ## Known technical debt (not immediate blockers)
 

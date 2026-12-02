@@ -37,6 +37,13 @@ struct VoiceAssignment {
     bool needs_reset = false;
 };
 
+struct VoiceAllocationStats {
+    std::uint64_t note_ons = 0, rejected_note_ons = 0;
+    std::uint64_t note_offs = 0, stale_note_offs = 0, unmatched_note_offs = 0;
+    std::uint64_t steals = 0;
+    std::size_t peak_active = 0, peak_occupied = 0;
+};
+
 /// Musical policy for one MIDI channel, independent of graph execution.
 /// Fixed allocation after construction; all mutations belong to one owner.
 /// Duplicate notes are independent occurrences, released in FIFO order.
@@ -61,6 +68,16 @@ public:
 
     [[nodiscard]] bool sustain() const noexcept { return sustain_; }
 
+    /// Read by the processing owner or while stopped; reset clears counters.
+    [[nodiscard]] VoiceAllocationStats stats() const noexcept { return stats_; }
+
+    [[nodiscard]] std::uint64_t pending_stolen_notes() const noexcept
+    {
+        std::uint64_t count = 0;
+        for (auto n : debt_) count += n;
+        return count;
+    }
+
     /// New allocation, or nullopt for invalid input / outstanding-note cap.
     /// Idle: lowest slot index; otherwise oldest releasing, then oldest active.
     [[nodiscard]] std::optional<std::size_t> note_on(
@@ -69,10 +86,16 @@ public:
     {
         if (note >= 128 || velocity == 0 || velocity >= 128) return {};
         auto pending = debt_[note];
+        std::size_t active = 0, occupied = 0;
         for (const auto& v : voices_) {
             if (v.pressed && v.note == note) ++pending;
+            if (v.phase == VoicePhase::active) ++active;
+            if (v.phase != VoicePhase::idle) ++occupied;
         }
-        if (pending >= max_pending_per_note) return {};
+        if (pending >= max_pending_per_note) {
+            ++stats_.rejected_note_ons;
+            return {};
+        }
 
         std::size_t index = size();
         for (std::size_t i = 0; i < size(); ++i) {
@@ -91,6 +114,12 @@ public:
         }
         if (index == size()) index = order_.front();
         auto& v = voices_[index];
+        ++stats_.note_ons;
+        if (v.phase != VoicePhase::idle) ++stats_.steals;
+        else ++occupied;
+        if (v.phase != VoicePhase::active) ++active;
+        stats_.peak_active = std::max(stats_.peak_active, active);
+        stats_.peak_occupied = std::max(stats_.peak_occupied, occupied);
         if (v.pressed) ++debt_[v.note];
         v = {VoicePhase::active, static_cast<std::uint8_t>(note),
              static_cast<std::uint8_t>(velocity), true, true};
@@ -104,7 +133,9 @@ public:
     void note_off(unsigned note) noexcept
     {
         if (note >= 128) return;
+        ++stats_.note_offs;
         if (debt_[note]) {
+            ++stats_.stale_note_offs;
             --debt_[note];
             return;
         }
@@ -116,6 +147,7 @@ public:
                 return;
             }
         }
+        ++stats_.unmatched_note_offs;
     }
 
     void set_sustain(bool enabled) noexcept
@@ -145,6 +177,7 @@ public:
     {
         sustain_ = false;
         all_sound_off();
+        stats_ = {};
     }
 
     /// Synchronous completion of the current assignment only.
@@ -185,6 +218,7 @@ private:
     std::vector<std::size_t> order_;
     std::array<std::uint32_t, 128> debt_{};
     bool sustain_ = false;
+    VoiceAllocationStats stats_{};
 };
 
 }  // namespace grafite::dsp

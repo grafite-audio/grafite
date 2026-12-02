@@ -325,6 +325,9 @@ if(GRAFITE_BUILD_TESTS)
     target_include_directories(test_polyphonic_synth PRIVATE examples)
     target_link_libraries(test_polyphonic_synth PRIVATE grafite_core)
     add_test(NAME polyphonic_synth COMMAND test_polyphonic_synth)
+    add_executable(test_processing_profiler tests/io/test_processing_profiler.cpp)
+    target_link_libraries(test_processing_profiler PRIVATE grafite_core)
+    add_test(NAME processing_profiler COMMAND test_processing_profiler)
     set_tests_properties(midi_packet_input PROPERTIES TIMEOUT 20)
     set_tests_properties(timed_midi_input PROPERTIES TIMEOUT 20)
     set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
@@ -600,6 +603,13 @@ endif()
 option(GRAFITE_BUILD_EXAMPLES "Build GRAFITE examples" ON)
 
 if(GRAFITE_BUILD_EXAMPLES)
+    add_executable(grafite_polyphony_benchmark examples/polyphony_benchmark.cpp)
+    target_link_libraries(grafite_polyphony_benchmark PRIVATE grafite_core)
+    if(GRAFITE_BUILD_TESTS)
+        add_test(NAME polyphony_benchmark_smoke
+            COMMAND grafite_polyphony_benchmark 2 64 48000)
+        set_tests_properties(polyphony_benchmark_smoke PROPERTIES TIMEOUT 60)
+    endif()
     add_executable(
         grafite_wav_gain
         examples/wav_gain.cpp

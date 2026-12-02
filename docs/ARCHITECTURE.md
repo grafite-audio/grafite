@@ -1006,6 +1006,24 @@ sequence. After audio stop the example reports idle/active/releasing
 slot counts, not a history of allocations or a timing measurement.
 No backend or portable core changes in this increment.
 
+#### 5.9.12 Opt-in processing profiling (validation pending)
+
+ProcessingProfiler records bounded elapsed-time samples plus whole-run
+totals and maxima, per-call nominal frame budgets, and over-budget counts.
+ProfiledAudioProcessor decorates any AudioProcessor, independent of engine,
+graph and backend. The audio path writes preallocated memory; summary()
+sorts copies only after stop. Quantiles use nearest rank over the retained
+prefix (capacity default 65536), not a rolling sample or whole-run estimate
+if truncated. Mean load is total elapsed divided by total nominal budget.
+Wall time includes scheduler preemption and timing overhead; nominal budget
+exceedances are not measured hardware deadline misses or XRUNs. No platform
+real-time clock guarantee. Native opt-in wraps adapter and meter; offline
+benchmark wraps adapter only, excluding external event preparation.
+VoiceAllocator counts accepted allocations, cap rejections, valid Note Offs,
+stale/unmatched Note Offs, steals and peaks of active/occupied slots. Counters
+reset with allocator reset, not CC120/123; final state inspected after stop.
+No note allocation policy change.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

@@ -228,8 +228,32 @@ void test_setup()
 
 }  // namespace
 
+void test_allocator_statistics()
+{
+    VoiceAllocator a(2);
+    (void)a.note_on(60, 100);
+    (void)a.note_on(61, 100);
+    a.note_off(61);
+    (void)a.note_on(62, 100); // steal releasing
+    (void)a.note_on(63, 100); // steal pressed 60
+    assert(a.pending_stolen_notes() == 1);
+    a.note_off(60);
+    a.note_off(70);
+    const auto s = a.stats();
+    assert(s.note_ons == 4 && s.steals == 2);
+    assert(s.note_offs == 3 && s.stale_note_offs == 1);
+    assert(s.unmatched_note_offs == 1);
+    assert(s.peak_active == 2 && s.peak_occupied == 2);
+    assert(a.pending_stolen_notes() == 0);
+    a.all_sound_off();
+    assert(a.stats().steals == 2);
+    a.reset();
+    assert(a.stats().steals == 0 && a.stats().peak_occupied == 0);
+}
+
 int main()
 {
+    test_allocator_statistics();
     test_allocator();
     test_exact_lifecycle();
     test_setup();

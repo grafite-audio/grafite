@@ -189,6 +189,46 @@ invalid audio callbacks. The final slot counts are not allocation
 history. No CPU deadline or physical latency measurement is made.
 Repeat the legacy mono command as a regression check.
 
+## Processing profiling and offline polyphony benchmark
+
+Use a separate Release build for performance; Debug remains the test
+configuration because assertions are currently disabled by NDEBUG.
+
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release \
+    -DGRAFITE_BUILD_COREMIDI=ON -DGRAFITE_BUILD_COREAUDIO=ON &&
+cmake --build build-release --parallel &&
+./build-release/grafite_polyphony_benchmark 1000 512 48000 > polyphony.csv
+```
+
+Arguments: measured blocks (1..100000), frames (16..4096), sample rate
+(8000..192000). Sweeps 1,2,4,8,16,32,64,128 fully occupied voices,
+simple sine and full saw/LP/all-modulation, each held or traffic.
+Traffic per block is a same-pitch steal/stale release plus eight
+sample-offset pitch bend events. No hardware needed. First initialize and
+warm up, then measure adapter calls; event injection and output checks
+outside timed region. CSV includes mean/max/P95/P99/P99.9 microseconds,
+mean/P99/max nominal load, budget exceedances, peak active, steals and RMS.
+No performance thresholds in CI. The smoke test checks functional saturation.
+Repeat at smaller frame sizes and multiple runs; results are machine/build
+specific. Offline throughput is not a native real-time guarantee.
+
+```sh
+./build-release/grafite_coremidi_synth 0 30 0.1 1 sine --voices=2 --profile
+./build-release/grafite_coremidi_synth 0 30 0.1 1 saw lp 1000 0.707 --voices=16 --mod=all --profile
+```
+
+Release all keys and pedal several seconds before the end. Inspect final
+idle/active/releasing, pressed, sustain, pending_stolen, remaining_voice,
+peak_active, peak_occupied, steals and Note Off counters. An active slot
+with pressed=0 may be sustain-held. An unmatched Note Off is not in itself
+a lost event (e.g. after CC120/123). Profiling includes adapter, event
+ingress and meter, not backend work; opt-in wall time comparison against
+actual frame count / sample rate. Quantiles use retained prefix, all other
+timing totals cover all blocks. If retained < blocks, quantiles are not
+whole-run. over_budget is not an actual deadline miss count. Profiling adds
+clock and storage overhead; do not infer physical MIDI latency.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

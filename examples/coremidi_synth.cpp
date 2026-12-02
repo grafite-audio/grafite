@@ -23,6 +23,7 @@
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
 #include "grafite/backend/coremidi/coremidi_input.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/io/processing_profiler.hpp"
 #include "monophonic_voice.hpp"
 #include "polyphonic_synth_voice.hpp"
 
@@ -139,13 +140,14 @@ try {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile]\n";
         return 0;
     }
     std::string mod_name = "off";
     double bend_range = 2;
     unsigned long voices = 0; // omitted: legacy monophonic controller
     bool mod_seen = false, bend_seen = false, voices_seen = false;
+    bool profile = false;
     while (argc > 1) {
         const std::string arg(argv[argc - 1]);
         if (arg.starts_with("--mod=") && !mod_seen) {
@@ -160,6 +162,8 @@ try {
                 throw std::invalid_argument("Voices must be in [1,128]");
             }
             voices_seen = true;
+        } else if (arg == "--profile" && !profile) {
+            profile = true;
         } else {
             break;
         }
@@ -212,8 +216,17 @@ try {
     TimedMidiInput timed(clock, queue, block * 3);
     EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
     Meter meter(adapter);
+    std::optional<ProcessingProfiler> profiler;
+    std::optional<ProfiledAudioProcessor> profiled;
+    if (profile) {
+        profiler.emplace(rate);
+        profiled.emplace(meter, *profiler);
+    }
+    AudioProcessor& processor = profile
+        ? static_cast<AudioProcessor&>(*profiled)
+        : static_cast<AudioProcessor&>(meter);
     const auto graph_ready = Clock::now();
-    CoreAudioOutputBackend audio(meter, rate, block);
+    CoreAudioOutputBackend audio(processor, rate, block);
     const auto audio_ready = Clock::now();
     audio.start();
     const auto audio_started = Clock::now();
@@ -285,11 +298,25 @@ try {
               << " rms=" << (meter.finite ?
                   std::sqrt(meter.sum / meter.finite) : 0)
               << " peak=" << meter.peak << '\n';
+    if (profiler) {
+        const auto t = profiler->summary();
+        std::cout << "profile_scope=adapter_and_meter blocks=" << t.blocks
+                  << " frames=" << t.frames << " retained=" << t.retained
+                  << " mean_us=" << t.mean_us << " max_us=" << t.max_us
+                  << " p95_us=" << t.time_us.p95
+                  << " p99_us=" << t.time_us.p99
+                  << " p999_us=" << t.time_us.p999
+                  << " mean_load_pct=" << t.mean_load_pct
+                  << " max_load_pct=" << t.max_load_pct
+                  << " p99_load_pct=" << t.load_pct.p99
+                  << " over_budget=" << t.over_budget << '\n';
+    }
     if (poly) {
         // Read allocator state only after audio has stopped.
-        std::size_t idle = 0, active = 0, releasing = 0;
+        std::size_t idle = 0, active = 0, releasing = 0, pressed = 0;
         const auto& allocator = poly->allocator();
         for (std::size_t i = 0; i < allocator.size(); ++i) {
+            if (allocator.voice(i).pressed) ++pressed;
             switch (allocator.voice(i).phase) {
             case dsp::VoicePhase::idle: ++idle; break;
             case dsp::VoicePhase::active: ++active; break;
@@ -298,7 +325,31 @@ try {
         }
         std::cout << "voice_capacity=" << allocator.size()
                   << " idle=" << idle << " active=" << active
-                  << " releasing=" << releasing << '\n';
+                  << " releasing=" << releasing
+                  << " pressed=" << pressed
+                  << " sustain=" << allocator.sustain()
+                  << " pending_stolen=" << allocator.pending_stolen_notes()
+                  << '\n';
+        const auto v = allocator.stats();
+        std::cout << "peak_active=" << v.peak_active
+                  << " peak_occupied=" << v.peak_occupied
+                  << " steals=" << v.steals
+                  << " note_ons=" << v.note_ons
+                  << " rejected_note_ons=" << v.rejected_note_ons
+                  << " note_offs=" << v.note_offs
+                  << " stale_note_offs=" << v.stale_note_offs
+                  << " unmatched_note_offs=" << v.unmatched_note_offs << '\n';
+        for (std::size_t i = 0; i < allocator.size(); ++i) {
+            const auto& voice = allocator.voice(i);
+            if (voice.phase != dsp::VoicePhase::idle) {
+                std::cout << "remaining_voice=" << i
+                          << " note=" << static_cast<unsigned>(voice.note)
+                          << " pressed=" << voice.pressed
+                          << " releasing="
+                          << (voice.phase == dsp::VoicePhase::releasing)
+                          << '\n';
+            }
+        }
     }
     return s.cleanup_errors || a.invalid_output_callbacks || meter.nonfinite
         ? 1 : 0;
