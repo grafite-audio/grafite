@@ -84,26 +84,40 @@ double ratio(const char* value)
     return n;
 }
 
+dsp::Waveform parse_waveform(const std::string& value)
+{
+    if (value == "sine") return dsp::Waveform::sine;
+    if (value == "triangle") return dsp::Waveform::triangle;
+    if (value == "saw") return dsp::Waveform::saw;
+    if (value == "square") return dsp::Waveform::square;
+    throw std::invalid_argument("Waveform must be sine, triangle, saw or square");
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 try {
+    using Clock = std::chrono::steady_clock;
+    const auto started = Clock::now();
     const auto available = sources();
+    const auto enumerated = Clock::now();
     if (argc == 1 || std::string(argv[1]) == "--list") {
         for (std::size_t i = 0; i < available.size(); ++i) {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16]]]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM]]]]\n";
         return 0;
     }
-    if (argc > 5) {
+    if (argc > 6) {
         throw std::invalid_argument("Too many arguments");
     }
     const auto index = integer(argv[1]);
     const auto seconds = argc > 2 ? integer(argv[2]) : 30;
     const auto gain = argc > 3 ? ratio(argv[3]) : 0.1;
     const auto channel = argc > 4 ? integer(argv[4]) : 1;
+    const std::string shape = argc > 5 ? argv[5] : "sine";
+    const auto waveform = parse_waveform(shape);
     if (index >= available.size() || !seconds || seconds > 3600 ||
         !channel || channel > 16) {
         throw std::invalid_argument("Invalid source, duration or MIDI channel");
@@ -115,7 +129,7 @@ try {
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
     examples::connect_monophonic_voice(graph, in, out,
-        static_cast<unsigned>(channel - 1), gain);
+        static_cast<unsigned>(channel - 1), gain, {}, waveform);
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -124,8 +138,11 @@ try {
     TimedMidiInput timed(clock, queue, block * 3);
     EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
     Meter meter(adapter);
+    const auto graph_ready = Clock::now();
     CoreAudioOutputBackend audio(meter, rate, block);
+    const auto audio_ready = Clock::now();
     audio.start();
+    const auto audio_started = Clock::now();
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::seconds(2);
     while (!clock.snapshot()) {
@@ -135,9 +152,21 @@ try {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     // MIDI is destroyed first even if a later control operation fails.
+    const auto clock_ready = Clock::now();
     CoreMidiInput midi(available[index].endpoint, timed);
+    const auto midi_ready = Clock::now();
+    const auto ms = [](auto a, auto b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    std::cout << "startup_ms: enumerate=" << ms(started, enumerated)
+              << " graph=" << ms(enumerated, graph_ready)
+              << " audio_init=" << ms(graph_ready, audio_ready)
+              << " audio_start=" << ms(audio_ready, audio_started)
+              << " clock_wait=" << ms(audio_started, clock_ready)
+              << " midi_connect=" << ms(clock_ready, midi_ready)
+              << " total=" << ms(started, midi_ready) << '\n';
     std::cout << "Playing " << available[index].name << ", channel "
-              << channel << ", gain " << gain << ", " << seconds
+              << channel << ", waveform " << shape << ", gain " << gain << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
     midi.stop();

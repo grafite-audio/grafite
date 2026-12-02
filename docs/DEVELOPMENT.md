@@ -115,6 +115,16 @@ drop, cleanup and invalid audio callback counts. Compare processed
 and requested frames. The 1.25 s post-MIDI tail is a bounded example
 delay, not a guarantee of draining or a physical latency measurement.
 
+The optional fifth argument selects sine (default), triangle, saw or
+square. Example:
+
+```sh
+./build/grafite_coremidi_synth 0 30 0.1 1 saw
+```
+
+Compare all four waveforms, including upper notes. Inspect startup_ms
+for initialization delays; these are not MIDI-to-audio latency.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

@@ -122,8 +122,9 @@ tasks when needed.
 As of 2026-12-02, prioritize the macOS synthesis path while preserving
 portable DSP and event contracts. ALSA Sequencer remains planned, not
 cancelled. The first reusable monophonic MIDI-controlled voice and audible native
-example are implemented, pending local validation. Expand the DSP
-library only after this acceptance gate.
+example are locally validated. Multiple waveforms are implemented,
+pending validation. Next: modular filter and modulation building
+blocks, then fixed-allocation polyphony.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

@@ -27,10 +27,10 @@ namespace grafite::examples {
 /// Application wiring, not a mandatory core instrument abstraction.
 inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     GraphAudioOutputId output, unsigned channel = 0, double gain = 0.1,
-    dsp::AdsrSpec adsr = {})
+    dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine)
 {
     auto& notes = graph.add_node<dsp::MidiNoteController>(channel);
-    auto& oscillator = graph.add_node<dsp::OscillatorNode>(2);
+    auto& oscillator = graph.add_node<dsp::OscillatorNode>(2, waveform);
     auto& envelope = graph.add_node<dsp::EnvelopeNode>(2, adsr);
     auto& level = graph.add_node<dsp::GainNode>(2, gain);
     graph.connect(midi, notes, EventInputIndex{0});

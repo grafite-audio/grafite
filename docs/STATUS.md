@@ -870,7 +870,7 @@ Define note/velocity/release and sample-offset semantics first; keep
 synth application policy separate from the core. Exact next code scope
 to be agreed before implementation. No new code in this checkpoint.
 
-### First synthesis voice (implemented; validation pending, 2026-12-02)
+### First synthesis voice (locally and acoustically validated, 2026-12-02)
 
 Portable MidiNoteController, OscillatorNode and EnvelopeNode, connected
 using sampled frequency/gate/velocity signals over existing audio
@@ -881,15 +881,54 @@ See ARCHITECTURE.md 5.9.5. New monophonic_voice CTest exercises note
 selection, sample offsets, oscillator phase, ADSR boundaries, zero
 durations, reset and TimedMidiInput/Engine adapter integration across
 different block partitions. Expected totals 39 macOS and 44 Linux
-with ALSA and examples. No local or CI result yet for this code.
+with ALSA and examples. Developer confirmed ALL CHECKS PASSED on macOS
+for code commit 7f9b8aa66ce819684678fe66e5cb825c20d0f672.
 
 Native grafite_coremidi_synth --list then grafite_coremidi_synth 0 30
 0.1 1 (single command; source, seconds, gain, MIDI channel 1..16).
 Start at low volume, release all notes before the end. Verify listening,
 nonzero finite output, exact DSP/requested frame accounting and MIDI
 diagnostics (accepted/delivered, rejection, late, drop, cleanup).
-ALSA Sequencer remains deferred. Do not advance until tests pass and
-the audible native experiment is reviewed.
+ALSA Sequencer remains deferred. Two 30 s physical keyboard runs
+(channel 1, gain 0.1) were reported audible and successful:
+
+| Metric | Run 1 | Run 2 |
+| --- | ---: | ---: |
+| MIDI callbacks/packets | 232 | 169 |
+| Accepted/delivered short messages | 232 | 132 |
+| Skipped SysEx / orphan bytes | 0 / 0 | 17 / 75 |
+| Audio callbacks | 2931 | 2931 |
+| Requested / processed frames | 1500672 | 1500672 |
+| Finite samples | 3001344 | 3001344 |
+| RMS | 0.0474098 | 0.0390977 |
+| Peak | 0.0991854 | 0.0991963 |
+
+All reported busy, fallback, rejection, late, drop, cleanup, invalid
+audio callback and nonfinite sample counters were zero. Skipped bytes
+are outside supported short-message delivery; exact origin unverified.
+Occasional slow startup reported, without timing measurement. No
+calibrated latency claim or independent CI confirmation.
+
+### Multiple oscillator waveforms (implemented; validation pending)
+
+Extend OscillatorNode with setup-selected sine (default), triangle,
+saw and square. Preserve the frequency input and phase convention;
+use PolyBLEP for saw/square and integrated PolyBLEP for triangle.
+These approximate corrections reduce aliasing, not eliminate it.
+Portable oscillator_waveforms CTest checks block independence,
+invalid frequencies, stereo equality, range and out-of-harmonic-bin
+energy at one coherent 7 kHz test tone. Expected 40 macOS / 45 Linux
+CTest tests with ALSA and examples. Native synth accepts optional
+fifth argument waveform; defaults unchanged. Startup timing reports
+source enumeration, graph setup, audio init/start, clock wait and
+MIDI connection separately. Native compile/listening and CI pending.
+
+Review of klunk386/synth8 (AGPL-3.0) informed future modular modulation
+and voice composition goals only. No source transferred. Prefer
+explicit graph CV routing, reusable envelope generators and VCAs,
+fixed voice allocation, and stable gain staging over callback locks,
+dynamic voice deletion and active-count normalization. Filters, LFO,
+generic modulation and polyphony follow after validation.
 
 ## Known technical debt (not immediate blockers)
 

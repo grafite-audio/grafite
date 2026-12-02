@@ -793,7 +793,7 @@ A successful macOS keyboard monitor run is recorded in STATUS.md.
 Physical audio timing, reconnect and broader lifecycle stress testing
 remain open.
 
-#### 5.9.5 First reusable synthesis nodes (pending validation)
+#### 5.9.5 First reusable synthesis nodes (locally validated on macOS)
 
 Use existing mono audio buffers for sampled control signals: frequency
 in Hz, binary gate, amplitude ratio in [0,1]. No separate CV port kind,
@@ -834,6 +834,23 @@ only on the audio thread, inspect after stop. This is the first audible
 integration experiment, not a calibrated latency measurement or a full
 instrument API. Physical latency, lost-note recovery, shutdown while a
 note is held, smoothing and broader musical controls remain open.
+
+#### 5.9.6 Multi-waveform oscillator (pending validation)
+
+OscillatorNode preserves its original sine default and mono frequency
+input. An immutable setup waveform selects sine, triangle, rising saw
+or 50% square. Render before advancing phase. Use local polynomial
+band-edge corrections (PolyBLEP for step discontinuities, integrated
+PolyBLEP/PolyBLAMP for slope discontinuities) at the instantaneous
+normalized frequency. Corrections approximate bandlimiting, especially
+under rapid modulation; no claim of alias-free output. Zero frequency
+freezes phase and evaluates the uncorrected shape; invalid frequencies
+silence and freeze phase. Output channels are identical. No new
+parameters, ports, allocations or platform dependencies. Waveform
+switching during playback, pulse width, oversampling and oscillator
+sync are separate features. Example startup timing is control-thread
+wall duration for individual initialization stages, not physical
+MIDI-to-audio latency.
 
 ## 6. Platform and application architecture
 
