@@ -113,6 +113,17 @@ dsp::FilterMode parse_filter(const std::string& value)
     throw std::invalid_argument("Filter must be lp, hp, bp or notch");
 }
 
+examples::Modulation parse_modulation(const std::string& value)
+{
+    using examples::Modulation;
+    if (value == "off") return Modulation::off;
+    if (value == "vibrato") return Modulation::vibrato;
+    if (value == "tremolo") return Modulation::tremolo;
+    if (value == "wah") return Modulation::wah;
+    if (value == "all") return Modulation::all;
+    throw std::invalid_argument("Modulation: off, vibrato, tremolo, wah or all");
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -126,10 +137,15 @@ try {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all]\n";
         return 0;
     }
-    if (argc > 9) {
+    std::string mod_name = "off";
+    if (argc > 1 && std::string(argv[argc - 1]).starts_with("--mod=")) {
+        mod_name = std::string(argv[--argc]).substr(6);
+    }
+    const auto modulation = parse_modulation(mod_name);
+    if (argc < 2 || argc > 9) {
         throw std::invalid_argument("Too many arguments");
     }
     const auto index = integer(argv[1]);
@@ -158,7 +174,7 @@ try {
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
     examples::connect_monophonic_voice(graph, in, out,
-        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter);
+        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter, modulation);
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -197,7 +213,7 @@ try {
     std::cout << "Playing " << available[index].name << ", channel "
               << channel << ", waveform " << shape << ", filter " << filter_name;
     if (filter) std::cout << " " << filter->cutoff << " Hz Q=" << filter->q;
-    std::cout << ", gain " << gain << ", " << seconds
+    std::cout << ", modulation " << mod_name << ", gain " << gain << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
     midi.stop();

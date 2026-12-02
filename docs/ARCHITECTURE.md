@@ -852,7 +852,7 @@ sync are separate features. Example startup timing is control-thread
 wall duration for individual initialization stages, not physical
 MIDI-to-audio latency.
 
-#### 5.9.7 TPT state variable filter (pending validation)
+#### 5.9.7 TPT state variable filter (locally validated on macOS)
 
 StateVariableFilterNode uses two trapezoidal integrator states per
 audio channel with shared coefficients. Setup selects lowpass,
@@ -875,6 +875,32 @@ Filter controls remain static in the native example; CV and parameter
 event modulation tested in portable graphs. Existing synth without
 filter is unchanged. Future modular LFO/envelope sources may connect
 directly to these sampled modulation ports.
+
+#### 5.9.8 Modular modulation (pending validation)
+
+AdsrState provides the same sample-domain stage machine to AdsrNode
+and the existing EnvelopeNode wrapper. AdsrNode emits mono [0,1]
+from mono gate; no velocity or audio processing. VcaNode accepts an
+N-channel signal and mono gain [0,4]; zero/invalid gain silences
+output, positive gain multiplies samples without smoothing or clipping.
+ControlMathNode emits bias + scale * (a + b or a * b) for mono inputs;
+unconnected ports are zero. Nonfinite/nonrepresentable results are
+zero. No implicit unit conversion or modulation mixing.
+
+LfoNode emits bipolar sine, free-running from phase zero on reset;
+rate is ParameterBank rate=1 in [0,100] Hz, effective Nyquist limit,
+sample-offset changes preserve phase. Render then advance. Depth,
+offset, summation and multiplication are separate graph operators.
+All allocations occur in setup; no new port kind or core scheduler
+changes. ADSR configuration and control-math scale/bias remain static.
+
+The example graph replaces combined envelope/VCA with separate
+AdsrNode, velocity product and VcaNode. Presets: vibrato 5 Hz,
+frequency ratio 1 +/- 0.02; tremolo 4 Hz, amplitude ratio 0.2..1;
+wah 2 Hz, cutoff additive +/- 0.8*base cutoff (filter required);
+all combines these. They are demonstration configurations, not
+instrument or preset APIs. No dynamic routing, MIDI wheel,
+LFO sync or tempo, or modulation smoothing in this increment.
 
 ## 6. Platform and application architecture
 

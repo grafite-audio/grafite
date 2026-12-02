@@ -138,6 +138,17 @@ Use low gain, especially for high Q (resonant amplification):
 Check finite output, no MIDI/audio losses, audible spectral changes.
 Filtered peak is not guaranteed below the configured output gain.
 
+The optional final --mod= argument selects off (default), vibrato,
+tremolo, wah or all. Hold a note for several LFO cycles. Wah/all
+require an active filter. Keep playback gain low:
+
+```sh
+./build/grafite_coremidi_synth 0 20 0.05 1 sine --mod=vibrato
+./build/grafite_coremidi_synth 0 20 0.05 1 sine --mod=tremolo
+./build/grafite_coremidi_synth 0 20 0.03 1 saw lp 1000 2 --mod=wah
+./build/grafite_coremidi_synth 0 20 0.03 1 saw lp 1000 2 --mod=all
+```
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

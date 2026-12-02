@@ -123,8 +123,9 @@ As of 2026-12-02, prioritize the macOS synthesis path while preserving
 portable DSP and event contracts. ALSA Sequencer remains planned, not
 cancelled. The first reusable monophonic MIDI-controlled voice and audible native
 example are locally validated. Multiple waveforms are locally validated. A TPT state variable filter
-with event and CV controls is implemented, pending validation. Next:
-modular envelope, VCA and LFO, then fixed-allocation polyphony.
+with event and CV controls is locally validated. Modular ADSR, VCA,
+LFO and control operators are implemented, pending validation. Next:
+advanced MIDI controls, then fixed-allocation polyphony.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

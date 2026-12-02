@@ -935,7 +935,7 @@ fixed voice allocation, and stable gain staging over callback locks,
 dynamic voice deletion and active-count normalization. Filters, LFO,
 generic modulation and polyphony follow after validation.
 
-### TPT state variable filter (implemented; validation pending)
+### TPT state variable filter (locally and acoustically validated, 2026-12-02)
 
 New StateVariableFilterNode with setup-selected LP/HP/BP/notch,
 independent per-channel integrator state, scalar base cutoff/Q via
@@ -948,9 +948,26 @@ and block-independent equivalence of sample events and CV.
 Expected 41 macOS / 46 Linux CTests. Existing synth defaults to bypass;
 optional arguments FILTER CUTOFF_HZ Q insert filter before ADSR.
 Use low gain, particularly for resonance, as Q can increase peak.
-Compilation, CI and physical listening pending. No changes to MIDI
-backend. Next after validation: modular envelope, VCA, LFO and CV
-routing; ALSA still deferred.
+Developer confirmed tests and physical listening succeeded on macOS
+for deff91be. Detailed counters and CI not independently verified.
+No changes to MIDI backend; ALSA still deferred.
+
+### Modular modulation (implemented; validation pending)
+
+Extract shared ADSR state into adsr.hpp, preserving EnvelopeNode
+and its valid-input behavior. New AdsrNode emits mono envelope;
+VcaNode multiplies multichannel signal by mono gain [0,4], invalid
+gain silences output. ControlMathNode adds or multiplies mono
+sampled controls with fixed scale and bias. LfoNode emits free-running
+bipolar sine with sample-offset rate events (0..100 Hz, Nyquist
+limited); no phase retrigger. Example voice uses separate ADSR,
+velocity product and VCA even without modulation. Optional final
+--mod=vibrato|tremolo|wah|all (off default); wah/all require filter.
+New modulation CTest covers legacy equivalence, CV math, invalid
+gain, LFO rate events, reset and real voice graph across block
+partitions. Expected 42 macOS / 47 Linux tests. Compilation,
+CI and native listening pending. No changes to native backends.
+Next: MIDI pitch bend, sustain and modulation wheel after validation.
 
 ## Known technical debt (not immediate blockers)
 
