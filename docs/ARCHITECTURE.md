@@ -793,6 +793,48 @@ A successful macOS keyboard monitor run is recorded in STATUS.md.
 Physical audio timing, reconnect and broader lifecycle stress testing
 remain open.
 
+#### 5.9.5 First reusable synthesis nodes (pending validation)
+
+Use existing mono audio buffers for sampled control signals: frequency
+in Hz, binary gate, amplitude ratio in [0,1]. No separate CV port kind,
+parameter API changes or automatic unit conversion. The graph author
+connects compatible meanings. Control signals are generated at every
+sample, allowing existing same-block audio routing to preserve event
+offsets without secondary event queues or event fan-out.
+
+MidiNoteController selects one MIDI channel (zero-based in the API).
+A fixed 128-note ordered set implements last-held-note priority; repeated
+note-on refreshes priority and velocity, not a second held instance.
+Note On velocity zero and Note Off release a note; CC123 clears all
+held notes. Restore the most recent remaining held note on release.
+Overlaps remain legato (no gate retrigger). Retain pitch and velocity
+after final release. Equal-offset events are applied in order before
+emitting the three sampled outputs. No sustain, pitch bend, per-note
+channel merging, MIDI all-sound-off or polyphony yet.
+
+OscillatorNode is a phase-continuous sine generator with mono frequency
+input and N identical output channels. Render before advancing phase;
+reset sets phase zero. Invalid or above-Nyquist frequency silences and
+freezes phase, zero freezes phase. EnvelopeNode is an N-channel
+ADSR-controlled amplifier with separate mono gate and amplitude inputs.
+ADSR times in seconds are setup configuration, rounded to samples;
+sustain is a ratio. Rising/falling gate attacks/releases from current
+level, a nonzero N-sample stage reaches target on sample N, zero-duration
+stages collapse when entered. Positive gate overlap does not retrigger.
+Amplitude changes are immediate (including legato velocity changes);
+no velocity smoothing. Invalid amplitude is zero. No allocations or
+cross-thread state mutation in node process methods.
+
+The example-local connect_monophonic_voice wires controller, oscillator,
+envelope and GainNode to stereo. The native grafite_coremidi_synth uses
+real CoreAudio processing-clock publication, a 1536-frame lookahead at
+48 kHz, and one CoreMIDI producer. Start audio and observe its clock
+before connecting MIDI; disconnect MIDI before stopping audio. Meter
+only on the audio thread, inspect after stop. This is the first audible
+integration experiment, not a calibrated latency measurement or a full
+instrument API. Physical latency, lost-note recovery, shutdown while a
+note is held, smoothing and broader musical controls remain open.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

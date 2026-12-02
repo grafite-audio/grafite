@@ -1,6 +1,6 @@
 # Development workflow and conventions
 
-Updated: 2026-11-30.
+Updated: 2026-12-02.
 
 ## Branch and change policy
 
@@ -97,6 +97,23 @@ Compare accepted/delivered and late/drop/rejection counters; native
 timestamps may be zero (explicit fallback). Stop is terminal and the
 example drains the remaining nominal lookahead after disconnect.
 Physical audio latency and live hardware sample accuracy are not tested.
+
+## First native synthesis voice (macOS)
+
+With both GRAFITE_BUILD_COREMIDI and GRAFITE_BUILD_COREAUDIO enabled:
+
+```sh
+./build/grafite_coremidi_synth --list
+./build/grafite_coremidi_synth 0 30 0.1 1
+```
+
+Arguments: source index, duration seconds, linear output gain (0..1),
+MIDI channel (1..16). Use low output volume and release all keys
+before the end. Verify note selection, legato, release and audibility.
+Check nonzero finite RMS/peak, MIDI acceptance/delivery and zero late,
+drop, cleanup and invalid audio callback counts. Compare processed
+and requested frames. The 1.25 s post-MIDI tail is a bounded example
+delay, not a guarantee of draining or a physical latency measurement.
 
 ## Native loopback benchmark sweeps
 

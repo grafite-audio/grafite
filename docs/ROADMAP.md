@@ -121,9 +121,9 @@ tasks when needed.
 
 As of 2026-12-02, prioritize the macOS synthesis path while preserving
 portable DSP and event contracts. ALSA Sequencer remains planned, not
-cancelled. A minimal reusable MIDI-controlled voice and audible native
-example are proposed as the next functional acceptance gate; exact
-scope remains to be agreed.
+cancelled. The first reusable monophonic MIDI-controlled voice and audible native
+example are implemented, pending local validation. Expand the DSP
+library only after this acceptance gate.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

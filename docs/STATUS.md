@@ -870,6 +870,27 @@ Define note/velocity/release and sample-offset semantics first; keep
 synth application policy separate from the core. Exact next code scope
 to be agreed before implementation. No new code in this checkpoint.
 
+### First synthesis voice (implemented; validation pending, 2026-12-02)
+
+Portable MidiNoteController, OscillatorNode and EnvelopeNode, connected
+using sampled frequency/gate/velocity signals over existing audio
+ports. Monophonic last-held-note priority, legato, velocity-zero note
+release, CC123, linear ADSR and phase-continuous sine. Example-local
+voice graph includes existing GainNode. No core/backend API change.
+See ARCHITECTURE.md 5.9.5. New monophonic_voice CTest exercises note
+selection, sample offsets, oscillator phase, ADSR boundaries, zero
+durations, reset and TimedMidiInput/Engine adapter integration across
+different block partitions. Expected totals 39 macOS and 44 Linux
+with ALSA and examples. No local or CI result yet for this code.
+
+Native grafite_coremidi_synth --list then grafite_coremidi_synth 0 30
+0.1 1 (single command; source, seconds, gain, MIDI channel 1..16).
+Start at low volume, release all notes before the end. Verify listening,
+nonzero finite output, exact DSP/requested frame accounting and MIDI
+diagnostics (accepted/delivered, rejection, late, drop, cleanup).
+ALSA Sequencer remains deferred. Do not advance until tests pass and
+the audible native experiment is reviewed.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses
