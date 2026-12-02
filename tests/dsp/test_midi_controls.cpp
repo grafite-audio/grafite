@@ -101,7 +101,24 @@ std::vector<Controls> render(FrameCount block, double range)
         }
         pos += n;
     }
+    // Exercise reset from a genuinely non-default controller state.
+    engine.clear_event_inputs();
+    auto dirty = engine.event_input_buffer(in);
+    push(dirty, MidiEvent::make(0, 0x90, 81, 127));
+    push(dirty, MidiEvent::make(0, 0xb0, 1, 127));
+    push(dirty, MidiEvent::make(0, 0xb0, 64, 127));
+    push(dirty, MidiEvent::make(0, 0xe0, 127, 127));
+    engine.process(1);
+    for (std::size_t j = 1; j <= 5; ++j) {
+        assert(engine.audio_output_buffer(ids[j])(0, 0) == 1);
+    }
+
+    // Engine::reset resets node state and timeline, not external input
+    // buffers. Explicitly clear the previous block's MIDI events to
+    // avoid replaying them at offset zero after reset.
     engine.reset();
+    assert(engine.frame_position() == 0);
+    engine.clear_event_inputs();
     engine.process(1);
     assert(engine.audio_output_buffer(ids[0])(0, 0) == 440);
     for (std::size_t j = 1; j < ids.size(); ++j) {
