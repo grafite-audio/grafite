@@ -239,7 +239,11 @@ For example, cutoff ID 10 is Hz, Q ID 11 is a ratio. Master gain ID 1
 is 0..1, divided by pool capacity. An explicit Engine reset restores
 defaults; MIDI CC120/121/123 preserve patch settings. Current values are
 processing-owner/stopped inspection only. No live CLI/GUI mapping yet.
-Run shared_voice_parameters CTest for exact sample and lifecycle checks.
+Run shared_voice_parameters and dynamic_synthesis_parameters CTests for
+exact sample and lifecycle checks. ADSR IDs 30..33 (seconds/ratio),
+depth IDs 40..42 (ratio/ratio/Hz); see ARCHITECTURE.md 5.9.14.
+Durations take effect on stage entry. Depth and sustain updates are
+steps, not smoothed. The full graph exposes 13 parameter descriptors.
 
 ## Native loopback benchmark sweeps
 

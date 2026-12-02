@@ -1,0 +1,213 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/core/engine.hpp"
+#include "grafite/dsp/adsr.hpp"
+#include "grafite/dsp/modulation_depth.hpp"
+#include "polyphonic_synth_voice.hpp"
+
+using namespace grafite;
+using namespace grafite::dsp;
+using event::ParameterEvent;
+using event::MidiEvent;
+
+namespace {
+
+void push(event::EventBufferView target, const event::Event& e)
+{
+    if (!target.push(e)) throw std::runtime_error("Event buffer full");
+}
+
+std::vector<Sample> envelope(FrameCount block)
+{
+    Graph g;
+    auto gate = g.add_audio_input("Gate", 1);
+    auto kill = g.add_audio_input("Kill", 1);
+    auto control = g.add_event_input("Control");
+    auto output = g.add_audio_output("Envelope", 1);
+    auto complete = g.add_audio_output("Complete", 1);
+    auto& node = g.add_node<AdsrNode>(AdsrSpec{0.004, 0.002, 0.5, 0.004});
+    g.connect(gate, node, AudioInputIndex{0});
+    g.connect(kill, node, AudioInputIndex{1});
+    g.connect(control, node, EventInputIndex{0});
+    g.connect(node, AudioOutputIndex{0}, output);
+    g.connect(node, AudioOutputIndex{1}, complete);
+    Engine engine(std::move(g).compile({1000, 32, 16}));
+    const auto a = engine.audio_input_buffer(gate);
+    const auto k = engine.audio_input_buffer(kill);
+    const auto o = engine.audio_output_buffer(output);
+    const auto done = engine.audio_output_buffer(complete);
+    const std::vector<event::Event> score{
+        ParameterEvent::make(1, AdsrNode::attack_id, 0.002),
+        ParameterEvent::make(4, AdsrNode::sustain_id, 0.75),
+        ParameterEvent::make(5, AdsrNode::sustain_id, 0.25),
+        ParameterEvent::make(7, AdsrNode::release_id, 0.002),
+        ParameterEvent::make(9, AdsrNode::release_id, 0.004),
+        ParameterEvent::make(10, AdsrNode::attack_id, -1),
+        ParameterEvent::make(11, AdsrNode::attack_id, 0.001),
+        ParameterEvent::make(11, AdsrNode::attack_id, 0.002)
+    };
+    std::vector<Sample> result;
+    for (FrameCount pos = 0; pos < 15;) {
+        const auto n = std::min(block, 15 - pos);
+        engine.clear_event_inputs();
+        for (const auto& e : score) {
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n) {
+                push(engine.event_input_buffer(control),
+                     e.with_frame_offset(e.frame_offset() - pos));
+            }
+        }
+        for (FrameCount i = 0; i < n; ++i) {
+            const auto time = pos + i;
+            a(0, i) = time < 8 || time >= 10 ? 1 : 0;
+            k(0, i) = time == 12 ? 1 : 0;
+        }
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) {
+            result.push_back(o(0, i));
+            assert(done(0, i) == (pos + i == 9 ? 1 : 0));
+        }
+        pos += n;
+    }
+    engine.clear_event_inputs();
+    engine.reset();
+    a(0, 0) = 1;
+    k(0, 0) = 0;
+    engine.process(1);
+    assert(o(0, 0) == 0.25F);
+    return result;
+}
+
+void test_envelope()
+{
+    const std::vector<Sample> expected{
+        0.25F, 0.5F, 0.75F, 1, 0.875F, 0.75F, 0.25F, 0.25F,
+        0.125F, 0, 0.5F, 1, 0.5F, 1, 0.625F
+    };
+    assert(envelope(32) == expected);
+    assert(envelope(5) == expected);
+    assert(envelope(1) == expected);
+}
+
+void test_depth()
+{
+    for (auto shape : {ModulationShape::ratio, ModulationShape::attenuation,
+                      ModulationShape::bipolar}) {
+        Graph g;
+        auto input = g.add_audio_input("LFO", 1);
+        auto output = g.add_audio_output("Depth", 1);
+        auto control = g.add_event_input("Control");
+        auto& node = g.add_node<ModulationDepthNode>(shape, 0.25, 0.5);
+        g.connect(input, node, AudioInputIndex{0});
+        g.connect(node, AudioOutputIndex{0}, output);
+        g.connect(control, node, EventInputIndex{0});
+        Engine engine(std::move(g).compile({1000, 8, 8}));
+        const auto a = engine.audio_input_buffer(input);
+        const auto o = engine.audio_output_buffer(output);
+        for (FrameCount i = 0; i < 5; ++i) a(0, i) = -1;
+        push(engine.event_input_buffer(control),
+             ParameterEvent::make(1, ModulationDepthNode::depth_id, 0.5));
+        push(engine.event_input_buffer(control),
+             ParameterEvent::make(2, ModulationDepthNode::depth_id, 1));
+        push(engine.event_input_buffer(control),
+             ParameterEvent::make(3, ModulationDepthNode::depth_id, 0));
+        engine.process(5);
+        const auto expected = [&](double d) {
+            return shape == ModulationShape::ratio ? 1-d :
+                shape == ModulationShape::attenuation ? 1-2*d : -d;
+        };
+        assert(o(0, 0) == expected(0.25) && o(0, 1) == expected(0.5));
+        assert(o(0, 2) == expected(0.5) && o(0, 3) == expected(0));
+        assert(o(0, 4) == expected(0));
+        engine.clear_event_inputs();
+        engine.reset();
+        engine.process(1);
+        assert(o(0, 0) == expected(0.25));
+    }
+}
+
+// Real example graph, updates while idle, held, releasing and stolen.
+std::vector<Sample> synth(FrameCount block, bool change)
+{
+    Graph g;
+    auto midi = g.add_event_input("MIDI");
+    auto control = g.add_event_input("Patch");
+    auto output = g.add_audio_output("Stereo", 2);
+    auto& poly = examples::connect_polyphonic_voice(g, midi, output, 2, 0,
+        0.1, {0.002, 0.003, 0.7, 0.005}, Waveform::saw, SvfSpec{},
+        examples::Modulation::all, 2, control);
+    Engine engine(std::move(g).compile({8000, 64, 16}));
+    const std::vector<event::Event> notes{
+        MidiEvent::make(10, 0x90, 60, 127),
+        MidiEvent::make(20, 0x90, 64, 127),
+        MidiEvent::make(60, 0x80, 60, 0),
+        MidiEvent::make(75, 0x90, 67, 127),
+        MidiEvent::make(120, 0x80, 64, 0),
+        MidiEvent::make(130, 0x80, 67, 0)
+    };
+    const std::vector<event::Event> patch{
+        ParameterEvent::make(0, examples::attack_id, 0.004),
+        ParameterEvent::make(25, examples::vibrato_depth_id, 0.1),
+        ParameterEvent::make(40, examples::sustain_id, 0.3),
+        ParameterEvent::make(65, examples::tremolo_depth_id, 0.1),
+        ParameterEvent::make(75, examples::wah_depth_id, 100),
+        ParameterEvent::make(100, examples::release_id, 0.002)
+    };
+    std::vector<Sample> samples;
+    const auto out = engine.audio_output_buffer(output);
+    for (FrameCount pos = 0; pos < 192;) {
+        const auto n = std::min(block, 192-pos);
+        engine.clear_event_inputs();
+        const auto fill = [&](GraphEventInputId id, const auto& score) {
+            for (const auto& e : score) {
+                if (e.frame_offset() >= pos && e.frame_offset() < pos+n) {
+                    push(engine.event_input_buffer(id),
+                         e.with_frame_offset(e.frame_offset()-pos));
+                }
+            }
+        };
+        fill(midi, notes);
+        if (change) fill(control, patch);
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) {
+            assert(std::isfinite(out(0,i)) && out(0,i) == out(1,i));
+            samples.push_back(out(0,i));
+        }
+        pos += n;
+    }
+    assert(poly.allocator().voice(0).phase == VoicePhase::idle);
+    assert(poly.allocator().voice(1).phase == VoicePhase::idle);
+    assert(poly.allocator().stats().steals == 1);
+    assert(samples.back() == 0);
+    return samples;
+}
+
+}  // namespace
+
+int main()
+{
+    test_envelope();
+    test_depth();
+    const auto a = synth(64, true);
+    assert(a == synth(17, true));
+    assert(a == synth(1, true));
+    assert(a != synth(64, false));
+}

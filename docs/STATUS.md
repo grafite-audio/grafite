@@ -1092,6 +1092,31 @@ No test execution claimed for this revision. Next: dynamic ADSR and
 modulation depth controls, anti-click stealing, native control frontend.
 ALSA Sequencer and intermittent MIDI initialization remain deferred.
 
+### Dynamic synthesis parameters (implementation pending validation)
+
+Added AdsrNode event parameters with stage-entry timing semantics,
+ModulationDepthNode with bipolar/ratio/attenuation transforms, and
+shared routing for ADSR and enabled modulation depths. Existing stable
+instrument IDs unchanged; new IDs 30..33 and 40..42. New
+dynamic_synthesis_parameters CTest covers exact envelope samples,
+mid-stage changes, same-offset updates, kill/reset, depth transforms,
+and actual two-voice instrument output across block partitions.
+Updated shared_voice_parameters schema test. Expected 49 macOS /
+54 Linux CTests with examples (Linux also ALSA). The preceding shared
+parameter commit 5672b60 was not explicitly test-confirmed before this
+increment; validate both together. No new execution results claimed.
+
+### Session checkpoint
+
+Stop after validating the combined shared/dynamic parameter increment.
+Next priorities: smoothing contract (scalar control discontinuities,
+not implicit global smoothing), anti-click voice stealing, safe
+control-side state publication and MIDI CC mapping / frontend.
+No reason to parallelize voice rendering based on existing baseline.
+Keep native Linux MIDI and intermittent macOS MIDI initialization
+investigation deferred. Use fail-fast commands and Debug tests; compare
+Release profiling after changes if performance is affected.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

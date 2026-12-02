@@ -160,9 +160,9 @@ void test_example()
         0.1, {}, Waveform::saw, SvfSpec{}, examples::Modulation::all, 2,
         control);
     const auto schema = node.parameter_descriptors(PolyphonicVoiceNode::parameter_input);
-    assert(schema.size() == 6);
+    assert(schema.size() == 13);
     Engine engine(std::move(graph).compile({48000, 64, 16}));
-    assert(engine.graph().parameters().size() == 6);
+    assert(engine.graph().parameters().size() == 13);
     auto events = engine.event_input_buffer(control);
     const auto put = [&](ParameterId id, double value) {
         if (!events.push(ParameterEvent::make(0, id, value))) {
@@ -174,6 +174,13 @@ void test_example()
     put(examples::vibrato_rate_id, 3);
     put(examples::tremolo_rate_id, 5);
     put(examples::wah_rate_id, 1);
+    put(examples::attack_id, 0.02);
+    put(examples::decay_id, 0.2);
+    put(examples::sustain_id, 0.8);
+    put(examples::release_id, 0.3);
+    put(examples::vibrato_depth_id, 0.03);
+    put(examples::tremolo_depth_id, 0.2);
+    put(examples::wah_depth_id, 500);
     auto notes = engine.event_input_buffer(midi);
     const bool ok = notes.push(MidiEvent::make(0, 0x90, 60, 127));
     assert(ok); (void)ok;
@@ -181,6 +188,10 @@ void test_example()
     assert(node.parameter_value(1) == 600 && node.parameter_value(2) == 2);
     assert(node.parameter_value(3) == 3 && node.parameter_value(4) == 5 &&
            node.parameter_value(5) == 1);
+    assert(node.parameter_value(6) == 0.02 && node.parameter_value(7) == 0.2);
+    assert(node.parameter_value(8) == 0.8 && node.parameter_value(9) == 0.3);
+    assert(node.parameter_value(10) == 0.03 && node.parameter_value(11) == 0.2);
+    assert(node.parameter_value(12) == 500);
     const auto audio = engine.audio_output_buffer(out);
     for (FrameCount i = 0; i < 64; ++i) assert(std::isfinite(audio(0, i)));
 }

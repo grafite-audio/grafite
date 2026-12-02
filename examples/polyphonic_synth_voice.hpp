@@ -23,10 +23,13 @@ namespace grafite::examples {
 
 // Stable example-local instrument parameter IDs, scoped to control port.
 inline constexpr ParameterId filter_cutoff_id{10}, filter_q_id{11},
-    vibrato_rate_id{20}, tremolo_rate_id{21}, wah_rate_id{22};
+    vibrato_rate_id{20}, tremolo_rate_id{21}, wah_rate_id{22},
+    attack_id{30}, decay_id{31}, sustain_id{32}, release_id{33},
+    vibrato_depth_id{40}, tremolo_depth_id{41}, wah_depth_id{42};
 
 inline std::vector<dsp::VoiceParameterBus> synthesis_parameter_buses(
-    std::optional<dsp::SvfSpec> filter, Modulation modulation)
+    std::optional<dsp::SvfSpec> filter, Modulation modulation,
+    dsp::AdsrSpec adsr = {})
 {
     std::vector<dsp::VoiceParameterBus> buses;
     if (filter) {
@@ -52,6 +55,35 @@ inline std::vector<dsp::VoiceParameterBus> synthesis_parameter_buses(
     if (modulation == Modulation::wah || modulation == Modulation::all) {
         lfo("Wah", wah_rate_id, "wah_rate", "Wah rate", 2);
     }
+    dsp::VoiceParameterBus envelope{"Envelope", {}};
+    const std::array<ParameterId, 4> ids{attack_id, decay_id, sustain_id, release_id};
+    auto schema = dsp::AdsrNode::descriptors(adsr);
+    for (std::size_t i = 0; i < schema.size(); ++i) {
+        const auto child_id = schema[i].id;
+        schema[i].id = ids[i];
+        envelope.routes.push_back({std::move(schema[i]), child_id});
+    }
+    buses.push_back(std::move(envelope));
+    const auto depth = [&](const char* name, ParameterId id, const char* key,
+                           const char* label, const char* unit,
+                           double maximum, double initial) {
+        buses.push_back({name, {{{id, key, label, unit, 0, maximum, initial},
+                                 dsp::ModulationDepthNode::depth_id}}});
+    };
+    if (modulation == Modulation::vibrato || modulation == Modulation::all ||
+        modulation == Modulation::wheel) {
+        depth("Vibrato depth", vibrato_depth_id, "vibrato_depth",
+              "Vibrato depth", "ratio", 1, 0.02);
+    }
+    if (modulation == Modulation::tremolo || modulation == Modulation::all) {
+        depth("Tremolo depth", tremolo_depth_id, "tremolo_depth",
+              "Tremolo depth", "ratio", 0.5, 0.4);
+    }
+    if (modulation == Modulation::wah || modulation == Modulation::all) {
+        if (!filter) throw std::invalid_argument("Wah requires an active filter");
+        depth("Wah depth", wah_depth_id, "wah_depth", "Wah depth",
+              "Hz", 20000, 0.8 * filter->cutoff);
+    }
     return buses;
 }
 
@@ -65,7 +97,7 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
     Modulation modulation = Modulation::off, double bend_range = 2,
     std::optional<GraphEventInputId> control = std::nullopt)
 {
-    auto buses = synthesis_parameter_buses(filter, modulation);
+    auto buses = synthesis_parameter_buses(filter, modulation, adsr);
     auto& poly = graph.add_node<dsp::PolyphonicVoiceNode>(
         [=](Graph& child, const dsp::VoiceGraphPorts& ports) {
             const auto voice = connect_synthesis_voice(child,
@@ -89,7 +121,11 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
             for (Node* receiver : {static_cast<Node*>(voice.filter),
                                   static_cast<Node*>(voice.vibrato),
                                   static_cast<Node*>(voice.tremolo),
-                                  static_cast<Node*>(voice.wah)}) {
+                                  static_cast<Node*>(voice.wah),
+                                  static_cast<Node*>(&voice.envelope),
+                                  static_cast<Node*>(voice.vibrato_depth),
+                                  static_cast<Node*>(voice.tremolo_depth),
+                                  static_cast<Node*>(voice.wah_depth)}) {
                 if (receiver) {
                     child.connect(ports.parameters.at(index++), *receiver,
                                   EventInputIndex{0});

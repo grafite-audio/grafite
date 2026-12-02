@@ -22,6 +22,7 @@
 #include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/control_math.hpp"
 #include "grafite/dsp/lfo.hpp"
+#include "grafite/dsp/modulation_depth.hpp"
 #include "grafite/dsp/vca.hpp"
 #include "grafite/dsp/oscillator.hpp"
 #include "grafite/dsp/state_variable_filter.hpp"
@@ -39,6 +40,9 @@ struct SynthesisVoice {
     dsp::LfoNode* vibrato = nullptr;
     dsp::LfoNode* tremolo = nullptr;
     dsp::LfoNode* wah = nullptr;
+    dsp::ModulationDepthNode* vibrato_depth = nullptr;
+    dsp::ModulationDepthNode* tremolo_depth = nullptr;
+    dsp::ModulationDepthNode* wah_depth = nullptr;
 };
 
 /// Shared example-local DSP topology. The caller supplies sampled controls
@@ -77,8 +81,9 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     if (vibrato) {
         auto& lfo = graph.add_node<dsp::LfoNode>(5);
         voice.vibrato = &lfo;
-        auto& ratio = graph.add_node<ControlMathNode>(
-            ControlOperation::add, 0.02, 1);
+        auto& ratio = graph.add_node<dsp::ModulationDepthNode>(
+            dsp::ModulationShape::ratio, 0.02, 1);
+        voice.vibrato_depth = &ratio;
         auto& pitch = graph.add_node<ControlMathNode>(ControlOperation::multiply);
         if (modulation == Modulation::wheel) {
             auto& depth = graph.add_node<ControlMathNode>(
@@ -103,8 +108,9 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
         if (wah) {
             auto& lfo = graph.add_node<dsp::LfoNode>(2);
             voice.wah = &lfo;
-            auto& depth = graph.add_node<ControlMathNode>(
-                ControlOperation::add, 0.8 * filter->cutoff, 0);
+            auto& depth = graph.add_node<dsp::ModulationDepthNode>(
+                dsp::ModulationShape::bipolar, 0.8 * filter->cutoff, 20000, "Hz");
+            voice.wah_depth = &depth;
             graph.connect(lfo, AudioOutputIndex{0}, depth, AudioInputIndex{0});
             graph.connect(depth, AudioOutputIndex{0}, svf, AudioInputIndex{1});
         }
@@ -114,8 +120,9 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     if (tremolo) {
         auto& lfo = graph.add_node<dsp::LfoNode>(4);
         voice.tremolo = &lfo;
-        auto& depth = graph.add_node<ControlMathNode>(
-            ControlOperation::add, 0.4, 0.6);
+        auto& depth = graph.add_node<dsp::ModulationDepthNode>(
+            dsp::ModulationShape::attenuation, 0.4, 0.5);
+        voice.tremolo_depth = &depth;
         auto& amplitude = graph.add_node<ControlMathNode>(
             ControlOperation::multiply);
         graph.connect(lfo, AudioOutputIndex{0}, depth, AudioInputIndex{0});

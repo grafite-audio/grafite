@@ -1055,11 +1055,42 @@ not action triggers, because complete bus snapshots may be replayed.
 
 Example stable public IDs: master gain 1, filter cutoff/Q 10/11,
 vibrato/tremolo/wah rates 20/21/22 (only present for enabled components).
-Wah modulation depth in Hz remains based on initial cutoff. ADSR times,
-waveform, filter mode, modulation depths and topology remain setup-only.
+ADSR and modulation depth controls extend this schema in 5.9.14.
+Waveform, filter mode and topology remain setup-only.
 The optional external control bus on connect_polyphonic_voice is
 explicitly exposed via Graph::expose_parameter and can use EventIngress.
 No MIDI CC mapping or live GUI in this increment.
+
+#### 5.9.14 Dynamic envelope and modulation depth (validation pending)
+
+AdsrNode exposes event parameters attack/decay/release in seconds and
+sustain as a unitless level. Stage durations and decay target latch at
+stage entry; an update does not restart or retime a ramp already running.
+The current sustain setting applies immediately in sustain, or when
+entering sustain after decay. This may introduce a level step. Equal
+offset updates precede kill/gate handling and sample rendering. Kill
+resets only envelope state; node reset resets the parameter bank too.
+EnvelopeNode retains its static configuration and original behavior.
+Time descriptors normally span 0..60 s, extended if an existing
+constructor default exceeds 60 s; prepare validates representability
+over the declared range. No smoothing.
+
+ModulationDepthNode is an independent scalar-controlled mono transform:
+bipolar d*x, ratio 1+d*x, attenuation 1-d+d*x, for clamped bipolar x.
+Depth zero gives zero modulation (unity for ratio/attenuation).
+Vibrato depth 0..1 ratio (default .02), tremolo depth 0..0.5 ratio
+(default .4, output range .2..1), wah depth 0..20000 Hz
+(default .8*initial cutoff). Wah depth is absolute Hz and does not
+implicitly track later changes of cutoff. Existing example modulation
+topology is retained; the affine transforms are replaced by this node.
+LFO phase and filter state are not reset by parameter events.
+
+Instrument IDs 30/31/32/33 map to ADSR attack/decay/sustain/release;
+40/41/42 map to vibrato/tremolo/wah depth where enabled. Full example
+schema now exposes 13 controls including master, cutoff/Q and LFO rates.
+Shared patch replay is idempotent and does not retrigger envelopes.
+No new backend, GUI or MIDI CC mapping. Waveform and filter mode are
+still setup-only. See STATUS.md for checkpoint and validation scope.
 
 ## 6. Platform and application architecture
 

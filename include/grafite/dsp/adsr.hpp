@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "grafite/control/parameter_bank.hpp"
 #include "grafite/core/node.hpp"
 
 namespace grafite::dsp {
@@ -54,6 +55,7 @@ public:
         attack_ = samples(spec_.attack, spec.sample_rate);
         decay_ = samples(spec_.decay, spec.sample_rate);
         release_ = samples(spec_.release, spec.sample_rate);
+        rate_ = spec.sample_rate;
         reset();
     }
 
@@ -65,6 +67,23 @@ public:
         gate_ = false;
     }
 
+private:
+    friend class AdsrNode;
+
+    /// Set future stage settings without resetting or retiming an active ramp.
+    /// The caller validates representable durations at prepare().
+    void configure(AdsrSpec spec) noexcept
+    {
+        spec_ = spec;
+        attack_ = static_cast<std::uint64_t>(std::round(
+            static_cast<long double>(spec.attack) * rate_));
+        decay_ = static_cast<std::uint64_t>(std::round(
+            static_cast<long double>(spec.decay) * rate_));
+        release_ = static_cast<std::uint64_t>(std::round(
+            static_cast<long double>(spec.release) * rate_));
+    }
+
+public:
     /// True after the final release sample, even before the next advance.
     /// Zero sustain with a positive gate is not idle.
     [[nodiscard]] bool idle() const noexcept
@@ -128,6 +147,10 @@ private:
                 break;
             case Stage::decay:
                 stage_ = Stage::sustain;
+                level_ = spec_.sustain;
+                return;
+            case Stage::sustain:
+                level_ = spec_.sustain;
                 return;
             case Stage::release:
                 stage_ = Stage::idle;
@@ -140,7 +163,8 @@ private:
         level_ = remaining_ ? std::clamp(level_ + step_, 0.0, 1.0) : target_;
     }
 
-    const AdsrSpec spec_;
+    AdsrSpec spec_;
+    double rate_ = 48000;
     std::uint64_t attack_ = 0, decay_ = 0, release_ = 0, remaining_ = 0;
     Stage stage_ = Stage::idle;
     double level_ = 0, target_ = 0, step_ = 0;
@@ -153,19 +177,69 @@ private:
 /// If gate is on at the same sample, attack starts from zero.
 /// Output 1 is mono completion (1 = idle, 0 = busy), after processing
 /// the current sample. Existing output 0 is unchanged.
-/// Same stage, duration and retrigger semantics as EnvelopeNode.
+/// Event input 0: attack/decay/release in seconds, sustain as a ratio.
+/// Durations and decay target latch on stage entry; sustain uses the
+/// current setting once in sustain. Kill resets state, not parameters.
+/// Explicit node reset restores defaults. No smoothing or ramp retiming.
 class AdsrNode final : public Node {
 public:
-    explicit AdsrNode(AdsrSpec spec = {}) : state_(spec)
+    static constexpr ParameterId attack_id{1}, decay_id{2},
+        sustain_id{3}, release_id{4};
+
+    explicit AdsrNode(AdsrSpec spec = {})
+        : state_(spec), parameters_(descriptors(spec))
     {
         (void)add_audio_input(1);
         (void)add_audio_input(1);
         (void)add_audio_output(1);
         (void)add_audio_output(1);
+        (void)add_event_input();
     }
 
-    void prepare(const ProcessSpec& spec) override { state_.prepare(spec); }
-    void reset() noexcept override { state_.reset(); }
+    static std::vector<ParameterDescriptor> descriptors(AdsrSpec spec)
+    {
+        return {
+            {attack_id, "attack", "Attack", "s", 0,
+             std::max(60.0, spec.attack), spec.attack},
+            {decay_id, "decay", "Decay", "s", 0,
+             std::max(60.0, spec.decay), spec.decay},
+            {sustain_id, "sustain", "Sustain", "ratio", 0, 1, spec.sustain},
+            {release_id, "release", "Release", "s", 0,
+             std::max(60.0, spec.release), spec.release}
+        };
+    }
+
+    [[nodiscard]]
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        return index.value == 0 ? parameters_.descriptors()
+            : std::span<const ParameterDescriptor>{};
+    }
+
+    void prepare(const ProcessSpec& spec) override
+    {
+        for (const auto& d : parameters_.descriptors()) {
+            if (d.unit == "s" &&
+                std::round(static_cast<long double>(d.maximum) *
+                           spec.sample_rate) >= std::ldexp(1.0L, 53)) {
+                throw std::invalid_argument("ADSR parameter range too large");
+            }
+        }
+        // Reset before preparing so a previous patch cannot change defaults.
+        parameters_.reset();
+        state_ = AdsrState(current());
+        state_.prepare(spec);
+        prepared_ = true;
+    }
+
+    void reset() noexcept override
+    {
+        parameters_.reset();
+        if (prepared_) state_.configure(current());
+        state_.reset();
+    }
 
     [[nodiscard]]
     bool supports_realtime_reset() const noexcept override { return true; }
@@ -174,7 +248,20 @@ public:
     {
         const auto gate = context.audio_input(AudioInputIndex{0});
         auto output = context.audio_output(AudioOutputIndex{0});
+        const auto events = context.event_input_count()
+            ? context.event_input(EventInputIndex{0})
+            : event::ConstEventBufferView{};
+        std::size_t cursor = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
+            bool changed = false;
+            while (cursor < events.size() && events[cursor].frame_offset() <= i) {
+                if (events[cursor].frame_offset() == i &&
+                    parameters_.apply(events[cursor]) == ParameterUpdate::applied) {
+                    changed = true;
+                }
+                ++cursor;
+            }
+            if (changed && prepared_) state_.configure(current());
             if (context.audio_input_count() > 1) {
                 const auto kill = context.audio_input(AudioInputIndex{1})(0, i);
                 if (std::isfinite(kill) && kill > 0) state_.reset();
@@ -188,7 +275,15 @@ public:
     }
 
 private:
+    [[nodiscard]] AdsrSpec current() const noexcept
+    {
+        return {parameters_.value(0), parameters_.value(1),
+                parameters_.value(2), parameters_.value(3)};
+    }
+
     AdsrState state_;
+    ParameterBank parameters_;
+    bool prepared_ = false;
 };
 
 }  // namespace grafite::dsp

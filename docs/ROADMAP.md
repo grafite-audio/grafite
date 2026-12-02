@@ -134,8 +134,9 @@ example implemented using shared example DSP wiring (validation pending).
 Native listening, final release and profiling validated on macOS;
 offline saturation sweeps show headroom through 128 voices. Retain
 serial execution. Shared polyphonic scalar parameter bank and explicit
-child routing implemented (validation pending). Next: dynamic envelope
-and modulation controls, click mitigation and native frontend/control.
+child routing, dynamic envelope and modulation depth controls
+implemented (combined local validation pending). Next: smoothing,
+click mitigation and native frontend/control.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.
