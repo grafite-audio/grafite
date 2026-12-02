@@ -124,8 +124,9 @@ portable DSP and event contracts. ALSA Sequencer remains planned, not
 cancelled. The first reusable monophonic MIDI-controlled voice and audible native
 example are locally validated. Multiple waveforms are locally validated. A TPT state variable filter
 with event and CV controls is locally validated. Modular ADSR, VCA,
-LFO and control operators are implemented, pending validation. Next:
-advanced MIDI controls, then fixed-allocation polyphony.
+LFO and control operators are locally validated. Advanced MIDI
+controls are implemented, pending validation. Next: fixed-allocation
+polyphony and explicit voice lifecycle.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

@@ -149,6 +149,19 @@ require an active filter. Keep playback gain low:
 ./build/grafite_coremidi_synth 0 20 0.03 1 saw lp 1000 2 --mod=all
 ```
 
+Pitch bend (default +/-2 semitones) and sustain are active in all
+modes. --bend=N sets the range, and --mod=wheel makes CC1 control
+vibrato depth. Options can appear in either order after positional
+arguments. Example:
+
+```sh
+./build/grafite_coremidi_synth 0 30 0.05 1 sine --mod=wheel --bend=12
+```
+
+Hold a note, move bend and wheel, and test pedal-down note release
+and pedal-up fallback. CC120/121/123 can be tested using a controller
+that emits them; portable tests do not require hardware.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

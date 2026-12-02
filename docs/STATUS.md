@@ -952,7 +952,7 @@ Developer confirmed tests and physical listening succeeded on macOS
 for deff91be. Detailed counters and CI not independently verified.
 No changes to MIDI backend; ALSA still deferred.
 
-### Modular modulation (implemented; validation pending)
+### Modular modulation (locally and acoustically validated, 2026-12-02)
 
 Extract shared ADSR state into adsr.hpp, preserving EnvelopeNode
 and its valid-input behavior. New AdsrNode emits mono envelope;
@@ -965,9 +965,28 @@ velocity product and VCA even without modulation. Optional final
 --mod=vibrato|tremolo|wah|all (off default); wah/all require filter.
 New modulation CTest covers legacy equivalence, CV math, invalid
 gain, LFO rate events, reset and real voice graph across block
-partitions. Expected 42 macOS / 47 Linux tests. Compilation,
-CI and native listening pending. No changes to native backends.
-Next: MIDI pitch bend, sustain and modulation wheel after validation.
+partitions. Expected 42 macOS / 47 Linux tests. Fixed a missing direct
+EnvelopeNode include in the older regression test (571e2f0).
+Developer confirmed all checks and all four audio experiments passed
+on macOS at that commit. CI not independently confirmed.
+
+### Advanced MIDI controls (implemented; validation pending)
+
+Extend MidiNoteController with 14-bit pitch bend (default +/-2
+semitones, construction range 0..24), CC1 wheel, CC64 sustain,
+CC120 All Sound Off, CC121 reset controllers and CC123 All Notes Off.
+Keep first three output indices and append wheel, normalized bend,
+pedal and kill pulse. Distinguish physically pressed and sustain-held
+notes. CC120 resets ADSR through its new optional mono kill input;
+does not reset upstream oscillator or filter state. Same-sample
+events retain arrival order, final gate plus kill pulse determines
+attack from zero. Example --mod=wheel maps CC1 to vibrato depth;
+--bend=N sets range. Other modulation presets remain unchanged.
+New midi_controls CTest covers channel isolation, pedal, bend,
+reset, kill, sample order and wheel-controlled native voice graph
+offline across partitions. Expected 43 macOS / 48 Linux CTests.
+Build, CI and hardware listening pending. Next: fixed-capacity
+polyphony, voice lifecycle and allocation policy.
 
 ## Known technical debt (not immediate blockers)
 

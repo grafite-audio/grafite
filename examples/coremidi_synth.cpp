@@ -121,7 +121,8 @@ examples::Modulation parse_modulation(const std::string& value)
     if (value == "tremolo") return Modulation::tremolo;
     if (value == "wah") return Modulation::wah;
     if (value == "all") return Modulation::all;
-    throw std::invalid_argument("Modulation: off, vibrato, tremolo, wah or all");
+    if (value == "wheel") return Modulation::wheel;
+    throw std::invalid_argument("Modulation: off, vibrato, tremolo, wah, all or wheel");
 }
 
 }  // namespace
@@ -137,12 +138,24 @@ try {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES]\n";
         return 0;
     }
     std::string mod_name = "off";
-    if (argc > 1 && std::string(argv[argc - 1]).starts_with("--mod=")) {
-        mod_name = std::string(argv[--argc]).substr(6);
+    double bend_range = 2;
+    bool mod_seen = false, bend_seen = false;
+    while (argc > 1) {
+        const std::string arg(argv[argc - 1]);
+        if (arg.starts_with("--mod=") && !mod_seen) {
+            mod_name = arg.substr(6);
+            mod_seen = true;
+        } else if (arg.starts_with("--bend=") && !bend_seen) {
+            bend_range = real(arg.c_str() + 7);
+            bend_seen = true;
+        } else {
+            break;
+        }
+        --argc;
     }
     const auto modulation = parse_modulation(mod_name);
     if (argc < 2 || argc > 9) {
@@ -174,7 +187,8 @@ try {
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
     examples::connect_monophonic_voice(graph, in, out,
-        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter, modulation);
+        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter, modulation,
+        bend_range);
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -213,7 +227,8 @@ try {
     std::cout << "Playing " << available[index].name << ", channel "
               << channel << ", waveform " << shape << ", filter " << filter_name;
     if (filter) std::cout << " " << filter->cutoff << " Hz Q=" << filter->q;
-    std::cout << ", modulation " << mod_name << ", gain " << gain << ", " << seconds
+    std::cout << ", modulation " << mod_name << ", bend range " << bend_range
+              << " st, gain " << gain << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
     midi.stop();

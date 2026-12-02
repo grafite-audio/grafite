@@ -141,11 +141,14 @@ private:
 
 
 /// Mono gate input and mono envelope output in [0,1].
+/// Optional second mono input: positive finite kill resets before gate.
+/// If gate is on at the same sample, attack starts from zero.
 /// Same stage, duration and retrigger semantics as EnvelopeNode.
 class AdsrNode final : public Node {
 public:
     explicit AdsrNode(AdsrSpec spec = {}) : state_(spec)
     {
+        (void)add_audio_input(1);
         (void)add_audio_input(1);
         (void)add_audio_output(1);
     }
@@ -158,6 +161,10 @@ public:
         const auto gate = context.audio_input(AudioInputIndex{0});
         auto output = context.audio_output(AudioOutputIndex{0});
         for (FrameCount i = 0; i < context.frames(); ++i) {
+            if (context.audio_input_count() > 1) {
+                const auto kill = context.audio_input(AudioInputIndex{1})(0, i);
+                if (std::isfinite(kill) && kill > 0) state_.reset();
+            }
             output(0, i) = state_.next(gate(0, i));
         }
     }

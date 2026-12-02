@@ -876,7 +876,7 @@ event modulation tested in portable graphs. Existing synth without
 filter is unchanged. Future modular LFO/envelope sources may connect
 directly to these sampled modulation ports.
 
-#### 5.9.8 Modular modulation (pending validation)
+#### 5.9.8 Modular modulation (locally validated on macOS)
 
 AdsrState provides the same sample-domain stage machine to AdsrNode
 and the existing EnvelopeNode wrapper. AdsrNode emits mono [0,1]
@@ -901,6 +901,34 @@ wah 2 Hz, cutoff additive +/- 0.8*base cutoff (filter required);
 all combines these. They are demonstration configurations, not
 instrument or preset APIs. No dynamic routing, MIDI wheel,
 LFO sync or tempo, or modulation smoothing in this increment.
+
+#### 5.9.9 Advanced monophonic MIDI controls (pending validation)
+
+Extends 5.9.5 note semantics: ordered set of eligible notes (pressed
+or retained by sustain), with separate fixed pressed flags. Last
+eligible note wins; pedal-up removes unpressed notes and restores
+priority among pressed notes. CC123 releases physical keys respecting
+pedal; CC120 clears all notes and emits a one-sample kill pulse.
+CC121 restores supported controllers (bend center, wheel zero, pedal
+up), leaving pressed notes intact. Bend LSB/MSB assembled to 14 bits,
+center 8192; map each half to [-1,1] including endpoints and multiply
+pitch by 2^(range*bend/12). Default range two semitones, setup 0..24.
+Bend affects release tails; no smoothing or RPN support.
+
+First three mono outputs retain indices 0 frequency (now bent),
+1 gate, 2 velocity; append 3 CC1 [0,1], 4 bend [-1,1], 5 pedal
+0/1, 6 kill 0/1. Apply events in order before emitting samples.
+AdsrNode adds optional zero-default kill input 1: reset envelope
+before processing gate at that sample. CC120 with no new note
+silences immediately via the example VCA; a later same-sample note
+attacks from zero. This does not reset oscillator/filter history
+or all other graph state. Existing EnvelopeNode unchanged. Clients
+must route kill to ADSR for reset semantics.
+
+Example --mod=wheel uses LFO * CC1 before the existing vibrato
+ratio transform; other presets retain fixed depth. --bend=N sets
+range. No generic MIDI learn, channel merging, MPE, aftertouch,
+dynamic routing, polyphony or hardware panic UI yet.
 
 ## 6. Platform and application architecture
 

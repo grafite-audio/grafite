@@ -30,19 +30,20 @@
 
 namespace grafite::examples {
 
-enum class Modulation { off, vibrato, tremolo, wah, all };
+enum class Modulation { off, vibrato, tremolo, wah, all, wheel };
 
 /// Application wiring, not a mandatory core instrument abstraction.
 inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     GraphAudioOutputId output, unsigned channel = 0, double gain = 0.1,
     dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
     std::optional<dsp::SvfSpec> filter = std::nullopt,
-    Modulation modulation = Modulation::off)
+    Modulation modulation = Modulation::off, double bend_range = 2)
 {
     using dsp::ControlMathNode;
     using dsp::ControlOperation;
     const bool vibrato = modulation == Modulation::vibrato ||
-                         modulation == Modulation::all;
+                         modulation == Modulation::all ||
+                         modulation == Modulation::wheel;
     const bool tremolo = modulation == Modulation::tremolo ||
                          modulation == Modulation::all;
     const bool wah = modulation == Modulation::wah ||
@@ -50,7 +51,7 @@ inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     if (wah && !filter) {
         throw std::invalid_argument("Wah requires an active filter");
     }
-    auto& notes = graph.add_node<dsp::MidiNoteController>(channel);
+    auto& notes = graph.add_node<dsp::MidiNoteController>(channel, bend_range);
     auto& oscillator = graph.add_node<dsp::OscillatorNode>(2, waveform);
     auto& envelope = graph.add_node<dsp::AdsrNode>(adsr);
     auto& velocity = graph.add_node<ControlMathNode>(ControlOperation::multiply);
@@ -58,6 +59,7 @@ inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     auto& level = graph.add_node<dsp::GainNode>(2, gain);
     graph.connect(midi, notes, EventInputIndex{0});
     graph.connect(notes, AudioOutputIndex{1}, envelope, AudioInputIndex{0});
+    graph.connect(notes, AudioOutputIndex{6}, envelope, AudioInputIndex{1});
     graph.connect(envelope, AudioOutputIndex{0}, velocity, AudioInputIndex{0});
     graph.connect(notes, AudioOutputIndex{2}, velocity, AudioInputIndex{1});
 
@@ -66,7 +68,15 @@ inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
         auto& ratio = graph.add_node<ControlMathNode>(
             ControlOperation::add, 0.02, 1);
         auto& pitch = graph.add_node<ControlMathNode>(ControlOperation::multiply);
-        graph.connect(lfo, AudioOutputIndex{0}, ratio, AudioInputIndex{0});
+        if (modulation == Modulation::wheel) {
+            auto& depth = graph.add_node<ControlMathNode>(
+                ControlOperation::multiply);
+            graph.connect(lfo, AudioOutputIndex{0}, depth, AudioInputIndex{0});
+            graph.connect(notes, AudioOutputIndex{3}, depth, AudioInputIndex{1});
+            graph.connect(depth, AudioOutputIndex{0}, ratio, AudioInputIndex{0});
+        } else {
+            graph.connect(lfo, AudioOutputIndex{0}, ratio, AudioInputIndex{0});
+        }
         graph.connect(notes, AudioOutputIndex{0}, pitch, AudioInputIndex{0});
         graph.connect(ratio, AudioOutputIndex{0}, pitch, AudioInputIndex{1});
         graph.connect(pitch, AudioOutputIndex{0}, oscillator, AudioInputIndex{0});

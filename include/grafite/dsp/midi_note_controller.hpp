@@ -27,22 +27,28 @@
 
 namespace grafite::dsp {
 
-/// Monophonic MIDI 1.0 note controller for one channel (0..15).
-/// Three mono sampled-control outputs: Hz, gate (0/1), velocity (0..1).
-/// Last held note wins; overlapping notes are legato. Duplicate note-on
-/// refreshes priority rather than adding another held instance.
-/// Note-on velocity zero is note-off. CC123 clears all held notes.
-/// Pitch and velocity are retained after final release for the tail.
-/// No sustain pedal, pitch bend, channel merging or voice allocation.
+/// Monophonic MIDI 1.0 controller for one channel (0..15).
+/// Mono sampled outputs, in index order: bent frequency (Hz), gate,
+/// velocity, modulation wheel [0,1], bend [-1,1], sustain (0/1),
+/// all-sound-off pulse (0/1). First three indices remain compatible.
+/// Last eligible note wins; overlapping notes are legato. Duplicate
+/// note-on refreshes priority. Note-on velocity zero is note-off.
+/// Sustain retains released notes until pedal-up. CC123 releases keys
+/// respecting sustain; CC120 clears all notes and emits a kill pulse.
+/// CC121 centers bend, clears wheel and releases sustain-held notes.
+/// Retain pitch/velocity after normal final release for the ADSR tail.
+/// Bend range is fixed at construction, in semitones.
 class MidiNoteController final : public Node {
 public:
-    explicit MidiNoteController(unsigned channel = 0) : channel_(channel)
+    explicit MidiNoteController(unsigned channel = 0, double bend_range = 2)
+        : channel_(channel), bend_range_(bend_range)
     {
-        if (channel > 15) {
-            throw std::invalid_argument("Invalid MIDI channel");
+        if (channel > 15 || !std::isfinite(bend_range) ||
+            bend_range < 0 || bend_range > 24) {
+            throw std::invalid_argument("Invalid MIDI controller configuration");
         }
         (void)add_event_input();
-        for (unsigned i = 0; i < 3; ++i) {
+        for (unsigned i = 0; i < 7; ++i) {
             (void)add_audio_output(1);
         }
         for (std::size_t n = 0; n < frequency_.size(); ++n) {
@@ -56,8 +62,11 @@ public:
     void reset() noexcept override
     {
         held_ = 0;
+        pressed_.fill(false);
         pitch_ = frequency_[69];
-        velocity_ = 0;
+        velocity_ = wheel_ = bend_ = 0;
+        bend_ratio_ = 1;
+        sustain_ = kill_ = false;
     }
 
     void process(const ProcessContext& context) noexcept override
@@ -66,8 +75,13 @@ public:
         auto pitch = context.audio_output(AudioOutputIndex{0});
         auto gate = context.audio_output(AudioOutputIndex{1});
         auto velocity = context.audio_output(AudioOutputIndex{2});
+        auto wheel = context.audio_output(AudioOutputIndex{3});
+        auto bend = context.audio_output(AudioOutputIndex{4});
+        auto sustain = context.audio_output(AudioOutputIndex{5});
+        auto kill = context.audio_output(AudioOutputIndex{6});
         std::size_t cursor = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
+            kill_ = false;
             while (cursor < events.size() &&
                    events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
@@ -75,9 +89,13 @@ public:
                 }
                 ++cursor;
             }
-            pitch(0, i) = pitch_;
+            pitch(0, i) = static_cast<Sample>(pitch_ * bend_ratio_);
             gate(0, i) = held_ ? 1.0F : 0.0F;
             velocity(0, i) = velocity_;
+            wheel(0, i) = wheel_;
+            bend(0, i) = bend_;
+            sustain(0, i) = sustain_ ? 1.0F : 0.0F;
+            kill(0, i) = kill_ ? 1.0F : 0.0F;
         }
     }
 
@@ -95,12 +113,59 @@ private:
         }
     }
 
+    void release_unpressed() noexcept
+    {
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < held_; ++i) {
+            if (pressed_[order_[i]]) {
+                order_[kept++] = order_[i];
+            }
+        }
+        held_ = kept;
+    }
+
+    void set_bend(unsigned value) noexcept
+    {
+        const int centered = static_cast<int>(value) - 8192;
+        bend_ = static_cast<Sample>(
+            centered / (centered < 0 ? 8192.0 : 8191.0));
+        bend_ratio_ = std::exp2(bend_range_ * bend_ / 12.0);
+    }
+
+    void control(std::uint8_t cc, std::uint8_t value) noexcept
+    {
+        switch (cc) {
+        case 1:
+            wheel_ = static_cast<Sample>(value) / 127.0F;
+            break;
+        case 64:
+            sustain_ = value >= 64;
+            if (!sustain_) release_unpressed();
+            break;
+        case 120:
+            held_ = 0;
+            pressed_.fill(false);
+            velocity_ = 0;
+            kill_ = true;
+            break;
+        case 121:
+            wheel_ = 0;
+            set_bend(8192);
+            sustain_ = false;
+            release_unpressed();
+            break;
+        case 123:
+            pressed_.fill(false);
+            if (!sustain_) held_ = 0;
+            break;
+        default: break;
+        }
+    }
+
     void apply(const event::Event& e) noexcept
     {
         using event::MidiEvent;
-        if (MidiEvent::size(e) != 3) {
-            return;
-        }
+        if (MidiEvent::size(e) != 3) return;
         const auto status = MidiEvent::byte(e, 0);
         const auto note = MidiEvent::byte(e, 1);
         const auto value = MidiEvent::byte(e, 2);
@@ -108,14 +173,19 @@ private:
             return;
         }
         const auto kind = status & 0xf0;
-        if (kind == 0xb0 && note == 123) {
-            held_ = 0;
+        if (kind == 0xb0) {
+            control(note, value);
+        } else if (kind == 0xe0) {
+            set_bend(static_cast<unsigned>(note) |
+                     (static_cast<unsigned>(value) << 7));
         } else if (kind == 0x90 && value != 0) {
             remove(note);
             order_[held_++] = note; // At most 128 distinct notes.
+            pressed_[note] = true;
             velocities_[note] = value;
         } else if (kind == 0x80 || kind == 0x90) {
-            remove(note);
+            pressed_[note] = false;
+            if (!sustain_) remove(note);
         } else {
             return;
         }
@@ -127,12 +197,15 @@ private:
     }
 
     const unsigned channel_;
+    const double bend_range_;
     std::array<Sample, 128> frequency_{};
     std::array<std::uint8_t, 128> order_{};
     std::array<std::uint8_t, 128> velocities_{};
+    std::array<bool, 128> pressed_{};
     std::size_t held_ = 0;
-    Sample pitch_ = 440;
-    Sample velocity_ = 0;
+    Sample pitch_ = 440, velocity_ = 0, wheel_ = 0, bend_ = 0;
+    double bend_ratio_ = 1;
+    bool sustain_ = false, kill_ = false;
 };
 
 }  // namespace grafite::dsp
