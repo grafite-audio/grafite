@@ -835,7 +835,7 @@ integration experiment, not a calibrated latency measurement or a full
 instrument API. Physical latency, lost-note recovery, shutdown while a
 note is held, smoothing and broader musical controls remain open.
 
-#### 5.9.6 Multi-waveform oscillator (pending validation)
+#### 5.9.6 Multi-waveform oscillator (locally validated on macOS)
 
 OscillatorNode preserves its original sine default and mono frequency
 input. An immutable setup waveform selects sine, triangle, rising saw
@@ -851,6 +851,30 @@ switching during playback, pulse width, oversampling and oscillator
 sync are separate features. Example startup timing is control-thread
 wall duration for individual initialization stages, not physical
 MIDI-to-audio latency.
+
+#### 5.9.7 TPT state variable filter (pending validation)
+
+StateVariableFilterNode uses two trapezoidal integrator states per
+audio channel with shared coefficients. Setup selects lowpass,
+highpass, bandpass or notch; no mode switching. Audio port 0 is the
+multichannel signal; mono ports 1 and 2 add cutoff (Hz) and Q to
+the scalar parameters on event input 0. Unconnected CV ports resolve
+to silence. Parameter IDs cutoff=1 and q=2, with base range 5..20000 Hz
+and 0.1..10. Effective cutoff clamped to min(20000, 0.45*sample_rate)
+and Q clamped to the base range. Nonfinite modulation treated as zero;
+nonfinite input resets only the affected channel and yields zero.
+Apply events before each sample; update coefficients only on a change
+without resetting integrator state. No allocation, clipping, smoothing,
+nonlinear saturation or gain compensation. Bandpass is unnormalized
+(gain Q at cutoff); other modes may also exhibit resonant amplification.
+A finite output guard handles pathological values, not a limiter.
+Extreme time-varying controls are not certified stable for all inputs.
+
+Example optionally inserts filter between oscillator and envelope.
+Filter controls remain static in the native example; CV and parameter
+event modulation tested in portable graphs. Existing synth without
+filter is unchanged. Future modular LFO/envelope sources may connect
+directly to these sampled modulation ports.
 
 ## 6. Platform and application architecture
 

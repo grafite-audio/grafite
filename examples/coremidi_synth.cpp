@@ -93,6 +93,26 @@ dsp::Waveform parse_waveform(const std::string& value)
     throw std::invalid_argument("Waveform must be sine, triangle, saw or square");
 }
 
+double real(const char* value)
+{
+    std::size_t end = 0;
+    const std::string text(value);
+    const auto n = std::stod(text, &end);
+    if (end != text.size() || !std::isfinite(n)) {
+        throw std::invalid_argument("Invalid numeric argument");
+    }
+    return n;
+}
+
+dsp::FilterMode parse_filter(const std::string& value)
+{
+    if (value == "lp") return dsp::FilterMode::lowpass;
+    if (value == "hp") return dsp::FilterMode::highpass;
+    if (value == "bp") return dsp::FilterMode::bandpass;
+    if (value == "notch") return dsp::FilterMode::notch;
+    throw std::invalid_argument("Filter must be lp, hp, bp or notch");
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -106,10 +126,10 @@ try {
             std::cout << i << ": " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM]]]]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]]\n";
         return 0;
     }
-    if (argc > 6) {
+    if (argc > 9) {
         throw std::invalid_argument("Too many arguments");
     }
     const auto index = integer(argv[1]);
@@ -118,6 +138,15 @@ try {
     const auto channel = argc > 4 ? integer(argv[4]) : 1;
     const std::string shape = argc > 5 ? argv[5] : "sine";
     const auto waveform = parse_waveform(shape);
+    const std::string filter_name = argc > 6 ? argv[6] : "off";
+    std::optional<dsp::SvfSpec> filter;
+    if (filter_name != "off") {
+        filter = dsp::SvfSpec{parse_filter(filter_name),
+            argc > 7 ? real(argv[7]) : 1000.0,
+            argc > 8 ? real(argv[8]) : 0.7071067811865476};
+    } else if (argc > 7) {
+        throw std::invalid_argument("Cutoff/Q require an active filter");
+    }
     if (index >= available.size() || !seconds || seconds > 3600 ||
         !channel || channel > 16) {
         throw std::invalid_argument("Invalid source, duration or MIDI channel");
@@ -129,7 +158,7 @@ try {
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
     examples::connect_monophonic_voice(graph, in, out,
-        static_cast<unsigned>(channel - 1), gain, {}, waveform);
+        static_cast<unsigned>(channel - 1), gain, {}, waveform, filter);
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -166,7 +195,9 @@ try {
               << " midi_connect=" << ms(clock_ready, midi_ready)
               << " total=" << ms(started, midi_ready) << '\n';
     std::cout << "Playing " << available[index].name << ", channel "
-              << channel << ", waveform " << shape << ", gain " << gain << ", " << seconds
+              << channel << ", waveform " << shape << ", filter " << filter_name;
+    if (filter) std::cout << " " << filter->cutoff << " Hz Q=" << filter->q;
+    std::cout << ", gain " << gain << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     std::this_thread::sleep_for(std::chrono::seconds(seconds));
     midi.stop();

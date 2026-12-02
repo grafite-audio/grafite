@@ -909,7 +909,7 @@ are outside supported short-message delivery; exact origin unverified.
 Occasional slow startup reported, without timing measurement. No
 calibrated latency claim or independent CI confirmation.
 
-### Multiple oscillator waveforms (implemented; validation pending)
+### Multiple oscillator waveforms (locally and acoustically validated, 2026-12-02)
 
 Extend OscillatorNode with setup-selected sine (default), triangle,
 saw and square. Preserve the frequency input and phase convention;
@@ -921,7 +921,12 @@ energy at one coherent 7 kHz test tone. Expected 40 macOS / 45 Linux
 CTest tests with ALSA and examples. Native synth accepts optional
 fifth argument waveform; defaults unchanged. Startup timing reports
 source enumeration, graph setup, audio init/start, clock wait and
-MIDI connection separately. Native compile/listening and CI pending.
+MIDI connection separately. Developer confirmed all tests passed and
+all four waveforms sounded good on macOS at commit 2581de42. MIDI source
+was enumerated during an intermittent lack of events; input resumed
+on later launches without a code change. System origin suspected but
+not established; no failed-run counters or timing values supplied.
+CI not independently confirmed.
 
 Review of klunk386/synth8 (AGPL-3.0) informed future modular modulation
 and voice composition goals only. No source transferred. Prefer
@@ -929,6 +934,23 @@ explicit graph CV routing, reusable envelope generators and VCAs,
 fixed voice allocation, and stable gain staging over callback locks,
 dynamic voice deletion and active-count normalization. Filters, LFO,
 generic modulation and polyphony follow after validation.
+
+### TPT state variable filter (implemented; validation pending)
+
+New StateVariableFilterNode with setup-selected LP/HP/BP/notch,
+independent per-channel integrator state, scalar base cutoff/Q via
+ParameterBank and additive sampled modulation (Hz and Q). Effective
+cutoff and Q clamped, coefficients cached between changes, no
+reinitialization on parameter change or process allocation. See
+ARCHITECTURE.md 5.9.7. New state_variable_filter CTest checks steady
+sine response, resonance, stereo isolation, reset, invalid controls
+and block-independent equivalence of sample events and CV.
+Expected 41 macOS / 46 Linux CTests. Existing synth defaults to bypass;
+optional arguments FILTER CUTOFF_HZ Q insert filter before ADSR.
+Use low gain, particularly for resonance, as Q can increase peak.
+Compilation, CI and physical listening pending. No changes to MIDI
+backend. Next after validation: modular envelope, VCA, LFO and CV
+routing; ALSA still deferred.
 
 ## Known technical debt (not immediate blockers)
 

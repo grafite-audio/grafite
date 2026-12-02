@@ -125,6 +125,19 @@ square. Example:
 Compare all four waveforms, including upper notes. Inspect startup_ms
 for initialization delays; these are not MIDI-to-audio latency.
 
+The optional filter arguments are mode (off, lp, hp, bp, notch),
+cutoff in Hz and Q. Existing commands omit these and bypass filtering.
+Use low gain, especially for high Q (resonant amplification):
+
+```sh
+./build/grafite_coremidi_synth 0 20 0.05 1 saw lp 1000 0.707
+./build/grafite_coremidi_synth 0 20 0.03 1 saw lp 1000 4
+./build/grafite_coremidi_synth 0 20 0.05 1 saw hp 2000 0.707
+```
+
+Check finite output, no MIDI/audio losses, audible spectral changes.
+Filtered peak is not guaranteed below the configured output gain.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:

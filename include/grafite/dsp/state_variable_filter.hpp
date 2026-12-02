@@ -1,0 +1,193 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#ifndef GRAFITE_DSP_STATE_VARIABLE_FILTER_HPP
+#define GRAFITE_DSP_STATE_VARIABLE_FILTER_HPP
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/control/parameter_bank.hpp"
+#include "grafite/core/node.hpp"
+
+namespace grafite::dsp {
+
+enum class FilterMode { lowpass, highpass, bandpass, notch };
+
+struct SvfSpec {
+    FilterMode mode = FilterMode::lowpass;
+    double cutoff = 1000;
+    double q = 0.7071067811865476;
+};
+
+/// Multichannel topology-preserving-transform state variable filter.
+/// Audio input 0: signal; inputs 1 and 2: mono additive cutoff (Hz) and
+/// Q modulation. Unconnected modulation ports supply zero in a graph.
+/// Event input 0: base cutoff and Q parameter changes at sample offsets.
+/// Clamp effective cutoff to [5, min(20000, 0.45*sample_rate)] Hz and
+/// Q to [0.1, 10]. Ignore nonfinite modulation; invalid base events
+/// leave the previous base values unchanged. Mode is setup-only.
+/// Bandpass is the unnormalized integrator output (gain Q at cutoff).
+/// No clipping, saturation, automatic gain compensation or smoothing.
+/// Per-channel state is allocated at construction; coefficients are
+/// updated only when effective controls change, with no state reset.
+class StateVariableFilterNode final : public Node {
+public:
+    static constexpr ParameterId cutoff_id{1};
+    static constexpr ParameterId q_id{2};
+
+    explicit StateVariableFilterNode(ChannelCount channels = 1,
+                                     SvfSpec config = {})
+        : mode_(config.mode),
+          parameters_({{cutoff_id, "cutoff", "Cutoff", "Hz", 5, 20000,
+                        config.cutoff},
+                       {q_id, "q", "Q", "ratio", 0.1, 10, config.q}}),
+          states_(channels)
+    {
+        if (!channels) {
+            throw std::invalid_argument("Filter requires an audio channel");
+        }
+        switch (mode_) {
+        case FilterMode::lowpass: case FilterMode::highpass:
+        case FilterMode::bandpass: case FilterMode::notch: break;
+        default: throw std::invalid_argument("Invalid filter mode");
+        }
+        (void)add_audio_input(channels);
+        (void)add_audio_input(1);
+        (void)add_audio_input(1);
+        (void)add_audio_output(channels);
+        (void)add_event_input();
+    }
+
+    [[nodiscard]]
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        return index.value == 0 ? parameters_.descriptors() :
+            std::span<const ParameterDescriptor>{};
+    }
+
+    void prepare(const ProcessSpec& spec) override
+    {
+        if (!std::isfinite(spec.sample_rate) || spec.sample_rate < 20) {
+            throw std::invalid_argument("Invalid SVF sample rate");
+        }
+        rate_ = spec.sample_rate;
+        reset();
+    }
+
+    void reset() noexcept override
+    {
+        parameters_.reset();
+        std::fill(states_.begin(), states_.end(), State{});
+        last_cutoff_ = last_q_ = -1;
+    }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        const auto input = context.audio_input(AudioInputIndex{0});
+        const auto cutoff_cv = context.audio_input(AudioInputIndex{1});
+        const auto q_cv = context.audio_input(AudioInputIndex{2});
+        const auto events = context.event_input(EventInputIndex{0});
+        auto output = context.audio_output(AudioOutputIndex{0});
+        std::size_t cursor = 0;
+        for (FrameCount i = 0; i < context.frames(); ++i) {
+            while (cursor < events.size() &&
+                   events[cursor].frame_offset() <= i) {
+                if (events[cursor].frame_offset() == i) {
+                    (void)parameters_.apply(events[cursor]);
+                }
+                ++cursor;
+            }
+            const double cutoff = std::clamp(
+                parameters_.value(0) + finite_or_zero(cutoff_cv(0, i)),
+                5.0, std::min(20000.0, 0.45 * rate_));
+            const double q = std::clamp(
+                parameters_.value(1) + finite_or_zero(q_cv(0, i)),
+                0.1, 10.0);
+            if (cutoff != last_cutoff_ || q != last_q_) {
+                coefficients(cutoff, q);
+            }
+            for (ChannelCount ch = 0; ch < output.channels(); ++ch) {
+                auto& s = states_[ch];
+                const double x = input(ch, i);
+                if (!std::isfinite(x)) {
+                    s = {};
+                    output(ch, i) = 0;
+                    continue;
+                }
+                const double v3 = x - s.ic2;
+                const double bp = a1_ * s.ic1 + a2_ * v3;
+                const double lp = s.ic2 + a2_ * s.ic1 + a3_ * v3;
+                const double hp = x - k_ * bp - lp;
+                s.ic1 = 2 * bp - s.ic1;
+                s.ic2 = 2 * lp - s.ic2;
+                double y = 0;
+                switch (mode_) {
+                case FilterMode::lowpass: y = lp; break;
+                case FilterMode::highpass: y = hp; break;
+                case FilterMode::bandpass: y = bp; break;
+                case FilterMode::notch: y = lp + hp; break;
+                }
+                if (!std::isfinite(y) || !std::isfinite(s.ic1) ||
+                    !std::isfinite(s.ic2) ||
+                    std::abs(y) > std::numeric_limits<Sample>::max()) {
+                    s = {};
+                    y = 0;
+                }
+                // Suppress subnormal/inaudible state tails per sample.
+                if (std::abs(s.ic1) < 1e-30) s.ic1 = 0;
+                if (std::abs(s.ic2) < 1e-30) s.ic2 = 0;
+                output(ch, i) = static_cast<Sample>(y);
+            }
+        }
+    }
+
+private:
+    struct State { double ic1 = 0, ic2 = 0; };
+
+    static double finite_or_zero(double x) noexcept
+    {
+        return std::isfinite(x) ? x : 0;
+    }
+
+    void coefficients(double cutoff, double q) noexcept
+    {
+        const double g = std::tan(std::numbers::pi_v<double> *
+                                  (cutoff / rate_));
+        k_ = 1 / q;
+        a1_ = 1 / (1 + g * (g + k_));
+        a2_ = g * a1_;
+        a3_ = g * a2_;
+        last_cutoff_ = cutoff;
+        last_q_ = q;
+    }
+
+    const FilterMode mode_;
+    ParameterBank parameters_;
+    std::vector<State> states_;
+    double rate_ = 48000;
+    double last_cutoff_ = -1, last_q_ = -1;
+    double k_ = 0, a1_ = 0, a2_ = 0, a3_ = 0;
+};
+
+}  // namespace grafite::dsp
+
+#endif  // GRAFITE_DSP_STATE_VARIABLE_FILTER_HPP
