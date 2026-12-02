@@ -1,5 +1,6 @@
 # Build directories
 build/
+build-release/
 
 # Local benchmark reports and Python caches
 develop/output/

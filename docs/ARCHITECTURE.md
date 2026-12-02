@@ -981,12 +981,12 @@ block delay. A completion inside a segment is observed by the next
 allocation boundary, and the voice must remain silent meanwhile.
 Mix slots in ascending index order with constant master_gain/capacity;
 no active-count normalization or limiter. Hard stealing can click.
-No general parameter distribution, MPE, global effects, or native
-example changes in this increment. Performance and allocation
+Later increments add the native example, profiling and shared parameter
+distribution (5.9.11–5.9.14). MPE, global effects and allocation
 instrumentation remain pending; full-buffer clearing inside child
 CompiledGraph may be costly for dense events.
 
-#### 5.9.11 Native polyphonic synthesis example (validation pending)
+#### 5.9.11 Native polyphonic synthesis example (locally validated)
 
 The example-local synthesis_voice.hpp shares oscillator, optional TPT
 filter, ADSR, velocity, VCA and modulation wiring between monophonic
@@ -1004,8 +1004,8 @@ even one pooled voice has different note/retrigger semantics from
 legacy monophonic legato). Same CoreMIDI and CoreAudio adapters,
 processing clock, queue, sample rate, block maximum and shutdown
 sequence. After audio stop the example reports idle/active/releasing
-slot counts, not a history of allocations or a timing measurement.
-No backend or portable core changes in this increment.
+slot counts; allocation counters and optional timing were subsequently
+added in 5.9.12. No backend changes in this increment.
 
 #### 5.9.12 Opt-in processing profiling (locally validated)
 
@@ -1025,7 +1025,7 @@ stale/unmatched Note Offs, steals and peaks of active/occupied slots. Counters
 reset with allocator reset, not CC120/123; final state inspected after stop.
 No note allocation policy change.
 
-#### 5.9.13 Shared polyphonic instrument parameters (validation pending)
+#### 5.9.13 Shared polyphonic instrument parameters (locally validated)
 
 PolyphonicVoiceNode exposes a separate parameter event input (index 1,
 MIDI remains index 0). ParameterBank owns the authoritative patch,
@@ -1061,7 +1061,7 @@ The optional external control bus on connect_polyphonic_voice is
 explicitly exposed via Graph::expose_parameter and can use EventIngress.
 No MIDI CC mapping or live GUI in this increment.
 
-#### 5.9.14 Dynamic envelope and modulation depth (validation pending)
+#### 5.9.14 Dynamic envelope and modulation depth (locally validated)
 
 AdsrNode exposes event parameters attack/decay/release in seconds and
 sustain as a unitless level. Stage durations and decay target latch at

@@ -6,7 +6,9 @@ Updated: 2026-12-02.
 
 The canonical repository is https://github.com/grafite-audio/grafite.
 The active development branch is develop. The repository's main branch
-is separate; do not merge, rewrite history or publish releases implicitly.
+is a validated checkpoint; synchronize it only on explicit authorization,
+using fast-forward when possible. Never rewrite history or publish
+releases implicitly. Continue subsequent development on develop.
 The working method is direct GitHub collaboration with local builds and
 hardware tests performed by the developer.
 

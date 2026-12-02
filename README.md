@@ -43,8 +43,10 @@ DSP units and complete processing subsystems can be composed using the same
 graph model.
 
 The engine is designed around a platform-independent C++ processing core,
-with external audio I/O isolated behind dedicated backends. The portable core is tested on Linux and macOS; the first native real-time
-backend is CoreAudio on macOS, with ALSA planned for Linux.
+with external audio I/O isolated behind dedicated backends. The portable
+core is tested on Linux and macOS; experimental native CoreAudio and
+ALSA PCM backends are implemented and hardware-tested in documented
+configurations.
 
 Real-time and offline processing share the same nodes, graphs, buffers, and
 event model. Audio and discrete events are represented as separate streams
@@ -170,9 +172,9 @@ Platform-specific audio I/O is isolated from the processing core. The
 `AudioProcessor` interface decouples offline WAV and native CoreAudio output
 drivers from the `Engine`; `EngineAudioProcessor` adapts the Engine to that
 interface. CoreAudio is the first experimental native real-time backend,
-because hardware validation currently takes place on macOS. ALSA on Linux
-is planned next, followed by other optional backends such as JACK, WASAPI,
-ASIO, PipeWire, or network audio.
+and ALSA PCM on Linux is also implemented. Current synthesis hardware
+validation takes place on macOS. Other optional backends such as JACK,
+WASAPI, ASIO, PipeWire, or network audio remain planned.
 
 The portable core must not require platform-specific audio APIs.
 
@@ -376,7 +378,8 @@ platforms and execution environments can use the same processing graph.
 
 Offline WAV processing and experimental CoreAudio capture and stereo
 output on macOS are implemented, including FIFO buffering, adaptive
-resampling and callback diagnostics. ALSA and JACK are planned.
+resampling and callback diagnostics. Experimental ALSA PCM capture
+and playback are also implemented; JACK remains planned.
 
 ## Composite nodes and subgraphs
 
@@ -497,18 +500,24 @@ listening check passed (see [checkpoint](docs/STATUS.md)).
 Portable composite nodes, event ingress, scalar parameter control, MIDI
 synthesis nodes and fixed-capacity polyphonic instruments are implemented.
 Native CoreMIDI and experimental ALSA PCM paths have been validated on
-hardware in their documented configurations. The polyphonic native example
-is pending local validation. JACK, ALSA Sequencer, Python bindings and GUI
-remain planned.
+hardware in their documented configurations. The native polyphonic
+example and opt-in processing profiling are locally validated on macOS.
+The portable instrument supports 1–128 preallocated voices, shared
+sample-accurate scalar parameters, dynamic ADSR and modulation depths.
+Offline saturation benchmarks through 128 voices have been run on macOS.
+Smoothing, anti-click stealing, live control frontend, JACK, ALSA
+Sequencer, Python bindings and GUI remain planned.
 
 ## Getting started
 
 GRAFITE requires CMake 3.16 or later and a C++20 compiler.
 
 ```sh
-cmake -S . -B build
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug &&
+cmake --build build --parallel &&
+ctest --test-dir build --output-on-failure &&
+python3 -m unittest discover -s develop/tests &&
+echo "ALL CHECKS PASSED"
 ```
 
 ### Offline WAV example
@@ -549,7 +558,22 @@ is not exercised by CI.
 The optional --voices=N selects fixed-capacity polyphony; otherwise
 the original monophonic legato controller is used. See
 [development instructions](docs/DEVELOPMENT.md) for all options and
-validation scope. Use low playback volume.
+validation scope. Add --profile to obtain processing-time statistics.
+Use low playback volume.
+
+### Offline polyphony benchmark
+
+Use an optimized build for performance measurements (Debug for tests):
+
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release &&
+cmake --build build-release --parallel &&
+./build-release/grafite_polyphony_benchmark 1000 512 48000
+```
+
+The benchmark sweeps fixed-capacity pools of 1–128 occupied voices in
+simple and full DSP configurations. Timing compares processor wall time
+to the nominal frame budget, not hardware XRUNs or deadline misses.
 
 ## Build system
 
@@ -560,6 +584,8 @@ tests and examples. Relevant configuration switches are:
 - `GRAFITE_BUILD_EXAMPLES` (default `ON`).
 - `GRAFITE_BUILD_COREAUDIO` (default `ON`, effective only on macOS
   when examples are enabled).
+- `GRAFITE_BUILD_COREMIDI` (default `ON`, macOS only).
+- `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
 
 The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
 runs for pushes to `develop` and pull requests targeting `develop` or
@@ -576,9 +602,9 @@ Development proceeds in small, tested increments on `develop`.
 
 The portable core, offline processing and experimental CoreAudio loopback
 are established, including the connected execution-domain listening
-check. Current work prioritizes polyphonic synthesis and further DSP,
-MIDI and control capabilities; remaining native ALSA hardware checks
-are deferred. See the [detailed roadmap](docs/ROADMAP.md).
+check. Polyphonic synthesis and shared dynamic controls are established.
+Current work prioritizes smoothing, anti-click voice stealing and
+safe application-facing control; native Linux MIDI work is deferred. See the [detailed roadmap](docs/ROADMAP.md).
 Larger DSP libraries and Python bindings remain design goals.
 
 ## Non-goals of the core

@@ -1039,7 +1039,7 @@ and 49 Linux with ALSA and examples. Developer confirmed the local
 tests passed for 5b954b8b39b3e93b6c81da71b021f8df204d0703 on macOS;
 detailed logs and independent CI results were not supplied.
 
-### Native polyphonic synthesis example (implementation; validation pending)
+### Native polyphonic synthesis example (locally validated)
 
 Shared example DSP graph wiring for mono and poly modes; optional
 --voices=N on grafite_coremidi_synth, otherwise original mono behavior.
@@ -1050,12 +1050,10 @@ native listening checks. New portable polyphonic_synth CTest exercises
 the exact example wiring, 8/16 voices, saturation, release, all
 waveforms/filter modes/modulation presets, block partition equivalence
 and fixed gain. Expected totals 45 macOS / 50 Linux with ALSA and
-examples. No tests or hardware runs for this new revision are claimed.
-Developer reported successful acoustic checks; supplied two-voice run
-delivered 204/204 events, processed 1500672/1500672 frames, no invalid
-callbacks or nonfinite samples. Final active=2, idle=0: whether all keys
-and pedal had been released is not established. Do not treat final release
-as verified. Detailed local CTest output for this revision not supplied.
+examples. Developer reported successful acoustic checks; initial two-voice
+run delivered 204/204 events, processed 1500672/1500672 frames, no invalid
+callbacks or nonfinite samples. Its final active=2 state was ambiguous;
+the subsequent profiled runs below verified full return to idle.
 
 ### Processing profiling and polyphony benchmark (locally validated)
 
@@ -1079,7 +1077,7 @@ all 128 voices occupied in the saturation workload, no reported budget
 exceedances. Native saturation at 128 voices not established. Serial
 execution remains the baseline; no current case for parallelization.
 
-### Shared polyphonic parameters (implementation pending validation)
+### Shared polyphonic parameters (locally validated)
 
 Separate instrument parameter event input; authoritative ParameterBank,
 explicit per-bus routes, receiver schema and capacity validation,
@@ -1088,11 +1086,10 @@ Example exposes master gain, cutoff/Q and enabled LFO rates. Added
 shared_voice_parameters CTest covering exact sample values, partition
 equivalence, EventIngress, invalid updates, reset/steal and schema.
 Expected 48 macOS / 53 Linux CTests with examples (Linux also ALSA).
-No test execution claimed for this revision. Next: dynamic ADSR and
-modulation depth controls, anti-click stealing, native control frontend.
-ALSA Sequencer and intermittent MIDI initialization remain deferred.
+Validated together with the dynamic synthesis parameter increment
+at 44017900d04fe65e1090eded4e4579cc6edeb9fd on macOS.
 
-### Dynamic synthesis parameters (implementation pending validation)
+### Dynamic synthesis parameters (locally validated)
 
 Added AdsrNode event parameters with stage-entry timing semantics,
 ModulationDepthNode with bipolar/ratio/attenuation transforms, and
@@ -1102,20 +1099,39 @@ dynamic_synthesis_parameters CTest covers exact envelope samples,
 mid-stage changes, same-offset updates, kill/reset, depth transforms,
 and actual two-voice instrument output across block partitions.
 Updated shared_voice_parameters schema test. Expected 49 macOS /
-54 Linux CTests with examples (Linux also ALSA). The preceding shared
-parameter commit 5672b60 was not explicitly test-confirmed before this
-increment; validate both together. No new execution results claimed.
+54 Linux CTests with examples (Linux also ALSA). Developer confirmed
+all local tests passed at 44017900d04fe65e1090eded4e4579cc6edeb9fd
+(macOS Debug CTest and Python workflow; individual logs not supplied).
+GitHub C++ CI completed successfully for that code revision:
+https://github.com/grafite-audio/grafite/actions/runs/46972262188 .
+No new native hardware test or Release benchmark was reported after
+the shared/dynamic parameter changes.
 
-### Session checkpoint
+### Session checkpoint — 2026-12-02
 
-Stop after validating the combined shared/dynamic parameter increment.
-Next priorities: smoothing contract (scalar control discontinuities,
-not implicit global smoothing), anti-click voice stealing, safe
-control-side state publication and MIDI CC mapping / frontend.
-No reason to parallelize voice rendering based on existing baseline.
-Keep native Linux MIDI and intermittent macOS MIDI initialization
-investigation deferred. Use fail-fast commands and Debug tests; compare
-Release profiling after changes if performance is affected.
+Combined shared/dynamic parameter increment validated; code checkpoint
+44017900d04fe65e1090eded4e4579cc6edeb9fd. This closes the session.
+The developer explicitly authorized fast-forward synchronization of
+main to the documented develop checkpoint. No release or API stability
+claim. Resume development on develop, not main; verify remote refs.
+
+Next coherent increment: define the parameter smoothing contract before
+implementing a small reusable primitive and integrating selected
+continuous controls. Distinguish target settings from effective DSP
+values; preserve sample-accurate scheduling, partition independence,
+explicit opt-in, deterministic reset and patch replay. Identical replay
+must not restart an in-progress ramp; a newly assigned voice must
+inherit the current patch with an explicitly defined initialization
+policy. Preserve ADSR stage-entry timing and independent oscillator/
+filter/LFO state. Test same-offset changes, repeated targets, interrupted
+ramps, reset, idle/steal/release and event-free legacy behavior.
+Then address anti-click voice stealing separately, with bounded
+preallocated state; next safe control-side state publication and MIDI
+CC mapping/frontend. No reason to parallelize voice rendering based
+on the existing baseline. Keep native Linux MIDI and intermittent
+macOS MIDI initialization investigation deferred. Use fail-fast commands
+and Debug tests; compare Release profiling after performance-sensitive
+changes. No additional code changes before this checkpoint is resumed.
 
 ## Known technical debt (not immediate blockers)
 
