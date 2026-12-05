@@ -69,9 +69,9 @@ next step belong in [STATUS.md](STATUS.md).
                     480 fails during streaming on tested Mac).
                d.4. Long-duration validation at target 960 (macOS,
                     one 600 s adaptive multigraph run passed; see STATUS.md).
-               Remaining: Linux hardware validation, native buffer
-               configuration, physical end-to-end latency measurement
-               and independent physical clock validation. Keep defaults.
+               Linux default PCM short/600 s and mixed-rate regression
+               passed (2026-12-05). Remaining: direct PCM, native buffer
+               tuning, physical latency and independent clocks. Keep defaults.
 
 Preserve the portable AudioProcessor contract and CoreAudio regression
 coverage. Derive shared lifecycle/configuration interfaces from actual
@@ -109,8 +109,9 @@ remain subsequent work.
           (validated on macOS and CI).
        b. CoreMIDI input, native timestamp conversion and macOS
           device validation (locally validated on macOS).
-       c. ALSA Sequencer input and Linux device validation (deferred
-          while development continues on macOS).
+       c. ALSA Sequencer input and Linux device validation (initial
+          transport and monitor implemented; validation pending;
+          native synthesis integration follows).
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks
 and control transport independent of the portable event data plane.

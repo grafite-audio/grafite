@@ -1251,6 +1251,35 @@ on this evidence alone. Continue with ALSA Sequencer after review.
 Physical clock independence, native direct PCM and calibrated
 latency remain separate validation tasks.
 
+
+### Linux ALSA validation gate and Sequencer input (2026-12-05)
+
+All six final loopback runs passed: fixed multigraph 9600/30 s,
+adaptive 4800 three 30 s repeats and one 600 s run, adaptive 9600
+48/44.1 kHz 30 s. Default PCM, period/buffer 512/2048, gain 0.1.
+At 4800 short repeats mean FIFO 2471.183/2141.325/2387.242 frames,
+minimum observed 1344 across repeats. Long run 28800000 frames
+requested/processed/written/timeline, no XRUNs, FIFO losses, recovery,
+PCM errors or nonfinite samples. Mean FIFO 3789.210, min/max 1564/5040,
+first/last window mean 2526.439/4408.338, final correction -15.630 ppm.
+Mixed-rate run 1323000 playback/DSP frames, no errors. All gain ratios
+0.1 to reported precision. Reports at 9fad179, binaries from prior
+code checkpoint, provenance not independently verified. Keep defaults.
+Physical latency and independent clocks remain unvalidated.
+
+5.8.3c first increment: ALSA Sequencer input, single selected
+client/port, worker with nonblocking input and bounded poll wait,
+arrival timestamp fallback for every supported short message.
+Explicit native event translation, counters and terminal stop/join.
+No native ALSA queue timestamp interpretation, SysEx or compound
+controller expansion, hotplug/reconnect. New hardware-independent
+alsa_midi_message test and event-only grafite_alsa_midi_input example.
+Expected 55 Linux CTests with ALSA/examples, 49 macOS. Local build,
+CI and native MIDI validation pending. Next gate: build and run
+tests, enumerate sources, monitor physical or virtual MIDI events;
+then integrate shared synthesis graph with ALSA playback. No changes
+to portable DSP or PCM behavior.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

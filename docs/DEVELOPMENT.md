@@ -100,6 +100,24 @@ timestamps may be zero (explicit fallback). Stop is terminal and the
 example drains the remaining nominal lookahead after disconnect.
 Physical audio latency and live hardware sample accuracy are not tested.
 
+## Native MIDI input validation (Linux)
+
+With GRAFITE_BUILD_ALSA=ON and examples enabled:
+
+```sh
+aconnect -l
+./build/linux-debug/grafite_alsa_midi_input --list
+./build/linux-debug/grafite_alsa_midi_input 0 15
+```
+
+Select the actual listed source index. Play note on/off, sustain, wheel
+and pitch bend during the monitor. Arrival timestamps are explicit for
+every translated event. Check accepted > 0, accepted == delivered,
+zero late, destination drops, invalid, queue rejections, overruns and
+cleanup errors. Unsupported events are counted separately. No audio
+device opened; no hardware timestamp or physical latency claim.
+A MIDI Through port alone needs an actual sender to generate events.
+
 ## First native synthesis voice (macOS)
 
 With both GRAFITE_BUILD_COREMIDI and GRAFITE_BUILD_COREAUDIO enabled:

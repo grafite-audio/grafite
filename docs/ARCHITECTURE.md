@@ -1092,6 +1092,22 @@ Shared patch replay is idempotent and does not retrigger envelopes.
 No new backend, GUI or MIDI CC mapping. Waveform and filter mode are
 still setup-only. See STATUS.md for checkpoint and validation scope.
 
+#### 5.9.15 Native ALSA Sequencer input (initial implementation)
+
+Linux-only component in grafite_alsa. Enumerate readable subscribable
+ports excluding system and own client. One explicit client/port source
+per instance, one worker owns nonblocking reads and submits to the
+borrowed TimedMidiInput. Decode complete MIDI 1.0 short events; unsupported
+SysEx, compound controller and non-MIDI events are counted, not expanded.
+Every supported event uses monotonic receipt time; ALSA queue timestamps
+have no assumed mapping to the processing clock. This is not hardware
+MIDI timestamp fidelity or physical sample accuracy. Count queue overrun,
+invalid, foreign, unsupported and submit outcomes. Stop requests worker
+termination, joins, then disconnects and closes; inspect stats only
+after stop. No automatic reconnect or multiple producers. Native
+monitor uses a software-paced Engine; audio integration follows after
+validation. ALSA PCM behavior is unchanged.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

@@ -735,6 +735,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
         src/backend/alsa/alsa_backend.cpp
         src/backend/alsa/alsa_playback.cpp
         src/backend/alsa/alsa_capture.cpp
+        src/backend/alsa/alsa_midi_input.cpp
     )
     target_include_directories(grafite_alsa PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src/backend/alsa
@@ -744,6 +745,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
     )
 
     if(GRAFITE_BUILD_EXAMPLES)
+        add_executable(grafite_alsa_midi_input examples/alsa_midi_input.cpp)
+        target_link_libraries(grafite_alsa_midi_input PRIVATE grafite_alsa)
         add_executable(grafite_alsa_probe examples/alsa_probe.cpp)
         target_link_libraries(grafite_alsa_probe PRIVATE grafite_alsa)
         add_executable(grafite_alsa_sine examples/alsa_sine.cpp)
@@ -766,6 +769,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND GRAFITE_BUILD_ALSA)
     endif()
 
     if(GRAFITE_BUILD_TESTS)
+        add_executable(test_alsa_midi_message tests/backend/test_alsa_midi_message.cpp)
+        target_link_libraries(test_alsa_midi_message PRIVATE grafite_alsa)
+        add_test(NAME alsa_midi_message COMMAND test_alsa_midi_message)
         add_executable(test_alsa_pcm tests/backend/test_alsa_pcm.cpp)
         target_link_libraries(test_alsa_pcm PRIVATE grafite_alsa)
         add_test(NAME alsa_pcm COMMAND test_alsa_pcm)
