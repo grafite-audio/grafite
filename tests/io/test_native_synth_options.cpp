@@ -1,0 +1,60 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+// =============================================================================
+
+#include <cassert>
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+#include "native_synth_common.hpp"
+
+using namespace grafite::examples::native_synth;
+
+Options parse(std::initializer_list<const char*> args, bool allow_output = false)
+{
+    std::vector<std::string> storage(args.begin(), args.end());
+    std::vector<char*> argv;
+    for (auto& arg : storage) argv.push_back(arg.data());
+    return parse_options(static_cast<int>(argv.size()), argv.data(), 2, allow_output);
+}
+
+template <typename F>
+void reject(F f)
+{
+    bool rejected = false;
+    try { f(); } catch (const std::exception&) { rejected = true; }
+    assert(rejected);
+}
+
+int main()
+{
+    const auto mono = parse({"synth", "0"});
+    assert(mono.index == 0 && mono.seconds == 30 && mono.gain == 0.1);
+    assert(mono.channel == 1 && !mono.voices_seen && !mono.profile);
+    const auto poly = parse({"synth", "1", "30", "0.2", "16", "saw",
+        "lp", "1200", "0.8", "--voices=16", "--mod=all", "--bend=12",
+        "--profile", "--output=default"}, true);
+    assert(poly.voices_seen && poly.voices == 16 && poly.profile);
+    assert(poly.channel == 16 && poly.index == 1 && poly.gain == 0.2);
+    assert(poly.filter && poly.filter->cutoff == 1200 && poly.filter->q == 0.8);
+    assert(poly.bend_range == 12 && poly.output == "default");
+    assert(poly.modulation == grafite::examples::Modulation::all);
+    reject([] { parse({"synth", "2"}); });
+    reject([] { parse({"synth", "0", "--voices=0"}); });
+    reject([] { parse({"synth", "0", "--voices=129"}); });
+    reject([] { parse({"synth", "0", "--output=default"}); });
+    reject([] { parse({"synth", "0", "--output="}, true); });
+    reject([] { parse({"synth", "0", "30", "0.1", "0"}); });
+}

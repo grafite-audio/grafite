@@ -1280,6 +1280,37 @@ tests, enumerate sources, monitor physical or virtual MIDI events;
 then integrate shared synthesis graph with ALSA playback. No changes
 to portable DSP or PCM behavior.
 
+
+### ALSA Sequencer monitor locally validated; native synth integration
+
+Developer confirmed successful compilation and tests for b5af1e0 on
+Alita, and a 30 s native keyboard monitor with 201 received, 201
+accepted and 201 delivered events, all using receipt timestamps.
+No unsupported/foreign/invalid events, clock/range errors, queue
+rejections, overruns, late events, destination drops or cleanup errors.
+Velocity-zero Note On messages observed. Individual CTest logs not
+supplied. Transport validation is not physical timestamp accuracy.
+
+Native Linux synthesis increment: grafite_alsa_midi_synth uses
+existing mono/poly graph wiring, shared native example CLI, meter and
+voice diagnostics (macOS behavior retained), ALSA PCM playback and
+AlsaMidiInput, ProcessingClock/TimedMidiInput/EventIngress. Default
+48000 Hz stereo, 512/2048 period/buffer, 1536 frame scheduling lead.
+Optional --output=PCM on Linux. Finite playback reserves three
+seconds beyond requested MIDI interval, 150 ms initial settle
+after first clock publication, stop MIDI before joining natural PCM
+drain. A minimum nominal tail from the published block-start anchor
+is checked along with frame accounting, errors, delivered events,
+nonzero finite output and polyphonic idle state. No PCM or portable
+DSP implementation changes. This is an example, not a latency or
+hard-real-time guarantee. Burst PCM rendering can challenge nominal
+clock mapping; retain rejection diagnostics rather than silently
+retimestamp. New portable native_synth_options CTest; expected
+56 Linux with ALSA/examples and 50 macOS. Compilation, CI and
+listening validation pending for this increment. Next gate: mono,
+two-voice stealing and 16-voice full-preset playback, then document
+results and resume parameter smoothing if validated.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

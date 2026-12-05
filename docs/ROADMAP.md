@@ -109,9 +109,9 @@ remain subsequent work.
           (validated on macOS and CI).
        b. CoreMIDI input, native timestamp conversion and macOS
           device validation (locally validated on macOS).
-       c. ALSA Sequencer input and Linux device validation (initial
-          transport and monitor implemented; validation pending;
-          native synthesis integration follows).
+       c. ALSA Sequencer transport/monitor locally validated on Linux;
+          native mono/poly synthesis integration implemented,
+          native listening and audio-clock validation pending.
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks
 and control transport independent of the portable event data plane.

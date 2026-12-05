@@ -118,6 +118,28 @@ cleanup errors. Unsupported events are counted separately. No audio
 device opened; no hardware timestamp or physical latency claim.
 A MIDI Through port alone needs an actual sender to generate events.
 
+## Native synthesis validation (Linux)
+
+With ALSA/examples enabled, select the actual source index:
+
+```sh
+./build/linux-release/grafite_alsa_midi_synth --list
+./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --profile
+./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --voices=2 --profile
+./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 saw lp 1200 0.707 --mod=all --voices=16 --profile
+```
+
+All existing macOS synth options are shared; Linux accepts --output=PCM
+(default default). Keep volume low, exercise overlapping notes, sustain,
+wheel and bend, release keys/pedal before the end. Finite PCM playback
+runs for requested seconds + 3 seconds, allowing startup and drain;
+MIDI interval starts after the initial clock and 150 ms settle. Compare
+accepted/delivered, zero late/drop/rejection/XRUN/error counters, exact
+frame accounting, nonzero finite audio, final idle voice counts. The
+example returns failure for silent output, missing events, incomplete
+session/tail or non-idle polyphony. A null PCM is not a paced live device.
+Profiling is nominal DSP wall time, not measured physical latency.
+
 ## First native synthesis voice (macOS)
 
 With both GRAFITE_BUILD_COREMIDI and GRAFITE_BUILD_COREAUDIO enabled:

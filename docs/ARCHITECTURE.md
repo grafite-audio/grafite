@@ -1108,6 +1108,18 @@ after stop. No automatic reconnect or multiple producers. Native
 monitor uses a software-paced Engine; audio integration follows after
 validation. ALSA PCM behavior is unchanged.
 
+#### 5.9.16 Native Linux synthesis example (implementation pending validation)
+
+Use the same portable mono/poly voice graph wiring as macOS and share
+example-only parsing, output metering and post-stop voice reporting.
+ALSA playback is finite, with a conservative startup/terminal reserve,
+receipt-time MIDI mapped onto the DSP ingress clock, and producer
+shutdown before natural PCM drain. Fixed nominal scheduling lead
+1536 frames; the mapping refers to processing, not DAC presentation.
+Check errors and timing diagnostics rather than retimestamping events.
+No new DSP or PCM contracts, no native timestamp mapping or
+latency guarantee. Inspect state after both workers have stopped.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support
