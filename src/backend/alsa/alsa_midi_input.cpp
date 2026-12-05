@@ -16,6 +16,7 @@
 #include "grafite/backend/alsa/alsa_midi_input.hpp"
 
 #include <alsa/asoundlib.h>
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <poll.h>
@@ -126,8 +127,25 @@ struct AlsaMidiInput::Impl {
         case detail::DecodeResult::message: break;
         }
         ++stats.arrival_timestamps;
-        switch (input.submit(arrival, message.view())) {
-        case io::MidiSubmitResult::accepted: ++stats.accepted; break;
+        FrameIndex adjustment = 0;
+        const auto result = input.submit_arrival(
+            arrival, message.view(), adjustment);
+        if (result != io::MidiSubmitResult::accepted) {
+            stats.last_rejected_status = message.bytes[0];
+            stats.last_rejected_data1 = message.size > 1
+                ? message.bytes[1] : -1;
+            stats.last_rejected_data2 = message.size > 2
+                ? message.bytes[2] : -1;
+        }
+        switch (result) {
+        case io::MidiSubmitResult::accepted:
+            ++stats.accepted;
+            if (adjustment) {
+                ++stats.timing_adjustments;
+                stats.max_adjustment_frames = std::max(
+                    stats.max_adjustment_frames, adjustment);
+            }
+            break;
         case io::MidiSubmitResult::invalid_message: ++stats.invalid; break;
         case io::MidiSubmitResult::clock_unavailable:
             ++stats.clock_unavailable; break;

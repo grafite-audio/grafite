@@ -1100,7 +1100,11 @@ per instance, one worker owns nonblocking reads and submits to the
 borrowed TimedMidiInput. Decode complete MIDI 1.0 short events; unsupported
 SysEx, compound controller and non-MIDI events are counted, not expanded.
 Every supported event uses monotonic receipt time; ALSA queue timestamps
-have no assumed mapping to the processing clock. This is not hardware
+have no assumed mapping to the processing clock. The ordered arrival
+submission path floors mapped frames at the last accepted frame if a
+new clock observation would otherwise reverse event order. Equal-frame
+events retain producer order; count forward adjustments and their max
+size. Strict timestamp submission and CoreMIDI are unchanged. This is not hardware
 MIDI timestamp fidelity or physical sample accuracy. Count queue overrun,
 invalid, foreign, unsupported and submit outcomes. Stop requests worker
 termination, joins, then disconnects and closes; inspect stats only

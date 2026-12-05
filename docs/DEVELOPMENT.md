@@ -117,6 +117,11 @@ zero late, destination drops, invalid, queue rejections, overruns and
 cleanup errors. Unsupported events are counted separately. No audio
 device opened; no hardware timestamp or physical latency claim.
 A MIDI Through port alone needs an actual sender to generate events.
+For arrival-time streams, timing_adjustments/max_adjustment_frames
+report forward corrections caused by changing clock anchors. A nonzero
+correction is not a lost event; inspect magnitude and listening quality.
+last_rejected_status/data1/data2 identify the last translated message
+rejected by scheduling (-1 if unavailable; decimal byte values).
 
 ## Native synthesis validation (Linux)
 

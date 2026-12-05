@@ -89,6 +89,24 @@ public:
         return SubmitResult::accepted;
     }
 
+    /// Producer only, explicitly for ordered arrival-time streams.
+    /// A changing clock estimate may map a later arrival before the last
+    /// accepted frame. Keep arrival order by using that frame as a floor;
+    /// equal-frame events retain submission order. Report the correction
+    /// in frames only on success. Strict submit() is unchanged.
+    [[nodiscard]]
+    SubmitResult submit_at_or_after_previous(
+        FrameIndex frame, const Event& event, FrameIndex& adjustment
+    ) noexcept
+    {
+        const auto scheduled = has_last_ && frame < last_frame_
+            ? last_frame_ : frame;
+        const auto result = submit(scheduled, event);
+        adjustment = result == SubmitResult::accepted
+            ? scheduled - frame : FrameIndex{0};
+        return result;
+    }
+
     /// Consumer only. Clears the destination for a nonzero block, delivers
     /// due events in order, and retains future events (including the end
     /// boundary). Late events are clamped to offset zero and counted,

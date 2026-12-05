@@ -1334,6 +1334,39 @@ Release. Compare hardware trace with expected MIDI and audio; if
 needed use aseqdump and Debug/Release comparisons. Cause and local
 validation pending. main remains unchanged.
 
+### ALSA arrival-order regression and explicit scheduling correction
+
+At 524073e, native 30 s mono trace: 229 received, 228 accepted and
+delivered, one out-of-order rejection, no other MIDI/PCM errors.
+228 traced events all channel-1 Note On (115 positive velocity,
+113 zero velocity releases). Note 72 repeated without an intervening
+release once, eventually released; note 84 final Note On at frame
+1447474 has no corresponding release. Reconstructing last-note
+priority independently matches recorded pitch and gate for every
+event. Final gate 1, envelope 0.7, idle 0, pitch 1046.5 Hz. Pre-PCM
+WAV confirms persistent C6, final two seconds RMS 0.049108,
+dominant frequency ~1047 Hz. No DSP state discrepancy established.
+The rejected message was not recorded, so cannot attribute either
+missing release uniquely to the rejection. Last input events occur
+near the end of the session; release outside admission interval is
+also possible. First failed listening run had no recorded rejection.
+
+Clock mapping is nominal extrapolation from independently updated
+anchors; monotonic arrival times can produce decreasing mapped
+frames during irregular PCM block scheduling. Add explicit
+TimedMidiInput::submit_arrival and queue submit_at_or_after_previous:
+only the receipt-time path floors the mapped frame at the last
+accepted frame. Same-frame events retain input order. Strict submit
+and CoreMIDI unchanged; no changes to DSP or PCM. Report number and
+maximum size of accepted corrections and bytes of last rejected
+valid short message. Rejected/full events do not advance watermark.
+Test deterministic regressing anchors, note-off preservation,
+strict rejection, full and reset. No guarantee against all sources
+of event loss or latency jitter; correction may coalesce event times.
+Repeat trace and leave last five seconds silent; if unmatched notes
+persist with zero rejections, compare source events and admission
+window. Native synth validation remains open; main unchanged.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

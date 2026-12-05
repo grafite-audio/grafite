@@ -197,6 +197,11 @@ try {
               << " clock_unavailable=" << s.clock_unavailable
               << " time_range=" << s.time_range
               << " full=" << s.full << " out_of_order=" << s.out_of_order
+              << " timing_adjustments=" << s.timing_adjustments
+              << " max_adjustment_frames=" << s.max_adjustment_frames
+              << " last_rejected_status=" << s.last_rejected_status
+              << " last_rejected_data1=" << s.last_rejected_data1
+              << " last_rejected_data2=" << s.last_rejected_data2
               << " overruns=" << s.overruns << " error=" << s.error
               << " cleanup_errors=" << s.cleanup_errors << '\n';
     std::cout << "requested_frames=" << a.requested_frames

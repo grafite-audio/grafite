@@ -137,6 +137,45 @@ void test_midi()
     assert(buffer[0].frame_offset() == 0);
 }
 
+// The ALSA PCM worker can publish a new anchor after a scheduling
+// pause. Monotonic receipt time does not imply monotonic mapped frames.
+void test_arrival_order()
+{
+    ProcessingClock clock(48000);
+    ScheduledEventQueue queue(2);
+    TimedMidiInput midi(clock, queue, 48);
+    const std::array<std::uint8_t, 3> on{0x90, 84, 126};
+    const std::array<std::uint8_t, 3> off{0x90, 84, 0};
+    FrameIndex adjustment = 99;
+    auto require = [](bool ok) {
+        if (!ok) throw std::runtime_error("Arrival-order regression");
+    };
+    clock.publish(0, 100);
+    require(midi.submit_arrival(10000000, on, adjustment) ==
+            MidiSubmitResult::accepted && adjustment == 0);
+    // Previous estimate 628; new estimate 276 despite later arrival.
+    clock.publish(11000000, 228);
+    require(midi.submit(11000000, off) == MidiSubmitResult::out_of_order);
+    require(midi.submit_arrival(11000000, off, adjustment) ==
+            MidiSubmitResult::accepted && adjustment == 352);
+    require(midi.submit_arrival(12000000, on, adjustment) ==
+            MidiSubmitResult::full && adjustment == 0);
+    EventBuffer buffer(2);
+    queue.drain(628, 1, buffer.view());
+    require(buffer.size() == 2 && queue.stats().late == 0 &&
+            MidiEvent::byte(buffer[0], 2) == 126 &&
+            MidiEvent::byte(buffer[1], 2) == 0 &&
+            buffer[0].frame_offset() == 0 &&
+            buffer[1].frame_offset() == 0);
+    // Rejection does not change watermark; resetting queue resets floor.
+    queue.reset();
+    clock.publish(12000000, 256);
+    require(midi.submit_arrival(12000000, on, adjustment) ==
+            MidiSubmitResult::accepted && adjustment == 0);
+    queue.drain(304, 1, buffer.view());
+    require(buffer.size() == 1 && buffer[0].frame_offset() == 0);
+}
+
 class Relay final : public Node {
 public:
     Relay()
@@ -209,5 +248,6 @@ int main()
     test_mapping();
     test_concurrent_snapshots();
     test_midi();
+    test_arrival_order();
     test_ingress();
 }

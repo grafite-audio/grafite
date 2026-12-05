@@ -40,8 +40,9 @@ enum class MidiSubmitResult {
 /// Clock and queue must outlive the adapter. No allocation, locks, logging
 /// or retry in submit(). No running status, SysEx or MIDI 2.0 decoding.
 /// Lead is intentional scheduling latency, not a measured hardware delay.
-/// Mapping changes can yield an out-of-order rejection; never silently
-/// reorder or retimestamp an accepted event.
+/// Strict submit() rejects decreasing mapped frames. For an explicitly
+/// ordered receipt-time stream, submit_arrival() preserves arrival order
+/// across changing clock anchors and reports any forward adjustment.
 class TimedMidiInput {
 public:
     TimedMidiInput(
@@ -56,6 +57,28 @@ public:
     [[nodiscard]]
     MidiSubmitResult submit(
         HostTime time, std::span<const std::uint8_t> message
+    ) noexcept
+    {
+        return submit_impl(time, message, nullptr);
+    }
+
+    /// For monotonically received events from a single serialized producer
+    /// (not native timestamps). Correct mapped-frame regressions, never
+    /// reorder events, and report the applied correction in frames.
+    [[nodiscard]]
+    MidiSubmitResult submit_arrival(
+        HostTime time, std::span<const std::uint8_t> message,
+        FrameIndex& adjustment
+    ) noexcept
+    {
+        adjustment = 0;
+        return submit_impl(time, message, &adjustment);
+    }
+
+private:
+    MidiSubmitResult submit_impl(
+        HostTime time, std::span<const std::uint8_t> message,
+        FrameIndex* adjustment
     ) noexcept
     {
         if (message.empty() || message.size() != message_size(message[0])) {
@@ -93,7 +116,10 @@ public:
             return MidiSubmitResult::invalid_message;
         }
 
-        switch (queue_.submit(*frame, event)) {
+        const auto result = adjustment
+            ? queue_.submit_at_or_after_previous(*frame, event, *adjustment)
+            : queue_.submit(*frame, event);
+        switch (result) {
         case event::SubmitResult::accepted: return MidiSubmitResult::accepted;
         case event::SubmitResult::full: return MidiSubmitResult::full;
         case event::SubmitResult::out_of_order:
@@ -104,7 +130,6 @@ public:
         return MidiSubmitResult::invalid_message;
     }
 
-private:
     static std::size_t message_size(std::uint8_t status) noexcept
     {
         if (status >= 0x80 && status < 0xf0) {
