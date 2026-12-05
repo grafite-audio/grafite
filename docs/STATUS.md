@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-02.
+Updated: 2026-12-05.
 
 ## Last validated runtime baseline (5.5.7)
 
@@ -1132,6 +1132,34 @@ on the existing baseline. Keep native Linux MIDI and intermittent
 macOS MIDI initialization investigation deferred. Use fail-fast commands
 and Debug tests; compare Release profiling after performance-sensitive
 changes. No additional code changes before this checkpoint is resumed.
+
+
+### Linux portable-core regression (2026-12-05)
+
+On Alita (Linux Mint 20.3, x86_64, kernel 5.4.0-216, GCC 10.5,
+CMake/CTest 3.16.3, Python 3.8.10, ALSA 1.2.2), the initial build
+of checkpoint d4666f4 exposed missing std::bit_cast in libstdc++ 10.
+A reused CMake cache also required regeneration on compiler change.
+Code commit d6bb89aa552c0fbb2b14a96e8ee51ec50b50a291 replaces
+the two bit casts with fixed-size std::memcpy operations, preserving
+the little-endian 12-byte parameter payload. The existing parameter
+control test now checks exact payload bytes and finite binary64 edge
+values, including signed zero and subnormal values.
+
+The developer confirmed successful Debug compilation, CTest and
+Python checks with a fresh build/linux-debug directory, and supplied
+the cache showing /usr/bin/g++-10, Debug, ALSA/tests/examples ON and
+CoreAudio/CoreMIDI OFF. Expected counts are 54 CTests and three Python
+tests; individual test logs were not supplied. GitHub C++ CI run
+47493762410 completed successfully for the fix.
+
+The next acceptance gate is a fresh Release build and the portable
+polyphony benchmark at 128/256/512 frames and 48 kHz, followed by
+native ALSA regressions for 5.6.7c/d. ALSA Sequencer (5.8.3c) and
+native Linux MIDI synthesis remain unimplemented. No physical MIDI
+device was listed by aconnect at the environment check. Keep main
+unchanged pending explicit synchronization authorization. Resume
+parameter smoothing after the Linux validation cycle as agreed.
 
 ## Known technical debt (not immediate blockers)
 
