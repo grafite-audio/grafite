@@ -23,7 +23,12 @@
 namespace grafite::examples {
 
 /// Application wiring, not a mandatory core instrument abstraction.
-inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
+struct MonophonicVoice {
+    dsp::MidiNoteController& notes;
+    dsp::AdsrNode& envelope;
+};
+
+inline MonophonicVoice connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     GraphAudioOutputId output, unsigned channel = 0, double gain = 0.1,
     dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
     std::optional<dsp::SvfSpec> filter = std::nullopt,
@@ -46,6 +51,7 @@ inline void connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
     auto& level = graph.add_node<dsp::GainNode>(2, gain);
     graph.connect(voice.audio, AudioOutputIndex{0}, level, AudioInputIndex{0});
     graph.connect(level, AudioOutputIndex{0}, output);
+    return {notes, voice.envelope};
 }
 
 }  // namespace grafite::examples

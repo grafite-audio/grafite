@@ -24,6 +24,8 @@
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "monophonic_voice.hpp"
+#include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/io/timed_midi_input.hpp"
 
 using namespace grafite;
 using namespace grafite::dsp;
@@ -202,10 +204,64 @@ void test_voice()
     assert(std::abs(mod[499]) > 1e-5 || std::abs(mod[498]) > 1e-5);
 }
 
+void test_scheduled_release()
+{
+    Graph g;
+    const auto in = g.add_event_input("MIDI");
+    const auto out = g.add_audio_output("Stereo", 2);
+    const auto voice = examples::connect_monophonic_voice(g, in, out);
+    const auto gate = g.add_audio_output("Gate", 1);
+    const auto pitch = g.add_audio_output("Pitch", 1);
+    const auto idle = g.add_audio_output("Idle", 1);
+    g.connect(voice.notes, AudioOutputIndex{1}, gate);
+    g.connect(voice.notes, AudioOutputIndex{0}, pitch);
+    g.connect(voice.envelope, AudioOutputIndex{1}, idle);
+    Engine engine(std::move(g).compile({48000, 512, 256}));
+    io::EventIngress ingress(engine);
+    auto& q = ingress.add_input(in, 16);
+    io::ProcessingClock clock(48000);
+    clock.publish(1000000000, 0);
+    io::TimedMidiInput timed(clock, q, 0);
+    const auto send = [&](std::uint64_t ms, std::uint8_t note,
+                          std::uint8_t velocity) {
+        const std::array<std::uint8_t, 3> message{0x90, note, velocity};
+        if (timed.submit(1000000000 + ms * 1000000, message) !=
+            io::MidiSubmitResult::accepted)
+            throw std::runtime_error("Test event not accepted");
+    };
+    send(10, 69, 100);
+    send(40, 81, 100);
+    send(70, 81, 0);
+    send(100, 69, 0);
+    io::EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
+    AudioBuffer audio(2, 512);
+    std::array<AudioBufferView, 1> outputs{audio.view()};
+    const auto gate_cv = engine.audio_output_buffer(gate);
+    const auto pitch_cv = engine.audio_output_buffer(pitch);
+    const auto idle_cv = engine.audio_output_buffer(idle);
+    for (FrameIndex pos = 0; pos < 16384; pos += 512) {
+        adapter.process({}, outputs, 512);
+        for (FrameCount i = 0; i < 512; ++i) {
+            const auto frame = pos + i;
+            const auto expected_gate = frame >= 480 && frame < 4800;
+            const auto expected_pitch = frame >= 1920 && frame < 3360
+                ? 880 : 440;
+            if (gate_cv(0, i) != expected_gate ||
+                pitch_cv(0, i) != expected_pitch ||
+                (frame >= 12000 && (idle_cv(0, i) != 1 ||
+                                   audio(0, i) != 0 || audio(1, i) != 0)))
+                throw std::runtime_error("Incorrect scheduled mono release");
+        }
+    }
+    if (q.stats().delivered != 4 || q.stats().late || q.stats().dropped)
+        throw std::runtime_error("Incorrect event delivery");
+}
+
 }  // namespace
 
 int main()
 {
     test_controller();
     test_voice();
+    test_scheduled_release();
 }

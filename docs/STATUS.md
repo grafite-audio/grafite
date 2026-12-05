@@ -1311,6 +1311,29 @@ listening validation pending for this increment. Next gate: mono,
 two-voice stealing and 16-voice full-preset playback, then document
 results and resume parameter smoothing if validated.
 
+### Linux native mono listening failure; diagnostic increment
+
+At bef483e, the initial 30 s monophonic sine listening test failed:
+developer reported stuck notes and occasional high-pitched sound.
+80/80 events accepted/delivered, zero MIDI rejections, late events,
+PCM/XRUN errors or nonfinite samples; exact 1584000 frames, RMS
+0.0327747, peak 0.0936254, mean/max DSP load 0.861/3.780 percent.
+The prior VOICES PASS did not actually inspect mono state. Do not
+advance to polyphonic listening or claim native synth validation.
+
+No cause established by static review. Add example-local monitoring
+of mono pitch/gate/envelope/idle and final output silence, optional
+bounded --trace=PREFIX (last option, at most 120 s) producing exact
+ingress MIDI CSV, per-block CV/peak CSV and mono pre-PCM WAV after
+worker join; no file I/O or allocation on processing thread. Graph
+wiring returns note controller/envelope references for diagnostic
+outputs; DSP semantics unchanged. Extend existing midi_controls
+test with deterministic scheduled overlapping notes, velocity-zero
+releases and natural tail silence, including explicit checks in
+Release. Compare hardware trace with expected MIDI and audio; if
+needed use aseqdump and Debug/Release comparisons. Cause and local
+validation pending. main remains unchanged.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

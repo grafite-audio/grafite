@@ -25,6 +25,7 @@
 #include "grafite/io/engine_audio_processor.hpp"
 #include "grafite/io/processing_profiler.hpp"
 #include "native_synth_common.hpp"
+#include "synth_trace.hpp"
 
 using namespace grafite;
 using namespace grafite::io;
@@ -45,10 +46,18 @@ try {
                       << available[i].address.port << " " << available[i].name << '\n';
         }
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--output=PCM]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--output=PCM] [--trace=PREFIX (last option)]\n";
         return 0;
     }
+    std::string trace_prefix;
+    if (argc > 1 && std::string(argv[argc - 1]).starts_with("--trace=")) {
+        trace_prefix = std::string(argv[--argc]).substr(8);
+        if (trace_prefix.empty())
+            throw std::invalid_argument("Empty trace prefix");
+    }
     const auto options = parse_options(argc, argv, available.size(), true);
+    if (!trace_prefix.empty() && options.seconds > 120)
+        throw std::invalid_argument("Trace limited to 120 seconds");
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
                  filter, modulation] = options;
@@ -59,14 +68,23 @@ try {
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
     dsp::PolyphonicVoiceNode* poly = nullptr;
+    std::array<GraphAudioOutputId, 4> cv_ids{};
     if (voices_seen) {
         poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
             modulation, bend_range);
     } else {
-        examples::connect_monophonic_voice(graph, in, out,
+        const auto voice = examples::connect_monophonic_voice(graph, in, out,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
             modulation, bend_range);
+        cv_ids[0] = graph.add_audio_output("Diagnostic pitch", 1);
+        cv_ids[1] = graph.add_audio_output("Diagnostic gate", 1);
+        cv_ids[2] = graph.add_audio_output("Diagnostic envelope", 1);
+        cv_ids[3] = graph.add_audio_output("Diagnostic idle", 1);
+        graph.connect(voice.notes, AudioOutputIndex{0}, cv_ids[0]);
+        graph.connect(voice.notes, AudioOutputIndex{1}, cv_ids[1]);
+        graph.connect(voice.envelope, AudioOutputIndex{0}, cv_ids[2]);
+        graph.connect(voice.envelope, AudioOutputIndex{1}, cv_ids[3]);
     }
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
@@ -75,7 +93,14 @@ try {
     auto& queue = ingress.add_input(in, 4096);
     TimedMidiInput timed(clock, queue, block * 3);
     EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
-    Meter meter(adapter);
+    std::array<ConstAudioBufferView, 4> controls{};
+    if (!poly)
+        for (unsigned i = 0; i < controls.size(); ++i)
+            controls[i] = engine.audio_output_buffer(cv_ids[i]);
+    examples::SynthTrace trace(adapter, engine.event_input_buffer(in),
+        controls, !poly, static_cast<FrameCount>((seconds + 3) * rate),
+        !trace_prefix.empty());
+    Meter meter(trace);
     std::optional<ProcessingProfiler> profiler;
     std::optional<ProfiledAudioProcessor> profiled;
     if (profile) {
@@ -202,7 +227,18 @@ try {
                   << " p99_load_pct=" << t.load_pct.p99
                   << " over_budget=" << t.over_budget << '\n';
     }
-    const bool voices_idle = report_voices(poly);
+    if (!trace_prefix.empty()) {
+        trace.write(trace_prefix, static_cast<unsigned>(rate));
+        std::cout << "trace_prefix=" << trace_prefix
+                  << " trace_dropped=" << trace.dropped << '\n';
+    }
+    if (!poly)
+        std::cout << "mono_pitch_hz=" << trace.final_pitch
+                  << " mono_gate=" << trace.final_gate
+                  << " mono_envelope=" << trace.final_envelope
+                  << " mono_idle=" << trace.final_idle
+                  << " final_block_peak=" << trace.last_peak << '\n';
+    const bool voices_idle = report_voices(poly) && trace.mono_idle();
     // Last anchor is the start of a block; reserve an extra block
     // above the 1.25 s nominal tail to cover that observation offset.
     const auto minimum_tail = static_cast<FrameIndex>(rate * 1.25) + block;
@@ -221,7 +257,7 @@ try {
     std::cout << "MIDI " << (midi_ok ? "PASS" : "FAIL")
               << " AUDIO " << (audio_ok ? "PASS" : "FAIL")
               << " VOICES " << (voices_idle ? "PASS" : "FAIL") << '\n';
-    return midi_ok && audio_ok && voices_idle ? 0 : 1;
+    return midi_ok && audio_ok && voices_idle && !trace.dropped ? 0 : 1;
 } catch (const std::exception& error) {
     std::cerr << "ALSA MIDI synth: " << error.what() << '\n';
     return 1;

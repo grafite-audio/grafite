@@ -139,6 +139,13 @@ frame accounting, nonzero finite audio, final idle voice counts. The
 example returns failure for silent output, missing events, incomplete
 session/tail or non-idle polyphony. A null PCM is not a paced live device.
 Profiling is nominal DSP wall time, not measured physical latency.
+For a short diagnostic run append --trace=/tmp/grafite-mono (last
+option, at most 120 s). After playback joins, .events.csv contains
+DSP ingress MIDI bytes in decimal and corresponding mono controls,
+.blocks.csv records end-of-block controls/peak and .wav contains
+channel 0 before PCM. Final mono gate/envelope/idle and silence are
+checked even without trace. Trace collection is bounded and adds
+processing overhead; use it for diagnosis rather than benchmarking.
 
 ## First native synthesis voice (macOS)
 
