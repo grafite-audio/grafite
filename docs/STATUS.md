@@ -1367,6 +1367,76 @@ Repeat trace and leave last five seconds silent; if unmatched notes
 persist with zero rejections, compare source events and admission
 window. Native synth validation remains open; main unchanged.
 
+### Linux checkpoint and return to portable DSP development (2026-12-05)
+
+On Alita, Linux Mint 20.3, kernel 5.4.0-216-generic, GCC 10.5,
+ALSA 1.2.2, Intel i7-8550U, the default PCM audio regression and
+portable Release benchmark are complete. Native ALSA Sequencer
+monitor was validated with 201/201 events. Native synth examples
+are implemented, but repeatable hardware MIDI validation remains
+open. CI at e3df695 completed successfully (run 47525565362).
+The developer has run the new native example and trace on Linux;
+do not infer an unreported final local test-suite result.
+
+Keyboard USB ID 04d9:b574 (Holtek MIDI KEYBOARD). A malformed
+musical sequence was independently reproduced with aseqdump,
+including spurious Note On 0/126 and implausible velocities.
+A separate amidi RawMIDI capture of 336 bytes (112 complete
+three-byte messages) appeared valid. The captures were not
+simultaneous; the exact corruption mechanism, USB hardware versus
+kernel Sequencer path, remains unestablished. Reconnecting to a
+different USB port restored an apparently correct Sequencer log.
+Do not filter formally valid extreme notes or assume the USB
+port change is a permanent fix.
+
+After e3df695, native mono/two-voice/16-voice runs delivered
+453/352/126 events respectively with zero rejections, late events,
+XRUNs or PCM errors. Mono had two forward timing adjustments,
+maximum 86 frames (1.79 ms at 48 kHz). Mean/P99/max DSP budget
+percent: mono 0.90/1.53/3.57; two voices 1.44/3.12/3.92;
+16 full 25.88/41.06/57.86. No budget overruns. All three failed
+final voice-state checks. For 16 voices 74 note-ons minus 52
+note-offs equals 11 pressed plus 11 stolen-note debt; two-voice
+balance 177-175+1 unmatched off = 2 pressed + 1 debt. These
+balances support, but do not prove, allocator correctness.
+Developer heard slight clicks in fast mono/two-voice playing.
+
+Subsequent trace review: mono_usb2 had 227 note-ons and 226
+note-offs, final F4 (65) onset at DSP frame 2170388, near MIDI
+session end; release after disconnection is possible, not proven.
+poly_parallel had 144 note-ons and 144 note-offs, no outstanding
+notes in reconstructed input history, last event about 27.148 s,
+pre-PCM signal silent after about 27.30 s, consistent with the
+150 ms release. No spurious extreme notes in either trace.
+Independent aseqdump parallel log had 160 on/off pairs but a
+different sequence, so cannot establish exact delivery equivalence.
+The terminal summary of poly_parallel was not supplied; final
+allocator counters for that run remain unconfirmed. This is a
+successful recorded DSP release, not complete native acceptance.
+
+Next session: return to macOS as primary development platform;
+retain Alita for cross-platform regression. Fetch and verify
+develop, review current documentation, cleanly rebuild and run
+macOS Debug CTests (expected 50), Python tests and Release native
+mono/poly smoke/listening tests before changing DSP. Continue on
+develop with opt-in sample-domain parameter smoothing, including
+an explicit velocity transition policy for mono legato, then
+bounded anti-click stealing, state publication, MIDI CC mapping
+and native frontend. Preserve sample-accurate target changes,
+block partition invariance, no allocations/locks in processing,
+and distinguish target values from effective smoothed values.
+Voice resets/replay must not restart ramps on unchanged targets;
+initialize new assignments without accidental default ramps.
+Retain existing ADSR stage-entry duration semantics. Do not
+introduce blanket pitch glide or change discrete controls silently.
+Clicks remain a listening observation, not a confirmed root cause.
+
+RawMIDI alternative, stable ALSA clock estimation, general MIDI
+loss recovery, physical latency and independent clock verification
+remain follow-up work. Do not postpone portable DSP progress on
+the unresolved device-specific MIDI issue. No code change in this
+checkpoint. main stays at d4666f4 pending explicit authorization.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

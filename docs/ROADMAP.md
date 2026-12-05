@@ -110,8 +110,10 @@ remain subsequent work.
        b. CoreMIDI input, native timestamp conversion and macOS
           device validation (locally validated on macOS).
        c. ALSA Sequencer transport/monitor locally validated on Linux;
-          native mono/poly synthesis integration implemented,
-          native listening and audio-clock validation pending.
+          native mono/poly synthesis implemented, receipt-time ordering
+          correction verified in native runs. Intermittent external MIDI
+          corruption and final acceptance remain open (2026-12-05).
+          Optional RawMIDI alternative deferred.
 
 Avoid direct cross-thread state mutation. Keep device-specific clocks
 and control transport independent of the portable event data plane.
@@ -120,9 +122,10 @@ tasks when needed.
 
 ## Subsequent priorities (order indicative)
 
-As of 2026-12-02, prioritize the macOS synthesis path while preserving
-portable DSP and event contracts. ALSA Sequencer remains planned, not
-cancelled. The first reusable monophonic MIDI-controlled voice and audible native
+As of 2026-12-05, return to the macOS synthesis path while preserving
+portable DSP and event contracts. ALSA Sequencer is implemented;
+Linux PCM regression passed, but native MIDI hardware acceptance
+remains open. Keep Linux as a regression platform. See STATUS.md. The first reusable monophonic MIDI-controlled voice and audible native
 example are locally validated. Multiple waveforms are locally validated. A TPT state variable filter
 with event and CV controls is locally validated. Modular ADSR, VCA,
 LFO and control operators are locally validated. Advanced MIDI
