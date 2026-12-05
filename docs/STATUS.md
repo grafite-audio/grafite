@@ -1200,6 +1200,57 @@ default PCM, 48 kHz, period/buffer 512/2048, FIFO 9600/capacity 48000,
 then controlled FIFO sweeps. Review logs and listening separately;
 do not change defaults yet. ALSA Sequencer remains pending.
 
+
+### Linux ALSA short loopback regression and FIFO sweep (2026-12-05)
+
+Alita, Release GCC 10.5, default PCM input/output, 48000 Hz each,
+mono capture/stereo playback, DSP block cap 512, requested and
+negotiated PCM period/buffer 512/2048, FIFO capacity 48000, gain 0.1.
+Initial 30 s monograph run had exact playback/DSP frame accounting
+and zero errors but entirely zero input. Developer identified the
+system switching to a nonexistent headset microphone when headphones
+are inserted; manually select Internal Microphone (Built-in Audio).
+Signal returned without source or backend changes.
+
+Manual 30 s reruns with target 9600: monograph fixed and multigraph
+adaptive both had 1440000 requested/processed/written/timeline frames,
+zero PCM/XRUN/FIFO errors, nonfinite samples and recoveries, and
+output/pre-DSP RMS ratio 0.1. Mean FIFO 7203.521 and 7406.207 frames,
+respectively. Adaptive mean correction -194.326 ppm. Acoustic routing
+issue resolved by developer; no calibrated physical latency measurement.
+Some input peaks reached 1.0; reduce microphone gain if clipping.
+
+Runner report at Git HEAD 380c252 (binary built before documentation
+updates, provenance not independently verified; only docs changed
+since validated code d6bb89a). Multigraph adaptive, 30 s each:
+
+| Target | FIFO mean | Observed min/max | Mean correction ppm | Result |
+| ---: | ---: | ---: | ---: | --- |
+| 9600 | 7152.844 | 6380/7826 | -220.049 | PASS |
+| 4800 | 2589.953 | 1834/3326 | -196.466 | PASS |
+| 2400 | 2314.913 | 1604/3005 | +16.648 | FAIL |
+
+At 2400, one FIFO underflow (2200 frames) and one recovery were
+already reported at the first one-second observation; no further
+increments during the remaining run. All three runs had exact DSP
+and playback frame accounting, zero ALSA XRUNs and PCM errors, no
+FIFO drops or nonfinite samples. Steady-state occupancy statistics
+exclude the first five seconds. Startup playback consumption is a
+plausible explanation, not a measured cause. Runner correctly
+stopped at failure (exit 1, three of four planned runs); 1200 was
+not tested. Negative SRC correction is controller output, not a
+direct measurement of physical clock drift.
+
+Next acceptance gate: multigraph fixed at target 9600 (missing
+manual comparison), then three short adaptive runs at target 4800
+and a 600 s adaptive run at that target if all pass; a short
+mixed-rate run (48000 input/44100 output, conservative target 9600)
+can verify nominal resampling and rate configuration. Preserve
+defaults; do not lower FIFO or change startup/SRC implementation
+on this evidence alone. Continue with ALSA Sequencer after review.
+Physical clock independence, native direct PCM and calibrated
+latency remain separate validation tasks.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses
