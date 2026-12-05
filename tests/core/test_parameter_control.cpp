@@ -15,6 +15,7 @@
 
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -48,6 +49,28 @@ void expect_invalid(F&& operation)
 ParameterDescriptor descriptor()
 {
     return {{17}, "cutoff", "Cutoff", "Hz", 20, 20000, 1000};
+}
+
+void test_parameter_payload()
+{
+    const ParameterId id{0x12345678};
+    const auto encoded = ParameterEvent::make(7, id, -1.0);
+    const std::array<unsigned, 12> expected{
+        0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0xf0, 0xbf
+    };
+    assert(encoded.payload_size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        assert(std::to_integer<unsigned>(encoded.payload()[i]) == expected[i]);
+    }
+    for (double value : {-1.0, -0.0, 0.0, 1.0,
+                         std::numeric_limits<double>::denorm_min(),
+                         std::numeric_limits<double>::max(),
+                         std::numeric_limits<double>::lowest()}) {
+        const auto decoded = ParameterEvent::decode(
+            ParameterEvent::make(0, id, value));
+        assert(decoded && decoded->id == id && decoded->value == value);
+        assert(std::signbit(decoded->value) == std::signbit(value));
+    }
 }
 
 void test_parameters()
@@ -257,6 +280,7 @@ void test_domain_scope()
 
 int main()
 {
+    test_parameter_payload();
     test_parameters();
     test_schema();
     test_sample_accurate_gain();

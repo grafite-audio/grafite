@@ -16,10 +16,10 @@
 #ifndef GRAFITE_EVENT_PARAMETER_EVENT_HPP
 #define GRAFITE_EVENT_PARAMETER_EVENT_HPP
 
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <optional>
 
@@ -60,7 +60,10 @@ public:
                 (id.value >> (8 * i)) & 0xffU
             );
         }
-        const auto bits = std::bit_cast<std::uint64_t>(value);
+        // Copy the binary64 representation without requiring std::bit_cast
+        // (not available in libstdc++ 10).
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
         for (std::size_t i = 0; i < 8; ++i) {
             event.payload_[4 + i] = static_cast<std::byte>(
                 (bits >> (8 * i)) & 0xffU
@@ -85,7 +88,8 @@ public:
             bits |= std::to_integer<std::uint64_t>(event.payload()[4 + i])
                 << (8 * i);
         }
-        const auto value = std::bit_cast<double>(bits);
+        double value = 0;
+        std::memcpy(&value, &bits, sizeof(value));
         if (id == 0 || !std::isfinite(value)) {
             return std::nullopt;
         }
