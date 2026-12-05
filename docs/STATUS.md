@@ -1161,6 +1161,45 @@ device was listed by aconnect at the environment check. Keep main
 unchanged pending explicit synchronization authorization. Resume
 parameter smoothing after the Linux validation cycle as agreed.
 
+
+### Linux Release polyphony baseline (2026-12-05)
+
+Developer confirmed successful Release build in build/linux-release
+and all three benchmark invocations. Alita: Intel Core i7-8550U,
+four physical cores/eight logical threads, 1.8 GHz nominal/4 GHz
+maximum, 8 MiB L3, approximately 16 GB RAM. GCC 10.5, serial voice
+rendering. CSVs linux_128.csv, linux_256.csv and linux_512.csv were
+supplied and analyzed; 32 configurations per file, 1000 measured
+blocks each, 48 kHz. All 96 configurations reached requested peak
+active voices, expected steal counts (1000 traffic, zero held),
+positive RMS, no missing values. 96000 measured blocks in total.
+
+| Frames | Over nominal budget | Worst P99 load (%) | Worst max load (%) |
+| ---: | ---: | ---: | ---: |
+| 128 | 726 | 219.57 | 365.10 |
+| 256 | 231 | 161.03 | 198.59 |
+| 512 | 541 | 302.00 | 342.99 |
+
+Across all presets, workloads and block sizes, no budget exceedances
+at 1..32 voices; at 32 voices worst P99/max load 41.52/45.97%.
+At 64 voices 79/12000 blocks over budget; at 128 voices 1419/12000.
+Full preset at 128 voices: mean held/traffic loads 97.84/107.93%
+(128 frames), 84.59/89.46% (256), 77.66/118.22% (512).
+The simple held preset had no exceedances at any capacity.
+These are one-pass offline wall-time measurements, not hardware
+XRUNs or native deadlines; CPU governor, thermal state, background
+load and run-to-run variation were not controlled. Do not infer
+a fixed real-time polyphony ceiling, recommend parallel rendering,
+or select an optimum PCM block size solely from these data.
+Retain serial implementation and start native Linux synthesis
+validation with 8/16 voices. Profile individual DSP costs and repeat
+measurements before optimization decisions.
+
+Next: native ALSA 5.6.7c/d regression using the new Release binaries,
+default PCM, 48 kHz, period/buffer 512/2048, FIFO 9600/capacity 48000,
+then controlled FIFO sweeps. Review logs and listening separately;
+do not change defaults yet. ALSA Sequencer remains pending.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses
