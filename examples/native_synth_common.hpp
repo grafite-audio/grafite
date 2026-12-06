@@ -143,6 +143,7 @@ struct Options {
     double smoothing_seconds = 0.005;
     dsp::VoiceMix mix = dsp::VoiceMix::capacity;
     double steal_seconds = 0.003;
+    dsp::VoiceOverlapSpec overlap;
 };
 
 inline Options parse_options(int argc, char** argv, std::size_t source_count,
@@ -154,6 +155,8 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     bool mod_seen = false, bend_seen = false, voices_seen = false;
     bool profile = false, output_seen = false;
     bool smooth_seen = false, mix_seen = false, steal_seen = false;
+    bool reserve_seen = false, overlap_seen = false;
+    dsp::VoiceOverlapSpec overlap;
     double steal_seconds = 0.003;
     double smoothing_seconds = 0.005;
     dsp::VoiceMix mix = dsp::VoiceMix::capacity;
@@ -177,6 +180,16 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
             if (smoothing_seconds < 0 || smoothing_seconds > 60)
                 throw std::invalid_argument("Smoothing must be in [0,60000] ms");
             smooth_seen = true;
+        } else if (arg.starts_with("--reserve=") && !reserve_seen) {
+            overlap.reserve_voices = integer(arg.c_str() + 10);
+            if (overlap.reserve_voices > dsp::PolyphonicVoiceNode::max_reserve_voices)
+                throw std::invalid_argument("Reserve must be in [0,32]");
+            reserve_seen = true;
+        } else if (arg.starts_with("--overlap-ms=") && !overlap_seen) {
+            overlap.release_seconds = real(arg.c_str() + 13) / 1000;
+            if (overlap.release_seconds <= 0 || overlap.release_seconds > 0.1)
+                throw std::invalid_argument("Overlap must be in (0,100] ms");
+            overlap_seen = true;
         } else if (arg.starts_with("--steal-ms=") && !steal_seen) {
             steal_seconds = real(arg.c_str() + 11) / 1000;
             if (steal_seconds < 0 || steal_seconds > 0.1)
@@ -202,8 +215,12 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
         --argc;
     }
     const auto modulation = parse_modulation(mod_name);
-    if ((mix_seen || steal_seen) && !voices_seen)
+    if ((mix_seen || steal_seen || reserve_seen || overlap_seen) && !voices_seen)
         throw std::invalid_argument("Mix/steal options require --voices");
+    if (overlap_seen && !overlap.reserve_voices)
+        throw std::invalid_argument("Overlap duration requires a positive reserve");
+    if (overlap.reserve_voices && !steal_seconds)
+        throw std::invalid_argument("Reserve requires a positive fallback steal duration");
     if (argc < 2 || argc > 9) {
         throw std::invalid_argument("Too many arguments");
     }
@@ -228,7 +245,7 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     }
     return {mod_name, bend_range, voices, voices_seen, profile, output,
             index, seconds, channel, gain, shape, filter_name, waveform,
-            filter, modulation, smoothing_seconds, mix, steal_seconds};
+            filter, modulation, smoothing_seconds, mix, steal_seconds, overlap};
 }
 
 inline bool report_voices(const dsp::PolyphonicVoiceNode* poly)
@@ -257,6 +274,11 @@ inline bool report_voices(const dsp::PolyphonicVoiceNode* poly)
               << " peak_occupied=" << v.peak_occupied
               << " steals=" << v.steals
               << " steal_transitions=" << poly->steal_transitions()
+              << " reserve_capacity=" << poly->reserve_capacity()
+              << " overlap_transitions=" << poly->overlap_transitions()
+              << " overlap_fallbacks=" << poly->overlap_fallbacks()
+              << " peak_tails=" << poly->peak_tails()
+              << " active_tails=" << poly->active_tails()
               << " pending_transitions=" << poly->pending_transitions()
               << " note_ons=" << v.note_ons
               << " rejected_note_ons=" << v.rejected_note_ons

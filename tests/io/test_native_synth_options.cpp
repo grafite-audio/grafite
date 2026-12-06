@@ -44,7 +44,15 @@ int main()
     assert(mono.index == 0 && mono.seconds == 30 && mono.gain == 0.1);
     assert(mono.channel == 1 && !mono.voices_seen && !mono.profile);
     assert(mono.smoothing_seconds == 0.005);
-    assert(mono.steal_seconds == 0.003);
+    assert(mono.steal_seconds == 0.003 && mono.overlap.reserve_voices == 0);
+    const auto overlap = parse({"synth", "0", "--voices=16", "--reserve=4",
+                                "--overlap-ms=10"});
+    assert(overlap.overlap.reserve_voices == 4 &&
+           overlap.overlap.release_seconds == 0.010);
+    reject([] { parse({"synth", "0", "--reserve=1"}); });
+    reject([] { parse({"synth", "0", "--voices=2", "--reserve=33"}); });
+    reject([] { parse({"synth", "0", "--voices=2", "--overlap-ms=3"}); });
+    reject([] { parse({"synth", "0", "--voices=2", "--reserve=1", "--steal-ms=0"}); });
     const auto hard = parse({"synth", "0", "--voices=2", "--steal-ms=0"});
     assert(hard.steal_seconds == 0);
     reject([] { parse({"synth", "0", "--steal-ms=3"}); });

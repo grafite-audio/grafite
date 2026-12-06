@@ -146,13 +146,14 @@ void synth_voice(Graph& g, const VoiceGraphPorts& p)
     g.connect(env, AudioOutputIndex{1}, p.complete);
 }
 
-std::vector<Sample> render(FrameCount block, double steal_seconds = 0)
+std::vector<Sample> render(FrameCount block, double steal_seconds = 0,
+                           VoiceOverlapSpec overlap = {})
 {
     Graph g;
     const auto midi = g.add_event_input("MIDI");
     const auto output = g.add_audio_output("Stereo", 2);
     auto& poly = g.add_node<PolyphonicVoiceNode>(synth_voice, 2, 2, 0, 0.2,
-        2, std::vector<VoiceParameterBus>{}, 0, VoiceMix::capacity, steal_seconds);
+        2, std::vector<VoiceParameterBus>{}, 0, VoiceMix::capacity, steal_seconds, overlap);
     g.connect(midi, poly, EventInputIndex{0});
     g.connect(poly, AudioOutputIndex{0}, output);
     Engine engine(std::move(g).compile({8000, 64, 16}));
@@ -332,6 +333,157 @@ void test_transitions()
     require(z.transitions == 0);
 }
 
+// A stateful, deterministic voice: each sample proves whether the old
+// child continued processing or was reset/held at its previous sample.
+class PhaseProbe final : public Node {
+public:
+    PhaseProbe()
+    {
+        (void)add_audio_input(1); // gate
+        (void)add_audio_input(1); // velocity
+        (void)add_audio_output(1); // audio
+        (void)add_audio_output(1); // complete
+    }
+    void prepare(const ProcessSpec&) override { reset(); }
+    void reset() noexcept override { phase_ = 0; }
+    bool supports_realtime_reset() const noexcept override { return true; }
+    void process(const ProcessContext& context) noexcept override
+    {
+        const auto gate = context.audio_input(AudioInputIndex{0});
+        const auto velocity = context.audio_input(AudioInputIndex{1});
+        auto out = context.audio_output(AudioOutputIndex{0});
+        auto complete = context.audio_output(AudioOutputIndex{1});
+        for (FrameCount i = 0; i < context.frames(); ++i) {
+            const bool active = gate(0,i) > 0;
+            phase_ = (phase_ % 16) + 1;
+            out(0,i) = active ? velocity(0,i) * phase_ / 16 : 0;
+            complete(0,i) = active ? 0 : 1;
+        }
+    }
+private:
+    unsigned phase_ = 0;
+};
+
+void phase_voice(Graph& child, const VoiceGraphPorts& ports)
+{
+    auto& node = child.add_node<PhaseProbe>();
+    child.connect(ports.gate, node, AudioInputIndex{0});
+    child.connect(ports.velocity, node, AudioInputIndex{1});
+    child.connect(node, AudioOutputIndex{0}, ports.audio);
+    child.connect(node, AudioOutputIndex{1}, ports.complete);
+}
+
+struct OverlapResult {
+    std::vector<Sample> samples;
+    std::uint64_t overlaps = 0, fallbacks = 0;
+    std::size_t peak = 0;
+};
+
+OverlapResult overlap_render(FrameCount block, std::size_t reserve,
+                              const std::vector<event::Event>& score)
+{
+    Graph g;
+    auto midi = g.add_event_input("MIDI");
+    auto output = g.add_audio_output("Audio", 1);
+    auto& poly = g.add_node<PolyphonicVoiceNode>(phase_voice, 1, 1, 0, 1,
+        2, std::vector<VoiceParameterBus>{}, 0, VoiceMix::capacity, 0.003,
+        VoiceOverlapSpec{reserve, 0.004});
+    g.connect(midi, poly, PolyphonicVoiceNode::midi_input);
+    g.connect(poly, AudioOutputIndex{0}, output);
+    Engine engine(std::move(g).compile({1000, 32, 32}));
+    const auto out = engine.audio_output_buffer(output);
+    OverlapResult result;
+    for (FrameCount pos = 0; pos < 32;) {
+        const auto n = std::min(block, 32 - pos);
+        engine.clear_event_inputs();
+        for (const auto& e : score)
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n)
+                require(engine.event_input_buffer(midi).push(
+                    e.with_frame_offset(e.frame_offset() - pos)));
+        engine.process(n);
+        for (FrameCount j = 0; j < n; ++j) {
+            require(std::isfinite(out(0,j)));
+            result.samples.push_back(out(0,j));
+        }
+        pos += n;
+    }
+    require(poly.allocator().voice(0).phase == VoicePhase::idle);
+    require(!poly.allocator().pending_stolen_notes());
+    require(!poly.active_tails() && !poly.pending_transitions());
+    require(poly.peak_tails() <= reserve);
+    result.overlaps = poly.overlap_transitions();
+    result.fallbacks = poly.overlap_fallbacks();
+    result.peak = poly.peak_tails();
+    engine.clear_event_inputs();
+    engine.reset();
+    require(!poly.overlap_transitions() && !poly.overlap_fallbacks() &&
+            !poly.peak_tails() && !poly.pending_transitions());
+    engine.process(1);
+    near(out(0,0), 0);
+    return result;
+}
+
+void test_overlap()
+{
+    const std::vector<event::Event> score{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(2, 0x90, 64, 127),
+        MidiEvent::make(3, 0x80, 60, 0),
+        MidiEvent::make(8, 0x80, 64, 0)
+    };
+    const auto a = overlap_render(32, 1, score);
+    near(a.samples[0], 1.0 / 16);
+    near(a.samples[1], 2.0 / 16);
+    near(a.samples[2], 3.0 / 16); // old phase advances
+    near(a.samples[3], (4 * 2.0 / 3 + 2.0 / 3) / 16);
+    near(a.samples[4], (5.0 / 3 + 3 * 2.0 / 3) / 16);
+    near(a.samples[5], 4.0 / 16); // new graph already advanced four samples
+    near(a.samples[8], 0);
+    require(a.overlaps == 1 && a.fallbacks == 0 && a.peak == 1);
+    require(a.samples == overlap_render(1, 1, score).samples);
+    require(a.samples == overlap_render(3, 1, score).samples);
+    const auto blend = overlap_render(32, 0, score);
+    near(blend.samples[2], 2.0 / 16); // held sample, not the outgoing waveform
+
+    const std::vector<event::Event> burst{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(2, 0x90, 64, 127),
+        MidiEvent::make(3, 0x90, 65, 63),
+        MidiEvent::make(3, 0x90, 67, 127), // coalesced assignment
+        MidiEvent::make(7, 0x90, 69, 127), // reuse freed reserve
+        MidiEvent::make(8, 0xb0, 120, 0),
+        MidiEvent::make(9, 0x90, 72, 127),
+        MidiEvent::make(10, 0xb0, 64, 127),
+        MidiEvent::make(11, 0x80, 72, 0),
+        MidiEvent::make(12, 0xb0, 64, 0)
+    };
+    const auto b = overlap_render(32, 1, burst);
+    require(b.overlaps == 2 && b.fallbacks == 1 && b.peak == 1);
+    near(b.samples[8], 0); // kill clears all tails and logical assignments
+    near(b.samples[9], 1.0 / 16);
+    near(b.samples[11], 3.0 / 16); // sustained
+    near(b.samples[12], 0);
+    require(b.samples == overlap_render(1, 1, burst).samples);
+    require(b.samples == overlap_render(3, 1, burst).samples);
+    const auto c = overlap_render(32, 2, burst);
+    require(c.overlaps == 3 && c.fallbacks == 0 && c.peak == 2);
+    require(c.samples == overlap_render(1, 2, burst).samples);
+    require(c.samples == overlap_render(3, 2, burst).samples);
+
+    // New voice released while the old graph is still fading.
+    const std::vector<event::Event> tail{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(2, 0x90, 64, 127),
+        MidiEvent::make(3, 0x80, 60, 0),
+        MidiEvent::make(3, 0x80, 64, 0)
+    };
+    const auto d = overlap_render(32, 1, tail);
+    near(d.samples[3], 4 * (2.0 / 3) / 16);
+    near(d.samples[4], 5.0 / 3 / 16);
+    near(d.samples[5], 0);
+    require(d.samples == overlap_render(1, 1, tail).samples);
+}
+
 class UnknownReset final : public Node {
 public:
     UnknownReset() { (void)add_audio_output(1); }
@@ -394,6 +546,11 @@ int main()
     test_exact_lifecycle();
     test_setup();
     test_transitions();
+    test_overlap();
+    const auto overlap = render(64, 0.003, {1, 0.010});
+    require(overlap == render(17, 0.003, {1, 0.010}));
+    require(overlap == render(1, 0.003, {1, 0.010}));
+    require(overlap.back() == 0);
     const auto smooth = render(64, 0.003);
     require(smooth == render(17, 0.003));
     require(smooth == render(1, 0.003));

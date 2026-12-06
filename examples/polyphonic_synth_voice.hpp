@@ -97,7 +97,7 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
     Modulation modulation = Modulation::off, double bend_range = 2,
     std::optional<GraphEventInputId> control = std::nullopt,
     double smoothing_seconds = 0, dsp::VoiceMix mix = dsp::VoiceMix::capacity,
-    double steal_seconds = 0)
+    double steal_seconds = 0, dsp::VoiceOverlapSpec overlap = {})
 {
     auto buses = synthesis_parameter_buses(filter, modulation, adsr);
     auto& poly = graph.add_node<dsp::PolyphonicVoiceNode>(
@@ -134,7 +134,7 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
                 }
             }
         }, voices, 2, channel, gain, bend_range, std::move(buses), smoothing_seconds,
-           mix, steal_seconds);
+           mix, steal_seconds, overlap);
     graph.connect(midi, poly, dsp::PolyphonicVoiceNode::midi_input);
     if (control) {
         graph.connect(*control, poly, dsp::PolyphonicVoiceNode::parameter_input);

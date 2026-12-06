@@ -1477,6 +1477,28 @@ CSV appends steal_ms and steal_transitions. No new CTest target; 51
 expected on macOS. Local/CI and native acceptance pending.
 Next: validate transitions and profile, then state publication.
 
+### Anti-click validation and waveform-preserving reserve (2026-12-06)
+
+Developer reports all tests, acoustic checks and offline benchmarks
+passed for 60b07fa, with no audible clicks. C++ CI 47652087888 passed.
+The previous benchmark comparison indicated negligible mean overhead
+for the held-sample bridge; no independent hardware deadline guarantee.
+Keep it as the bounded fallback. At developer request, implement actual
+outgoing waveform continuation using a preallocated auxiliary graph
+reserve before publishing voice state to the application control plane.
+
+5.9.19: optional VoiceOverlapSpec, nominal allocator unchanged,
+reserve ownership exchange, bounded external fade of the outgoing
+waveform with frozen voice controls/patch and incoming fade-in.
+Default zero reserve retains previous examples/API behavior. Native
+--reserve=N and --overlap-ms=MS, positive --steal-ms fallback required.
+Add numerical phase-continuation, fallback, repeated steals, reuse,
+sustain/kill/reset and partition tests plus complete synthesis patch
+regression. Benchmark accepts reserve and overlap duration arguments,
+reports overlap counts, fallbacks and peak tails. Existing CTest count
+unchanged (51 expected macOS). Local build, CI, listening and profiling
+pending for this new increment. Next state publication after validation.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

@@ -141,8 +141,9 @@ serial execution. Shared polyphonic scalar parameter bank and explicit
 child routing, dynamic envelope and modulation depth controls
 locally validated together at 44017900 (C++ CI also successful).
 Opt-in parameter and mono velocity smoothing validated (2026-12-06).
-Bounded anti-click stealing implemented, validation pending. Next state
-publication, MIDI CC mapping and native
+Bounded anti-click stealing validated (2026-12-06). Optional waveform
+preserving overlap reserve implemented, validation pending. Next state
+publication (including auxiliary tails), MIDI CC mapping and native
 frontend/control. See the 2026-12-02 checkpoint in STATUS.md.
 
 - Reusable module definitions and graph description/serialization

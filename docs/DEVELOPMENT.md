@@ -310,6 +310,28 @@ The optional last argument is integer milliseconds in [0,100].
 The CSV appends steal_ms and steal_transitions. Do not equate offline
 throughput with native hardware deadlines.
 
+## Native waveform overlap
+
+Opt in with --reserve=4 --overlap-ms=10. A positive --steal-ms
+(default 3) is required for the fallback; reserve zero retains the
+previous sample-blend mode, or --steal-ms=0 selects hard stealing.
+Compare --voices=1 --reserve=0 and --voices=1 --reserve=1; play
+overlapping notes deliberately. Then try --voices=2 --reserve=1,
+rapid repeated steals, sustain and release. Counters:
+overlap_transitions, overlap_fallbacks, peak_tails, active_tails and
+pending_transitions. At natural stop the last two must be zero.
+
+The benchmark accepts optional RESERVE and OVERLAP_MS after STEAL_MS:
+grafite_polyphony_benchmark 1000 512 48000 3 0 10
+grafite_polyphony_benchmark 1000 512 48000 3 4 10
+For a stress case with frequent reserve saturation:
+grafite_polyphony_benchmark 1000 128 48000 3 1 10
+Each produces the same voice/preset/workload matrix with additional
+CSV columns. Compare reserve versus no reserve with otherwise equal
+settings; peak tails and fallback counts reveal actual workload.
+Watch peaks, use a conservative master gain, and do not infer native
+deadline compliance from offline processing alone.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

@@ -145,7 +145,8 @@ void test_depth()
 }
 
 // Real example graph, updates while idle, held, releasing and stolen.
-std::vector<Sample> synth(FrameCount block, bool change)
+std::vector<Sample> synth(FrameCount block, bool change,
+                          VoiceOverlapSpec overlap = {})
 {
     Graph g;
     auto midi = g.add_event_input("MIDI");
@@ -153,7 +154,8 @@ std::vector<Sample> synth(FrameCount block, bool change)
     auto output = g.add_audio_output("Stereo", 2);
     auto& poly = examples::connect_polyphonic_voice(g, midi, output, 2, 0,
         0.1, {0.002, 0.003, 0.7, 0.005}, Waveform::saw, SvfSpec{},
-        examples::Modulation::all, 2, control, 0.005);
+        examples::Modulation::all, 2, control, 0.005, VoiceMix::capacity,
+        overlap.reserve_voices ? 0.003 : 0, overlap);
     Engine engine(std::move(g).compile({8000, 64, 16}));
     const std::vector<event::Event> notes{
         MidiEvent::make(10, 0x90, 60, 127),
@@ -197,6 +199,9 @@ std::vector<Sample> synth(FrameCount block, bool change)
     assert(poly.allocator().voice(1).phase == VoicePhase::idle);
     assert(poly.allocator().stats().steals == 1);
     assert(samples.back() == 0);
+    if (poly.pending_transitions()) throw std::runtime_error("Pending voice tails");
+    if (overlap.reserve_voices && poly.overlap_transitions() != 1)
+        throw std::runtime_error("Expected a waveform overlap");
     return samples;
 }
 
@@ -210,4 +215,7 @@ int main()
     assert(a == synth(17, true));
     assert(a == synth(1, true));
     assert(a != synth(64, false));
+    const auto b = synth(64, true, {1, 0.005});
+    if (b != synth(17, true, {1, 0.005}) || b != synth(1, true, {1, 0.005}))
+        throw std::runtime_error("Overlap patch partition regression");
 }

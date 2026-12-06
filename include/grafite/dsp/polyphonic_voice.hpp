@@ -59,6 +59,13 @@ struct VoiceParameterBus {
 
 enum class VoiceMix { capacity, root_capacity, unity };
 
+/// Optional physical graph reserve for bounded waveform-preserving steals.
+/// Zero reserve retains the sample-blend/hard-steal behavior.
+struct VoiceOverlapSpec {
+    std::size_t reserve_voices = 0;
+    double release_seconds = 0.010;
+};
+
 inline double voice_mix_divisor(VoiceMix mix, std::size_t capacity)
 {
     switch (mix) {
@@ -78,11 +85,12 @@ inline double voice_mix_divisor(VoiceMix mix, std::size_t capacity)
 /// One MIDI channel; no shared mutable state between instances.
 /// Static voice normalization; never depends on active voice count.
 /// Optional master gain smoothing advances once per output frame.
-/// Optional bounded last-sample blend on voice stealing. No output
-/// clipping or automatic normalization.
+/// Optional bounded waveform overlap using a preallocated graph reserve,
+/// with last-sample blend fallback. No clipping or automatic normalization.
 class PolyphonicVoiceNode final : public Node {
 public:
     using VoiceFactory = std::function<void(Graph&, const VoiceGraphPorts&)>;
+    static constexpr std::size_t max_reserve_voices = 32;
     static constexpr ParameterId master_gain_id{1};
     static constexpr EventInputIndex midi_input{0}, parameter_input{1};
 
@@ -91,21 +99,23 @@ public:
         double master_gain = 0.1, double bend_range = 2,
         std::vector<VoiceParameterBus> buses = {},
         double smoothing_seconds = 0, VoiceMix mix = VoiceMix::capacity,
-        double steal_seconds = 0)
+        double steal_seconds = 0, VoiceOverlapSpec overlap = {})
         : factory_(std::move(factory)), allocator_(capacity),
           channels_(channels), channel_(channel),
           bend_range_(bend_range), buses_(std::move(buses)),
           parameters_(descriptors(master_gain, buses_)),
           master_(smoothing_seconds), divisor_(voice_mix_divisor(mix, capacity)),
           initialize_parameters_(parameters_.descriptors().size(), false),
-          steal_seconds_(steal_seconds)
+          steal_seconds_(steal_seconds), overlap_(overlap)
     {
         if (!factory_ || !channels || channel > 15 ||
             !std::isfinite(master_gain) || master_gain < 0 ||
             master_gain > 1 || !std::isfinite(bend_range) ||
             bend_range < 0 || bend_range > 24 ||
             !std::isfinite(steal_seconds) || steal_seconds < 0 ||
-            steal_seconds > 0.1) {
+            steal_seconds > 0.1 || overlap.reserve_voices > max_reserve_voices ||
+            !std::isfinite(overlap.release_seconds) || overlap.release_seconds <= 0 ||
+            overlap.release_seconds > 0.1 || (overlap.reserve_voices && !steal_seconds)) {
             throw std::invalid_argument("Invalid polyphonic voice configuration");
         }
         (void)add_event_input(); // MIDI
@@ -129,10 +139,19 @@ public:
         }
         const auto next_length = steal_seconds_ > 0
             ? std::max(FrameCount{2}, static_cast<FrameCount>(count)) : 0;
+        const double overlap_count = std::ceil(overlap_.release_seconds * spec.sample_rate);
+        if (overlap_.reserve_voices && (!std::isfinite(overlap_count) ||
+            overlap_count >= static_cast<double>(std::numeric_limits<FrameCount>::max()))) {
+            throw std::invalid_argument("Invalid overlap transition length");
+        }
+        const auto next_overlap_length = overlap_.reserve_voices
+            ? std::max(FrameCount{2}, static_cast<FrameCount>(overlap_count)) : 0;
         std::vector<double> next_gains(spec.max_block_size);
         std::vector<std::unique_ptr<Prepared>> next;
         next.reserve(allocator_.size());
-        for (std::size_t i = 0; i < allocator_.size(); ++i) {
+        std::vector<std::unique_ptr<Prepared>> next_reserve;
+        next_reserve.reserve(overlap_.reserve_voices);
+        for (std::size_t i = 0; i < allocator_.size() + overlap_.reserve_voices; ++i) {
             Graph graph;
             VoiceGraphPorts ports{
                 graph.add_audio_input("Frequency", 1),
@@ -168,10 +187,14 @@ public:
             if (!child.supports_realtime_reset()) {
                 throw std::invalid_argument("Voice does not support RT reset");
             }
-            next.push_back(std::make_unique<Prepared>(std::move(child), ports,
-                                                     channels_, next_length != 0));
+            auto prepared = std::make_unique<Prepared>(std::move(child), ports,
+                                                        channels_, next_length != 0);
+            if (i < allocator_.size()) next.push_back(std::move(prepared));
+            else next_reserve.push_back(std::move(prepared));
         }
         pool_.swap(next);
+        reserve_.swap(next_reserve);
+        overlap_length_ = next_overlap_length;
         gains_.swap(next_gains);
         steal_length_ = next_length;
         master_.prepare(spec.sample_rate);
@@ -181,7 +204,8 @@ public:
     [[nodiscard]]
     bool supports_realtime_reset() const noexcept override
     {
-        return pool_.size() == allocator_.size();
+        return pool_.size() == allocator_.size() &&
+               reserve_.size() == overlap_.reserve_voices;
     }
 
     void reset() noexcept override
@@ -191,7 +215,9 @@ public:
             slot->dirty = slot->initialize = true;
             slot->clear_transition();
         }
-        steal_transitions_ = 0;
+        clear_reserve();
+        steal_transitions_ = overlap_transitions_ = overlap_fallbacks_ = 0;
+        peak_tails_ = 0;
         parameters_.reset();
         master_.reset(parameters_.value(0));
         std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
@@ -228,12 +254,38 @@ public:
         return steal_transitions_;
     }
 
+    [[nodiscard]] std::size_t reserve_capacity() const noexcept
+    {
+        return overlap_.reserve_voices;
+    }
+
+    [[nodiscard]] std::uint64_t overlap_transitions() const noexcept
+    {
+        return overlap_transitions_;
+    }
+
+    [[nodiscard]] std::uint64_t overlap_fallbacks() const noexcept
+    {
+        return overlap_fallbacks_;
+    }
+
+    [[nodiscard]] std::size_t active_tails() const noexcept
+    {
+        std::size_t count = 0;
+        for (const auto& tail : reserve_)
+            if (tail->tail_remaining) ++count;
+        return count;
+    }
+
+    [[nodiscard]] std::size_t peak_tails() const noexcept { return peak_tails_; }
+
     [[nodiscard]] std::size_t pending_transitions() const noexcept
     {
         std::size_t count = 0;
         for (const auto& slot : pool_)
-            if (slot->remaining || slot->transition_pending) ++count;
-        return count;
+            if (slot->remaining || slot->attack_remaining || slot->transition_pending)
+                ++count;
+        return count + active_tails();
     }
 
     void process(const ProcessContext& context) noexcept override
@@ -363,16 +415,97 @@ private:
         bool dirty = true, initialize = true;
         std::vector<Sample> last, anchor;
         FrameCount remaining = 0;
-        bool history = false, transition_pending = false;
+        bool history = false, transition_pending = false, graph_history = false;
+        std::array<Sample, 6> last_controls{};
+        FrameCount attack_remaining = 0, tail_remaining = 0;
+        double last_attack_gain = 1;
 
         void clear_transition() noexcept
         {
             std::fill(last.begin(), last.end(), Sample{0});
             std::fill(anchor.begin(), anchor.end(), Sample{0});
             remaining = 0;
-            history = transition_pending = false;
+            history = transition_pending = graph_history = false;
+            attack_remaining = tail_remaining = 0;
+            last_attack_gain = 1;
         }
     };
+
+    void clear_reserve() noexcept
+    {
+        for (auto& tail : reserve_) {
+            tail->graph.reset();
+            tail->dirty = tail->initialize = true;
+            tail->clear_transition();
+        }
+    }
+
+    // Swap graph ownership; the old graph continues with its last sampled
+    // controls and patch, including any internal smoothing already in flight.
+    // The old gate is frozen: the external fade bounds the release even for
+    // a child with zero or very long ADSR release.
+    bool start_overlap(std::size_t index) noexcept
+    {
+        auto& outgoing = *pool_[index];
+        if (!outgoing.graph_history || outgoing.remaining) return false;
+        for (auto& free : reserve_) {
+            if (free->tail_remaining) continue;
+            outgoing.tail_remaining = overlap_length_;
+            outgoing.transition_pending = false;
+            pool_[index].swap(free);
+            auto& incoming = *pool_[index];
+            incoming.clear_transition();
+            incoming.attack_remaining = overlap_length_;
+            ++overlap_transitions_;
+            peak_tails_ = std::max(peak_tails_, active_tails());
+            return true;
+        }
+        return false;
+    }
+
+    void begin_assignment(std::size_t index) noexcept
+    {
+        if (pool_[index]->transition_pending) {
+            if (reserve_.empty() || !start_overlap(index)) {
+                auto& slot = *pool_[index];
+                std::copy(slot.last.begin(), slot.last.end(), slot.anchor.begin());
+                slot.remaining = steal_length_;
+                slot.attack_remaining = 0;
+                slot.last_attack_gain = 1;
+                slot.transition_pending = false;
+                ++steal_transitions_;
+                if (!reserve_.empty()) ++overlap_fallbacks_;
+            }
+        }
+        auto& slot = *pool_[index];
+        slot.graph.reset();
+        slot.graph_history = false;
+        slot.dirty = slot.initialize = true;
+    }
+
+    void render_tails(AudioBufferView output, FrameCount start,
+                      FrameCount frames, FrameIndex position) noexcept
+    {
+        for (auto& tail : reserve_) {
+            if (!tail->tail_remaining) continue;
+            const auto count = std::min(frames, tail->tail_remaining);
+            for (std::size_t k = 0; k < tail->last_controls.size(); ++k) {
+                std::fill_n(tail->inputs[k].channel(0), count,
+                            tail->last_controls[k]);
+            }
+            tail->graph.process(count, position + start);
+            for (ChannelCount ch = 0; ch < channels_; ++ch) {
+                for (FrameCount j = 0; j < count; ++j) {
+                    const double w = static_cast<double>(tail->tail_remaining - j - 1) /
+                                     static_cast<double>(overlap_length_ - 1);
+                    output(ch, start + j) += static_cast<Sample>(
+                        tail->audio(ch, j) * tail->last_attack_gain * w * gains_[j]);
+                }
+            }
+            tail->tail_remaining -= count;
+            if (!tail->tail_remaining) tail->clear_transition();
+        }
+    }
 
     void apply_parameter(const event::Event& e) noexcept
     {
@@ -417,6 +550,7 @@ private:
                   FrameCount frames, bool has_audio) noexcept
     {
         const auto fade = std::min(frames, slot.remaining);
+        const auto attack = has_audio ? std::min(frames, slot.attack_remaining) : 0;
         for (ChannelCount ch = 0; ch < channels_; ++ch) {
             for (FrameCount j = 0; j < fade; ++j) {
                 const double w = static_cast<double>(slot.remaining - j - 1) /
@@ -429,17 +563,30 @@ private:
                 slot.last[ch] = sample;
             }
             if (has_audio) {
-                for (FrameCount j = fade; j < frames; ++j) {
+                // Sample-blend and overlap attack are mutually exclusive.
+                for (FrameCount j = 0; j < attack; ++j) {
+                    const double w = 1 - static_cast<double>(slot.attack_remaining - j - 1) /
+                                         static_cast<double>(overlap_length_ - 1);
+                    const auto sample = static_cast<Sample>(slot.audio(ch, j) * w);
+                    output(ch, start + j) += static_cast<Sample>(sample * gains_[j]);
+                    slot.last[ch] = sample;
+                }
+                for (FrameCount j = std::max(fade, attack); j < frames; ++j) {
                     output(ch, start + j) +=
                         static_cast<Sample>(slot.audio(ch, j) * gains_[j]);
                 }
-                if (steal_length_ && fade < frames)
+                if (steal_length_ && std::max(fade, attack) < frames)
                     slot.last[ch] = slot.audio(ch, frames - 1);
             } else if (fade < frames) {
                 slot.last[ch] = 0;
             }
         }
         slot.remaining -= fade;
+        slot.attack_remaining -= attack;
+        if (attack) {
+            slot.last_attack_gain = 1 - static_cast<double>(slot.attack_remaining) /
+                                         static_cast<double>(overlap_length_ - 1);
+        }
         slot.history = steal_length_ && (has_audio || slot.remaining);
     }
 
@@ -452,21 +599,13 @@ private:
         }
         for (std::size_t i = 0; i < pool_.size(); ++i) {
             const auto& v = allocator_.voice(i);
-            auto& slot = *pool_[i];
             if (v.phase == VoicePhase::idle) {
+                auto& slot = *pool_[i];
                 if (slot.remaining) mix_slot(slot, output, start, frames, false);
                 continue;
             }
-            if (allocator_.take_reset(i)) {
-                if (slot.transition_pending) {
-                    std::copy(slot.last.begin(), slot.last.end(), slot.anchor.begin());
-                    slot.remaining = steal_length_;
-                    slot.transition_pending = false;
-                    ++steal_transitions_;
-                }
-                slot.graph.reset();
-                slot.dirty = slot.initialize = true;
-            }
+            if (allocator_.take_reset(i)) begin_assignment(i);
+            auto& slot = *pool_[i];
             const bool replayed = slot.dirty;
             if (replayed) replay(slot);
             const std::array<Sample, 6> values{
@@ -479,6 +618,8 @@ private:
                 std::fill_n(slot.inputs[k].channel(0), frames, values[k]);
             }
             slot.graph.process(frames, position + start);
+            slot.last_controls = values;
+            slot.graph_history = true;
             if (replayed) {
                 for (auto& target : slot.controls) target.clear();
             }
@@ -486,9 +627,12 @@ private:
             if (v.phase == VoicePhase::releasing &&
                 slot.complete(0, frames - 1) > 0) {
                 allocator_.complete_release(i);
+                slot.graph_history = false;
+                slot.attack_remaining = 0;
                 if (!slot.remaining) slot.clear_transition();
             }
         }
+        render_tails(output, start, frames, position);
         std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
     }
 
@@ -511,6 +655,7 @@ private:
                 slot->dirty = slot->initialize = true;
                 slot->clear_transition();
             }
+            clear_reserve();
             allocator_.all_sound_off();
             break;
         case 121:
@@ -563,10 +708,13 @@ private:
     std::vector<bool> initialize_parameters_;
     std::vector<double> gains_;
     const double steal_seconds_;
-    FrameCount steal_length_ = 0;
-    std::uint64_t steal_transitions_ = 0;
+    const VoiceOverlapSpec overlap_;
+    FrameCount steal_length_ = 0, overlap_length_ = 0;
+    std::uint64_t steal_transitions_ = 0, overlap_transitions_ = 0,
+                  overlap_fallbacks_ = 0;
+    std::size_t peak_tails_ = 0;
     std::array<Sample, 128> frequency_{};
-    std::vector<std::unique_ptr<Prepared>> pool_;
+    std::vector<std::unique_ptr<Prepared>> pool_, reserve_;
     Sample wheel_ = 0, bend_ = 0;
     double bend_ratio_ = 1;
 };

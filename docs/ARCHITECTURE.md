@@ -1155,7 +1155,7 @@ Native examples opt in to 5 ms, with --smooth-ms=0 for comparison;
 and allocation-free in the changed paths by design, not instrumentation.
 See STATUS.md for validation.
 
-#### 5.9.18 Bounded voice stealing transition (validation pending)
+#### 5.9.18 Bounded voice stealing transition (locally validated)
 
 VoiceAllocator policy, note debt, sustain, and event ordering are unchanged.
 The optional transition is configured in seconds at construction; zero
@@ -1186,6 +1186,52 @@ attacks, ADSR, pitch, and parameter smoothing are unchanged. The new
 child is initially masked by the blend, not delayed in processing.
 Native examples opt in to 3 ms (--steal-ms=0 for hard stealing).
 Pending residuals are included in post-stop voice acceptance.
+
+#### 5.9.19 Waveform-preserving overlap reserve (validation pending)
+
+VoiceOverlapSpec configures zero to 32 auxiliary graphs and a bounded
+overlap duration in (0,100] ms (default 10 ms). The default reserve is
+zero, preserving the previous behavior. A positive reserve requires a
+positive sample-blend fallback duration. Logical capacity remains the
+VoiceAllocator capacity; prepare builds capacity + reserve graphs.
+The nominal mix divisor is unchanged. No extra MIDI assignments or
+stolen-note debt are created by auxiliary tails.
+
+On a rendered-slot reassignment, a free reserve graph is exchanged
+with the outgoing graph by unique_ptr swap. No allocation, state copy
+or graph compilation occurs on the processing path. The incoming child
+resets and starts at the original MIDI offset using the current patch.
+The outgoing child continues at the last rendered frequency, gate,
+velocity, wheel, bend and sustain controls; its last applied patch
+and any running internal smoothing are retained. The auxiliary fade is
+external to the child ADSR: freeze the last gate (including release if
+already releasing), and apply a bounded linear fade to zero. This
+avoids an abrupt gate-induced discontinuity with a zero-release patch.
+New live parameter/MIDI changes do not reach the detached graph; both
+incoming and outgoing signals use the same current smoothed master gain.
+
+For N = max(2, ceil(duration * sample rate)), use complementary weights
+1-k/(N-1) and k/(N-1) over k=0..N-1. The new child renders immediately
+but its contribution starts at zero. The old child advances its waveform
+normally instead of holding a sample. If a fading-in graph is stolen,
+its last applied attack weight scales its auxiliary tail. If no graph
+is free, the existing last-sample blend takes over. A slot with an
+ongoing last-sample blend or an idle residual likewise uses that blend
+rather than inventing a waveform history. Same-offset reassignments
+coalesce. Reserve slots become free at their fixed fade endpoint;
+ordinary allocator release completion does not terminate an unrelated
+auxiliary tail. The mixer renders at most nominal + reserve graphs,
+and tails render no more samples than their remaining duration.
+
+CC120 and reset clear every tail; CC120 preserves patch and counters,
+reset restores defaults and clears counters. CC123 and sustain retain
+their ordinary logical semantics. Diagnostics distinguish sample
+blends, overlaps, overlap fallbacks, current/peak auxiliary tails and
+pending transition state (counting logical transitions plus tails).
+The sum of nominal and auxiliary amplitudes is not guaranteed below
+unity; overlapping/repeated transitions may increase headroom needs.
+No clipping or limiting is introduced. This is a true waveform
+overlap, not the patch's unrestricted natural release.
 
 ## 6. Platform and application architecture
 

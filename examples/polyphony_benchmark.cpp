@@ -45,7 +45,8 @@ unsigned long integer(const char* arg, unsigned long minimum,
 }
 
 void run(std::size_t voices, bool complex, bool traffic, std::size_t blocks,
-         FrameCount frames, double rate, double steal_seconds)
+         FrameCount frames, double rate, double steal_seconds,
+         VoiceOverlapSpec overlap)
 {
     Graph graph;
     const auto midi = graph.add_event_input("MIDI");
@@ -55,7 +56,7 @@ void run(std::size_t voices, bool complex, bool traffic, std::size_t blocks,
     auto& poly = examples::connect_polyphonic_voice(graph, midi, output,
         voices, 0, 0.1, {}, complex ? Waveform::saw : Waveform::sine,
         filter, complex ? examples::Modulation::all : examples::Modulation::off,
-        2, std::nullopt, 0.005, VoiceMix::capacity, steal_seconds);
+        2, std::nullopt, 0.005, VoiceMix::capacity, steal_seconds, overlap);
     Engine engine(std::move(graph).compile({rate, frames, 256}));
     EngineAudioProcessor adapter(engine, {}, {output});
     ProcessingProfiler profiler(rate, blocks);
@@ -113,6 +114,12 @@ void run(std::size_t voices, bool complex, bool traffic, std::size_t blocks,
         !(energy > 0)) {
         throw std::runtime_error("Unexpected benchmark voice lifecycle");
     }
+    if (poly.overlap_transitions() + poly.steal_transitions() !=
+        (traffic && steal_seconds > 0 ? blocks : 0) ||
+        poly.peak_tails() > overlap.reserve_voices ||
+        (overlap.reserve_voices && poly.overlap_fallbacks() != poly.steal_transitions())) {
+        throw std::runtime_error("Unexpected benchmark transition counts");
+    }
     const auto t = profiler.summary();
     std::cout << voices << ',' << (complex ? "full" : "simple") << ','
               << (traffic ? "traffic" : "held") << ',' << rate << ','
@@ -123,27 +130,35 @@ void run(std::size_t voices, bool complex, bool traffic, std::size_t blocks,
               << t.max_load_pct << ',' << t.over_budget << ','
               << s.peak_active << ',' << s.steals << ','
               << std::sqrt(energy / (blocks * frames)) << ','
-              << steal_seconds * 1000 << ',' << poly.steal_transitions() << '\n' << std::flush;
+              << steal_seconds * 1000 << ',' << poly.steal_transitions() << ','
+              << overlap.reserve_voices << ',' << overlap.release_seconds * 1000 << ','
+              << poly.overlap_transitions() << ',' << poly.overlap_fallbacks() << ','
+              << poly.peak_tails() << '\n' << std::flush;
 }
 
 }  // namespace
 
 int main(int argc, char** argv)
 try {
-    if (argc > 5) throw std::invalid_argument(
-        "Usage: grafite_polyphony_benchmark [BLOCKS [FRAMES [RATE [STEAL_MS]]]]");
+    if (argc > 7) throw std::invalid_argument(
+        "Usage: grafite_polyphony_benchmark [BLOCKS [FRAMES [RATE [STEAL_MS [RESERVE [OVERLAP_MS]]]]]]");
     const auto blocks = argc > 1 ? integer(argv[1], 1, 100000) : 1000;
     const auto frames = argc > 2 ? integer(argv[2], 16, 4096) : 512;
     const auto rate = argc > 3 ? integer(argv[3], 8000, 192000) : 48000;
     const auto steal_ms = argc > 4 ? integer(argv[4], 0, 100) : 3;
+    const auto reserve = argc > 5 ? integer(argv[5], 0, 32) : 0;
+    const auto overlap_ms = argc > 6 ? integer(argv[6], 1, 100) : 10;
+    if (reserve && !steal_ms) throw std::invalid_argument("Reserve requires fallback");
+    const VoiceOverlapSpec overlap{reserve, overlap_ms / 1000.0};
     std::cout << std::fixed << std::setprecision(6)
               << "voices,preset,workload,rate,frames,blocks,retained,"
               << "mean_us,p95_us,p99_us,p999_us,max_us,mean_load_pct,"
-              << "p99_load_pct,max_load_pct,over_budget,peak_active,steals,rms,steal_ms,steal_transitions\n";
+              << "p99_load_pct,max_load_pct,over_budget,peak_active,steals,rms,steal_ms,steal_transitions,reserve,overlap_ms,"
+              << "overlap_transitions,overlap_fallbacks,peak_tails\n";
     for (bool complex : {false, true}) {
         for (bool traffic : {false, true}) {
             for (std::size_t voices : {1, 2, 4, 8, 16, 32, 64, 128}) {
-                run(voices, complex, traffic, blocks, frames, rate, steal_ms / 1000.0);
+                run(voices, complex, traffic, blocks, frames, rate, steal_ms / 1000.0, overlap);
             }
         }
     }

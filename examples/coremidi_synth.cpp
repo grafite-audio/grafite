@@ -44,13 +44,13 @@ try {
         }
         if (available.empty()) std::cout << "No MIDI input sources available.\n";
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS]\n";
         return 0;
     }
     const auto options = parse_options(argc, argv, available.size());
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
-                 filter, modulation, smoothing_seconds, mix, steal_seconds] = options;
+                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap] = options;
 
     constexpr double rate = 48000;
     constexpr FrameCount block = 512;
@@ -61,7 +61,7 @@ try {
     if (voices_seen) {
         poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
-            modulation, bend_range, std::nullopt, smoothing_seconds, mix, steal_seconds);
+            modulation, bend_range, std::nullopt, smoothing_seconds, mix, steal_seconds, overlap);
     } else {
         examples::connect_monophonic_voice(graph, in, out,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
@@ -118,7 +118,9 @@ try {
               << " st, gain " << gain;
     if (poly) std::cout << ", voices " << voices << ", per-voice gain "
                         << gain / dsp::voice_mix_divisor(mix, voices)
-                        << ", steal transition " << steal_seconds * 1000 << " ms";
+                        << ", steal transition " << steal_seconds * 1000 << " ms"
+                        << ", reserve " << overlap.reserve_voices
+                        << ", overlap " << overlap.release_seconds * 1000 << " ms";
     else std::cout << ", monophonic legato";
     std::cout << ", smoothing " << smoothing_seconds * 1000 << " ms";
     std::cout << ", " << seconds
