@@ -144,6 +144,7 @@ struct Options {
     dsp::VoiceMix mix = dsp::VoiceMix::capacity;
     double steal_seconds = 0.003;
     dsp::VoiceOverlapSpec overlap;
+    bool state = false;
 };
 
 inline Options parse_options(int argc, char** argv, std::size_t source_count,
@@ -155,7 +156,7 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     bool mod_seen = false, bend_seen = false, voices_seen = false;
     bool profile = false, output_seen = false;
     bool smooth_seen = false, mix_seen = false, steal_seen = false;
-    bool reserve_seen = false, overlap_seen = false;
+    bool reserve_seen = false, overlap_seen = false, state = false;
     dsp::VoiceOverlapSpec overlap;
     double steal_seconds = 0.003;
     double smoothing_seconds = 0.005;
@@ -207,6 +208,8 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
             output = arg.substr(9);
             if (output.empty()) throw std::invalid_argument("Empty PCM name");
             output_seen = true;
+        } else if (arg == "--state" && !state) {
+            state = true;
         } else if (arg == "--profile" && !profile) {
             profile = true;
         } else {
@@ -215,8 +218,8 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
         --argc;
     }
     const auto modulation = parse_modulation(mod_name);
-    if ((mix_seen || steal_seen || reserve_seen || overlap_seen) && !voices_seen)
-        throw std::invalid_argument("Mix/steal options require --voices");
+    if ((mix_seen || steal_seen || reserve_seen || overlap_seen || state) && !voices_seen)
+        throw std::invalid_argument("Mix/steal/state options require --voices");
     if (overlap_seen && !overlap.reserve_voices)
         throw std::invalid_argument("Overlap duration requires a positive reserve");
     if (overlap.reserve_voices && !steal_seconds)
@@ -245,7 +248,31 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     }
     return {mod_name, bend_range, voices, voices_seen, profile, output,
             index, seconds, channel, gain, shape, filter_name, waveform,
-            filter, modulation, smoothing_seconds, mix, steal_seconds, overlap};
+            filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state};
+}
+
+// Consumer-thread display: never inspect live allocator or node values.
+inline void report_live_state(dsp::PolyphonicVoiceNode& poly)
+{
+    const auto* state = poly.read_state();
+    if (!state) return;
+    std::size_t active = 0, releasing = 0;
+    for (const auto& voice : state->voices) {
+        if (voice.phase == dsp::VoicePhase::active) ++active;
+        if (voice.phase == dsp::VoicePhase::releasing) ++releasing;
+    }
+    std::cout << "state_seq=" << state->sequence
+              << " frame_end=" << state->frame_end
+              << " active=" << active << " releasing=" << releasing
+              << " tails=" << state->active_tails
+              << " pending=" << state->pending_transitions
+              << " master_target=" << state->parameters[0].target
+              << " master_effective=" << state->master_gain_effective
+              << " sustain=" << state->sustain << " notes=";
+    for (const auto& voice : state->voices)
+        if (voice.phase != dsp::VoicePhase::idle)
+            std::cout << static_cast<unsigned>(voice.note) << ',';
+    std::cout << '\n' << std::flush;
 }
 
 inline bool report_voices(const dsp::PolyphonicVoiceNode* poly)

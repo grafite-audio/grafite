@@ -47,7 +47,7 @@ try {
         }
         if (available.empty()) std::cout << "No MIDI input sources available.\n";
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--output=PCM] [--trace=PREFIX (last option)]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--state] [--output=PCM] [--trace=PREFIX (last option)]\n";
         return 0;
     }
     std::string trace_prefix;
@@ -61,7 +61,7 @@ try {
         throw std::invalid_argument("Trace limited to 120 seconds");
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
-                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap] = options;
+                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state] = options;
 
     constexpr double rate = 48000;
     constexpr FrameCount block = 512;
@@ -87,6 +87,7 @@ try {
         graph.connect(voice.envelope, AudioOutputIndex{0}, cv_ids[2]);
         graph.connect(voice.envelope, AudioOutputIndex{1}, cv_ids[3]);
     }
+    if (state) poly->enable_state_publication();
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
     EventIngress ingress(engine);
@@ -172,7 +173,12 @@ try {
     std::cout << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     const auto finish = Clock::now() + std::chrono::seconds(seconds);
+    auto next_state = Clock::now();
     while (Clock::now() < finish && !audio.transfer_finished()) {
+        if (state && Clock::now() >= next_state) {
+            report_live_state(*poly);
+            next_state = Clock::now() + std::chrono::milliseconds(100);
+        }
         std::this_thread::sleep_until(std::min(finish,
             Clock::now() + std::chrono::milliseconds(10)));
     }

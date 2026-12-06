@@ -45,6 +45,9 @@ int main()
     assert(mono.channel == 1 && !mono.voices_seen && !mono.profile);
     assert(mono.smoothing_seconds == 0.005);
     assert(mono.steal_seconds == 0.003 && mono.overlap.reserve_voices == 0);
+    assert(!mono.state);
+    assert(parse({"synth", "0", "--voices=2", "--state"}).state);
+    reject([] { parse({"synth", "0", "--state"}); });
     const auto overlap = parse({"synth", "0", "--voices=16", "--reserve=4",
                                 "--overlap-ms=10"});
     assert(overlap.overlap.reserve_voices == 4 &&

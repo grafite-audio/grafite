@@ -1187,7 +1187,7 @@ child is initially masked by the blend, not delayed in processing.
 Native examples opt in to 3 ms (--steal-ms=0 for hard stealing).
 Pending residuals are included in post-stop voice acceptance.
 
-#### 5.9.19 Waveform-preserving overlap reserve (validation pending)
+#### 5.9.19 Waveform-preserving overlap reserve (locally validated)
 
 VoiceOverlapSpec configures zero to 32 auxiliary graphs and a bounded
 overlap duration in (0,100] ms (default 10 ms). The default reserve is
@@ -1232,6 +1232,56 @@ The sum of nominal and auxiliary amplitudes is not guaranteed below
 unity; overlapping/repeated transitions may increase headroom needs.
 No clipping or limiting is introduced. This is a true waveform
 overlap, not the patch's unrestricted natural release.
+
+#### 5.9.20 Real-time state publication (validation pending)
+
+LatestSnapshot<T> is a reusable single-producer/single-consumer
+latest-value triple buffer. Three independently owned payloads are
+allocated/copied at construction, outside processing. The producer
+writes only its private back buffer and publishes through one
+acquire-release exchange of a lock-free 32-bit atomic index/dirty
+word. The consumer owns a front buffer and exchanges it with the
+middle only when dirty. The front is stable until the next read,
+even when the producer publishes repeatedly. Intermediate states
+may be skipped deliberately; this is neither an event queue nor a
+transport for sample-accurate control messages. No lock, retry loop,
+allocation, or consumer-dependent wait on the publication path.
+
+Exactly one owner on each side. Do not retain producer references
+after publish or consumer references after the next read; copy
+on the reader side if needed. Payloads must not share mutable
+storage. Stop both owners before destruction or ownership migration.
+The atomic lock-free requirement is enforced at compile time.
+
+PolyphonicVoiceNode::enable_state_publication() is opt-in before
+prepare. It allocates all three fixed-shape PolyphonicState payloads
+once, with immutable parameter IDs and vector lengths. The audio
+owner fills the back buffer and publishes after each nonempty
+process call; reset publishes a marked initial state. Frame end is
+exclusive; reset frame_end is zero, not a global clock reading.
+Sequence increases across reset and stopped reprepare; physical
+graph IDs are local to a prepare epoch. The mailbox address is
+stable across stopped reprepare. A single consumer calls read_state()
+(null if disabled), never directly reads mutable processing state.
+
+The snapshot includes authoritative parameter targets, effective
+master gain (not the per-voice smoothed child values), logical
+assignments with physical graph ID and residual/attack length,
+auxiliary graph IDs, remaining frames and frozen note, velocity
+and frequency, sustain, wheel, bend, allocator counters, stolen
+debt, overlap/fallback/sample-blend and tail counts. Detached
+tails are not logical assignments. Descriptors remain immutable
+metadata, separate from snapshots. No claim of a unique effective
+cutoff/Q per instrument: individual voices may differ. The
+publisher is one-way; incoming control remains scheduled events.
+Publication is disabled by default; enabled work is bounded by
+parameter count, nominal/reserve capacity and debt-table size.
+Native polyphonic examples opt in with --state, read on the
+application thread at about 10 Hz; no logging on audio thread.
+
+This increment does not publish generic per-node effective values
+or monophonic state, does not support multiple direct consumers,
+and does not implement a GUI or MIDI CC parameter mapping.
 
 ## 6. Platform and application architecture
 

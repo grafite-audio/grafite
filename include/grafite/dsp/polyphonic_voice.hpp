@@ -27,8 +27,10 @@
 #include <utility>
 #include <vector>
 
+#include "grafite/control/latest_snapshot.hpp"
 #include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/graph.hpp"
+#include "grafite/dsp/polyphonic_state.hpp"
 #include "grafite/dsp/voice_allocator.hpp"
 #include "grafite/event/midi_event.hpp"
 
@@ -127,6 +129,38 @@ public:
         }
     }
 
+    /// Setup only, before prepare and before consumer/producer start.
+    /// The mailbox remains at a stable address across stopped reprepare.
+    /// Descriptors are immutable; the consumer may inspect them separately.
+    void enable_state_publication()
+    {
+        if (state_) return;
+        if (!pool_.empty())
+            throw std::logic_error("Enable state publication before prepare");
+        PolyphonicState initial;
+        initial.parameters.resize(parameters_.descriptors().size());
+        for (std::size_t i = 0; i < initial.parameters.size(); ++i) {
+            initial.parameters[i] = {parameters_.descriptors()[i].id,
+                                     parameters_.value(i)};
+        }
+        initial.master_gain_effective = parameters_.value(0);
+        initial.voices.resize(allocator_.size());
+        initial.tails.resize(overlap_.reserve_voices);
+        for (std::size_t i = 0; i < initial.voices.size(); ++i)
+            initial.voices[i].graph_id = i;
+        for (std::size_t i = 0; i < initial.tails.size(); ++i)
+            initial.tails[i].graph_id = allocator_.size() + i;
+        state_ = std::make_unique<LatestSnapshot<PolyphonicState>>(initial);
+    }
+
+    /// Single consumer only. Null when publication is disabled.
+    /// Copy on the consumer side if retaining data across another read.
+    /// The node and mailbox must outlive the reader; stop it before teardown.
+    [[nodiscard]] const PolyphonicState* read_state() noexcept
+    {
+        return state_ ? &state_->read() : nullptr;
+    }
+
     /// Rebuild off the processing thread; failure preserves old prepared state.
     void prepare(const ProcessSpec& spec) override
     {
@@ -189,6 +223,7 @@ public:
             }
             auto prepared = std::make_unique<Prepared>(std::move(child), ports,
                                                         channels_, next_length != 0);
+            prepared->graph_id = i;
             if (i < allocator_.size()) next.push_back(std::move(prepared));
             else next_reserve.push_back(std::move(prepared));
         }
@@ -224,6 +259,7 @@ public:
         allocator_.reset();
         wheel_ = bend_ = 0;
         bend_ratio_ = 1;
+        if (state_ && supports_realtime_reset()) publish_state(0, true);
     }
 
     [[nodiscard]]
@@ -326,6 +362,7 @@ public:
             render(output, start, end - start, context.frame_position());
             start = end;
         }
+        if (state_) publish_state(context.frame_position() + context.frames(), false);
     }
 
 private:
@@ -417,6 +454,8 @@ private:
         FrameCount remaining = 0;
         bool history = false, transition_pending = false, graph_history = false;
         std::array<Sample, 6> last_controls{};
+        std::size_t graph_id = 0;
+        std::uint8_t last_note = 0, last_velocity = 0;
         FrameCount attack_remaining = 0, tail_remaining = 0;
         double last_attack_gain = 1;
 
@@ -430,6 +469,45 @@ private:
             last_attack_gain = 1;
         }
     };
+
+    void publish_state(FrameIndex frame_end, bool is_reset) noexcept
+    {
+        auto& snapshot = state_->write_buffer();
+        snapshot.sequence = ++state_sequence_;
+        snapshot.frame_end = frame_end;
+        snapshot.reset = is_reset;
+        snapshot.sustain = allocator_.sustain();
+        snapshot.wheel = wheel_;
+        snapshot.bend = bend_;
+        snapshot.master_gain_effective = master_.current();
+        snapshot.allocation = allocator_.stats();
+        snapshot.stolen_debt = allocator_.pending_stolen_notes();
+        snapshot.sample_blends = steal_transitions_;
+        snapshot.overlaps = overlap_transitions_;
+        snapshot.overlap_fallbacks = overlap_fallbacks_;
+        snapshot.peak_tails = peak_tails_;
+        snapshot.active_tails = active_tails();
+        snapshot.pending_transitions = pending_transitions();
+        for (std::size_t i = 0; i < snapshot.parameters.size(); ++i)
+            snapshot.parameters[i].target = parameters_.value(i);
+        for (std::size_t i = 0; i < pool_.size(); ++i) {
+            const auto& v = allocator_.voice(i);
+            const auto& slot = *pool_[i];
+            snapshot.voices[i] = {v.phase, v.note, v.velocity, v.pressed,
+                slot.graph_id, slot.remaining, slot.attack_remaining};
+        }
+        for (std::size_t i = 0; i < reserve_.size(); ++i) {
+            const auto& tail = *reserve_[i];
+            auto& out = snapshot.tails[i];
+            out = {tail.graph_id, tail.tail_remaining, 0, 0, 0};
+            if (tail.tail_remaining) {
+                out.note = tail.last_note;
+                out.velocity = tail.last_velocity;
+                out.frequency = tail.last_controls[0];
+            }
+        }
+        state_->publish();
+    }
 
     void clear_reserve() noexcept
     {
@@ -619,6 +697,8 @@ private:
             }
             slot.graph.process(frames, position + start);
             slot.last_controls = values;
+            slot.last_note = v.note;
+            slot.last_velocity = v.velocity;
             slot.graph_history = true;
             if (replayed) {
                 for (auto& target : slot.controls) target.clear();
@@ -717,6 +797,8 @@ private:
     std::vector<std::unique_ptr<Prepared>> pool_, reserve_;
     Sample wheel_ = 0, bend_ = 0;
     double bend_ratio_ = 1;
+    std::unique_ptr<LatestSnapshot<PolyphonicState>> state_;
+    std::uint64_t state_sequence_ = 0;
 };
 
 }  // namespace grafite::dsp

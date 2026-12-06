@@ -1499,6 +1499,32 @@ reports overlap counts, fallbacks and peak tails. Existing CTest count
 unchanged (51 expected macOS). Local build, CI, listening and profiling
 pending for this new increment. Next state publication after validation.
 
+### Overlap validation and state publication (2026-12-06)
+
+Developer confirms tests and acoustic checks passed for e1f2f8d;
+C++ CI 47654050013 succeeded. Three supplied offline benchmark CSVs
+contain 32 configurations each, 1000 blocks/configuration. Zero
+budget overruns in all 96,000 blocks. Reserve 4 at 512 frames:
+16000/16000 waveform overlaps, zero fallbacks, peak one tail
+(10 ms duration vs 10.67 ms steal interval). Stress at 128 frames,
+reserve 1: 3502 overlaps, 12498 fallbacks, peak one tail.
+Full traffic at 16/128 voices: baseline mean 2.973/23.258 percent,
+reserve 4 mean 3.082/23.655 percent. Held RMS matches baseline.
+Worst load in baseline/reserve4/stress: 30.704/34.045/31.683 percent.
+Simultaneous saturation of four tails has not been profiled; no
+native deadline claim from offline results.
+
+5.9.20 implements opt-in SPSC latest snapshot and polyphonic
+instrument state publication with preallocated payload storage,
+explicit target versus effective master gain, physical IDs and
+auxiliary tail identity, reset/sequence/frame semantics, live
+native --state display on the consumer thread. Added state_publication
+CTest (expected 52 macOS, 58 ALSA Linux), concurrent mailbox stress
+and exact instrument state/ownership/reset checks. Local/CI and
+live checks pending. Future MIDI CC mapping uses existing scheduled
+parameter events; generic per-node effective values and mono
+publication remain separate follow-up work.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

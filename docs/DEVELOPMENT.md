@@ -332,6 +332,24 @@ settings; peak tails and fallback counts reveal actual workload.
 Watch peaks, use a conservative master gain, and do not infer native
 deadline compliance from offline processing alone.
 
+## State publication
+
+Before compiling a graph, call poly.enable_state_publication().
+On a single application/consumer thread, call poly.read_state().
+The returned pointer remains valid until that consumer's next
+read; copy the payload on that thread to retain it. Do not read
+the live allocator, parameters or graph state concurrently. Enable
+only before prepare, and stop processing/reader before teardown.
+The latest-value mailbox may skip frames; use sequence and frame_end
+for freshness, not as a reliable event log.
+
+Native polyphonic synths accept --state to enable and display
+snapshots at about 10 Hz while audio is running. For example:
+grafite_coremidi_synth 0 30 0.1 1 sine --voices=2 --reserve=1 --state
+Use rapid overlapping notes and sustain, then release all keys.
+Check frame_end and sequence advance, active/releasing/notes and
+tail counts remain coherent; final stopped diagnostics still apply.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a
