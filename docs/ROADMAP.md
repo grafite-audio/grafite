@@ -140,14 +140,15 @@ offline saturation sweeps show headroom through 128 voices. Retain
 serial execution. Shared polyphonic scalar parameter bank and explicit
 child routing, dynamic envelope and modulation depth controls
 locally validated together at 44017900 (C++ CI also successful).
-Opt-in parameter and mono velocity smoothing implemented (validation
-pending, 2026-12-06); next bounded anti-click stealing, state
+Opt-in parameter and mono velocity smoothing validated (2026-12-06).
+Bounded anti-click stealing implemented, validation pending. Next state
 publication, MIDI CC mapping and native
 frontend/control. See the 2026-12-02 checkpoint in STATUS.md.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.
 - Broader control model and real-time-safe state inspection.
+- Optional logarithmic and exponential parameter smoothing policies.
 - Expand DSP nodes incrementally; build a minimal synthesizer
   demonstration (external MIDI, no mandatory on-screen keyboard).
   A standalone frontend and routing view exercise core functionality

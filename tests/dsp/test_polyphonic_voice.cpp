@@ -146,12 +146,13 @@ void synth_voice(Graph& g, const VoiceGraphPorts& p)
     g.connect(env, AudioOutputIndex{1}, p.complete);
 }
 
-std::vector<Sample> render(FrameCount block)
+std::vector<Sample> render(FrameCount block, double steal_seconds = 0)
 {
     Graph g;
     const auto midi = g.add_event_input("MIDI");
     const auto output = g.add_audio_output("Stereo", 2);
-    auto& poly = g.add_node<PolyphonicVoiceNode>(synth_voice, 2, 2, 0, 0.2);
+    auto& poly = g.add_node<PolyphonicVoiceNode>(synth_voice, 2, 2, 0, 0.2,
+        2, std::vector<VoiceParameterBus>{}, 0, VoiceMix::capacity, steal_seconds);
     g.connect(midi, poly, EventInputIndex{0});
     g.connect(poly, AudioOutputIndex{0}, output);
     Engine engine(std::move(g).compile({8000, 64, 16}));
@@ -194,6 +195,141 @@ std::vector<Sample> render(FrameCount block)
     for (auto x : samples) energy += x*x;
     assert(energy > 0.001 && samples.back() == 0);
     return samples;
+}
+
+// Keep these quantitative checks active in Release too.
+void require(bool ok)
+{
+    if (!ok) throw std::runtime_error("Voice stealing transition regression");
+}
+
+void near(double actual, double expected)
+{
+    require(std::isfinite(actual) && std::abs(actual - expected) < 1e-6);
+}
+
+struct TransitionResult {
+    std::vector<Sample> samples;
+    std::uint64_t transitions = 0;
+};
+
+TransitionResult transition_render(FrameCount block, double seconds,
+                                   const std::vector<event::Event>& score)
+{
+    Graph g;
+    auto midi = g.add_event_input("MIDI");
+    auto output = g.add_audio_output("Audio", 1);
+    auto& poly = g.add_node<PolyphonicVoiceNode>(amplitude_voice, 1, 1, 0, 1,
+        2, std::vector<VoiceParameterBus>{}, 0, VoiceMix::capacity, seconds);
+    g.connect(midi, poly, PolyphonicVoiceNode::midi_input);
+    g.connect(poly, AudioOutputIndex{0}, output);
+    Engine engine(std::move(g).compile({1000, 32, 32}));
+    const auto out = engine.audio_output_buffer(output);
+    TransitionResult result;
+    for (FrameCount pos = 0; pos < 32;) {
+        const auto n = std::min(block, 32 - pos);
+        engine.clear_event_inputs();
+        for (const auto& e : score)
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n)
+                require(engine.event_input_buffer(midi).push(
+                    e.with_frame_offset(e.frame_offset() - pos)));
+        engine.process(n);
+        for (FrameCount j = 0; j < n; ++j) {
+            require(std::isfinite(out(0,j)));
+            result.samples.push_back(out(0,j));
+        }
+        pos += n;
+    }
+    require(poly.allocator().voice(0).phase == VoicePhase::idle);
+    require(!poly.allocator().pending_stolen_notes());
+    require(!poly.pending_transitions());
+    result.transitions = poly.steal_transitions();
+    engine.clear_event_inputs();
+    engine.reset();
+    require(!poly.steal_transitions() && !poly.pending_transitions());
+    engine.process(1);
+    near(out(0,0), 0);
+    return result;
+}
+
+void test_transitions()
+{
+    const std::vector<event::Event> score{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(2, 0x90, 64, 63),
+        MidiEvent::make(3, 0x80, 60, 0),
+        MidiEvent::make(4, 0x90, 67, 127),
+        MidiEvent::make(4, 0x90, 69, 31),
+        MidiEvent::make(5, 0x80, 64, 0),
+        MidiEvent::make(5, 0x80, 67, 0),
+        MidiEvent::make(6, 0xb0, 64, 127),
+        MidiEvent::make(6, 0x80, 69, 0),
+        MidiEvent::make(9, 0xb0, 64, 0),
+        MidiEvent::make(10, 0x90, 72, 63),
+        MidiEvent::make(11, 0xb0, 120, 0),
+        MidiEvent::make(12, 0x90, 74, 127),
+        MidiEvent::make(13, 0x80, 74, 0)
+    };
+    const auto hard = transition_render(32, 0, score);
+    const auto soft = transition_render(32, 0.004, score);
+    const auto& a = soft.samples;
+    const double v = 63.0 / 127;
+    const double q = 31.0 / 127;
+    near(a[0], 1);
+    near(a[1], 1);
+    near(a[2], a[1]); // no step at the stealing boundary
+    near(hard.samples[2], v);
+    require(std::abs(a[2] - a[1]) < std::abs(hard.samples[2] - hard.samples[1]));
+    near(a[3], (2 + v) / 3);
+    near(a[4], a[3]); // restart from the actual blended sample
+    near(a[5], (2 * a[4] + q) / 3);
+    near(a[7], q);
+    near(a[8], q); // sustain
+    near(a[9], 0.75 * q);
+    near(a[10], a[9]); // stealing a releasing voice
+    near(a[11], 0); // kill also clears the transition
+    near(a[12], 1);
+    near(a[13], 0.75);
+    near(a[16], 0);
+    near(a.back(), 0);
+    require(soft.transitions == 3 && hard.transitions == 0);
+    require(a == transition_render(3, 0.004, score).samples);
+    require(a == transition_render(1, 0.004, score).samples);
+
+    // A release can finish before the blend. The bounded residual must
+    // drain even while the allocator reports idle, without a new graph.
+    const std::vector<event::Event> tail{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(2, 0x90, 64, 63),
+        MidiEvent::make(3, 0x80, 60, 0),
+        MidiEvent::make(3, 0x80, 64, 0)
+    };
+    const auto t = transition_render(32, 0.008, tail);
+    near(t.samples[6], 3.0 / 7);
+    near(t.samples[8], 1.0 / 7);
+    near(t.samples[9], 0);
+    require(t.samples == transition_render(1, 0.008, tail).samples);
+
+    // Reuse an idle slot while its residual is still audible.
+    auto reuse = tail;
+    reuse.push_back(MidiEvent::make(7, 0x90, 67, 127));
+    reuse.push_back(MidiEvent::make(17, 0x80, 67, 0));
+    const auto u = transition_render(32, 0.008, reuse);
+    near(u.samples[7], u.samples[6]);
+    near(u.samples[14], 1);
+    require(u.transitions == 2);
+    require(u.samples == transition_render(1, 0.008, reuse).samples);
+
+    // Same-offset assignments before any sample must not fade in.
+    const std::vector<event::Event> simultaneous{
+        MidiEvent::make(0, 0x90, 60, 127),
+        MidiEvent::make(0, 0x90, 64, 63),
+        MidiEvent::make(1, 0x80, 60, 0),
+        MidiEvent::make(2, 0x80, 64, 0)
+    };
+    const auto z = transition_render(32, 0.004, simultaneous);
+    near(z.samples[0], v);
+    require(z.transitions == 0);
 }
 
 class UnknownReset final : public Node {
@@ -257,6 +393,11 @@ int main()
     test_allocator();
     test_exact_lifecycle();
     test_setup();
+    test_transitions();
+    const auto smooth = render(64, 0.003);
+    require(smooth == render(17, 0.003));
+    require(smooth == render(1, 0.003));
+    require(smooth.back() == 0);
     const auto samples = render(64);
     assert(samples == render(17));
     assert(samples == render(1));

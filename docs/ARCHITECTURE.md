@@ -1155,6 +1155,38 @@ Native examples opt in to 5 ms, with --smooth-ms=0 for comparison;
 and allocation-free in the changed paths by design, not instrumentation.
 See STATUS.md for validation.
 
+#### 5.9.18 Bounded voice stealing transition (validation pending)
+
+VoiceAllocator policy, note debt, sustain, and event ordering are unchanged.
+The optional transition is configured in seconds at construction; zero
+preserves the original immediate reassignment. Positive durations use
+max(2, ceil(seconds * sample rate)) frames, with a 100 ms configuration
+limit. Allocate two channel-sized sample arrays per slot during prepare.
+No extra voice graphs, delayed events, allocations or locks in processing.
+
+At reassignment, retain the last actually mixed pre-master voice sample
+per channel and reset the child immediately. For N transition samples,
+blend anchor and incoming voice using w = (N - 1 - k)/(N - 1),
+k = 0..N-1. The first sample equals the anchor and the last equals the
+incoming sample. The child processes from the original event offset.
+The same master gain trajectory and static mix divisor scale both terms.
+With no prior rendered history, no transition is started. Multiple steals
+at one offset coalesce; stealing during a blend uses its most recent
+mixed sample. A short residual drains toward zero if the child completes
+release before the blend ends, without retaining its allocator assignment.
+An idle slot reused during that residual restarts from the last sample.
+CC120 and explicit reset clear all transition state immediately.
+Reset clears the transition counter; CC120 does not.
+
+This is a held-sample bridge, not an actual outgoing waveform crossfade.
+It removes the per-slot sample-value discontinuity at reassignment when
+master gain is continuous, not necessarily slope discontinuities or all
+audible artifacts. It may add a short low-frequency component. Ordinary
+attacks, ADSR, pitch, and parameter smoothing are unchanged. The new
+child is initially masked by the blend, not delayed in processing.
+Native examples opt in to 3 ms (--steal-ms=0 for hard stealing).
+Pending residuals are included in post-stop voice acceptance.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

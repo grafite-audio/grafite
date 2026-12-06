@@ -21,6 +21,7 @@
 #include <cassert>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -77,7 +78,8 @@ inline double voice_mix_divisor(VoiceMix mix, std::size_t capacity)
 /// One MIDI channel; no shared mutable state between instances.
 /// Static voice normalization; never depends on active voice count.
 /// Optional master gain smoothing advances once per output frame.
-/// A hard steal can click. No output clipping or automatic normalization.
+/// Optional bounded last-sample blend on voice stealing. No output
+/// clipping or automatic normalization.
 class PolyphonicVoiceNode final : public Node {
 public:
     using VoiceFactory = std::function<void(Graph&, const VoiceGraphPorts&)>;
@@ -88,18 +90,22 @@ public:
         ChannelCount channels = 2, unsigned channel = 0,
         double master_gain = 0.1, double bend_range = 2,
         std::vector<VoiceParameterBus> buses = {},
-        double smoothing_seconds = 0, VoiceMix mix = VoiceMix::capacity)
+        double smoothing_seconds = 0, VoiceMix mix = VoiceMix::capacity,
+        double steal_seconds = 0)
         : factory_(std::move(factory)), allocator_(capacity),
           channels_(channels), channel_(channel),
           bend_range_(bend_range), buses_(std::move(buses)),
           parameters_(descriptors(master_gain, buses_)),
           master_(smoothing_seconds), divisor_(voice_mix_divisor(mix, capacity)),
-          initialize_parameters_(parameters_.descriptors().size(), false)
+          initialize_parameters_(parameters_.descriptors().size(), false),
+          steal_seconds_(steal_seconds)
     {
         if (!factory_ || !channels || channel > 15 ||
             !std::isfinite(master_gain) || master_gain < 0 ||
             master_gain > 1 || !std::isfinite(bend_range) ||
-            bend_range < 0 || bend_range > 24) {
+            bend_range < 0 || bend_range > 24 ||
+            !std::isfinite(steal_seconds) || steal_seconds < 0 ||
+            steal_seconds > 0.1) {
             throw std::invalid_argument("Invalid polyphonic voice configuration");
         }
         (void)add_event_input(); // MIDI
@@ -116,6 +122,13 @@ public:
     {
         auto next_master = master_;
         next_master.prepare(spec.sample_rate);
+        const double count = std::ceil(steal_seconds_ * spec.sample_rate);
+        if (!std::isfinite(count) || count >= static_cast<double>(
+                std::numeric_limits<FrameCount>::max())) {
+            throw std::invalid_argument("Invalid steal transition length");
+        }
+        const auto next_length = steal_seconds_ > 0
+            ? std::max(FrameCount{2}, static_cast<FrameCount>(count)) : 0;
         std::vector<double> next_gains(spec.max_block_size);
         std::vector<std::unique_ptr<Prepared>> next;
         next.reserve(allocator_.size());
@@ -155,10 +168,12 @@ public:
             if (!child.supports_realtime_reset()) {
                 throw std::invalid_argument("Voice does not support RT reset");
             }
-            next.push_back(std::make_unique<Prepared>(std::move(child), ports));
+            next.push_back(std::make_unique<Prepared>(std::move(child), ports,
+                                                     channels_, next_length != 0));
         }
         pool_.swap(next);
         gains_.swap(next_gains);
+        steal_length_ = next_length;
         master_.prepare(spec.sample_rate);
         reset();
     }
@@ -174,7 +189,9 @@ public:
         for (auto& slot : pool_) {
             slot->graph.reset();
             slot->dirty = slot->initialize = true;
+            slot->clear_transition();
         }
+        steal_transitions_ = 0;
         parameters_.reset();
         master_.reset(parameters_.value(0));
         std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
@@ -203,6 +220,20 @@ public:
     [[nodiscard]] const VoiceAllocator& allocator() const noexcept
     {
         return allocator_;
+    }
+
+    /// Inspection only by the processing owner or while stopped.
+    [[nodiscard]] std::uint64_t steal_transitions() const noexcept
+    {
+        return steal_transitions_;
+    }
+
+    [[nodiscard]] std::size_t pending_transitions() const noexcept
+    {
+        std::size_t count = 0;
+        for (const auto& slot : pool_)
+            if (slot->remaining || slot->transition_pending) ++count;
+        return count;
     }
 
     void process(const ProcessContext& context) noexcept override
@@ -307,7 +338,8 @@ private:
     }
 
     struct Prepared {
-        Prepared(CompiledGraph child, const VoiceGraphPorts& p)
+        Prepared(CompiledGraph child, const VoiceGraphPorts& p,
+                 ChannelCount channels, bool transition_enabled)
             : graph(std::move(child)),
               inputs{graph.audio_input_buffer(p.frequency),
                      graph.audio_input_buffer(p.gate),
@@ -316,7 +348,9 @@ private:
                      graph.audio_input_buffer(p.bend),
                      graph.audio_input_buffer(p.sustain)},
               audio(graph.audio_output_buffer(p.audio)),
-              complete(graph.audio_output_buffer(p.complete))
+              complete(graph.audio_output_buffer(p.complete)),
+              last(transition_enabled ? channels : 0),
+              anchor(transition_enabled ? channels : 0)
         {
             for (auto id : p.parameters) {
                 controls.push_back(graph.event_input_buffer(id));
@@ -327,6 +361,17 @@ private:
         ConstAudioBufferView audio, complete;
         std::vector<event::EventBufferView> controls;
         bool dirty = true, initialize = true;
+        std::vector<Sample> last, anchor;
+        FrameCount remaining = 0;
+        bool history = false, transition_pending = false;
+
+        void clear_transition() noexcept
+        {
+            std::fill(last.begin(), last.end(), Sample{0});
+            std::fill(anchor.begin(), anchor.end(), Sample{0});
+            remaining = 0;
+            history = transition_pending = false;
+        }
     };
 
     void apply_parameter(const event::Event& e) noexcept
@@ -366,6 +411,38 @@ private:
         slot.dirty = slot.initialize = false;
     }
 
+    // Blend in the unscaled voice domain. The common master gain remains
+    // authoritative for both the anchor and the incoming voice.
+    void mix_slot(Prepared& slot, AudioBufferView output, FrameCount start,
+                  FrameCount frames, bool has_audio) noexcept
+    {
+        const auto fade = std::min(frames, slot.remaining);
+        for (ChannelCount ch = 0; ch < channels_; ++ch) {
+            for (FrameCount j = 0; j < fade; ++j) {
+                const double w = static_cast<double>(slot.remaining - j - 1) /
+                                 static_cast<double>(steal_length_ - 1);
+                const double incoming = has_audio ? slot.audio(ch, j) : 0;
+                const auto sample = static_cast<Sample>(
+                    w * slot.anchor[ch] + (1 - w) * incoming);
+                output(ch, start + j) +=
+                    static_cast<Sample>(sample * gains_[j]);
+                slot.last[ch] = sample;
+            }
+            if (has_audio) {
+                for (FrameCount j = fade; j < frames; ++j) {
+                    output(ch, start + j) +=
+                        static_cast<Sample>(slot.audio(ch, j) * gains_[j]);
+                }
+                if (steal_length_ && fade < frames)
+                    slot.last[ch] = slot.audio(ch, frames - 1);
+            } else if (fade < frames) {
+                slot.last[ch] = 0;
+            }
+        }
+        slot.remaining -= fade;
+        slot.history = steal_length_ && (has_audio || slot.remaining);
+    }
+
     void render(AudioBufferView output, FrameCount start, FrameCount frames,
                 FrameIndex position) noexcept
     {
@@ -375,9 +452,18 @@ private:
         }
         for (std::size_t i = 0; i < pool_.size(); ++i) {
             const auto& v = allocator_.voice(i);
-            if (v.phase == VoicePhase::idle) continue;
             auto& slot = *pool_[i];
+            if (v.phase == VoicePhase::idle) {
+                if (slot.remaining) mix_slot(slot, output, start, frames, false);
+                continue;
+            }
             if (allocator_.take_reset(i)) {
+                if (slot.transition_pending) {
+                    std::copy(slot.last.begin(), slot.last.end(), slot.anchor.begin());
+                    slot.remaining = steal_length_;
+                    slot.transition_pending = false;
+                    ++steal_transitions_;
+                }
                 slot.graph.reset();
                 slot.dirty = slot.initialize = true;
             }
@@ -396,15 +482,11 @@ private:
             if (replayed) {
                 for (auto& target : slot.controls) target.clear();
             }
-            for (ChannelCount ch = 0; ch < channels_; ++ch) {
-                for (FrameCount j = 0; j < frames; ++j) {
-                    output(ch, start + j) +=
-                        static_cast<Sample>(slot.audio(ch, j) * gains_[j]);
-                }
-            }
+            mix_slot(slot, output, start, frames, true);
             if (v.phase == VoicePhase::releasing &&
                 slot.complete(0, frames - 1) > 0) {
                 allocator_.complete_release(i);
+                if (!slot.remaining) slot.clear_transition();
             }
         }
         std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
@@ -427,6 +509,7 @@ private:
             for (auto& slot : pool_) {
                 slot->graph.reset();
                 slot->dirty = slot->initialize = true;
+                slot->clear_transition();
             }
             allocator_.all_sound_off();
             break;
@@ -451,8 +534,15 @@ private:
         switch (status & 0xf0) {
         case 0x80: allocator_.note_off(a); break;
         case 0x90:
-            if (b) (void)allocator_.note_on(a, b);
-            else allocator_.note_off(a);
+            if (b) {
+                const auto index = allocator_.note_on(a, b);
+                if (index && steal_length_) {
+                    auto& slot = *pool_[*index];
+                    // History is cleared on ordinary release completion.
+                    // Multiple same-offset steals do not invent a sample.
+                    if (slot.history) slot.transition_pending = true;
+                }
+            } else allocator_.note_off(a);
             break;
         case 0xb0: control(a, b); break;
         case 0xe0: set_bend(static_cast<unsigned>(a) |
@@ -472,6 +562,9 @@ private:
     const double divisor_;
     std::vector<bool> initialize_parameters_;
     std::vector<double> gains_;
+    const double steal_seconds_;
+    FrameCount steal_length_ = 0;
+    std::uint64_t steal_transitions_ = 0;
     std::array<Sample, 128> frequency_{};
     std::vector<std::unique_ptr<Prepared>> pool_;
     Sample wheel_ = 0, bend_ = 0;

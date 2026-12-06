@@ -1457,6 +1457,26 @@ smoothing. Expected 51 macOS CTests; local tests and acoustic/performance
 checks pending. Next: validate this increment, then bounded anti-click
 voice stealing.
 
+### Parameter smoothing validation and anti-click stealing (2026-12-06)
+
+Developer confirms all tests passed for 96650bc; C++ CI run 47651057994
+also completed successfully. Individual acoustic/profiling counters
+were not supplied. Retain the 5 ms native scalar smoothing default.
+Future work: explicit logarithmic interpolation for positive quantities
+and exponential time-constant smoothing; no curve change in this step.
+
+Implemented opt-in bounded last-sample voice transition with unchanged
+allocator and immediate child reset/processing. Native examples use 3 ms
+(default core remains disabled); --steal-ms=0 restores hard stealing.
+Transition and pending counters are reported by both native synths.
+Extended portable tests for boundary continuity, repeated/same-offset
+steals, sustain, stale offs, release-tail drainage, reuse, kill, reset,
+and block partition invariance. Benchmark now accepts optional integer
+STEAL_MS (default 3) and enables 5 ms scalar smoothing for both A/B runs;
+CSV appends steal_ms and steal_transitions. No new CTest target; 51
+expected on macOS. Local/CI and native acceptance pending.
+Next: validate transitions and profile, then state publication.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

@@ -292,6 +292,24 @@ examples retain capacity normalization by default; --mix=sqrt and
 when testing these policies; coherent voice sums can exceed unity.
 The options apply to both CoreMIDI and ALSA synths.
 
+## Native voice stealing transition
+
+Polyphonic native examples default to a 3 ms last-sample blend. Compare
+--steal-ms=0 and --steal-ms=3 with --voices=2, deliberately exceeding
+capacity. --voices=1 also exercises the polyphonic allocator; omitting
+--voices selects the separate monophonic legato controller.
+Release every key and pedal well before the test ends. Inspect
+steals, steal_transitions, pending_transitions, final idle/debt and
+processing load. The number of transitions need not equal steals
+when several assignments occur at one sample.
+
+Offline Release A/B (same scalar smoothing, capacity and workload):
+grafite_polyphony_benchmark 1000 512 48000 0
+grafite_polyphony_benchmark 1000 512 48000 3
+The optional last argument is integer milliseconds in [0,100].
+The CSV appends steal_ms and steal_transitions. Do not equate offline
+throughput with native hardware deadlines.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a
