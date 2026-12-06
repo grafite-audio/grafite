@@ -32,6 +32,7 @@
 #include <thread>
 
 #include "grafite/runtime/runtime_host.hpp"
+#include "grafite/dsp/gain.hpp"
 #include "grafite/io/timed_midi_input.hpp"
 #include "native_synth_common.hpp"
 #include "null_driver.hpp"
@@ -87,6 +88,7 @@ struct Options {
     std::string pcm = "default";
     std::optional<unsigned> midi, listen;
     unsigned seconds = 0, voices = 8, channel = 1, reserve = 2;
+    unsigned instruments = 1;
     double gain = 0.1;
     bool demo = false, state = false, cc_map = false, list_midi = false;
 };
@@ -131,6 +133,7 @@ Options parse(int argc, char** argv)
         else if (key == "--backend" && !value.empty()) o.backend = value;
         else if (key == "--pcm" && !value.empty()) o.pcm = value;
         else if (key == "--seconds") o.seconds = number(value, 1, 86400);
+        else if (key == "--instruments") o.instruments = number(value, 1, 4);
         else if (key == "--voices") o.voices = number(value, 1, 128);
         else if (key == "--reserve") o.reserve = number(value, 0, 32);
         else if (key == "--channel") o.channel = number(value, 1, 16);
@@ -145,6 +148,8 @@ Options parse(int argc, char** argv)
         throw std::invalid_argument("--pcm requires ALSA");
     if (o.backend == "alsa" && o.pcm == "null")
         throw std::invalid_argument("Use --backend=null for paced silent testing; ALSA null is unpaced");
+    if (o.instruments > 1 && (!o.listen || o.demo))
+        throw std::invalid_argument("Multiple instruments require --listen and no --demo");
     if (o.midi && o.demo)
         throw std::invalid_argument("--demo and --midi are exclusive producers");
     if (o.list_midi && (o.midi || o.demo || o.listen))
@@ -172,42 +177,73 @@ void usage()
 #endif
               << "] [--midi=INDEX | --demo] [--channel=1..16]\n"
                  "         [--voices=1..128] [--reserve=0..32] [--gain=0..1]\n"
-                 "         [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
+                 "         [--instruments=1..4] [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
                  "         [--listen=PORT (local HTTP; GRAFITED_TOKEN required)]\n"
                  "grafited --list-midi [--backend=BACKEND]\n"
-                 "grafited --self-test\n"
+                 "grafited --self-test | --self-test-multigraph\n"
                  "Foreground service; Ctrl-C/SIGTERM stops it. HTTP is opt-in and loopback-only.\n";
 }
 
-// First predefined instrument. Reuse the validated example factory;
-// no daemon or instrument dependency enters the portable RuntimeHost.
-class SynthRuntime {
+// A resource owns its control adapters, not its compiled graph. Graph
+// storage is owned by the shared RuntimeHost. All bindings are setup-only.
+class InstrumentRuntime {
 public:
-    explicit SynthRuntime(const Options& o)
+    InstrumentRuntime(unsigned id, const Options& o)
+        : id_(id), voices_(o.voices), channel_(o.channel),
+          virtual_midi_(!o.demo && (!o.midi || id != 1)),
+          parameter_control_(!o.demo)
+    {}
+
+    CompiledGraph build(const Options& o)
     {
         Graph graph;
-        const auto midi = graph.add_event_input("MIDI");
-        const auto control = graph.add_event_input("Parameters");
-        const auto output = graph.add_audio_output("Stereo", 2);
-        poly_ = &connect_polyphonic_voice(graph, midi, output, o.voices,
+        midi_port_ = graph.add_event_input("MIDI");
+        control_port_ = graph.add_event_input("Parameters");
+        output_port_ = graph.add_audio_output("Stereo", 2);
+        poly_ = &connect_polyphonic_voice(graph, midi_port_, output_port_, o.voices,
             o.channel - 1, o.gain, {}, dsp::Waveform::saw,
             dsp::SvfSpec{dsp::FilterMode::lowpass, 1000, 0.707},
-            Modulation::all, 2, control, 0.005, dsp::VoiceMix::root_capacity,
+            Modulation::all, 2, control_port_, 0.005, dsp::VoiceMix::root_capacity,
             0.003, dsp::VoiceOverlapSpec{o.reserve, 0.010});
         if (o.cc_map) bind_example_cc(*poly_, o.gain);
         poly_->enable_state_publication();
-        host = std::make_unique<RuntimeHost>(
-            ExecutionDomain(std::move(graph).compile({rate, block, 256})),
-            std::vector<DomainAudioInputAddress>{},
-            std::vector<DomainAudioOutputAddress>{{primary_domain_graph_id, output}});
-        midi_ = &host->add_event_input({primary_domain_graph_id, midi}, 4096);
-        parameters_ = &host->add_event_input({primary_domain_graph_id, control}, 256);
-        timed = std::make_unique<TimedMidiInput>(host->clock(), *midi_, block * 3);
+        return std::move(graph).compile({rate, block, 256});
+    }
+
+    void bind(RuntimeHost& host)
+    {
+        midi_ = &host.add_event_input({{id_}, midi_port_}, 4096);
+        parameters_ = &host.add_event_input({{id_}, control_port_}, 256);
+        timed = std::make_unique<TimedMidiInput>(host.clock(), *midi_, block * 3);
         const auto schema = poly_->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input);
         schema_.assign(schema.begin(), schema.end());
         input_ = std::make_unique<ParameterInput>(
-            schema_,
-            host->clock(), *parameters_, block * 3);
+            schema_, host.clock(), *parameters_, block * 3);
+    }
+
+    unsigned id() const noexcept { return id_; }
+    unsigned voices() const noexcept { return voices_; }
+    unsigned channel() const noexcept { return channel_; }
+    bool virtual_midi() const noexcept { return virtual_midi_; }
+    bool parameter_control() const noexcept { return parameter_control_; }
+    DomainAudioOutputAddress output_address() const noexcept
+    {
+        return {{id_}, output_port_};
+    }
+
+    // Setup-only absolute scheduling used by deterministic tests/demo.
+    void schedule_note(FrameIndex frame, unsigned note, unsigned velocity)
+    {
+        if (midi_->submit(frame, event::MidiEvent::make(0,
+                (velocity ? 0x90 : 0x80) | (channel_ - 1), note, velocity)) !=
+            event::SubmitResult::accepted)
+            throw std::runtime_error("Cannot queue scheduled note");
+    }
+
+    void schedule_parameter(FrameIndex frame, ParameterId id, double target)
+    {
+        if (input_->submit_frame(frame, id, target) != ParameterSubmitResult::accepted)
+            throw std::runtime_error("Cannot queue scheduled parameter");
     }
 
     void schedule_demo(unsigned channel, double gain)
@@ -248,10 +284,13 @@ public:
     auto midi_stats() const { return midi_->stats(); }
     auto parameter_stats() const { return parameters_->stats(); }
 
-    std::unique_ptr<RuntimeHost> host;
     std::unique_ptr<TimedMidiInput> timed;
 
 private:
+    unsigned id_, voices_, channel_;
+    bool virtual_midi_, parameter_control_;
+    GraphEventInputId midi_port_, control_port_;
+    GraphAudioOutputId output_port_;
     dsp::PolyphonicVoiceNode* poly_ = nullptr;
     event::ScheduledEventQueue* midi_ = nullptr;
     event::ScheduledEventQueue* parameters_ = nullptr;
@@ -259,11 +298,90 @@ private:
     std::unique_ptr<ParameterInput> input_;
 };
 
+// Fixed instrument registry and prepared execution domain. Each instrument
+// has separate MIDI/control inputs and snapshot. For N>1 a final graph
+// receives the domain's deterministic fan-in and applies 1/N static gain.
+class SynthRuntime {
+public:
+    explicit SynthRuntime(const Options& o)
+    {
+        if (!o.instruments || o.instruments > 4)
+            throw std::invalid_argument("Invalid instrument count");
+        std::vector<CompiledGraph> graphs;
+        graphs.reserve(o.instruments + 1);
+        for (unsigned id = 1; id <= o.instruments; ++id) {
+            auto instrument = std::make_unique<InstrumentRuntime>(id, o);
+            graphs.push_back(instrument->build(o));
+            instruments_.push_back(std::move(instrument));
+        }
+        auto output = instruments_.front()->output_address();
+        std::vector<DomainAudioConnection> routes;
+        if (o.instruments > 1) {
+            Graph mixer;
+            const auto in = mixer.add_audio_input("Sum", 2);
+            const auto out = mixer.add_audio_output("Stereo", 2);
+            auto& gain = mixer.add_node<dsp::GainNode>(2, 1.0 / o.instruments);
+            mixer.connect(in, gain, AudioInputIndex{0});
+            mixer.connect(gain, AudioOutputIndex{0}, out);
+            const DomainGraphId mixer_id{o.instruments + 1};
+            for (const auto& instrument : instruments_)
+                routes.push_back({instrument->output_address(), {mixer_id, in}});
+            output = {mixer_id, out};
+            graphs.push_back(std::move(mixer).compile({rate, block, 256}));
+        }
+        auto primary = std::move(graphs.front());
+        std::vector<CompiledGraph> additional;
+        for (std::size_t i = 1; i < graphs.size(); ++i)
+            additional.push_back(std::move(graphs[i]));
+        host = std::make_unique<RuntimeHost>(
+            ExecutionDomain(std::move(primary), std::move(additional), routes),
+            std::vector<DomainAudioInputAddress>{},
+            std::vector<DomainAudioOutputAddress>{output});
+        for (auto& instrument : instruments_) instrument->bind(*host);
+    }
+
+    std::size_t count() const noexcept { return instruments_.size(); }
+    InstrumentRuntime& instrument(unsigned id)
+    {
+        if (!id || id > count()) throw std::invalid_argument("Unknown instrument");
+        return *instruments_[id - 1];
+    }
+    void report_state()
+    {
+        for (const auto& instrument : instruments_) {
+            if (count() > 1) std::cout << "instrument=" << instrument->id() << ' ';
+            instrument->report_state();
+        }
+    }
+
+    event::EventDrainStats midi_stats() const { return aggregate(true); }
+    event::EventDrainStats parameter_stats() const { return aggregate(false); }
+
+    // Declared first so instrument adapters are destroyed before host.
+    std::unique_ptr<RuntimeHost> host;
+
+private:
+    event::EventDrainStats aggregate(bool midi) const
+    {
+        event::EventDrainStats result{};
+        for (const auto& instrument : instruments_) {
+            const auto stats = midi ? instrument->midi_stats() : instrument->parameter_stats();
+            result.delivered += stats.delivered;
+            result.late += stats.late;
+            result.dropped += stats.dropped;
+        }
+        return result;
+    }
+
+    std::vector<std::unique_ptr<InstrumentRuntime>> instruments_;
+};
+
 int self_test()
 {
     Options o;
     SynthRuntime synth(o);
-    synth.schedule_demo(o.channel, o.gain);
+    auto& instrument = synth.instrument(1);
+    instrument.schedule_demo(o.channel, o.gain);
     Meter meter(synth.host->processor());
     RuntimeSession<NullDriver> session(*synth.host,
         std::make_unique<NullDriver>(meter, 2, block, rate, false));
@@ -276,7 +394,7 @@ int self_test()
         pos += n;
     }
     session.stop();
-    const auto& state = synth.state();
+    const auto& state = instrument.state();
     const auto m = synth.midi_stats();
     const auto p = synth.parameter_stats();
     const auto out = session.driver().output();
@@ -304,6 +422,69 @@ int self_test()
               << " midi_delivered=" << m.delivered
               << " parameter_delivered=" << p.delivered
               << " peak=" << meter.peak << " final_idle=1\n";
+    return 0;
+}
+
+// Check actual sample routing, not just resource metadata. Compare the
+// mixed native output against the two graph-owned diagnostic views while
+// the synchronous test driver is the sole processing owner.
+int self_test_multigraph()
+{
+    Options o;
+    o.instruments = 2;
+    SynthRuntime synth(o);
+    auto& a = synth.instrument(1);
+    auto& b = synth.instrument(2);
+    a.schedule_note(0, 60, 100);
+    a.schedule_note(12000, 60, 0);
+    b.schedule_note(6000, 67, 100);
+    b.schedule_note(18000, 67, 0);
+    a.schedule_parameter(100, filter_cutoff_id, 2000);
+    b.schedule_parameter(100, filter_cutoff_id, 500);
+    const auto av = synth.host->diagnostic_audio(a.output_address());
+    const auto bv = synth.host->diagnostic_audio(b.output_address());
+    Meter meter(synth.host->processor());
+    RuntimeSession<NullDriver> session(*synth.host,
+        std::make_unique<NullDriver>(meter, 2, block, rate, false));
+    session.start();
+    constexpr FrameIndex frames = 48000;
+    bool first_only = false, both = false, second_only = false;
+    for (FrameIndex pos = 0; pos < frames;) {
+        const auto n = static_cast<FrameCount>(std::min<FrameIndex>(block, frames - pos));
+        session.driver().render(n);
+        const auto out = session.driver().output();
+        for (ChannelCount ch = 0; ch < out.channels(); ++ch)
+            for (FrameCount i = 0; i < n; ++i) {
+                const auto x = av(ch, i), y = bv(ch, i);
+                if (std::abs(out(ch, i) - (x + y) * 0.5F) > 1e-7F)
+                    throw std::runtime_error("Invalid multigraph mixer sample");
+                first_only = first_only || (x != 0 && y == 0 && pos + i < 6000);
+                both = both || (x != 0 && y != 0 && pos + i < 12000);
+                second_only = second_only || (x == 0 && y != 0 && pos + i >= 12000);
+            }
+        pos += n;
+    }
+    session.stop();
+    const auto check = [&](InstrumentRuntime& resource, double cutoff) {
+        const auto& state = resource.state();
+        const auto m = resource.midi_stats(), p = resource.parameter_stats();
+        return state.frame_end == frames &&
+            std::all_of(state.voices.begin(), state.voices.end(),
+                        [](const auto& v) { return v.phase == dsp::VoicePhase::idle; }) &&
+            std::any_of(state.parameters.begin(), state.parameters.end(),
+                        [&](const auto& x) { return x.id == filter_cutoff_id && x.target == cutoff; }) &&
+            !state.active_tails && !state.pending_transitions &&
+            m.delivered == 2 && p.delivered == 1 && !m.late && !m.dropped &&
+            !p.late && !p.dropped;
+    };
+    if (synth.host->graph_count() != 3 ||
+        synth.host->stopped_frame_position() != frames ||
+        !first_only || !both || !second_only || !check(a, 2000) ||
+        !check(b, 500) || meter.nonfinite || !meter.sum)
+        throw std::runtime_error("grafited multigraph self-test failed");
+    std::cout << "grafited multigraph self-test PASS instruments=2 graphs=3 frames="
+              << frames << " midi_delivered=4 parameter_delivered=2 peak="
+              << meter.peak << " mixer_verified=1 final_idle=1\n";
     return 0;
 }
 
@@ -379,7 +560,7 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
                              std::string_view method, std::string_view target,
                              bool& shutdown)
 {
-    constexpr std::string_view base = "/v1/instruments/1";
+    constexpr std::string_view prefix = "/v1/instruments/";
     if (shutdown) return http_error(503, "shutting_down");
     if (method == "GET") {
         if (target == "/") return {200, daemon::web::html, "text/html; charset=utf-8"};
@@ -394,15 +575,53 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
             json_string(out, o.backend);
             out << ",\"rate\":" << rate << ",\"max_block\":" << block
                 << ",\"channel\":" << o.channel << ",\"virtual_midi\":"
-                << (!o.midi && !o.demo) << ",\"parameter_control\":"
-                << !o.demo << '}';
-        } else if (target == "/v1/instruments") {
-            out << "{\"instruments\":[{\"id\":1,\"kind\":\"subtractive_synth\","
-                   "\"name\":\"GRAFITE Synth\",\"voices\":" << o.voices << "}]}";
-        } else if (target == "/v1/instruments/1/parameters") {
+                << synth.instrument(1).virtual_midi() << ",\"parameter_control\":"
+                << synth.instrument(1).parameter_control()
+                << ",\"instrument_count\":" << synth.count()
+                << ",\"graph_count\":" << synth.host->graph_count() << '}';
+            return {200, out.str()};
+        }
+        if (target == "/v1/instruments") {
+            out << "{\"instruments\":[";
+            for (unsigned id = 1; id <= synth.count(); ++id) {
+                if (id > 1) out << ',';
+                const auto& resource = synth.instrument(id);
+                out << "{\"id\":" << id << ",\"graph_id\":" << id
+                    << ",\"kind\":\"subtractive_synth\",\"name\":";
+                json_string(out, synth.count() == 1 ? "GRAFITE Synth" :
+                            "GRAFITE Synth " + std::to_string(id));
+                out << ",\"voices\":" << resource.voices()
+                    << ",\"channel\":" << resource.channel()
+                    << ",\"virtual_midi\":" << resource.virtual_midi()
+                    << ",\"parameter_control\":" << resource.parameter_control() << '}';
+            }
+            out << "]}";
+            return {200, out.str()};
+        }
+    }
+    if (method == "POST" && target == "/v1/shutdown") {
+        shutdown = true;
+        return {202, "{\"stopping\":true}"};
+    }
+    if (!target.starts_with(prefix)) return http_error(404, "unknown_endpoint");
+    target.remove_prefix(prefix.size());
+    const auto slash = target.find('/');
+    if (slash == target.npos) return http_error(404, "unknown_endpoint");
+    unsigned id = 0;
+    try {
+        id = number(std::string(target.substr(0, slash)), 1, 0xffffffffu);
+    } catch (const std::invalid_argument&) {
+        return http_error(404, "unknown_instrument");
+    }
+    if (id > synth.count()) return http_error(404, "unknown_instrument");
+    auto& instrument = synth.instrument(id);
+    target.remove_prefix(slash);
+    if (method == "GET") {
+        auto out = json_stream();
+        if (target == "/parameters") {
             out << "{\"parameters\":[";
             bool first = true;
-            for (const auto& d : synth.schema()) {
+            for (const auto& d : instrument.schema()) {
                 if (!first) out << ',';
                 first = false;
                 out << "{\"id\":" << d.id.value << ",\"key\":";
@@ -416,8 +635,8 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
                     << ",\"default\":" << d.default_value << '}';
             }
             out << "]}";
-        } else if (target == "/v1/instruments/1/state") {
-            const auto& s = synth.state();
+        } else if (target == "/state") {
+            const auto& s = instrument.state();
             out << "{\"sequence\":" << s.sequence << ",\"frame_end\":" << s.frame_end
                 << ",\"reset\":" << s.reset << ",\"sustain\":" << s.sustain
                 << ",\"wheel\":" << s.wheel << ",\"bend\":" << s.bend
@@ -449,32 +668,25 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
         } else return http_error(404, "unknown_endpoint");
         return {200, out.str()};
     }
-    if (target == "/v1/shutdown") {
-        shutdown = true;
-        return {202, "{\"stopping\":true}"};
-    }
-    if (!target.starts_with(base) || target.size() <= base.size())
-        return http_error(404, "unknown_endpoint");
-    target.remove_prefix(base.size());
     try {
         constexpr std::string_view param = "/parameters/";
         constexpr std::string_view note = "/notes/";
         if (target.starts_with(param)) {
-            if (o.demo) return http_error(409, "demo_owns_control");
+            if (!instrument.parameter_control()) return http_error(409, "demo_owns_control");
             target.remove_prefix(param.size());
             const auto pos = target.find("?value=");
             if (pos == target.npos) return http_error(400, "missing_value");
             const auto id = number(std::string(target.substr(0, pos)), 1, 0xffffffffu);
             const auto x = real_number(target.substr(pos + 7));
             FrameIndex adjustment = 0;
-            const auto r = synth.set_parameter({id}, x, adjustment);
+            const auto r = instrument.set_parameter({id}, x, adjustment);
             return result(r, adjustment);
         }
         if (target.starts_with(note) || target == "/panic") {
-            if (o.midi || o.demo) return http_error(409, "midi_source_occupied");
+            if (!instrument.virtual_midi()) return http_error(409, "midi_source_occupied");
             FrameIndex adjustment = 0;
             if (target == "/panic") {
-                const auto r = synth.send_midi(0xb0 | (o.channel - 1), 120, 0, adjustment);
+                const auto r = instrument.send_midi(0xb0 | (instrument.channel() - 1), 120, 0, adjustment);
                 return result(r, adjustment);
             }
             target.remove_prefix(note.size());
@@ -482,7 +694,7 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
             if (pos == target.npos) return http_error(400, "missing_velocity");
             const auto n = number(std::string(target.substr(0, pos)), 0, 127);
             const auto v = number(std::string(target.substr(pos + 10)), 0, 127);
-            const auto r = synth.send_midi((v ? 0x90 : 0x80) | (o.channel - 1),
+            const auto r = instrument.send_midi((v ? 0x90 : 0x80) | (instrument.channel() - 1),
                                            n, v, adjustment);
             return result(r, adjustment);
         }
@@ -521,6 +733,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
     bool shutdown = false;
 #endif
     std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
+              << " instruments=" << synth.count() << " graphs=" << synth.host->graph_count()
               << " rate=" << rate << " block=" << block
               << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
               << std::endl;
@@ -584,7 +797,7 @@ int launch(const Options& o)
     auto* listener = http ? &*http : nullptr;
 #endif
     SynthRuntime synth(o);
-    if (o.demo) synth.schedule_demo(o.channel, o.gain);
+    if (o.demo) synth.instrument(1).schedule_demo(o.channel, o.gain);
     Meter meter(synth.host->processor());
     if (o.backend == "null") {
         return run_live(o, synth, meter,
@@ -607,7 +820,7 @@ int launch(const Options& o)
             if (*o.midi >= available.size())
                 throw std::invalid_argument("Invalid CoreMIDI source index");
             const auto& source = available[*o.midi];
-            auto input = std::make_unique<Midi>(source.endpoint, *synth.timed);
+            auto input = std::make_unique<Midi>(source.endpoint, *synth.instrument(1).timed);
             std::cout << "midi_source_index=" << *o.midi
                       << " midi_source_name=" << std::quoted(source.name)
                       << " coremidi_endpoint=" << source.endpoint << std::endl;
@@ -674,7 +887,7 @@ int launch(const Options& o)
             if (*o.midi >= available.size())
                 throw std::invalid_argument("Invalid ALSA MIDI source index");
             const auto& source = available[*o.midi];
-            auto input = std::make_unique<Midi>(source.address, *synth.timed);
+            auto input = std::make_unique<Midi>(source.address, *synth.instrument(1).timed);
             std::cout << "midi_source_index=" << *o.midi
                       << " midi_source_name=" << std::quoted(source.name)
                       << " alsa_address=" << source.address.client
@@ -754,6 +967,7 @@ int main(int argc, char** argv)
 try {
     if (argc == 2 && std::string(argv[1]) == "--help") { usage(); return 0; }
     if (argc == 2 && std::string(argv[1]) == "--self-test") return self_test();
+    if (argc == 2 && std::string(argv[1]) == "--self-test-multigraph") return self_test_multigraph();
     const auto options = parse(argc, argv);
     if (options.list_midi) { list_midi(options); return 0; }
     return launch(options);

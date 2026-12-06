@@ -1682,6 +1682,29 @@ Linux with Python). Build/CI/manual validation pending.
 Next: 5.10.5 fixed multigraph instrument hosting with qualified
 resource routing; keep graph mutation and persistence separate.
 
+### Fixed multigraph instrument hosting (5.10.5a)
+
+Initial multi-instrument daemon path implemented after listener/MIDI
+consolidation. --instruments=1..4 creates independent instances
+of the validated synth; one instrument is default and unchanged
+in signal path. For N>1 require --listen (no --demo), fixed
+stereo fan-in graph with static 1/N normalization. Domain IDs
+1..N instruments, N+1 mixer. Shared processing clock and backend,
+separate queues and schema/state adapters. Native MIDI owns
+instrument 1 only; other instruments remain virtual-MIDI capable.
+The API now routes resource IDs, lists capabilities and graph count;
+parameter changes/note/panic are scoped. Browser still controls
+instrument 1. No dynamic routing/loading, persistent IDs,
+general module registry or runtime graph mutation. New
+grafited_multigraph_self_test compares the actual mixed samples
+against both diagnostic outputs, checks independent target changes
+and final idle. Existing HTTP integration extends to a two-instrument
+session, resource addressing, isolation and scoped panic.
+Expected CTest count: 59 macOS/65 ALSA Linux with daemon/Python.
+Build/CI and native acceptance pending. See ARCHITECTURE.md 6.9.
+Next: validate both increments, then instrument selection and
+generalize factory/configuration model.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

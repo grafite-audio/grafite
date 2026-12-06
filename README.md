@@ -598,7 +598,10 @@ C++ DSP engine as the native examples. On POSIX, --listen=PORT
 optionally exposes a loopback-only bearer-authenticated HTTP/JSON
 control API and embedded synth UI at http://127.0.0.1:PORT/.
 Set a random GRAFITED_TOKEN and enter it in the UI. No listener
-by default. See [development instructions](docs/DEVELOPMENT.md).
+by default. Optional --instruments=1..4 prepares independent synth
+instances on a shared execution domain with a fixed stereo mix;
+qualified API control is implemented (validation pending).
+See [development instructions](docs/DEVELOPMENT.md).
 
 ## Build system
 

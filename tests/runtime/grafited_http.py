@@ -27,12 +27,13 @@ def wait_until(predicate, timeout=4):
     raise RuntimeError("Timed out waiting for expected state")
 
 
-def exercise(binary, demo=False, requested_port=0):
+def exercise(binary, demo=False, requested_port=0, count=1):
     token = secrets.token_hex(32)
     env = dict(os.environ, GRAFITED_TOKEN=token)
     with tempfile.TemporaryFile(mode="w+b") as log:
         command = [binary, "--backend=null",
-                   "--listen={}".format(requested_port)]
+                   "--listen={}".format(requested_port),
+                   "--instruments={}".format(count)]
         if demo:
             command.append("--demo")
         proc = subprocess.Popen(command, env=env, stdout=log,
@@ -127,8 +128,18 @@ def exercise(binary, demo=False, requested_port=0):
             request("/v1/shutdown", code=404)  # GET cannot mutate
             request("/v1/status", method="OPTIONS", code=405)
             instruments = request("/v1/instruments")["instruments"]
-            require(len(instruments) == 1 and instruments[0]["id"] == 1,
+            require([i["id"] for i in instruments] == list(range(1, count + 1))
+                    and all(i["graph_id"] == i["id"] for i in instruments),
                     "Unexpected instrument registry")
+            require(status["instrument_count"] == count and
+                    status["graph_count"] == (count + 1 if count > 1 else 1),
+                    "Unexpected graph count")
+            require(all(i["virtual_midi"] == (not demo) and
+                        i["parameter_control"] == (not demo)
+                        for i in instruments), "Unexpected resource capabilities")
+            request("/v1/instruments/0/state", code=404)
+            request("/v1/instruments/99/state", code=404)
+            request("/v1/instruments/99/notes/60?velocity=100", "POST", 404)
             schema = request(base + "/parameters")["parameters"]
             require(len(schema) == 13 and len({p["id"] for p in schema}) == 13,
                     "Unexpected schema")
@@ -192,6 +203,42 @@ def exercise(binary, demo=False, requested_port=0):
                     require(b"400 Bad Request" in raw.recv(4096),
                             "Duplicate header accepted")
 
+            if count > 1:
+                second = "/v1/instruments/2"
+                require(request(second + "/parameters")["parameters"] == schema,
+                        "Unexpected second schema")
+                request(second + "/parameters/10?value=500", "POST", 202)
+
+                def isolated_targets():
+                    a = {p["id"]: p["target"]
+                         for p in request(base + "/state")["parameters"]}
+                    b = {p["id"]: p["target"]
+                         for p in request(second + "/state")["parameters"]}
+                    return a[10] == 2500 and b[10] == 500
+
+                wait_until(isolated_targets)
+                request(base + "/notes/60?velocity=100", "POST", 202)
+                request(second + "/notes/67?velocity=100", "POST", 202)
+
+                def active_notes(resource):
+                    return {v["note"] for v in request(resource + "/state")["voices"]
+                            if v["phase"] == "active"}
+
+                wait_until(lambda: active_notes(base) == {60} and
+                           active_notes(second) == {67})
+                request(second + "/panic", "POST", 202)
+                wait_until(lambda: not active_notes(second))
+                require(active_notes(base) == {60},
+                        "Second panic affected first instrument")
+                request(base + "/notes/60?velocity=0", "POST", 202)
+                wait_until(lambda: all(
+                    v["phase"] == "idle"
+                    for v in request(base + "/state")["voices"]))
+                require(all(v["phase"] == "idle"
+                            for v in request(second + "/state")["voices"]),
+                        "Second instrument not idle")
+                wait_until(isolated_targets)
+
             request("/v1/shutdown", "POST", 202)
             require(proc.wait(timeout=5) == 0, "Service failed at shutdown")
             output = os.pread(log.fileno(), 65536, 0).decode(errors="replace")
@@ -199,8 +246,9 @@ def exercise(binary, demo=False, requested_port=0):
                     "midi_dropped=0" in output and
                     "parameter_dropped=0" in output, "Unhealthy diagnostics")
             if not demo:
-                require("midi_delivered=4" in output and
-                        "parameter_delivered=2" in output,
+                expected_midi, expected_parameters = (8, 3) if count > 1 else (4, 2)
+                require("midi_delivered={}".format(expected_midi) in output and
+                        "parameter_delivered={}".format(expected_parameters) in output,
                         "Unexpected event delivery")
             return port
         except Exception:
@@ -226,4 +274,5 @@ if __name__ == "__main__":
     require(rejected.returncode != 0, "Missing token accepted")
     port = exercise(binary)
     exercise(binary, demo=True, requested_port=port)
-    print("grafited local HTTP PASS (same-port restart and exclusive bind)")
+    exercise(binary, requested_port=port, count=2)
+    print("grafited local HTTP PASS (restart, exclusive bind, isolated instruments)")

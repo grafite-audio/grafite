@@ -169,6 +169,13 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            stopped native MIDI diagnostics (implemented, validation pending).
 5.10.5. Generalized graph/module registration and multigraph hosting,
         qualified routing and resource management.
+        a. Fixed startup instrument registry, independent control/event
+           resources, shared domain and stereo fan-in mixer; v1 qualified
+           API routing and deterministic/integration tests
+           (implemented, validation pending).
+        b. Instrument selection in the browser, reusable module/factory
+           registry and declarative graph/routing configuration;
+           incremental design after a. No live graph replacement yet.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.

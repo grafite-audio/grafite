@@ -388,7 +388,8 @@ $("connect").addEventListener("submit", async event => {
     const schema = await request(base + "/parameters");
     status = next;
     buildControls(schema.parameters);
-    $("instrument").textContent = instrument.voices + " voices";
+    $("instrument").textContent = (registry.instruments.length > 1 ?
+      "1 / " + registry.instruments.length + " · " : "") + instrument.voices + " voices";
     $("backend").textContent = status.backend + " · " + status.rate + " Hz";
     notes.length = 0;
     pending.clear();

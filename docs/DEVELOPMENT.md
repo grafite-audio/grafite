@@ -613,6 +613,38 @@ example independently before changing DSP or backend code.
 The HTTP test now restarts on the same assigned port and checks
 that concurrent listeners fail.
 
+### Fixed multigraph hosting
+
+```sh
+./build-release/grafited --self-test-multigraph
+./build-release/grafited --backend=coreaudio --listen=8765 --instruments=2 --voices=8 --reserve=2 --state
+```
+
+Set GRAFITED_TOKEN as for the single instrument. The first command
+is deterministic/offline, requires no audio hardware or listener.
+The second creates two independent instruments and one stereo
+mixer graph (1/2 normalization). Use the existing authenticated
+curl helpers (gget/gpost in manual testing, or curl with bearer
+header) to access /v1/instruments/1 and /v1/instruments/2.
+For example (BASE=http://127.0.0.1:8765/v1):
+
+```sh
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=100"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/2/notes/67?velocity=100"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/2/parameters/10?value=500"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/2/panic"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=0"
+```
+
+With --midi=INDEX, instrument 1 is physical MIDI only and
+instrument 2 accepts virtual notes; both accept parameter writes.
+The current browser controls instrument 1 only. --instruments=1
+retains the original signal path. No clipping guarantee; keep
+gain conservative. Do not combine N>1 with --demo or omit --listen.
+The integration script covers null-backend multigraph isolation,
+and CTest runs the deterministic mixer self-test.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

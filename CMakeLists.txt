@@ -888,13 +888,16 @@ if(GRAFITE_BUILD_DAEMON)
             endif()
         endif()
         add_test(NAME grafited_self_test COMMAND grafited --self-test)
+        add_test(NAME grafited_multigraph_self_test COMMAND grafited
+            --self-test-multigraph)
         add_test(NAME grafited_null_smoke COMMAND grafited
             --backend=null --seconds=1 --demo --state)
         add_test(NAME grafited_reject_conflicting_producers COMMAND grafited
             --backend=null --demo --midi=0)
         set_tests_properties(grafited_reject_conflicting_producers
             PROPERTIES WILL_FAIL TRUE)
-        set_tests_properties(grafited_self_test grafited_null_smoke
+        set_tests_properties(grafited_self_test grafited_multigraph_self_test
+            grafited_null_smoke
             grafited_reject_conflicting_producers PROPERTIES TIMEOUT 20)
     endif()
 endif()

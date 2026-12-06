@@ -1783,6 +1783,59 @@ and immediately starts the second session on the first session's
 port after HTTP shutdown. Tests use an initially OS-assigned port
 and keep the same existing auth/asset/DSP regression.
 
+### 6.9 Fixed multigraph instrument hosting (5.10.5a)
+
+The first extension from one to multiple instruments is a fixed
+startup registry, not a general graph loader. --instruments=1..4
+(default 1) creates independent instances of the existing subtractive
+synth factory, with the same per-instance voice/reserve/channel/gain
+configuration. N>1 requires --listen and excludes --demo. No changes
+to the portable RuntimeHost or ExecutionDomain contract.
+
+InstrumentRuntime owns its schema, MIDI and parameter adapters and
+qualified port identities; the shared SynthRuntime owns the host
+and fixed registry. Compiled graph storage belongs to RuntimeHost;
+all adapters are bound at setup and destroyed before host. IDs
+1..N identify the instruments and their domain graphs within this
+run, not persistent identifiers. N>1 adds graph N+1, an explicit
+stereo summing destination (domain fan-in) followed by a fixed
+GainNode at 1/N. The native backend receives only this stereo output.
+N=1 bypasses the mixer to preserve previous processing and amplitude.
+Normalization is a static headroom policy, not a limiter or automatic
+gain compensation. All graphs use the same DSP timeline (48 kHz,
+maximum block 512); execution is serial and topology fixed.
+
+Per-instrument MIDI and parameter inputs have independent queues,
+schemas and state snapshots. Native MIDI, if selected, belongs
+exclusively to instrument 1; other instruments can receive HTTP
+virtual notes. No duplication of native events or shared producer
+queue. Demo remains single-instrument. Parameter changes and panic
+are scoped by instrument ID. Same numeric parameter ID in different
+resources does not imply shared state.
+
+The v1 resource URLs /v1/instruments/ID/{parameters,state,notes,panic}
+now resolve ID against the registry (404 for invalid/unknown IDs).
+GET /v1/instruments lists all instruments, their graph ID, voice
+capacity, channel and virtual_midi/parameter_control capabilities.
+GET /v1/status adds instrument_count and graph_count; legacy global
+channel/virtual_midi/parameter_control fields describe instrument 1.
+No mixer API yet. Each snapshot is coherent per instrument; successive
+requests to different resources are not an atomic global snapshot.
+Stopped diagnostics aggregate all queues; --state prints each
+instrument separately in multi mode. Browser controller still targets
+instrument 1 and indicates its index if more than one exists.
+Other instruments are accessible through the existing HTTP API.
+Frontend selection will follow this hosting validation.
+
+The deterministic --self-test-multigraph checks two independent
+instruments, overlapping notes and independent parameter targets,
+samples of the actual stereo output versus averaged diagnostic
+views, graph count, delivery and final idle. HTTP integration tests
+registry/unknown IDs, state isolation, independent targets and scoped
+panic, same-port restart and exclusive bind. No claim of arbitrary
+graph/module registration, runtime graph mutation, multi-device clock
+management, dynamic routing or preset persistence yet.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
