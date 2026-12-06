@@ -283,6 +283,15 @@ timing totals cover all blocks. If retained < blocks, quantiles are not
 whole-run. over_budget is not an actual deadline miss count. Profiling adds
 clock and storage overhead; do not infer physical MIDI latency.
 
+## Native smoothing and mix comparison
+
+Native synth examples default to 5 ms of scalar/legato velocity smoothing.
+Append --smooth-ms=0 for the previous immediate behavior. Polyphonic
+examples retain capacity normalization by default; --mix=sqrt and
+--mix=unity choose fixed alternative divisors. Start with low gain
+when testing these policies; coherent voice sums can exceed unity.
+The options apply to both CoreMIDI and ALSA synths.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

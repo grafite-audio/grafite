@@ -153,7 +153,7 @@ std::vector<Sample> synth(FrameCount block, bool change)
     auto output = g.add_audio_output("Stereo", 2);
     auto& poly = examples::connect_polyphonic_voice(g, midi, output, 2, 0,
         0.1, {0.002, 0.003, 0.7, 0.005}, Waveform::saw, SvfSpec{},
-        examples::Modulation::all, 2, control);
+        examples::Modulation::all, 2, control, 0.005);
     Engine engine(std::move(g).compile({8000, 64, 16}));
     const std::vector<event::Event> notes{
         MidiEvent::make(10, 0x90, 60, 127),

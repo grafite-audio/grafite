@@ -140,6 +140,8 @@ struct Options {
     dsp::Waveform waveform = dsp::Waveform::sine;
     std::optional<dsp::SvfSpec> filter;
     Modulation modulation = Modulation::off;
+    double smoothing_seconds = 0.005;
+    dsp::VoiceMix mix = dsp::VoiceMix::capacity;
 };
 
 inline Options parse_options(int argc, char** argv, std::size_t source_count,
@@ -150,6 +152,9 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     unsigned long voices = 0; // omitted: legacy monophonic controller
     bool mod_seen = false, bend_seen = false, voices_seen = false;
     bool profile = false, output_seen = false;
+    bool smooth_seen = false, mix_seen = false;
+    double smoothing_seconds = 0.005;
+    dsp::VoiceMix mix = dsp::VoiceMix::capacity;
     std::string output = "default";
     while (argc > 1) {
         const std::string arg(argv[argc - 1]);
@@ -165,6 +170,18 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
                 throw std::invalid_argument("Voices must be in [1,128]");
             }
             voices_seen = true;
+        } else if (arg.starts_with("--smooth-ms=") && !smooth_seen) {
+            smoothing_seconds = real(arg.c_str() + 12) / 1000;
+            if (smoothing_seconds < 0 || smoothing_seconds > 60)
+                throw std::invalid_argument("Smoothing must be in [0,60000] ms");
+            smooth_seen = true;
+        } else if (arg.starts_with("--mix=") && !mix_seen) {
+            const auto name = arg.substr(6);
+            if (name == "capacity") mix = dsp::VoiceMix::capacity;
+            else if (name == "sqrt") mix = dsp::VoiceMix::root_capacity;
+            else if (name == "unity") mix = dsp::VoiceMix::unity;
+            else throw std::invalid_argument("Mix: capacity, sqrt or unity");
+            mix_seen = true;
         } else if (allow_output && arg.starts_with("--output=") &&
                    !output_seen) {
             output = arg.substr(9);
@@ -178,6 +195,8 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
         --argc;
     }
     const auto modulation = parse_modulation(mod_name);
+    if (mix_seen && !voices_seen)
+        throw std::invalid_argument("Mix requires --voices");
     if (argc < 2 || argc > 9) {
         throw std::invalid_argument("Too many arguments");
     }
@@ -202,7 +221,7 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     }
     return {mod_name, bend_range, voices, voices_seen, profile, output,
             index, seconds, channel, gain, shape, filter_name, waveform,
-            filter, modulation};
+            filter, modulation, smoothing_seconds, mix};
 }
 
 inline bool report_voices(const dsp::PolyphonicVoiceNode* poly)

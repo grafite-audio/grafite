@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-#include "grafite/control/parameter_bank.hpp"
+#include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/voice_allocator.hpp"
 #include "grafite/event/midi_event.hpp"
@@ -56,6 +56,18 @@ struct VoiceParameterBus {
     std::vector<VoiceParameterRoute> routes;
 };
 
+enum class VoiceMix { capacity, root_capacity, unity };
+
+inline double voice_mix_divisor(VoiceMix mix, std::size_t capacity)
+{
+    switch (mix) {
+    case VoiceMix::capacity: return static_cast<double>(capacity);
+    case VoiceMix::root_capacity: return std::sqrt(static_cast<double>(capacity));
+    case VoiceMix::unity: return 1;
+    }
+    throw std::invalid_argument("Invalid voice mixing policy");
+}
+
 /// A MIDI-controlled instrument composed from independently prepared graphs.
 /// Factory runs only in prepare(), once per slot, and must build a voice
 /// with the supplied boundary (no additional external ports). Children must
@@ -63,8 +75,9 @@ struct VoiceParameterBus {
 /// Each assignment resets the entire child, then restores shared values.
 /// The separate control port accepts sample-accurate ParameterEvents.
 /// One MIDI channel; no shared mutable state between instances.
-/// Gain = current master_gain / capacity, independent of active count.
-/// A hard steal can click. No output clipping or normalization.
+/// Static voice normalization; never depends on active voice count.
+/// Optional master gain smoothing advances once per output frame.
+/// A hard steal can click. No output clipping or automatic normalization.
 class PolyphonicVoiceNode final : public Node {
 public:
     using VoiceFactory = std::function<void(Graph&, const VoiceGraphPorts&)>;
@@ -74,11 +87,14 @@ public:
     explicit PolyphonicVoiceNode(VoiceFactory factory, std::size_t capacity = 8,
         ChannelCount channels = 2, unsigned channel = 0,
         double master_gain = 0.1, double bend_range = 2,
-        std::vector<VoiceParameterBus> buses = {})
+        std::vector<VoiceParameterBus> buses = {},
+        double smoothing_seconds = 0, VoiceMix mix = VoiceMix::capacity)
         : factory_(std::move(factory)), allocator_(capacity),
           channels_(channels), channel_(channel),
           bend_range_(bend_range), buses_(std::move(buses)),
-          parameters_(descriptors(master_gain, buses_))
+          parameters_(descriptors(master_gain, buses_)),
+          master_(smoothing_seconds), divisor_(voice_mix_divisor(mix, capacity)),
+          initialize_parameters_(parameters_.descriptors().size(), false)
     {
         if (!factory_ || !channels || channel > 15 ||
             !std::isfinite(master_gain) || master_gain < 0 ||
@@ -98,6 +114,9 @@ public:
     /// Rebuild off the processing thread; failure preserves old prepared state.
     void prepare(const ProcessSpec& spec) override
     {
+        auto next_master = master_;
+        next_master.prepare(spec.sample_rate);
+        std::vector<double> next_gains(spec.max_block_size);
         std::vector<std::unique_ptr<Prepared>> next;
         next.reserve(allocator_.size());
         for (std::size_t i = 0; i < allocator_.size(); ++i) {
@@ -139,6 +158,8 @@ public:
             next.push_back(std::make_unique<Prepared>(std::move(child), ports));
         }
         pool_.swap(next);
+        gains_.swap(next_gains);
+        master_.prepare(spec.sample_rate);
         reset();
     }
 
@@ -152,9 +173,11 @@ public:
     {
         for (auto& slot : pool_) {
             slot->graph.reset();
-            slot->dirty = true;
+            slot->dirty = slot->initialize = true;
         }
         parameters_.reset();
+        master_.reset(parameters_.value(0));
+        std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
         allocator_.reset();
         wheel_ = bend_ = 0;
         bend_ratio_ = 1;
@@ -303,14 +326,23 @@ private:
         std::array<AudioBufferView, 6> inputs;
         ConstAudioBufferView audio, complete;
         std::vector<event::EventBufferView> controls;
-        bool dirty = true;
+        bool dirty = true, initialize = true;
     };
 
     void apply_parameter(const event::Event& e) noexcept
     {
         if (parameters_.apply(e) != ParameterUpdate::applied) return;
         const auto change = event::ParameterEvent::decode(e);
-        if (change && change->id != master_gain_id) {
+        if (change && change->id == master_gain_id) {
+            if (change->initialize) master_.reset(parameters_.value(0));
+        } else if (change) {
+            const auto schema = parameters_.descriptors();
+            for (std::size_t i = 1; i < schema.size(); ++i) {
+                if (schema[i].id == change->id) {
+                    initialize_parameters_[i] = change->initialize;
+                    break;
+                }
+            }
             for (auto& slot : pool_) slot->dirty = true;
         }
     }
@@ -322,26 +354,32 @@ private:
             auto& target = slot.controls[i];
             target.clear();
             for (const auto& route : buses_[i].routes) {
-                const bool ok = target.push(event::ParameterEvent::make(
-                    0, route.child_id, parameters_.value(index++)));
+                const auto value = parameters_.value(index);
+                const bool initialize = slot.initialize || initialize_parameters_[index];
+                ++index;
+                const bool ok = target.push(initialize
+                    ? event::ParameterEvent::make_initial(0, route.child_id, value)
+                    : event::ParameterEvent::make(0, route.child_id, value));
                 assert(ok); (void)ok; // capacity verified in prepare
             }
         }
-        slot.dirty = false;
+        slot.dirty = slot.initialize = false;
     }
 
     void render(AudioBufferView output, FrameCount start, FrameCount frames,
                 FrameIndex position) noexcept
     {
-        const double gain = parameters_.value(0) /
-                            static_cast<double>(allocator_.size());
+        master_.set_target(parameters_.value(0));
+        for (FrameCount j = 0; j < frames; ++j) {
+            gains_[j] = master_.next() / divisor_;
+        }
         for (std::size_t i = 0; i < pool_.size(); ++i) {
             const auto& v = allocator_.voice(i);
             if (v.phase == VoicePhase::idle) continue;
             auto& slot = *pool_[i];
             if (allocator_.take_reset(i)) {
                 slot.graph.reset();
-                slot.dirty = true;
+                slot.dirty = slot.initialize = true;
             }
             const bool replayed = slot.dirty;
             if (replayed) replay(slot);
@@ -361,7 +399,7 @@ private:
             for (ChannelCount ch = 0; ch < channels_; ++ch) {
                 for (FrameCount j = 0; j < frames; ++j) {
                     output(ch, start + j) +=
-                        static_cast<Sample>(slot.audio(ch, j) * gain);
+                        static_cast<Sample>(slot.audio(ch, j) * gains_[j]);
                 }
             }
             if (v.phase == VoicePhase::releasing &&
@@ -369,6 +407,7 @@ private:
                 allocator_.complete_release(i);
             }
         }
+        std::fill(initialize_parameters_.begin(), initialize_parameters_.end(), false);
     }
 
     void set_bend(unsigned value) noexcept
@@ -387,7 +426,7 @@ private:
         case 120:
             for (auto& slot : pool_) {
                 slot->graph.reset();
-                slot->dirty = true;
+                slot->dirty = slot->initialize = true;
             }
             allocator_.all_sound_off();
             break;
@@ -429,6 +468,10 @@ private:
     const double bend_range_;
     const std::vector<VoiceParameterBus> buses_;
     ParameterBank parameters_;
+    ParameterSmoother master_;
+    const double divisor_;
+    std::vector<bool> initialize_parameters_;
+    std::vector<double> gains_;
     std::array<Sample, 128> frequency_{};
     std::vector<std::unique_ptr<Prepared>> pool_;
     Sample wheel_ = 0, bend_ = 0;

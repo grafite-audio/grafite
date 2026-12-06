@@ -52,7 +52,7 @@ template <typename ConnectControl>
 inline SynthesisVoice connect_synthesis_voice(Graph& graph,
     ConnectControl connect_control, bool has_kill, dsp::AdsrSpec adsr,
     dsp::Waveform waveform, std::optional<dsp::SvfSpec> filter,
-    Modulation modulation)
+    Modulation modulation, double smoothing_seconds = 0)
 {
     using dsp::ControlMathNode;
     using dsp::ControlOperation;
@@ -82,7 +82,7 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
         auto& lfo = graph.add_node<dsp::LfoNode>(5);
         voice.vibrato = &lfo;
         auto& ratio = graph.add_node<dsp::ModulationDepthNode>(
-            dsp::ModulationShape::ratio, 0.02, 1);
+            dsp::ModulationShape::ratio, 0.02, 1, "ratio", smoothing_seconds);
         voice.vibrato_depth = &ratio;
         auto& pitch = graph.add_node<ControlMathNode>(ControlOperation::multiply);
         if (modulation == Modulation::wheel) {
@@ -101,7 +101,7 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
         connect_control(VoiceControl::frequency, oscillator, AudioInputIndex{0});
     }
     if (filter) {
-        auto& svf = graph.add_node<dsp::StateVariableFilterNode>(2, *filter);
+        auto& svf = graph.add_node<dsp::StateVariableFilterNode>(2, *filter, smoothing_seconds);
         voice.filter = &svf;
         graph.connect(oscillator, AudioOutputIndex{0}, svf, AudioInputIndex{0});
         graph.connect(svf, AudioOutputIndex{0}, vca, AudioInputIndex{0});
@@ -109,7 +109,8 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
             auto& lfo = graph.add_node<dsp::LfoNode>(2);
             voice.wah = &lfo;
             auto& depth = graph.add_node<dsp::ModulationDepthNode>(
-                dsp::ModulationShape::bipolar, 0.8 * filter->cutoff, 20000, "Hz");
+                dsp::ModulationShape::bipolar, 0.8 * filter->cutoff, 20000, "Hz",
+                smoothing_seconds);
             voice.wah_depth = &depth;
             graph.connect(lfo, AudioOutputIndex{0}, depth, AudioInputIndex{0});
             graph.connect(depth, AudioOutputIndex{0}, svf, AudioInputIndex{1});
@@ -121,7 +122,7 @@ inline SynthesisVoice connect_synthesis_voice(Graph& graph,
         auto& lfo = graph.add_node<dsp::LfoNode>(4);
         voice.tremolo = &lfo;
         auto& depth = graph.add_node<dsp::ModulationDepthNode>(
-            dsp::ModulationShape::attenuation, 0.4, 0.5);
+            dsp::ModulationShape::attenuation, 0.4, 0.5, "ratio", smoothing_seconds);
         voice.tremolo_depth = &depth;
         auto& amplitude = graph.add_node<ControlMathNode>(
             ControlOperation::multiply);

@@ -18,21 +18,22 @@
 
 #include <stdexcept>
 
-#include "grafite/control/parameter_bank.hpp"
+#include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/node.hpp"
 
 namespace grafite::dsp {
 
 /// Multichannel gain with a sample-accurate scalar control input.
-/// Gain is a linear amplitude ratio (0..4); changes are immediate steps,
-/// not ramps. No smoothing or clipping of audio samples is performed.
+/// Gain is a linear amplitude ratio (0..4); optional linear smoothing
+/// is configured in seconds. No clipping is performed.
 class GainNode final : public Node {
 public:
     static constexpr ParameterId gain_id{1};
 
-    explicit GainNode(ChannelCount channels, double initial_gain = 1.0)
+    explicit GainNode(ChannelCount channels, double initial_gain = 1.0,
+                        double smoothing_seconds = 0)
         : parameters_({{gain_id, "gain", "Gain", "ratio", 0.0, 4.0,
-                        initial_gain}})
+                        initial_gain}}), smoother_(smoothing_seconds)
     {
         if (channels == 0) {
             throw std::invalid_argument("Gain requires at least one channel");
@@ -51,8 +52,16 @@ public:
             std::span<const ParameterDescriptor>{};
     }
 
-    void prepare(const ProcessSpec&) override { reset(); }
-    void reset() noexcept override { parameters_.reset(); }
+    void prepare(const ProcessSpec& spec) override
+    {
+        smoother_.prepare(spec.sample_rate);
+        reset();
+    }
+    void reset() noexcept override
+    {
+        parameters_.reset();
+        smoother_.reset(parameters_.value(0));
+    }
 
     /// Events must be ordered by nondecreasing block-relative offset.
     /// Apply all events at a sample before processing it; last valid
@@ -70,11 +79,15 @@ public:
         for (FrameCount i = 0; i < context.frames(); ++i) {
             while (cursor < events.size() && events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
-                    (void)parameters_.apply(events[cursor]);
+                    if (parameters_.apply(events[cursor]) == ParameterUpdate::applied) {
+                        initialize_smoother(events[cursor], gain_id,
+                                            parameters_.value(0), smoother_);
+                    }
                 }
                 ++cursor;
             }
-            const auto gain = static_cast<Sample>(parameters_.value(0));
+            smoother_.set_target(parameters_.value(0));
+            const auto gain = static_cast<Sample>(smoother_.next());
             for (ChannelCount ch = 0; ch < output.channels(); ++ch) {
                 output(ch, i) = input(ch, i) * gain;
             }
@@ -83,6 +96,7 @@ public:
 
 private:
     ParameterBank parameters_;
+    ParameterSmoother smoother_;
 };
 
 }  // namespace grafite::dsp

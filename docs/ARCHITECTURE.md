@@ -1124,6 +1124,37 @@ Check errors and timing diagnostics rather than retimestamping events.
 No new DSP or PCM contracts, no native timestamp mapping or
 latency guarantee. Inspect state after both workers have stopped.
 
+#### 5.9.17 Opt-in scalar smoothing (validation pending)
+
+ParameterBank still owns target values. ParameterSmoother is a fixed-state
+linear ramp with duration in seconds (ceil(duration * sample rate) frames).
+A target update advances on its event sample; the Nth sample reaches the
+target exactly. Retarget from the current effective value; repeated
+identical targets do not restart a ramp. Zero seconds preserves steps.
+GainNode, base SVF cutoff/Q, ModulationDepthNode and the polyphonic master
+gain opt in explicitly at construction. CV and pitch are not smoothed.
+ADSR stage-entry semantics and LFO rate are unchanged.
+
+Ordinary ParameterEvent payloads remain 12 bytes. make_initial adds a
+13th byte (1) to request immediate initialization; ParameterBank applies
+the same validation. Voice assignment replay uses initialization events
+so a reset voice starts at the current patch targets, not default ramps.
+Active and releasing voices receive ordinary replay and keep their ramps.
+Initialization events are intended for patch restoration, not automation.
+Master gain is advanced once per sample even when all voices are idle;
+a preallocated per-segment gain array preserves per-voice summation.
+Static VoiceMix offers capacity (default), root_capacity and unity
+divisors, independent of occupied voice count. The latter policies do
+not guarantee clipping headroom. There is no limiter.
+
+Optional monophonic velocity smoothing affects legato note selection
+and return to a held note; new attacks and all-sound-off snap. A release
+tail retains the last velocity target. Hard stealing is unchanged.
+Native examples opt in to 5 ms, with --smooth-ms=0 for comparison;
+--mix=capacity|sqrt|unity requires --voices. All processing is bounded
+and allocation-free in the changed paths by design, not instrumentation.
+See STATUS.md for validation.
+
 ## 6. Platform and application architecture
 
 Complete libgrafite before implementing grafited. The library must support

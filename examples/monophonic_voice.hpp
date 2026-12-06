@@ -32,9 +32,10 @@ inline MonophonicVoice connect_monophonic_voice(Graph& graph, GraphEventInputId 
     GraphAudioOutputId output, unsigned channel = 0, double gain = 0.1,
     dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
     std::optional<dsp::SvfSpec> filter = std::nullopt,
-    Modulation modulation = Modulation::off, double bend_range = 2)
+    Modulation modulation = Modulation::off, double bend_range = 2,
+    double smoothing_seconds = 0)
 {
-    auto& notes = graph.add_node<dsp::MidiNoteController>(channel, bend_range);
+    auto& notes = graph.add_node<dsp::MidiNoteController>(channel, bend_range, smoothing_seconds);
     graph.connect(midi, notes, EventInputIndex{0});
     const auto voice = connect_synthesis_voice(graph,
         [&](VoiceControl control, Node& destination, AudioInputIndex input) {
@@ -47,8 +48,8 @@ inline MonophonicVoice connect_monophonic_voice(Graph& graph, GraphEventInputId 
             case VoiceControl::kill: source = AudioOutputIndex{6}; break;
             }
             graph.connect(notes, source, destination, input);
-        }, true, adsr, waveform, filter, modulation);
-    auto& level = graph.add_node<dsp::GainNode>(2, gain);
+        }, true, adsr, waveform, filter, modulation, smoothing_seconds);
+    auto& level = graph.add_node<dsp::GainNode>(2, gain, smoothing_seconds);
     graph.connect(voice.audio, AudioOutputIndex{0}, level, AudioInputIndex{0});
     graph.connect(level, AudioOutputIndex{0}, output);
     return {notes, voice.envelope};

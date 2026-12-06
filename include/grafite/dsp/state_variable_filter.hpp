@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "grafite/control/parameter_bank.hpp"
+#include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/node.hpp"
 
 namespace grafite::dsp {
@@ -44,7 +44,8 @@ struct SvfSpec {
 /// Q to [0.1, 10]. Ignore nonfinite modulation; invalid base events
 /// leave the previous base values unchanged. Mode is setup-only.
 /// Bandpass is the unnormalized integrator output (gain Q at cutoff).
-/// No clipping, saturation, automatic gain compensation or smoothing.
+/// Optional smoothing of base controls, not modulation CV.
+/// No clipping, saturation or automatic gain compensation.
 /// Per-channel state is allocated at construction; coefficients are
 /// updated only when effective controls change, with no state reset.
 class StateVariableFilterNode final : public Node {
@@ -53,12 +54,13 @@ public:
     static constexpr ParameterId q_id{2};
 
     explicit StateVariableFilterNode(ChannelCount channels = 1,
-                                     SvfSpec config = {})
+                                     SvfSpec config = {},
+                                     double smoothing_seconds = 0)
         : mode_(config.mode),
           parameters_({{cutoff_id, "cutoff", "Cutoff", "Hz", 5, 20000,
                         config.cutoff},
                        {q_id, "q", "Q", "ratio", 0.1, 10, config.q}}),
-          states_(channels)
+          states_(channels), cutoff_(smoothing_seconds), q_(smoothing_seconds)
     {
         if (!channels) {
             throw std::invalid_argument("Filter requires an audio channel");
@@ -90,12 +92,16 @@ public:
             throw std::invalid_argument("Invalid SVF sample rate");
         }
         rate_ = spec.sample_rate;
+        cutoff_.prepare(rate_);
+        q_.prepare(rate_);
         reset();
     }
 
     void reset() noexcept override
     {
         parameters_.reset();
+        cutoff_.reset(parameters_.value(0));
+        q_.reset(parameters_.value(1));
         std::fill(states_.begin(), states_.end(), State{});
         last_cutoff_ = last_q_ = -1;
     }
@@ -115,15 +121,22 @@ public:
             while (cursor < events.size() &&
                    events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
-                    (void)parameters_.apply(events[cursor]);
+                    if (parameters_.apply(events[cursor]) == ParameterUpdate::applied) {
+                        initialize_smoother(events[cursor], cutoff_id,
+                                            parameters_.value(0), cutoff_);
+                        initialize_smoother(events[cursor], q_id,
+                                            parameters_.value(1), q_);
+                    }
                 }
                 ++cursor;
             }
+            cutoff_.set_target(parameters_.value(0));
+            q_.set_target(parameters_.value(1));
             const double cutoff = std::clamp(
-                parameters_.value(0) + finite_or_zero(cutoff_cv(0, i)),
+                cutoff_.next() + finite_or_zero(cutoff_cv(0, i)),
                 5.0, std::min(20000.0, 0.45 * rate_));
             const double q = std::clamp(
-                parameters_.value(1) + finite_or_zero(q_cv(0, i)),
+                q_.next() + finite_or_zero(q_cv(0, i)),
                 0.1, 10.0);
             if (cutoff != last_cutoff_ || q != last_q_) {
                 coefficients(cutoff, q);
@@ -186,6 +199,7 @@ private:
     const FilterMode mode_;
     ParameterBank parameters_;
     std::vector<State> states_;
+    ParameterSmoother cutoff_, q_;
     double rate_ = 48000;
     double last_cutoff_ = -1, last_q_ = -1;
     double k_ = 0, a1_ = 0, a2_ = 0, a3_ = 0;

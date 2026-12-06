@@ -31,12 +31,15 @@ namespace grafite::event {
 struct ParameterChange {
     ParameterId id;
     double value;
+    bool initialize = false;
 };
 
 /// Fixed-size scalar parameter update. The payload is a 32-bit ID followed
 /// by an IEEE-754 binary64 value, both little-endian. Not an IPC protocol.
 /// Invalid IDs/nonfinite values yield an invalid Event; descriptor-specific
 /// range validation is performed by the receiving parameter state.
+/// Initialization uses an additional byte (1), requesting an immediate
+/// value on receivers with smoothing. Ordinary updates remain 12 bytes.
 class ParameterEvent {
 public:
     static constexpr std::size_t payload_size = 12;
@@ -73,10 +76,24 @@ public:
     }
 
     [[nodiscard]]
+    static Event make_initial(FrameCount offset, ParameterId id,
+                              double value) noexcept
+    {
+        auto event = make(offset, id, value);
+        if (event.type() == EventType::parameter) {
+            event.payload_[payload_size] = std::byte{1};
+            event.payload_size_ = payload_size + 1;
+        }
+        return event;
+    }
+
+    [[nodiscard]]
     static std::optional<ParameterChange> decode(const Event& event) noexcept
     {
         if (event.type() != EventType::parameter ||
-            event.payload_size() != payload_size) {
+            (event.payload_size() != payload_size &&
+             (event.payload_size() != payload_size + 1 ||
+              event.payload()[payload_size] != std::byte{1}))) {
             return std::nullopt;
         }
         std::uint32_t id = 0;
@@ -93,7 +110,8 @@ public:
         if (id == 0 || !std::isfinite(value)) {
             return std::nullopt;
         }
-        return ParameterChange{ParameterId{id}, value};
+        return ParameterChange{ParameterId{id}, value,
+                               event.payload_size() == payload_size + 1};
     }
 };
 

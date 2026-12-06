@@ -95,7 +95,8 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
     dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
     std::optional<dsp::SvfSpec> filter = std::nullopt,
     Modulation modulation = Modulation::off, double bend_range = 2,
-    std::optional<GraphEventInputId> control = std::nullopt)
+    std::optional<GraphEventInputId> control = std::nullopt,
+    double smoothing_seconds = 0, dsp::VoiceMix mix = dsp::VoiceMix::capacity)
 {
     auto buses = synthesis_parameter_buses(filter, modulation, adsr);
     auto& poly = graph.add_node<dsp::PolyphonicVoiceNode>(
@@ -113,7 +114,7 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
                         throw std::logic_error("Unexpected polyphonic kill port");
                     }
                     child.connect(source, destination, input);
-                }, false, adsr, waveform, filter, modulation);
+                }, false, adsr, waveform, filter, modulation, smoothing_seconds);
             child.connect(voice.audio, AudioOutputIndex{0}, ports.audio);
             child.connect(voice.envelope, AudioOutputIndex{1}, ports.complete);
             std::size_t index = 0;
@@ -131,7 +132,7 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
                                   EventInputIndex{0});
                 }
             }
-        }, voices, 2, channel, gain, bend_range, std::move(buses));
+        }, voices, 2, channel, gain, bend_range, std::move(buses), smoothing_seconds, mix);
     graph.connect(midi, poly, dsp::PolyphonicVoiceNode::midi_input);
     if (control) {
         graph.connect(*control, poly, dsp::PolyphonicVoiceNode::parameter_input);

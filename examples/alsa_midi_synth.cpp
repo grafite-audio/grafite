@@ -45,8 +45,9 @@ try {
             std::cout << i << ": " << available[i].address.client << ":"
                       << available[i].address.port << " " << available[i].name << '\n';
         }
+        if (available.empty()) std::cout << "No MIDI input sources available.\n";
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--output=PCM] [--trace=PREFIX (last option)]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--output=PCM] [--trace=PREFIX (last option)]\n";
         return 0;
     }
     std::string trace_prefix;
@@ -60,7 +61,7 @@ try {
         throw std::invalid_argument("Trace limited to 120 seconds");
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
-                 filter, modulation] = options;
+                 filter, modulation, smoothing_seconds, mix] = options;
 
     constexpr double rate = 48000;
     constexpr FrameCount block = 512;
@@ -72,11 +73,11 @@ try {
     if (voices_seen) {
         poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
-            modulation, bend_range);
+            modulation, bend_range, std::nullopt, smoothing_seconds, mix);
     } else {
         const auto voice = examples::connect_monophonic_voice(graph, in, out,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
-            modulation, bend_range);
+            modulation, bend_range, smoothing_seconds);
         cv_ids[0] = graph.add_audio_output("Diagnostic pitch", 1);
         cv_ids[1] = graph.add_audio_output("Diagnostic gate", 1);
         cv_ids[2] = graph.add_audio_output("Diagnostic envelope", 1);
@@ -162,8 +163,9 @@ try {
     std::cout << ", modulation " << mod_name << ", bend range " << bend_range
               << " st, gain " << gain;
     if (poly) std::cout << ", voices " << voices << ", per-voice gain "
-                        << gain / static_cast<double>(voices);
+                        << gain / dsp::voice_mix_divisor(mix, voices);
     else std::cout << ", monophonic legato";
+    std::cout << ", smoothing " << smoothing_seconds * 1000 << " ms";
     std::cout << ", " << seconds
               << " seconds. Release all keys before the end.\n" << std::flush;
     const auto finish = Clock::now() + std::chrono::seconds(seconds);

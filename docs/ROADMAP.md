@@ -140,8 +140,9 @@ offline saturation sweeps show headroom through 128 voices. Retain
 serial execution. Shared polyphonic scalar parameter bank and explicit
 child routing, dynamic envelope and modulation depth controls
 locally validated together at 44017900 (C++ CI also successful).
-Next: define and implement opt-in parameter smoothing, then bounded
-anti-click stealing, state publication, MIDI CC mapping and native
+Opt-in parameter and mono velocity smoothing implemented (validation
+pending, 2026-12-06); next bounded anti-click stealing, state
+publication, MIDI CC mapping and native
 frontend/control. See the 2026-12-02 checkpoint in STATUS.md.
 
 - Reusable module definitions and graph description/serialization

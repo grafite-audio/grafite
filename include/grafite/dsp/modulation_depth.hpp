@@ -22,7 +22,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "grafite/control/parameter_bank.hpp"
+#include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/node.hpp"
 
 namespace grafite::dsp {
@@ -32,7 +32,7 @@ enum class ModulationShape { bipolar, ratio, attenuation };
 /// Transform a mono bipolar modulation signal x in [-1,1].
 /// bipolar: depth*x; ratio: 1+depth*x; attenuation: 1-depth+depth*x.
 /// Attenuation depth <= 0.5 keeps output in [0,1]; ratio <= 1.
-/// Event changes are immediate and do not reset upstream phase.
+/// Optional linear depth smoothing; events do not reset upstream phase.
 /// Nonfinite input yields zero output; finite input is clamped.
 /// Unit and maximum are declared at construction, not inferred.
 class ModulationDepthNode final : public Node {
@@ -40,10 +40,11 @@ public:
     static constexpr ParameterId depth_id{1};
 
     ModulationDepthNode(ModulationShape shape, double initial, double maximum,
-                        std::string unit = "ratio")
+                        std::string unit = "ratio",
+                        double smoothing_seconds = 0)
         : shape_(shape),
           parameters_({{depth_id, "depth", "Depth", std::move(unit),
-                        0, maximum, initial}})
+                        0, maximum, initial}}), smoother_(smoothing_seconds)
     {
         if ((shape != ModulationShape::bipolar &&
              shape != ModulationShape::ratio &&
@@ -67,8 +68,16 @@ public:
             : std::span<const ParameterDescriptor>{};
     }
 
-    void prepare(const ProcessSpec&) override { reset(); }
-    void reset() noexcept override { parameters_.reset(); }
+    void prepare(const ProcessSpec& spec) override
+    {
+        smoother_.prepare(spec.sample_rate);
+        reset();
+    }
+    void reset() noexcept override
+    {
+        parameters_.reset();
+        smoother_.reset(parameters_.value(0));
+    }
     [[nodiscard]] bool supports_realtime_reset() const noexcept override
     {
         return true;
@@ -85,12 +94,16 @@ public:
         for (FrameCount i = 0; i < context.frames(); ++i) {
             while (cursor < events.size() && events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
-                    (void)parameters_.apply(events[cursor]);
+                    if (parameters_.apply(events[cursor]) == ParameterUpdate::applied) {
+                        initialize_smoother(events[cursor], depth_id,
+                                            parameters_.value(0), smoother_);
+                    }
                 }
                 ++cursor;
             }
             const double x = input(0, i);
-            const double depth = parameters_.value(0);
+            smoother_.set_target(parameters_.value(0));
+            const double depth = smoother_.next();
             const double bias = shape_ == ModulationShape::ratio ? 1 :
                 shape_ == ModulationShape::attenuation ? 1 - depth : 0;
             output(0, i) = std::isfinite(x)
@@ -102,6 +115,7 @@ public:
 private:
     const ModulationShape shape_;
     ParameterBank parameters_;
+    ParameterSmoother smoother_;
 };
 
 }  // namespace grafite::dsp

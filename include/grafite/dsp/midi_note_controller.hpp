@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <stdexcept>
 
+#include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/node.hpp"
 #include "grafite/event/midi_event.hpp"
 
@@ -37,11 +38,14 @@ namespace grafite::dsp {
 /// respecting sustain; CC120 clears all notes and emits a kill pulse.
 /// CC121 centers bend, clears wheel and releases sustain-held notes.
 /// Retain pitch/velocity after normal final release for the ADSR tail.
-/// Bend range is fixed at construction, in semitones.
+/// Bend range is fixed at construction, in semitones. Optional velocity
+/// smoothing affects legato transitions only; new attacks and kill snap.
 class MidiNoteController final : public Node {
 public:
-    explicit MidiNoteController(unsigned channel = 0, double bend_range = 2)
-        : channel_(channel), bend_range_(bend_range)
+    explicit MidiNoteController(unsigned channel = 0, double bend_range = 2,
+                                double velocity_smoothing_seconds = 0)
+        : channel_(channel), bend_range_(bend_range),
+          velocity_smoother_(velocity_smoothing_seconds)
     {
         if (channel > 15 || !std::isfinite(bend_range) ||
             bend_range < 0 || bend_range > 24) {
@@ -57,7 +61,11 @@ public:
         }
     }
 
-    void prepare(const ProcessSpec&) override { reset(); }
+    void prepare(const ProcessSpec& spec) override
+    {
+        velocity_smoother_.prepare(spec.sample_rate);
+        reset();
+    }
 
     void reset() noexcept override
     {
@@ -65,6 +73,7 @@ public:
         pressed_.fill(false);
         pitch_ = frequency_[69];
         velocity_ = wheel_ = bend_ = 0;
+        velocity_smoother_.reset(0);
         bend_ratio_ = 1;
         sustain_ = kill_ = false;
     }
@@ -81,6 +90,7 @@ public:
         auto kill = context.audio_output(AudioOutputIndex{6});
         std::size_t cursor = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
+            const bool was_held = held_ != 0;
             kill_ = false;
             while (cursor < events.size() &&
                    events[cursor].frame_offset() <= i) {
@@ -91,7 +101,12 @@ public:
             }
             pitch(0, i) = static_cast<Sample>(pitch_ * bend_ratio_);
             gate(0, i) = held_ ? 1.0F : 0.0F;
-            velocity(0, i) = velocity_;
+            if (kill_ || (!was_held && held_)) {
+                velocity_smoother_.reset(velocity_);
+            } else {
+                velocity_smoother_.set_target(velocity_);
+            }
+            velocity(0, i) = static_cast<Sample>(velocity_smoother_.next());
             wheel(0, i) = wheel_;
             bend(0, i) = bend_;
             sustain(0, i) = sustain_ ? 1.0F : 0.0F;
@@ -198,6 +213,7 @@ private:
 
     const unsigned channel_;
     const double bend_range_;
+    ParameterSmoother velocity_smoother_;
     std::array<Sample, 128> frequency_{};
     std::array<std::uint8_t, 128> order_{};
     std::array<std::uint8_t, 128> velocities_{};

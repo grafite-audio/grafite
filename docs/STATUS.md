@@ -1437,6 +1437,26 @@ remain follow-up work. Do not postpone portable DSP progress on
 the unresolved device-specific MIDI issue. No code change in this
 checkpoint. main stays at d4666f4 pending explicit authorization.
 
+### macOS regression and scalar smoothing (2026-12-06)
+
+Developer reports successful Debug/Release and Python checks and native
+mono, two-voice and full 16-voice listening on 460f9b4. Final counters
+were not supplied. Controller enumeration was empty because the Alesis
+controller was off. The developer noticed lower volume at capacity 16,
+consistent with existing master/capacity scaling and modulation.
+CI for 460f9b4 passed on macOS and Ubuntu GCC/Clang.
+
+Implemented opt-in linear scalar and mono legato velocity smoothing,
+assignment initialization events, and fixed polyphonic mixing options
+(capacity default, sqrt, unity). Native examples use 5 ms by default;
+--smooth-ms=0 enables direct comparison. No changes to ALSA transport,
+ADSR duration semantics, pitch or hard stealing. Added deterministic
+ramp, gain partition, velocity, master gain and voice assignment replay
+tests; the existing dynamic synthesis partition test now enables
+smoothing. Expected 51 macOS CTests; local tests and acoustic/performance
+checks pending. Next: validate this increment, then bounded anti-click
+voice stealing.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

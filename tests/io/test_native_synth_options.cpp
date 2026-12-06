@@ -43,6 +43,11 @@ int main()
     const auto mono = parse({"synth", "0"});
     assert(mono.index == 0 && mono.seconds == 30 && mono.gain == 0.1);
     assert(mono.channel == 1 && !mono.voices_seen && !mono.profile);
+    assert(mono.smoothing_seconds == 0.005);
+    const auto mix = parse({"synth", "0", "--voices=16", "--mix=sqrt", "--smooth-ms=0"});
+    assert(mix.mix == grafite::dsp::VoiceMix::root_capacity && mix.smoothing_seconds == 0);
+    reject([] { parse({"synth", "0", "--mix=sqrt"}); });
+    reject([] { parse({"synth", "0", "--smooth-ms=-1"}); });
     const auto poly = parse({"synth", "1", "30", "0.2", "16", "saw",
         "lp", "1200", "0.8", "--voices=16", "--mod=all", "--bend=12",
         "--profile", "--output=default"}, true);
