@@ -1573,6 +1573,67 @@ boundaries and compatibility contracts justify extraction.
 General graph/session loading, routing, multi-device streaming and
 persistence follow the first vertical slice.
 
+### 6.5 Initial grafited executable (5.10.2, validation pending)
+
+apps/grafited is the first actual daemon-side application, built by
+the optional GRAFITE_BUILD_DAEMON target (default ON). It links the
+portable host and available optional native backends, not vice versa.
+The initial instrument reuses the example-local synthesis factory
+and CC bindings; promotion of that factory to a reusable instrument
+module and general graph registration remain future work.
+
+The executable runs in the foreground until SIGINT/SIGTERM (or a
+finite --seconds test interval). It owns one RuntimeHost, one
+RuntimeSession and a predefined polyphonic subtractive synth with
+stereo output at 48 kHz, max block 512, saw oscillator, lowpass
+filter, ADSR and modulation modules. This restriction belongs to
+the initial application, not the RuntimeHost. The host always
+binds separate MIDI and parameter ingress queues and enables the
+polyphonic snapshot publisher. Hardware MIDI is optional; the
+fixed demo score and physical MIDI are mutually exclusive
+producers of the MIDI queue. The demo submits four note events
+and two parameter events at absolute DSP frames before starting.
+It is a finite score, not a sequencer or transport implementation.
+
+Native CoreAudio is selected by default on a compatible macOS
+build, and ALSA on a Linux build with ALSA enabled. An unavailable
+backend is rejected: no silent fallback to software-clock output.
+The explicitly selected null backend discards output, with a paced
+worker in live mode and synchronous rendering in --self-test.
+It is not a hardware clock, real-time deadline or latency model.
+The service requires an initial clock anchor and checks for
+stalled publication; native MIDI attaches after that anchor.
+State display is control-owner-only; callback data is inspected
+after stopping. No network listener, persistent OS service
+registration, external control protocol, daemonization or GUI yet.
+The foreground process is intended to evolve into the long-lived
+service, not a second application-specific server.
+
+Shutdown stops physical event producers before the playback driver
+and releases the driver before the host. This initial shutdown
+cancels playback; it does not promise release-envelope drainage,
+delivery of future queued events or final idle notes on an arbitrary
+interrupt. Backend errors and selected MIDI failures are reported;
+recovered XRUNs and late events are diagnostics, not a comprehensive
+health guarantee. No runtime graph replacement or automatic recovery.
+
+ALSA processor playback additionally accepts an explicit nullopt
+frame limit. Finite frame counts remain positive, retain exact
+finite delivery/drain behavior and continue to be tested. Continuous
+mode has requested_frames=0 and continuous=true in stopped
+diagnostics; its worker runs until cancellation or a terminal
+error, uses the same fixed-size buffer and partial-write handling,
+and skips finite drain. stop() joins after cancellation/drop.
+The null PCM test exercises this branch; it is unpaced and not a
+real-time device. grafited rejects the literal ALSA "null" PCM name
+in favor of its own paced null backend.
+
+The next increment defines a local client control protocol that
+serializes commands on the service owner and fans out copied
+snapshots to clients. No direct server/client access to live DSP
+memory, no second MIDI producer sharing a queue, and no socket
+operations on the audio thread.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

@@ -152,11 +152,12 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
 
 5.10.1. Portable RuntimeHost/RuntimeSession over ExecutionDomain,
         clock, ingress and qualified audio buses; shared native
-        synth lifecycle and hardware-independent tests (implemented,
-        local/CI regression pending).
-5.10.2. Minimal grafited executable, initially hosting one predefined
-        instrument; lifecycle and local resource management. Derive
-        driver/device ownership from tested native contracts.
+        synth lifecycle and hardware-independent tests (validated,
+        2026-12-06).
+5.10.2. Minimal grafited executable with predefined instrument,
+        foreground lifecycle, optional native MIDI, paced null driver
+        and deterministic self-test; continuous ALSA playback
+        (implemented, local/CI and native regression pending).
 5.10.3. Minimal local control protocol, serialized parameter submission,
         coherent state distribution, error and lifecycle semantics.
 5.10.4. First browser synth frontend, with native clients and embedded

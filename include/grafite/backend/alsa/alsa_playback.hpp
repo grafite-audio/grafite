@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -40,10 +41,13 @@ struct PlaybackDiagnostics {
     int cleanup_error = 0;
     bool drained = false;
     bool cancelled = false;
+    bool continuous = false;
 };
 
 /// One-shot Float32 playback from an owned interleaved sample buffer or
 /// a borrowed AudioProcessor with no inputs and one planar output bus.
+/// A nullopt frame limit explicitly requests continuous processor playback;
+/// requested_frames is zero in that mode, and stop() cancels/joins it.
 /// The source must match the requested PCM rate and channel count.
 /// Construction and lifecycle calls belong to a single control thread.
 /// After start(), only the worker accesses the PCM until it is joined.
@@ -57,7 +61,7 @@ public:
     AlsaPlayback(const PcmConfig& requested, std::vector<float> samples);
     AlsaPlayback(
         const PcmConfig& requested, AudioProcessor& processor,
-        FrameCount max_block_size, std::uint64_t frames
+        FrameCount max_block_size, std::optional<std::uint64_t> frames
     );
     ~AlsaPlayback();
 
@@ -81,7 +85,8 @@ public:
 
     /// Start once. The control thread may then wait or request cancellation.
     void start();
-    /// Join after natural completion, draining queued audio.
+    /// Join after natural completion, draining queued audio for finite runs.
+    /// A continuous run must be stopped rather than waited on indefinitely.
     void wait();
     /// Request cancellation, discard queued audio and join.
     void stop();

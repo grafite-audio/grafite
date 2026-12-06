@@ -830,3 +830,44 @@ if(APPLE AND GRAFITE_BUILD_COREMIDI)
         endif()
     endif()
 endif()
+
+# -----------------------------------------------------------------------------
+# Optional headless host (no GUI or protocol dependencies)
+# -----------------------------------------------------------------------------
+
+option(GRAFITE_BUILD_DAEMON "Build grafited headless host" ON)
+
+if(GRAFITE_BUILD_DAEMON)
+    find_package(Threads REQUIRED)
+    add_executable(grafited apps/grafited/main.cpp)
+    target_include_directories(grafited PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    target_link_libraries(grafited PRIVATE grafite_core Threads::Threads)
+
+    if(APPLE AND GRAFITE_BUILD_COREAUDIO)
+        target_compile_definitions(grafited PRIVATE GRAFITED_COREAUDIO)
+        target_link_libraries(grafited PRIVATE
+            "-framework AudioToolbox" "-framework CoreAudio")
+        if(TARGET grafite_coremidi)
+            target_compile_definitions(grafited PRIVATE GRAFITED_COREMIDI)
+            target_link_libraries(grafited PRIVATE grafite_coremidi)
+        endif()
+    endif()
+
+    if(TARGET grafite_alsa)
+        target_compile_definitions(grafited PRIVATE GRAFITED_ALSA)
+        target_link_libraries(grafited PRIVATE grafite_alsa)
+    endif()
+
+    if(GRAFITE_BUILD_TESTS)
+        add_test(NAME grafited_self_test COMMAND grafited --self-test)
+        add_test(NAME grafited_null_smoke COMMAND grafited
+            --backend=null --seconds=1 --demo --state)
+        add_test(NAME grafited_reject_conflicting_producers COMMAND grafited
+            --backend=null --demo --midi=0)
+        set_tests_properties(grafited_reject_conflicting_producers
+            PROPERTIES WILL_FAIL TRUE)
+        set_tests_properties(grafited_self_test grafited_null_smoke
+            grafited_reject_conflicting_producers PROPERTIES TIMEOUT 20)
+    endif()
+endif()

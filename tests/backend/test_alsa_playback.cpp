@@ -17,6 +17,9 @@
 
 #include <cassert>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <stdexcept>
 #include <vector>
 
@@ -94,8 +97,10 @@ public:
         for (grafite::ChannelCount ch = 0; ch < 2; ++ch) {
             std::fill_n(outputs[0].channel(ch), frames, 0.01F);
         }
+        published.store(calls, std::memory_order_release);
     }
 
+    std::atomic<std::uint64_t> published{0};
     std::uint64_t calls = 0;
     std::uint64_t total = 0;
     grafite::FrameCount last = 0;
@@ -121,6 +126,29 @@ void test_processor_playback()
     assert(d.drained && !d.cancelled);
 }
 
+void test_continuous()
+{
+    CountingProcessor processor;
+    AlsaPlayback playback(null_config(), processor, 64, std::nullopt);
+    playback.start();
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(2);
+    while (processor.published.load(std::memory_order_acquire) < 32 &&
+           !playback.transfer_finished() &&
+           std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    const bool running = !playback.transfer_finished();
+    playback.stop();
+    const auto d = playback.diagnostics();
+    if (!running || !d.continuous || d.requested_frames != 0 ||
+        d.processed_frames < 32 * 64 || d.processed_frames != processor.total ||
+        d.written_frames > d.processed_frames || !d.cancelled || d.drained ||
+        d.error || d.cleanup_error || !playback.transfer_finished()) {
+        throw std::runtime_error("Continuous ALSA null playback regression");
+    }
+}
+
 void test_invalid_buffer()
 {
     bool rejected = false;
@@ -140,5 +168,6 @@ int main()
     test_cancel();
     test_invalid_buffer();
     test_processor_playback();
+    test_continuous();
     return 0;
 }

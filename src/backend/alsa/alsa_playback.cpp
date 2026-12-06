@@ -68,7 +68,7 @@ AlsaPlayback::AlsaPlayback(
 
 AlsaPlayback::AlsaPlayback(
     const PcmConfig& requested, AudioProcessor& processor,
-    FrameCount max_block_size, std::uint64_t frames
+    FrameCount max_block_size, std::optional<std::uint64_t> frames
 )
     : pcm_(validate_config(requested)), processor_(&processor)
 {
@@ -76,7 +76,7 @@ AlsaPlayback::AlsaPlayback(
     if (config.sample_rate != requested.sample_rate) {
         throw std::runtime_error("Playback sample rate differs from source");
     }
-    if (max_block_size == 0 || frames == 0) {
+    if (max_block_size == 0 || (frames && *frames == 0)) {
         throw std::invalid_argument("Invalid playback block or frame count");
     }
     block_size_ = std::min<std::uint64_t>(
@@ -88,7 +88,8 @@ AlsaPlayback::AlsaPlayback(
     }
     planar_.resize(config.channels, block_size_);
     samples_.resize(block_size_ * config.channels);
-    diagnostics_.requested_frames = frames;
+    diagnostics_.continuous = !frames.has_value();
+    diagnostics_.requested_frames = frames.value_or(0);
     prepare();
 }
 
@@ -102,8 +103,9 @@ void AlsaPlayback::prepare()
     auto* handle = pcm_.pcm_;
     check(snd_pcm_sw_params_current(handle, params), "Read PCM software parameters");
     const auto threshold = static_cast<snd_pcm_uframes_t>(
-        std::min<std::uint64_t>(diagnostics_.requested_frames,
-            config.buffer_frames - config.period_frames)
+        diagnostics_.continuous ? config.buffer_frames - config.period_frames :
+            std::min<std::uint64_t>(diagnostics_.requested_frames,
+                config.buffer_frames - config.period_frames)
     );
     check(snd_pcm_sw_params_set_start_threshold(handle, params, threshold),
           "Set PCM start threshold");
@@ -154,15 +156,17 @@ void AlsaPlayback::run() noexcept
     std::uint64_t pending_offset = 0;
     std::uint64_t pending_frames = 0;
     auto deadline = Clock::now() + progress_timeout;
-    while (d.written_frames < d.requested_frames && !cancelled()) {
+    while ((d.continuous || d.written_frames < d.requested_frames) &&
+           !cancelled()) {
         if (Clock::now() >= deadline) {
             d.error = -ETIMEDOUT;
             break;
         }
         if (processor_ != nullptr && pending_frames == 0) {
             const auto frames = static_cast<FrameCount>(
-                std::min<std::uint64_t>(block_size_,
-                    d.requested_frames - d.written_frames)
+                d.continuous ? block_size_ :
+                    std::min<std::uint64_t>(block_size_,
+                        d.requested_frames - d.written_frames)
             );
             std::array<AudioBufferView, 1> outputs{planar_.view()};
             processor_->process({}, outputs, frames);
@@ -231,7 +235,7 @@ void AlsaPlayback::run() noexcept
 
     transfer_finished_.store(true, std::memory_order_release);
 
-    if (!cancelled() && d.error == 0 &&
+    if (!d.continuous && !cancelled() && d.error == 0 &&
         d.written_frames == d.requested_frames) {
         // Nonblocking drain can return EAGAIN until playback completes.
         // Some plugins implement drain internally; their execution time

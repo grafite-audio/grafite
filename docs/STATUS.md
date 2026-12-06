@@ -1588,6 +1588,27 @@ after validation. No daemon executable, protocol or dynamic device
 management implemented yet; host quiescence depends on its driver
 contract. Native CoreAudio remains prototype mono capture/stereo output.
 
+### Runtime Host validation and initial grafited (2026-12-06)
+
+Developer confirms tests and native verification passed for b80a374
+(5.10.1); C++ CI 47661910041 succeeded. 5.10.2 adds the actual
+optional grafited executable in apps/grafited, using the validated
+host/session and predefined polyphonic synth. It runs in foreground
+until SIGINT/SIGTERM or optional duration. CoreAudio/ALSA native
+outputs are optional; MIDI source selection is optional; explicit
+paced null mode and deterministic offline --self-test work without
+audio hardware. Separate MIDI and parameter queues, snapshot display
+and scheduled demo exercise the existing control plane. No IPC,
+network listener or GUI. Shutdown cancels rather than guaranteeing
+musical release/drain of scheduled events. ALSA continuous processor
+playback uses explicit nullopt limit and stopped continuous diagnostics;
+finite behavior is preserved. Extended ALSA null test plus three
+grafited CTests (self-test, paced smoke, rejected producer conflict).
+Expected 57 macOS and 63 ALSA Linux CTests with daemon/examples/tests
+enabled. New code build, CI and physical native validation pending.
+Next: 5.10.3 local client control protocol, including ownership,
+error semantics and local-only security; no browser-side synthesis.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

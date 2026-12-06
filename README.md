@@ -509,9 +509,11 @@ Parameter/velocity smoothing, anti-click voice stealing, auxiliary
 waveform overlap, state publication, MIDI CC mapping and application
 parameter input are implemented and validated on macOS. ALSA Sequencer
 is implemented; remaining Linux MIDI hardware checks are documented.
-The initial reusable RuntimeHost/RuntimeSession integrates the native
-synth examples (validation pending). grafited, GUI, JACK, generalized
-mixed streams and Python bindings remain planned.
+The reusable RuntimeHost/RuntimeSession integrates the native
+synth examples (validated). An initial optional grafited foreground
+host with native or explicit null output and a predefined instrument
+is implemented (validation pending). Client protocol, GUI, JACK,
+generalized mixed streams and Python bindings remain planned.
 
 ## Getting started
 
@@ -580,6 +582,19 @@ The benchmark sweeps fixed-capacity pools of 1–128 occupied voices in
 simple and full DSP configurations. Timing compares processor wall time
 to the nominal frame budget, not hardware XRUNs or deadline misses.
 
+### Initial grafited host
+
+```sh
+./build/grafited --self-test
+./build/grafited --backend=null --seconds=2 --demo --state
+./build/grafited --help
+```
+
+The first executable runs in foreground, optionally with a selected
+native MIDI source, and stops on Ctrl-C/SIGTERM. It uses the same
+C++ DSP engine as the native examples; it has no network listener
+yet. See [development instructions](docs/DEVELOPMENT.md).
+
 ## Build system
 
 CMake defines the portable `grafite_core` interface target and optional
@@ -591,6 +606,7 @@ tests and examples. Relevant configuration switches are:
   when examples are enabled).
 - `GRAFITE_BUILD_COREMIDI` (default `ON`, macOS only).
 - `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
+- `GRAFITE_BUILD_DAEMON` (default `ON`, optional grafited executable).
 
 The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
 runs for pushes to `develop` and pull requests targeting `develop` or

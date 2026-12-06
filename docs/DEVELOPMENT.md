@@ -486,6 +486,43 @@ no invalid/nonfinite samples and control queue delivery; no special
 runtime command-line options were introduced. ALSA finite playback
 and trace paths retain the previous acceptance checks.
 
+## Initial grafited service
+
+Build with GRAFITE_BUILD_DAEMON=ON (default); native backends
+remain optional. grafited --help lists the compiled backends.
+No hardware required for these checks:
+
+```sh
+./build-release/grafited --self-test
+./build-release/grafited --backend=null --seconds=2 --demo --state
+./build-release/grafited --backend=null --state
+```
+
+The last command runs until Ctrl-C or SIGTERM. Confirm readiness,
+advancing frame/sequence, and clean stopped diagnostics. No audio
+is heard in null mode. Self-test checks exactly 48000 frames,
+4 MIDI deliveries, 2 parameter deliveries, finite nonzero audio,
+updated targets, final silence and idle voices. Live duration
+counts from readiness, not from frame zero; the demo is queued
+before startup and plays once (notes end at frame 24000).
+An arbitrary interruption does not promise final idle voices.
+
+macOS native validation, at low speaker volume:
+
+```sh
+./build-release/grafited --backend=coreaudio --seconds=2 --demo --state
+./build-release/grafited --list-midi --backend=coreaudio
+./build-release/grafited --backend=coreaudio --midi=0 --state --cc-map
+```
+
+Choose the actual source index from enumeration. Play notes and
+release keys; Ctrl-C to stop. Repeat startup/shutdown. No external
+MIDI required for demo. ALSA equivalents use --backend=alsa
+and optional --pcm=NAME. Do not select ALSA null for live service;
+use explicit --backend=null. Linux continuous mode is exercised
+by the alsa_playback CTest against the null PCM. Native device
+selection, XRUN and MIDI diagnostics are not a full hardware test.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a
