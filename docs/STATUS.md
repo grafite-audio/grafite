@@ -1705,6 +1705,37 @@ Build/CI and native acceptance pending. See ARCHITECTURE.md 6.9.
 Next: validate both increments, then instrument selection and
 generalize factory/configuration model.
 
+### Consolidation and multigraph validation checkpoint (2026-12-06)
+
+Developer explicitly confirms all requested checks for 5.10.4b and
+5.10.5a passed on macOS, including the combined Debug/Release and
+Python regression, single/multigraph self-tests, HTTP integration,
+native two-instrument audio and mixed physical/virtual MIDI checks.
+No additional numerical logs supplied; do not infer measured latency
+or detailed performance counters. C++ CI 47702444231 (1789ff0,
+listener/MIDI consolidation) and 47702874928 (13eb9f7,
+fixed multigraph) both succeeded. Latest validated code revision:
+13eb9f733cd6ab3849f082a27574124130a8f72a.
+Expected CTest count with Python/daemon: 59 macOS/65 ALSA Linux.
+Earlier intermittent no-input symptom resolved; cause unproven.
+Native Linux regression and full recorded browser usability checklist
+remain open. No new dependencies introduced.
+
+Stop development here for this session. Next increment 5.10.5b:
+add browser instrument selection based on registry metadata, with
+resource-scoped state, parameter writes, note ownership and panic.
+Ensure switching cannot misroute queued/in-flight commands or strand
+held notes; keep release and uncertain-connection recovery explicit.
+Preserve the single-instrument behavior and add appropriate tests
+without adding a JS framework. Then review a reusable typed module/
+factory registry and declarative fixed graph/routing configuration;
+derive their interfaces from the actual implementation, not a synth-
+specific or speculative plugin model. Group related changes but
+validate at a meaningful boundary. No live graph replacement, new
+transport or external dependencies without a demonstrated need.
+Static mixer normalization and 1..4 instance limit are provisional.
+Persistence/session/transport work follows in 5.10.6.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

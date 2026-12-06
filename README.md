@@ -513,8 +513,11 @@ The reusable RuntimeHost/RuntimeSession integrates the native
 synth examples (validated). An initial optional grafited foreground
 host with native or explicit null output and a predefined instrument
 is validated on macOS. Optional local HTTP/JSON control is
-validated. First same-origin browser synth controller is implemented
-(validation pending); no external web dependencies. JACK,
+validated. First same-origin browser synth controller is operational
+on macOS; CI and native sound checks passed, with further browser
+usability review planned. Listener restart, native MIDI diagnostics
+and fixed multigraph hosting are validated on macOS and CI.
+No external web dependencies. JACK,
 generalized mixed streams and Python bindings remain planned.
 
 ## Getting started
@@ -600,7 +603,8 @@ control API and embedded synth UI at http://127.0.0.1:PORT/.
 Set a random GRAFITED_TOKEN and enter it in the UI. No listener
 by default. Optional --instruments=1..4 prepares independent synth
 instances on a shared execution domain with a fixed stereo mix;
-qualified API control is implemented (validation pending).
+qualified API control is validated on macOS. The current browser
+controls instrument 1; the API addresses all instruments.
 See [development instructions](docs/DEVELOPMENT.md).
 
 ## Build system

@@ -166,16 +166,18 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
         CI and native sound check passed, browser checklist not fully
         recorded, 2026-12-06).
         b. Same-port listener restart, exclusive bind and complete
-           stopped native MIDI diagnostics (implemented, validation pending).
+           stopped native MIDI diagnostics (validated on macOS and CI,
+           2026-12-06).
 5.10.5. Generalized graph/module registration and multigraph hosting,
         qualified routing and resource management.
         a. Fixed startup instrument registry, independent control/event
            resources, shared domain and stereo fan-in mixer; v1 qualified
            API routing and deterministic/integration tests
-           (implemented, validation pending).
-        b. Instrument selection in the browser, reusable module/factory
-           registry and declarative graph/routing configuration;
-           incremental design after a. No live graph replacement yet.
+           (validated on macOS and CI, 2026-12-06).
+        b. Instrument selection in the browser, resource-scoped input and
+           pending-command lifecycle; next implementation increment.
+           Then review reusable module/factory registration and declarative
+           graph/routing configuration. No live graph replacement yet.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.
