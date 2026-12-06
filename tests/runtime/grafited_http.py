@@ -27,11 +27,12 @@ def wait_until(predicate, timeout=4):
     raise RuntimeError("Timed out waiting for expected state")
 
 
-def exercise(binary, demo=False):
+def exercise(binary, demo=False, requested_port=0):
     token = secrets.token_hex(32)
     env = dict(os.environ, GRAFITED_TOKEN=token)
     with tempfile.TemporaryFile(mode="w+b") as log:
-        command = [binary, "--backend=null", "--listen=0"]
+        command = [binary, "--backend=null",
+                   "--listen={}".format(requested_port)]
         if demo:
             command.append("--demo")
         proc = subprocess.Popen(command, env=env, stdout=log,
@@ -46,6 +47,16 @@ def exercise(binary, demo=False):
 
             port = wait_until(ready)
             host = "127.0.0.1:{}".format(port)
+            if requested_port:
+                require(port == requested_port, "Unexpected restart port")
+
+            # Reuse of closed connections must not permit two live listeners.
+            duplicate = subprocess.run(
+                [binary, "--backend=null", "--listen={}".format(port),
+                 "--seconds=1"], env=env, capture_output=True, timeout=4)
+            require(duplicate.returncode != 0 and
+                    ("Local HTTP bind " + host).encode() in duplicate.stderr,
+                    "Live duplicate listener was not rejected")
 
             def request(path, method="GET", code=200, auth=True,
                         headers=None):
@@ -191,6 +202,7 @@ def exercise(binary, demo=False):
                 require("midi_delivered=4" in output and
                         "parameter_delivered=2" in output,
                         "Unexpected event delivery")
+            return port
         except Exception:
             print(os.pread(log.fileno(), 65536, 0).decode(errors="replace"),
                   file=sys.stderr)
@@ -212,6 +224,6 @@ if __name__ == "__main__":
     rejected = subprocess.run([binary, "--backend=null", "--listen=0"],
                               env=bad_env, capture_output=True, timeout=3)
     require(rejected.returncode != 0, "Missing token accepted")
-    exercise(binary)
-    exercise(binary, demo=True)
-    print("grafited local HTTP PASS")
+    port = exercise(binary)
+    exercise(binary, demo=True, requested_port=port)
+    print("grafited local HTTP PASS (same-port restart and exclusive bind)")

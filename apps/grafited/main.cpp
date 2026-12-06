@@ -522,7 +522,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
 #endif
     std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
               << " rate=" << rate << " block=" << block
-              << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : "none")
+              << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
               << std::endl;
 #ifdef GRAFITED_LOCAL_HTTP
     if (http) std::cout << "grafited http=127.0.0.1:" << http->port() << std::endl;
@@ -606,17 +606,41 @@ int launch(const Options& o)
             const auto available = backend::coremidi::sources();
             if (*o.midi >= available.size())
                 throw std::invalid_argument("Invalid CoreMIDI source index");
-            return std::make_unique<Midi>(available[*o.midi].endpoint, *synth.timed);
+            const auto& source = available[*o.midi];
+            auto input = std::make_unique<Midi>(source.endpoint, *synth.timed);
+            std::cout << "midi_source_index=" << *o.midi
+                      << " midi_source_name=" << std::quoted(source.name)
+                      << " coremidi_endpoint=" << source.endpoint << std::endl;
+            return input;
         };
         const auto report = [](const CoreAudioOutputBackend& d, const Midi* m) {
             const auto a = d.diagnostics();
             if (m) {
                 const auto s = m->stats();
-                std::cout << "midi_accepted=" << s.packets.accepted
+                std::cout << "midi_callbacks=" << s.callbacks
+                          << " midi_busy_callbacks=" << s.busy_callbacks
+                          << " midi_busy_packets=" << s.busy_packets
+                          << " midi_packets=" << s.packets.packets
+                          << " midi_bytes=" << s.packets.bytes
+                          << " midi_fallback_packets=" << s.packets.fallback_packets
+                          << " midi_messages=" << s.packets.messages
+                          << " midi_accepted=" << s.packets.accepted
+                          << " midi_invalid=" << s.packets.invalid_message
+                          << " midi_clock_unavailable=" << s.packets.clock_unavailable
+                          << " midi_time_range=" << s.packets.timestamp_out_of_range
                           << " midi_full=" << s.packets.full
                           << " midi_out_of_order=" << s.packets.out_of_order
+                          << " midi_malformed=" << s.packets.malformed
+                          << " midi_skipped_sysex_bytes=" << s.packets.skipped_sysex_bytes
+                          << " midi_orphan_data_bytes=" << s.packets.orphan_data_bytes
                           << " midi_cleanup_errors=" << s.cleanup_errors << '\n';
-                if (s.cleanup_errors || s.packets.full || s.packets.out_of_order)
+                if (!s.callbacks)
+                    std::cerr << "No CoreMIDI callbacks observed; check the selected source if MIDI was expected.\n";
+                else if (!s.packets.accepted)
+                    std::cerr << "No MIDI messages accepted; inspect input counters.\n";
+                if (s.cleanup_errors || s.busy_callbacks || s.packets.full ||
+                    s.packets.out_of_order || s.packets.invalid_message ||
+                    s.packets.clock_unavailable || s.packets.timestamp_out_of_range)
                     return false;
             }
             return !a.invalid_output_callbacks;
@@ -649,7 +673,13 @@ int launch(const Options& o)
             const auto available = backend::alsa::midi_sources();
             if (*o.midi >= available.size())
                 throw std::invalid_argument("Invalid ALSA MIDI source index");
-            return std::make_unique<Midi>(available[*o.midi].address, *synth.timed);
+            const auto& source = available[*o.midi];
+            auto input = std::make_unique<Midi>(source.address, *synth.timed);
+            std::cout << "midi_source_index=" << *o.midi
+                      << " midi_source_name=" << std::quoted(source.name)
+                      << " alsa_address=" << source.address.client
+                      << ':' << source.address.port << std::endl;
+            return input;
         };
         return run_live(o, synth, meter,
             std::make_unique<io::alsa::AlsaPlayback>(config, meter, block, std::nullopt),
@@ -660,11 +690,30 @@ int launch(const Options& o)
                           << " alsa_cleanup_error=" << a.cleanup_error << '\n';
                 if (m) {
                     const auto s = m->stats();
-                    std::cout << "midi_accepted=" << s.accepted
+                    std::cout << "midi_received=" << s.received
+                              << " midi_unsupported=" << s.unsupported
+                              << " midi_invalid=" << s.invalid
+                              << " midi_foreign=" << s.foreign
+                              << " midi_arrival_timestamps=" << s.arrival_timestamps
+                              << " midi_accepted=" << s.accepted
+                              << " midi_clock_unavailable=" << s.clock_unavailable
+                              << " midi_time_range=" << s.time_range
                               << " midi_full=" << s.full
                               << " midi_out_of_order=" << s.out_of_order
+                              << " midi_overruns=" << s.overruns
+                              << " midi_timing_adjustments=" << s.timing_adjustments
+                              << " midi_max_adjustment_frames=" << s.max_adjustment_frames
+                              << " midi_last_rejected_status=" << s.last_rejected_status
+                              << " midi_last_rejected_data1=" << s.last_rejected_data1
+                              << " midi_last_rejected_data2=" << s.last_rejected_data2
+                              << " midi_cleanup_errors=" << s.cleanup_errors
                               << " midi_error=" << s.error << '\n';
-                    if (s.error || s.cleanup_errors || s.full || s.out_of_order)
+                    if (!s.received)
+                        std::cerr << "No ALSA MIDI events observed; check the selected source if MIDI was expected.\n";
+                    else if (!s.accepted)
+                        std::cerr << "No MIDI messages accepted; inspect input counters.\n";
+                    if (s.error || s.cleanup_errors || s.full || s.out_of_order ||
+                        s.overruns || s.invalid || s.clock_unavailable || s.time_range)
                         return false;
                 }
                 return !a.error && !a.cleanup_error;

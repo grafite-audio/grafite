@@ -1658,6 +1658,30 @@ New build/CI and actual browser validation pending. Next:
 consolidate frontend usability and review multigraph hosting
 before 5.10.5.
 
+### Frontend consolidation (2026-12-06)
+
+C++ CI 47699141184 passed for e0ea493 (5.10.4). Developer reported
+a transient bind failure (no listening PID observed, later restart
+worked), consistent with TIME_WAIT but not proven. A physical MIDI
+run then produced 2396672 frames, zero accepted/delivered events,
+zero peak/nonfinite and healthy=1. Developer subsequently confirmed
+audible operation recovered; suspected macOS power connection
+disturbance is not established. No evidence requiring a DSP or
+CoreMIDI lifecycle redesign. Full manual browser checklist not
+explicitly reported. Native Linux remains deferred.
+
+5.10.4b adds SO_REUSEADDR (not SO_REUSEPORT), address/port-specific
+bind diagnostics and same-port restart/exclusive live listener
+checks in the HTTP integration test. Report selected native MIDI
+source index/name/endpoint and existing stopped-only detailed
+diagnostic counters. No-input is informational; loss/rejection
+conditions are explicitly reflected in the health result.
+No new dependencies, no callback changes or live reads of stopped
+statistics. Expected CTest count unchanged (58 macOS/64 ALSA
+Linux with Python). Build/CI/manual validation pending.
+Next: 5.10.5 fixed multigraph instrument hosting with qualified
+resource routing; keep graph mutation and persistence separate.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

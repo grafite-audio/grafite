@@ -173,12 +173,25 @@ public:
         if (listener_ < 0) fail("socket");
         try {
             configure(listener_);
+            // Permit prompt restart after old TCP connections close. Do not
+            // use SO_REUSEPORT: two live services must not share a listener.
+            const int reuse = 1;
+            if (::setsockopt(listener_, SOL_SOCKET, SO_REUSEADDR,
+                             &reuse, sizeof(reuse)) < 0)
+                fail("setsockopt SO_REUSEADDR");
             sockaddr_in address{};
             address.sin_family = AF_INET;
             address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
             address.sin_port = htons(static_cast<std::uint16_t>(port));
             if (::bind(listener_, reinterpret_cast<sockaddr*>(&address),
-                       sizeof(address)) < 0) fail("bind");
+                       sizeof(address)) < 0) {
+                const int error = errno;
+                std::string message = "Local HTTP bind 127.0.0.1:" +
+                    std::to_string(port) + ": " + std::strerror(error);
+                if (error == EADDRINUSE)
+                    message += "; stop the existing listener or choose --listen=PORT (0 for automatic)";
+                throw std::runtime_error(message);
+            }
             if (::listen(listener_, 8) < 0) fail("listen");
             socklen_t size = sizeof(address);
             if (::getsockname(listener_, reinterpret_cast<sockaddr*>(&address),

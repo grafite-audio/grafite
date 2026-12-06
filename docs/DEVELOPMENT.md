@@ -590,6 +590,29 @@ Run the existing HTTP integration script for asset/route/security
 regression. Actual browser rendering and interactive usability
 are manual checks; they are not covered by the Python test.
 
+### Restart and MIDI troubleshooting
+
+If --listen=8765 fails with Address already in use, inspect
+`lsof -nP -iTCP:8765 -sTCP:LISTEN` and `pgrep -fl grafited`.
+Closing the browser does not stop the daemon; Ctrl-C or the
+authenticated shutdown endpoint does. SO_REUSEADDR enables
+normal immediate restart once the old listener is gone; a
+second live listener is rejected. Choose --listen=0 for an
+OS-assigned port if desired (ready output reports the port).
+
+When a physical keyboard produces no sound, check selected
+midi_source_name and endpoint/address at startup, use --state,
+then Ctrl-C and inspect stopped diagnostics. CoreMIDI callbacks,
+packets, messages, accepted and delivered distinguish missing
+input from parser/timestamp/queue rejection. ALSA received,
+accepted and delivered provide analogous evidence. No activity
+alone is not a failure; healthy=1 does not prove a connected
+or transmitting keyboard. Test --demo or the native MIDI
+example independently before changing DSP or backend code.
+
+The HTTP test now restarts on the same assigned port and checks
+that concurrent listeners fail.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

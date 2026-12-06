@@ -163,7 +163,10 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
         panic, shutdown and end-to-end test (validated, 2026-12-06).
 5.10.4. First same-origin browser synth frontend (embedded HTML/CSS/JS,
         schema-driven controls, voice state, virtual keyboard and panic;
-        implemented, local/CI and browser validation pending).
+        CI and native sound check passed, browser checklist not fully
+        recorded, 2026-12-06).
+        b. Same-port listener restart, exclusive bind and complete
+           stopped native MIDI diagnostics (implemented, validation pending).
 5.10.5. Generalized graph/module registration and multigraph hosting,
         qualified routing and resource management.
 5.10.6. Graph/session configuration, transport/presets and persistence.

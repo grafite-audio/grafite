@@ -1755,6 +1755,34 @@ behavior require local manual validation. The first UI does not
 imply support for arbitrary graphs, runtime device selection,
 preset persistence or general-purpose native GUI toolkit.
 
+### 6.8 Listener restart and native MIDI diagnostics (5.10.4b)
+
+The local listener sets SO_REUSEADDR before bind, not SO_REUSEPORT.
+This permits restart while closed TCP connections are still in
+TIME_WAIT, without intentionally sharing a live listener.
+Bind failures identify the actual loopback address and port and
+suggest stopping a conflicting listener or selecting another port.
+--listen=0 selects an ephemeral port. No silent fallback.
+
+Native MIDI startup reports the selected index, name and backend
+endpoint/address after successful attachment. At shutdown, after
+quiescence, report the existing CoreMIDI callback/packet/message,
+timestamp, parser and rejection counters, or corresponding ALSA
+receive/decoder/ordering/rejection/overrun counters. Report no input
+activity as an informational warning, not a failure: an idle
+physical keyboard is valid. An active callback with no accepted
+messages is distinguished from absence of callbacks. Queue/clock
+submission errors, CoreMIDI busy callbacks and ALSA overruns/invalid
+messages contribute to unsuccessful health; parser discard counters
+are diagnostic (unsupported formats may be intentional).
+Healthy is not proof of peripheral connectivity or audible playback.
+No new cross-thread reads, automatic reconnect or backend changes.
+
+The HTTP integration test attempts a concurrent bind (must fail)
+and immediately starts the second session on the first session's
+port after HTTP shutdown. Tests use an initially OS-assigned port
+and keep the same existing auth/asset/DSP regression.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
