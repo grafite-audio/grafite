@@ -523,6 +523,43 @@ use explicit --backend=null. Linux continuous mode is exercised
 by the alsa_playback CTest against the null PCM. Native device
 selection, XRUN and MIDI diagnostics are not a full hardware test.
 
+## Local HTTP control v1
+
+Run with a random token in the environment:
+```sh
+export GRAFITED_TOKEN=$(openssl rand -hex 32)
+./build-release/grafited --backend=null --listen=8765 --state
+```
+
+In another terminal set the same token (shell exports do not
+propagate to existing unrelated shells). Use exactly the IPv4
+loopback host; no cross-origin requests or credential in URLs.
+```sh
+BASE=http://127.0.0.1:8765/v1
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/status"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/parameters"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/parameters/10?value=2500"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/state"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=100"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=0"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/panic"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/shutdown"
+```
+202 means queued, not applied. Poll state after scheduling lead.
+Use native backend for audio. With --midi=INDEX, virtual MIDI/panic
+returns 409 but parameter control works. Demo rejects both writes.
+Do not expose the prototype via forwarding or a reverse proxy.
+Do not commit the credential.
+
+Automated integration (ephemeral port, random token):
+```sh
+python3 tests/runtime/grafited_http.py ./build-release/grafited
+```
+CTest grafited_local_http is registered when Python3 is available.
+Checks separate connections, auth, Host/Origin, schema, state,
+parameter validation, note lifecycle, panic, ownership conflicts,
+slow-peer deadline and shutdown. See ARCHITECTURE.md 6.6.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

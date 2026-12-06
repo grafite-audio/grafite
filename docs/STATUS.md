@@ -1609,6 +1609,29 @@ enabled. New code build, CI and physical native validation pending.
 Next: 5.10.3 local client control protocol, including ownership,
 error semantics and local-only security; no browser-side synthesis.
 
+### Initial service validation and local HTTP (2026-12-06)
+
+Developer confirms tests and checks passed for 3534f68 (5.10.2);
+C++ CI 47663149968 succeeded. macOS self-test: 48000 frames, MIDI
+4/4, parameters 2/2, final idle, peak 0.0234922; paced null 96768
+and CoreAudio 97280 demo frames, same reported peak, zero late/drop/
+nonfinite. Indefinite null stopped via Ctrl-C at 841728 frames,
+healthy=1, silent. Physical CoreMIDI 16 voices/4 reserve: 903680
+frames, 96 accepted/delivered, zero late/drop/full/out-of-order/
+cleanup/nonfinite, peak 0.0562429, healthy=1. No mapped CC observed
+in that run. No samplewise equality or Linux native acceptance claim.
+
+5.10.3 adds opt-in local HTTP/JSON v1 with loopback-only bearer
+auth, Host/Origin validation, bounded serial nonblocking transactions,
+instrument/schema/state/status queries, parameter writes, virtual
+notes, panic and shutdown. Physical MIDI and parameter writes may
+coexist; virtual MIDI conflicts with physical/demo. Demo owns both
+queues. No GUI, production HTTP or multi-client note ownership.
+New Python stdlib end-to-end CTest grafited_local_http on POSIX
+when Python3 found. Expected 58 macOS/64 ALSA Linux tests with
+daemon/Python enabled. New build/CI/native validation pending.
+Next: first same-origin browser frontend (5.10.4).
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

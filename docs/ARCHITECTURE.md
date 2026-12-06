@@ -5,8 +5,8 @@ contract; monograph software/hardware validated. Multi-graph ownership
 validated; declarative connection validation and topological order
 compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
-Connected hardware runtime tests and qualitative acoustic listening passed.  
-**Baseline:** develop, `cb77b93` (2026-10-29).  
+Connected hardware runtime tests and qualitative acoustic listening passed.
+**Baseline:** develop, `cb77b93` (2026-10-29).
 **Updated:** 2026-11-30.
 
 See [roadmap](ROADMAP.md), [development workflow](DEVELOPMENT.md) and
@@ -1633,6 +1633,58 @@ serializes commands on the service owner and fans out copied
 snapshots to clients. No direct server/client access to live DSP
 memory, no second MIDI producer sharing a queue, and no socket
 operations on the audio thread.
+
+### 6.6 Local HTTP control protocol v1 (5.10.3)
+
+The daemon exposes an opt-in HTTP/1.1 subset on POSIX. --listen=PORT
+binds only IPv4 loopback; 0 selects an ephemeral port. No listener by
+default. Require GRAFITED_TOKEN (32..128 URL-safe ASCII characters;
+generate a random token with at least 128 bits entropy).
+All endpoints require Authorization: Bearer TOKEN. Host must equal
+127.0.0.1:PORT; Origin, if present, must equal http://127.0.0.1:PORT.
+No CORS, cookies, or credentials in URLs. This is a local development
+interface, not TLS, multi-user authentication or production HTTP.
+Do not expose through a proxy or port forwarding.
+
+The control owner polls one nonblocking transaction at a time:
+backlog 8, 8192-byte header, 512-byte target, 65536-byte response,
+one-second absolute peer deadline. GET/POST only, empty request body,
+no transfer encoding, keepalive, pipelining, percent encoding or
+duplicate headers. Numeric query arguments are parsed strictly.
+JSON responses use no-store and Connection: close. A slow peer may
+delay other control clients, not DSP. No socket thread or network
+dependency in libgrafite. Same-origin browser serving is future work.
+
+Resource ID 1 identifies the predefined instrument within a run.
+All routes have the /v1 prefix:
+- GET /status: API version, running, backend, rate, block, channel,
+  virtual MIDI availability.
+- GET /instruments: instrument list, identity, kind, name, voice capacity.
+- GET /instruments/1/parameters: ID, key, label, unit, range and default.
+- GET /instruments/1/state: coherent latest snapshot sequence, exclusive
+  frame end, reset, controller state, effective master gain, targets,
+  logical voices and selected transition statistics; not an event log.
+- POST /instruments/1/parameters/ID?value=NUMBER: native-unit update.
+- POST /instruments/1/notes/NOTE?velocity=VELOCITY: configured-channel
+  note on (1..127) or note off (0); note 0..127.
+- POST /instruments/1/panic: CC120 all sound off.
+- POST /shutdown: stop after response transmission or peer deadline.
+  No guarantee of musical release or queue drain. GET cannot mutate.
+
+202 means queued, not applied; observe the published target/state.
+Arrival submission reports forward adjustment in frames. Errors:
+400 invalid syntax, 401 credential, 403 Host/Origin, 404 unknown
+endpoint/ID, 405 method, 409 ownership/order, 422 range,
+429 queue full, 503 clock unavailable/out of range. No automatic retry.
+The daemon owner is the single snapshot consumer and application
+producer. It serializes independent JSON responses before the next
+snapshot read. Physical MIDI and parameter commands can coexist;
+virtual MIDI is rejected while physical MIDI or demo owns its queue.
+Demo also owns parameter ingress and rejects parameter writes.
+Virtual notes are shared-source, without per-client leases or
+disconnect cleanup. Clients must release notes or explicitly panic.
+Client arbitration, mixed MIDI ingress, subscriptions, graph loading
+and stable resource identity are future work.
 
 ## 7. Open decisions
 

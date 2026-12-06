@@ -844,6 +844,10 @@ if(GRAFITE_BUILD_DAEMON)
         ${CMAKE_CURRENT_SOURCE_DIR}/examples)
     target_link_libraries(grafited PRIVATE grafite_core Threads::Threads)
 
+    if(UNIX)
+        target_compile_definitions(grafited PRIVATE GRAFITED_LOCAL_HTTP)
+    endif()
+
     if(APPLE AND GRAFITE_BUILD_COREAUDIO)
         target_compile_definitions(grafited PRIVATE GRAFITED_COREAUDIO)
         target_link_libraries(grafited PRIVATE
@@ -860,6 +864,16 @@ if(GRAFITE_BUILD_DAEMON)
     endif()
 
     if(GRAFITE_BUILD_TESTS)
+        if(UNIX)
+            find_package(Python3 QUIET COMPONENTS Interpreter)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME grafited_local_http
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_http.py
+                    $<TARGET_FILE:grafited>)
+                set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
+            endif()
+        endif()
         add_test(NAME grafited_self_test COMMAND grafited --self-test)
         add_test(NAME grafited_null_smoke COMMAND grafited
             --backend=null --seconds=1 --demo --state)

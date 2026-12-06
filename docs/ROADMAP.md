@@ -157,9 +157,10 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
 5.10.2. Minimal grafited executable with predefined instrument,
         foreground lifecycle, optional native MIDI, paced null driver
         and deterministic self-test; continuous ALSA playback
-        (implemented, local/CI and native regression pending).
-5.10.3. Minimal local control protocol, serialized parameter submission,
-        coherent state distribution, error and lifecycle semantics.
+        (validated on macOS, 2026-12-06; native Linux pending).
+5.10.3. Opt-in loopback HTTP/JSON v1, authenticated serialized control,
+        schema/state queries, parameter and virtual MIDI submission,
+        panic, shutdown and end-to-end test (implemented, validation pending).
 5.10.4. First browser synth frontend, with native clients and embedded
         operation kept possible; no browser-side synthesis.
 5.10.5. Generalized graph/module registration and multigraph hosting,

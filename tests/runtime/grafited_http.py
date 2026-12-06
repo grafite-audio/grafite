@@ -1,0 +1,183 @@
+"""End-to-end local control protocol test (no physical audio or MIDI)."""
+
+import http.client
+import json
+import os
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def wait_until(predicate, timeout=4):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.02)
+    raise RuntimeError("Timed out waiting for expected state")
+
+
+def exercise(binary, demo=False):
+    token = secrets.token_hex(32)
+    env = dict(os.environ, GRAFITED_TOKEN=token)
+    with tempfile.TemporaryFile(mode="w+b") as log:
+        command = [binary, "--backend=null", "--listen=0"]
+        if demo:
+            command.append("--demo")
+        proc = subprocess.Popen(command, env=env, stdout=log,
+                                stderr=subprocess.STDOUT)
+        try:
+            def ready():
+                require(proc.poll() is None, "Service exited during startup")
+                # pread does not move the inherited shared file offset.
+                data = os.pread(log.fileno(), 65536, 0)
+                match = re.search(rb"grafited http=127\.0\.0\.1:(\d+)", data)
+                return int(match.group(1)) if match else None
+
+            port = wait_until(ready)
+            host = "127.0.0.1:{}".format(port)
+
+            def request(path, method="GET", code=200, auth=True,
+                        headers=None):
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=3)
+                fields = {"Authorization": "Bearer " + token} if auth else {}
+                fields.update(headers or {})
+                try:
+                    connection.request(method, path, headers=fields)
+                    response = connection.getresponse()
+                    body = json.loads(response.read())
+                    require(response.status == code,
+                            "{} {}: expected {}, got {} {}".format(
+                                method, path, code, response.status, body))
+                    return body
+                finally:
+                    connection.close()
+
+            base = "/v1/instruments/1"
+            status = request("/v1/status")
+            require(status["api_version"] == 1 and status["running"],
+                    "Invalid status")
+            require(status["virtual_midi"] == (not demo),
+                    "MIDI ownership status")
+            request("/v1/status", auth=False, code=401)
+            request("/v1/status", headers={"Host": "example.invalid"},
+                    code=403)
+            request("/v1/status", headers={"Origin": "https://example.invalid"},
+                    code=403)
+            request("/v1/status", headers={"Authorization": "Bearer wrong"},
+                    code=401)
+            request("/v1/status", headers={"Origin": "http://" + host})
+            request("/v1/missing", code=404)
+            request("/v1/shutdown", code=404)  # GET cannot mutate
+            request("/v1/status", method="OPTIONS", code=405)
+            instruments = request("/v1/instruments")["instruments"]
+            require(len(instruments) == 1 and instruments[0]["id"] == 1,
+                    "Unexpected instrument registry")
+            schema = request(base + "/parameters")["parameters"]
+            require(len(schema) == 13 and len({p["id"] for p in schema}) == 13,
+                    "Unexpected schema")
+            first = request(base + "/state")
+            wait_until(lambda: request(base + "/state")["frame_end"] >
+                       first["frame_end"])
+
+            if demo:
+                request(base + "/parameters/10?value=2000", "POST", 409)
+                request(base + "/notes/60?velocity=100", "POST", 409)
+                request(base + "/panic", "POST", 409)
+            else:
+                request(base + "/parameters/10?value=2500", "POST", 202)
+                request(base + "/parameters/1?value=0.05", "POST", 202)
+                request(base + "/parameters/999?value=1", "POST", 404)
+                request(base + "/parameters/10?value=99999", "POST", 422)
+                request(base + "/parameters/10?value=nan", "POST", 400)
+                request(base + "/parameters/10?value=3&value=4", "POST", 400)
+                request(base + "/parameters/10?value=200", "POST", 401,
+                        auth=False)
+                request(base + "/notes/128?velocity=100", "POST", 400)
+
+                def targets():
+                    state = request(base + "/state")
+                    values = {p["id"]: p["target"]
+                              for p in state["parameters"]}
+                    return values[10] == 2500 and values[1] == 0.05
+
+                wait_until(targets)
+                request(base + "/notes/60?velocity=100", "POST", 202)
+                wait_until(lambda: any(
+                    v["phase"] == "active" and v["note"] == 60
+                    for v in request(base + "/state")["voices"]))
+                request(base + "/notes/60?velocity=0", "POST", 202)
+                wait_until(lambda: all(
+                    v["phase"] == "idle"
+                    for v in request(base + "/state")["voices"]))
+                request(base + "/notes/64?velocity=100", "POST", 202)
+                wait_until(lambda: any(
+                    v["phase"] == "active" and v["note"] == 64
+                    for v in request(base + "/state")["voices"]))
+                request(base + "/panic", "POST", 202)
+                wait_until(lambda: all(
+                    v["phase"] == "idle"
+                    for v in request(base + "/state")["voices"]))
+
+                # Slow/incomplete peer is closed by the absolute deadline;
+                # DSP must continue while the control connection is held.
+                frame = request(base + "/state")["frame_end"]
+                with socket.create_connection(("127.0.0.1", port), 2) as slow:
+                    slow.sendall(b"GET /v1/status HTTP/1.1\r\n")
+                    slow.settimeout(3)
+                    require(slow.recv(1) == b"", "Slow peer not closed")
+                require(request(base + "/state")["frame_end"] > frame,
+                        "DSP did not progress")
+                with socket.create_connection(("127.0.0.1", port), 2) as raw:
+                    raw.sendall(("GET /v1/status HTTP/1.1\r\n"
+                                 "Host: {}\r\nHost: {}\r\n"
+                                 "Authorization: Bearer {}\r\n\r\n"
+                                 .format(host, host, token)).encode("ascii"))
+                    require(b"400 Bad Request" in raw.recv(4096),
+                            "Duplicate header accepted")
+
+            request("/v1/shutdown", "POST", 202)
+            require(proc.wait(timeout=5) == 0, "Service failed at shutdown")
+            output = os.pread(log.fileno(), 65536, 0).decode(errors="replace")
+            require("healthy=1" in output and "nonfinite=0" in output and
+                    "midi_dropped=0" in output and
+                    "parameter_dropped=0" in output, "Unhealthy diagnostics")
+            if not demo:
+                require("midi_delivered=4" in output and
+                        "parameter_delivered=2" in output,
+                        "Unexpected event delivery")
+        except Exception:
+            print(os.pread(log.fileno(), 65536, 0).decode(errors="replace"),
+                  file=sys.stderr)
+            raise
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+if __name__ == "__main__":
+    binary = sys.argv[1]
+    bad_env = dict(os.environ)
+    bad_env.pop("GRAFITED_TOKEN", None)
+    rejected = subprocess.run([binary, "--backend=null", "--listen=0"],
+                              env=bad_env, capture_output=True, timeout=3)
+    require(rejected.returncode != 0, "Missing token accepted")
+    exercise(binary)
+    exercise(binary, demo=True)
+    print("grafited local HTTP PASS")

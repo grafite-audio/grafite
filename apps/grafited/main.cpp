@@ -18,6 +18,11 @@
 #include <charconv>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <string_view>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -30,6 +35,9 @@
 #include "grafite/io/timed_midi_input.hpp"
 #include "native_synth_common.hpp"
 #include "null_driver.hpp"
+#ifdef GRAFITED_LOCAL_HTTP
+#include "local_http.hpp"
+#endif
 
 #ifdef GRAFITED_COREAUDIO
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
@@ -76,7 +84,7 @@ struct Options {
     std::string backend;
 #endif
     std::string pcm = "default";
-    std::optional<unsigned> midi;
+    std::optional<unsigned> midi, listen;
     unsigned seconds = 0, voices = 8, channel = 1, reserve = 2;
     double gain = 0.1;
     bool demo = false, state = false, cc_map = false, list_midi = false;
@@ -125,6 +133,7 @@ Options parse(int argc, char** argv)
         else if (key == "--voices") o.voices = number(value, 1, 128);
         else if (key == "--reserve") o.reserve = number(value, 0, 32);
         else if (key == "--channel") o.channel = number(value, 1, 16);
+        else if (key == "--listen") o.listen = number(value, 0, 65535);
         else if (key == "--midi") o.midi = number(value, 0, 65535);
         else if (key == "--gain") o.gain = ratio(value.c_str());
         else throw std::invalid_argument("Unknown or incomplete option: " + arg);
@@ -137,13 +146,16 @@ Options parse(int argc, char** argv)
         throw std::invalid_argument("Use --backend=null for paced silent testing; ALSA null is unpaced");
     if (o.midi && o.demo)
         throw std::invalid_argument("--demo and --midi are exclusive producers");
-    if (o.list_midi && (o.midi || o.demo))
+    if (o.list_midi && (o.midi || o.demo || o.listen))
         throw std::invalid_argument("--list-midi cannot start a session");
     if (o.backend == "null" && (o.midi || o.list_midi))
         throw std::invalid_argument("Null backend has no physical MIDI selection");
 #ifndef GRAFITED_COREMIDI
     if (o.backend == "coreaudio" && (o.midi || o.list_midi))
         throw std::invalid_argument("CoreMIDI not compiled");
+#endif
+#ifndef GRAFITED_LOCAL_HTTP
+    if (o.listen) throw std::invalid_argument("Local HTTP not compiled");
 #endif
     return o;
 }
@@ -160,9 +172,10 @@ void usage()
               << "] [--midi=INDEX | --demo] [--channel=1..16]\n"
                  "         [--voices=1..128] [--reserve=0..32] [--gain=0..1]\n"
                  "         [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
+                 "         [--listen=PORT (local HTTP; GRAFITED_TOKEN required)]\n"
                  "grafited --list-midi [--backend=BACKEND]\n"
                  "grafited --self-test\n"
-                 "Foreground service; Ctrl-C/SIGTERM stops it. No network listener yet.\n";
+                 "Foreground service; Ctrl-C/SIGTERM stops it. HTTP is opt-in and loopback-only.\n";
 }
 
 // First predefined instrument. Reuse the validated example factory;
@@ -189,8 +202,10 @@ public:
         midi_ = &host->add_event_input({primary_domain_graph_id, midi}, 4096);
         parameters_ = &host->add_event_input({primary_domain_graph_id, control}, 256);
         timed = std::make_unique<TimedMidiInput>(host->clock(), *midi_, block * 3);
+        const auto schema = poly_->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input);
+        schema_.assign(schema.begin(), schema.end());
         input_ = std::make_unique<ParameterInput>(
-            poly_->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input),
+            schema_,
             host->clock(), *parameters_, block * 3);
     }
 
@@ -214,6 +229,19 @@ public:
             throw std::runtime_error("Cannot queue demo parameters");
     }
 
+    const std::vector<ParameterDescriptor>& schema() const noexcept { return schema_; }
+    ParameterSubmitResult set_parameter(ParameterId id, double target,
+                                        FrameIndex& adjustment)
+    {
+        return input_->submit_arrival(monotonic_now(), id, target, adjustment);
+    }
+    MidiSubmitResult send_midi(std::uint8_t status, std::uint8_t a,
+                               std::uint8_t b, FrameIndex& adjustment)
+    {
+        const std::array<std::uint8_t, 3> bytes{status, a, b};
+        return timed->submit_arrival(monotonic_now(), bytes, adjustment);
+    }
+
     const dsp::PolyphonicState& state() { return *poly_->read_state(); }
     void report_state() { report_live_state(*poly_); }
     auto midi_stats() const { return midi_->stats(); }
@@ -226,6 +254,7 @@ private:
     dsp::PolyphonicVoiceNode* poly_ = nullptr;
     event::ScheduledEventQueue* midi_ = nullptr;
     event::ScheduledEventQueue* parameters_ = nullptr;
+    std::vector<ParameterDescriptor> schema_;
     std::unique_ptr<ParameterInput> input_;
 };
 
@@ -277,12 +306,195 @@ int self_test()
     return 0;
 }
 
+#ifdef GRAFITED_LOCAL_HTTP
+using daemon::HttpResponse;
+using daemon::http_error;
+using daemon::LocalHttp;
+
+std::ostringstream json_stream()
+{
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << std::boolalpha;
+    return out;
+}
+
+void json_string(std::ostream& out, std::string_view value)
+{
+    out << '"';
+    constexpr char hex[] = "0123456789abcdef";
+    for (unsigned char c : value) {
+        if (c == '"' || c == '\\') out << '\\' << static_cast<char>(c);
+        else if (c < 32) out << "\\u00" << hex[c >> 4] << hex[c & 15];
+        else out << static_cast<char>(c);
+    }
+    out << '"';
+}
+
+HttpResponse queued(FrameIndex adjustment)
+{
+    return {202, "{\"queued\":true,\"adjustment_frames\":" +
+                 std::to_string(adjustment) + "}"};
+}
+
+HttpResponse result(ParameterSubmitResult r, FrameIndex adjustment)
+{
+    switch (r) {
+    case ParameterSubmitResult::accepted: return queued(adjustment);
+    case ParameterSubmitResult::unknown_id: return http_error(404, "unknown_parameter");
+    case ParameterSubmitResult::out_of_range: return http_error(422, "parameter_out_of_range");
+    case ParameterSubmitResult::full: return http_error(429, "queue_full");
+    case ParameterSubmitResult::out_of_order: return http_error(409, "out_of_order");
+    default: return http_error(503, "clock_unavailable_or_out_of_range");
+    }
+}
+
+HttpResponse result(MidiSubmitResult r, FrameIndex adjustment)
+{
+    switch (r) {
+    case MidiSubmitResult::accepted: return queued(adjustment);
+    case MidiSubmitResult::invalid_message: return http_error(422, "invalid_midi");
+    case MidiSubmitResult::full: return http_error(429, "queue_full");
+    case MidiSubmitResult::out_of_order: return http_error(409, "out_of_order");
+    default: return http_error(503, "clock_unavailable_or_out_of_range");
+    }
+}
+
+double real_number(std::string_view value)
+{
+    std::istringstream in{std::string(value)};
+    in.imbue(std::locale::classic());
+    double x = 0;
+    in >> std::noskipws >> x;
+    if (!in || !in.eof() || !std::isfinite(x))
+        throw std::invalid_argument("Invalid number");
+    return x;
+}
+
+// All access to SynthRuntime, including reading the single-consumer
+// snapshot and submitting to the application queues, is serialized here
+// on the service owner. No socket thread or mutable DSP inspection.
+HttpResponse control_request(const Options& o, SynthRuntime& synth,
+                             std::string_view method, std::string_view target,
+                             bool& shutdown)
+{
+    constexpr std::string_view base = "/v1/instruments/1";
+    if (shutdown) return http_error(503, "shutting_down");
+    if (method == "GET") {
+        auto out = json_stream();
+        if (target == "/v1/status") {
+            out << "{\"api_version\":1,\"running\":true,\"backend\":";
+            json_string(out, o.backend);
+            out << ",\"rate\":" << rate << ",\"max_block\":" << block
+                << ",\"channel\":" << o.channel << ",\"virtual_midi\":"
+                << (!o.midi && !o.demo) << '}';
+        } else if (target == "/v1/instruments") {
+            out << "{\"instruments\":[{\"id\":1,\"kind\":\"subtractive_synth\","
+                   "\"name\":\"GRAFITE Synth\",\"voices\":" << o.voices << "}]}";
+        } else if (target == "/v1/instruments/1/parameters") {
+            out << "{\"parameters\":[";
+            bool first = true;
+            for (const auto& d : synth.schema()) {
+                if (!first) out << ',';
+                first = false;
+                out << "{\"id\":" << d.id.value << ",\"key\":";
+                json_string(out, d.key);
+                out << ",\"label\":";
+                json_string(out, d.label);
+                out << ",\"unit\":";
+                json_string(out, d.unit);
+                out << ",\"minimum\":" << d.minimum
+                    << ",\"maximum\":" << d.maximum
+                    << ",\"default\":" << d.default_value << '}';
+            }
+            out << "]}";
+        } else if (target == "/v1/instruments/1/state") {
+            const auto& s = synth.state();
+            out << "{\"sequence\":" << s.sequence << ",\"frame_end\":" << s.frame_end
+                << ",\"reset\":" << s.reset << ",\"sustain\":" << s.sustain
+                << ",\"wheel\":" << s.wheel << ",\"bend\":" << s.bend
+                << ",\"master_effective\":" << s.master_gain_effective
+                << ",\"mapped_cc\":" << s.mapped_cc
+                << ",\"active_tails\":" << s.active_tails
+                << ",\"pending_transitions\":" << s.pending_transitions
+                << ",\"stolen_debt\":" << s.stolen_debt << ",\"parameters\":[";
+            bool first = true;
+            for (const auto& p : s.parameters) {
+                if (!first) out << ',';
+                first = false;
+                out << "{\"id\":" << p.id.value << ",\"target\":" << p.target << '}';
+            }
+            out << "],\"voices\":[";
+            first = true;
+            for (const auto& v : s.voices) {
+                if (!first) out << ',';
+                first = false;
+                out << "{\"phase\":\"" << (v.phase == dsp::VoicePhase::idle ? "idle" :
+                    v.phase == dsp::VoicePhase::releasing ? "releasing" : "active")
+                    << "\",\"note\":" << unsigned(v.note)
+                    << ",\"velocity\":" << unsigned(v.velocity)
+                    << ",\"pressed\":" << v.pressed << ",\"graph_id\":" << v.graph_id
+                    << ",\"blend_remaining\":" << v.blend_remaining
+                    << ",\"attack_remaining\":" << v.attack_remaining << '}';
+            }
+            out << "]}";
+        } else return http_error(404, "unknown_endpoint");
+        return {200, out.str()};
+    }
+    if (target == "/v1/shutdown") {
+        shutdown = true;
+        return {202, "{\"stopping\":true}"};
+    }
+    if (!target.starts_with(base) || target.size() <= base.size())
+        return http_error(404, "unknown_endpoint");
+    target.remove_prefix(base.size());
+    try {
+        constexpr std::string_view param = "/parameters/";
+        constexpr std::string_view note = "/notes/";
+        if (target.starts_with(param)) {
+            if (o.demo) return http_error(409, "demo_owns_control");
+            target.remove_prefix(param.size());
+            const auto pos = target.find("?value=");
+            if (pos == target.npos) return http_error(400, "missing_value");
+            const auto id = number(std::string(target.substr(0, pos)), 1, 0xffffffffu);
+            const auto x = real_number(target.substr(pos + 7));
+            FrameIndex adjustment = 0;
+            const auto r = synth.set_parameter({id}, x, adjustment);
+            return result(r, adjustment);
+        }
+        if (target.starts_with(note) || target == "/panic") {
+            if (o.midi || o.demo) return http_error(409, "midi_source_occupied");
+            FrameIndex adjustment = 0;
+            if (target == "/panic") {
+                const auto r = synth.send_midi(0xb0 | (o.channel - 1), 120, 0, adjustment);
+                return result(r, adjustment);
+            }
+            target.remove_prefix(note.size());
+            const auto pos = target.find("?velocity=");
+            if (pos == target.npos) return http_error(400, "missing_velocity");
+            const auto n = number(std::string(target.substr(0, pos)), 0, 127);
+            const auto v = number(std::string(target.substr(pos + 10)), 0, 127);
+            const auto r = synth.send_midi((v ? 0x90 : 0x80) | (o.channel - 1),
+                                           n, v, adjustment);
+            return result(r, adjustment);
+        }
+    } catch (const std::invalid_argument&) {
+        return http_error(400, "invalid_argument");
+    }
+    return http_error(404, "unknown_endpoint");
+}
+#endif
+
 struct NoMidi { void stop() noexcept {} };
 
 template <typename Driver, typename OpenMidi, typename Finished, typename Report>
 int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
              std::unique_ptr<Driver> driver, OpenMidi open_midi,
-             Finished finished, Report report)
+             Finished finished, Report report
+#ifdef GRAFITED_LOCAL_HTTP
+             , LocalHttp* http
+#endif
+             )
 {
     RuntimeSession<Driver> session(*synth.host, std::move(driver));
     session.start();
@@ -297,10 +509,16 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
     const auto started = Clock::now();
     auto next = started;
     bool healthy = true;
+#ifdef GRAFITED_LOCAL_HTTP
+    bool shutdown = false;
+#endif
     std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
               << " rate=" << rate << " block=" << block
               << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : "none")
               << std::endl;
+#ifdef GRAFITED_LOCAL_HTTP
+    if (http) std::cout << "grafited http=127.0.0.1:" << http->port() << std::endl;
+#endif
     while (!stopping() &&
            (!o.seconds || Clock::now() - started < std::chrono::seconds(o.seconds))) {
         if (finished(session.driver())) { healthy = false; break; }
@@ -314,7 +532,17 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
             synth.report_state();
             next = Clock::now() + std::chrono::seconds(1);
         }
+#ifdef GRAFITED_LOCAL_HTTP
+        if (http) {
+            http->poll([&](auto method, auto target) {
+                return control_request(o, synth, method, target, shutdown);
+            });
+            if (shutdown && !http->busy()) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(http ? 2 : 20));
+#else
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
+#endif
     }
     if (midi) midi->stop();
     session.stop();
@@ -337,6 +565,16 @@ int launch(const Options& o)
     if (std::signal(SIGINT, handle_signal) == SIG_ERR ||
         std::signal(SIGTERM, handle_signal) == SIG_ERR)
         throw std::runtime_error("Cannot install shutdown handlers");
+#ifdef GRAFITED_LOCAL_HTTP
+    std::optional<LocalHttp> http;
+    if (o.listen) {
+        const char* token = std::getenv("GRAFITED_TOKEN");
+        if (!token || !daemon::valid_token(token))
+            throw std::invalid_argument("GRAFITED_TOKEN must have 32..128 URL-safe characters");
+        http.emplace(*o.listen, token);
+    }
+    auto* listener = http ? &*http : nullptr;
+#endif
     SynthRuntime synth(o);
     if (o.demo) synth.schedule_demo(o.channel, o.gain);
     Meter meter(synth.host->processor());
@@ -345,7 +583,11 @@ int launch(const Options& o)
             std::make_unique<NullDriver>(meter, 2, block, rate),
             [] { return std::unique_ptr<NoMidi>{}; },
             [](const auto&) { return false; },
-            [](const auto&, const auto*) { return true; });
+            [](const auto&, const auto*) { return true; }
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
     }
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
@@ -379,7 +621,11 @@ int launch(const Options& o)
 #endif
         return run_live(o, synth, meter,
             std::make_unique<CoreAudioOutputBackend>(meter, rate, block),
-            open_midi, [](const auto&) { return false; }, report);
+            open_midi, [](const auto&) { return false; }, report
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
     }
 #endif
 #ifdef GRAFITED_ALSA
@@ -414,7 +660,11 @@ int launch(const Options& o)
                         return false;
                 }
                 return !a.error && !a.cleanup_error;
-            });
+            }
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
     }
 #endif
     throw std::logic_error("Backend unavailable");
