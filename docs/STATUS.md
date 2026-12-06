@@ -1553,6 +1553,41 @@ CTest targets (59 ALSA Linux). Local/CI and live validation pending.
 Next: first application/frontend prototype and its lifecycle,
 after checking control-plane acceptance. No GUI toolkit selected yet.
 
+### Control-plane validation and Runtime Host (2026-12-06)
+
+Developer confirms all tests and native verification passed for
+55dbfb5 (5.9.21); C++ CI 47656449322 succeeded. The 5.9 synthesis
+and control foundation is validated on macOS. Linux native MIDI
+hardware limitations remain as previously documented.
+
+Approved architecture discussion: Engine is the single-graph executor,
+libgrafite the C++ library, Runtime Host reusable lifecycle/resource
+code, grafited the optional independent executable exposing that
+infrastructure to clients. Begin the daemon incrementally rather than
+build a temporary synth-only server. First browser frontend controls
+C++ DSP; native clients and embedded use remain possible. Monorepo and
+optional dependencies retained. Long-term mixed multichannel device
+and file streams, independent FIFOs, asynchronous file workers,
+history buffers and separate device/DSP/transport timelines are
+documented in ARCHITECTURE.md 6.3. Mixer/multitrack/DAW prospects do
+not impose extra immediate features on the core.
+
+5.10.1: RuntimeHost owns fixed ExecutionDomain, clock, ingress and
+DomainAudioProcessor. RuntimeSession<Driver> owns the one-shot driver,
+with explicit start/stop/optional wait, failure cleanup, single active
+session and stopped reset. Both native synth examples migrated without
+changing their CLI, graph topology, control source, profiler or backend
+selection. Diagnostic views remain setup-bound and processing-owner
+only. New runtime_host CTest exercises independent mono/stereo buses,
+three graphs with same-block route, separate event queues and exact
+sample values, clock/zero frames, lifecycle rejection, successful
+wait/stop, injected failures, active scope exit and reset/restart.
+Expected 54 CTests macOS (60 ALSA Linux). Local build, C++ CI and
+native regression pending for 5.10.1. Next: 5.10.2 minimal grafited
+after validation. No daemon executable, protocol or dynamic device
+management implemented yet; host quiescence depends on its driver
+contract. Native CoreAudio remains prototype mono capture/stereo output.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

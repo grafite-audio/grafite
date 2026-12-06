@@ -505,8 +505,13 @@ example and opt-in processing profiling are locally validated on macOS.
 The portable instrument supports 1–128 preallocated voices, shared
 sample-accurate scalar parameters, dynamic ADSR and modulation depths.
 Offline saturation benchmarks through 128 voices have been run on macOS.
-Smoothing, anti-click stealing, live control frontend, JACK, ALSA
-Sequencer, Python bindings and GUI remain planned.
+Parameter/velocity smoothing, anti-click voice stealing, auxiliary
+waveform overlap, state publication, MIDI CC mapping and application
+parameter input are implemented and validated on macOS. ALSA Sequencer
+is implemented; remaining Linux MIDI hardware checks are documented.
+The initial reusable RuntimeHost/RuntimeSession integrates the native
+synth examples (validation pending). grafited, GUI, JACK, generalized
+mixed streams and Python bindings remain planned.
 
 ## Getting started
 
@@ -603,8 +608,9 @@ Development proceeds in small, tested increments on `develop`.
 The portable core, offline processing and experimental CoreAudio loopback
 are established, including the connected execution-domain listening
 check. Polyphonic synthesis and shared dynamic controls are established.
-Current work prioritizes smoothing, anti-click voice stealing and
-safe application-facing control; native Linux MIDI work is deferred. See the [detailed roadmap](docs/ROADMAP.md).
+Current work prioritizes the reusable Runtime Host, the optional
+grafited daemon and its first client. Native Linux MIDI hardware
+work is deferred. See the [detailed roadmap](docs/ROADMAP.md).
 Larger DSP libraries and Python bindings remain design goals.
 
 ## Non-goals of the core

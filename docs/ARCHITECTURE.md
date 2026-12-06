@@ -1283,7 +1283,7 @@ This increment does not publish generic per-node effective values
 or monophonic state, does not support multiple direct consumers,
 and does not implement a GUI or MIDI CC parameter mapping.
 
-#### 5.9.21 MIDI CC mapping and application parameter input (validation pending)
+#### 5.9.21 MIDI CC mapping and application parameter input (locally validated)
 
 MidiCcMap is a setup-only lookup table of 128 optional absolute
 7-bit CC bindings. A binding declares a stable parameter ID, range
@@ -1335,11 +1335,23 @@ remain future work.
 
 ## 6. Platform and application architecture
 
-Complete libgrafite before implementing grafited. The library must support
+The portable core is sufficiently established to begin the Runtime Host
+and daemon incrementally; it need not implement every DSP or streaming
+feature before the first daemon prototype. The library must support
 embedded operation without a daemon. The eventual service hosts and
 orchestrates application graphs/flows, manages lifecycle and routing, and
 exposes control over IPC. Applications may be independently developed and
 combine their DSP modules into a shared execution environment.
+
+Decision (2026-12-06): libgrafite is the reusable C++ library; Engine
+is a single-graph executor, and ExecutionDomain coordinates compiled
+graphs. Runtime Host is reusable control-side resource/lifecycle code,
+not an independent server or second DSP engine. grafited is an optional
+standalone executable embedding the Runtime Host and adding a protocol,
+client/session orchestration and service lifecycle. A standalone C++
+application can embed the same host directly. Avoid a synth-specific
+local server that duplicates grafited. The first daemon can host a
+predefined synth graph before generic graph loading is implemented.
 
 ```text
 Applications / CLI / GUI / Python
@@ -1348,7 +1360,11 @@ Applications / CLI / GUI / Python
           /                 \
  embedded adapter        remote adapter
           |                 |
-       libgrafite       grafited -> libgrafite
+          |              grafited
+          |                 |
+          +------- Runtime Host
+                        |
+                    libgrafite
 ```
 
 The embedded and remote interfaces should share control concepts, not
@@ -1401,6 +1417,161 @@ coordinated development without requiring Git submodules.
 
 No source split, build-target renaming or new application repository
 is required for the current milestone.
+
+### 6.2 Runtime Host and session lifecycle (5.10.1)
+
+The first portable implementation lives in
+include/grafite/runtime/runtime_host.hpp. The RuntimeHost owns one
+prepared ExecutionDomain, its ProcessingClock, EventIngress and
+DomainAudioProcessor. It receives a compiled domain and ordered
+qualified bus addresses; neither the number of member graphs nor
+the number/width of its external audio buses is fixed to a synth
+or to stereo. The existing domain contract (fixed membership,
+shared sample rate/block limit, compiled same-block routing) applies.
+Use one serial processing owner; the host creates no DSP threads,
+does not introduce an additional FIFO or duplicate graph execution.
+All lookups and allocations for bindings occur off-thread.
+
+RuntimeSession<Driver> is a scoped, noncopyable one-shot owner of
+a prepared driver. The host and any processor decorators must
+outlive the session; producer adapters/native MIDI input objects
+must be stopped and destroyed before releasing the corresponding
+queues/clock. The driver is supplied explicitly by the control owner,
+which may choose a platform-specific or offline driver. It must
+provide start(), stop() and synchronous quiescence through its
+nonthrowing destructor; optional wait() handles finite playback.
+No new uniform hardware API is imposed. The first examples preserve
+the CoreAudio stop and ALSA natural wait paths respectively.
+Hardware enumeration and device negotiation remain backend-specific.
+
+Session states: prepared, running, stopped, failed. A host admits
+one running session; first start seals setup bindings. Failed
+start/stop/wait destroys the driver before releasing the host's
+running state. The driver's quiescence contract is essential;
+the wrapper cannot repair a faulty backend. Successful stop/wait
+retains the driver for stopped diagnostics. Destroy it before
+opening new hardware resources. Running is a control-owner
+lifecycle flag, not proof of hardware health. A second run requires
+explicit host reset and a fresh session/driver. All producer and
+consumer owners must be quiescent before reset (DSP, ingress queues
+and clock reset together) or teardown. No thread-safe lifecycle
+commands, live graph replacement, hot-plug recovery or automatic
+restart in this increment.
+
+Control input queues remain independent SPSC bindings per qualified
+event port, stable over stopped reset. Application/MIDI adapters
+and node snapshots retain their existing semantics. Do not read
+mutable domain state during processing; diagnostic audio/event
+views are resolved at setup and used by the serial processing owner
+or while stopped. Event views are read-only by contract; ingress is
+their exclusive writer. Immutable spec and graph count can be read
+independently; current processing time comes from the published
+clock, not a live domain query. Frontends will consume published
+state, not raw diagnostic views. Future multi-client control must
+serialize commands to the relevant single producer and distribute
+copies of snapshots from one consumer outside the audio thread.
+
+Both native synth examples now share this ownership and lifecycle
+foundation; their instrument construction, physical device settings,
+MIDI producer, profiling and CLI remain example-local. No network,
+GUI, graph serialization or mandatory backend dependency is added.
+This is the initial host layer, not a complete service or universal
+device manager.
+
+### 6.3 Heterogeneous stream and transport direction
+
+The host and eventual grafited should remain general-purpose for
+continuous signals and discrete events, rather than a synthesizer
+server. A graph should not distinguish whether an audio block comes
+from hardware, a file, an internal generator or a remote stream.
+Sources/sinks and their adapters own the I/O, format conversion,
+channel mapping, timing and buffering outside the DSP nodes.
+
+Future supported combinations include multichannel audio capture
+and playback (possibly multiple devices), simultaneous file playback
+and recording, internally generated or processed streams, memory
+streams, analysis taps and eventually network streams. MIDI and
+control events remain separate from audio but share DSP timing.
+Use typed qualified graph/bus addresses and a domain scheduler;
+a shared device may be arbitrated by the host rather than opened
+independently by every graph. Multiple hardware clocks require
+explicit clock-domain bridges, latency accounting and resampling.
+The current domain uses a common rate and max block size, and
+graph-level routing is fixed at preparation.
+
+AudioBuffer is a planar block; AudioRingBuffer is an existing
+fixed-capacity multichannel SPSC FIFO (complete frames, no unread
+overwrite). It has been exercised in native loopbacks with optional
+FIFO drift compensation and multichannel linear SRC. Retain the
+FIFO as a building block at asynchronous stream boundaries, not a
+mandatory buffer at every synchronous graph edge. Prefer independent
+per-stream buffers sized for the source/sink's jitter, throughput
+and latency requirements; buffer capacity is not measured latency.
+An SPSC buffer has one producer and one consumer; fan-out needs
+separate FIFOs or an explicitly designed sharing mechanism.
+Define underflow/overflow, silence/drop/discontinuity, end-of-stream,
+drain and shutdown policy explicitly for each stream. Publish
+occupancy and error diagnostics through bounded nonblocking state.
+
+WavReader/WavWriter and the offline FileAudioBackend already exist
+for PCM16 RIFF/WAVE; reader/writer must not run on the audio thread.
+Future real-time file playback requires read-ahead workers feeding
+bounded FIFOs; recording requires a worker draining a separate FIFO
+and finalizing the file off-thread. The host coordinates prefill,
+EOF, finite playback and flush/finalization, reporting disk errors
+and recording gaps rather than blocking DSP or hiding lost samples.
+Large files must be streamable without full-file memory residency.
+File sample-rate conversion, format extensions (e.g. float PCM,
+RF64/FLAC), seek and discontinuity handling are future work. Offline
+rendering need not use the same asynchronous buffering; it can
+run at computational speed with synchronous file I/O outside
+the real-time contract.
+
+A transport FIFO is not a history buffer. A history buffer retains a
+bounded time window for meters, scopes, spectrograms, delay, looping
+or retrospective recording. Its overwrite/read ownership policy is
+distinct from the FIFO; multi-reader history/analysis publication
+requires explicit safe semantics. Internal synchronous delay lines
+may be DSP nodes rather than inter-thread FIFOs.
+
+Keep three distinct notions of time: hardware/device clock
+(independent oscillator, possible drift), DSP processing timeline
+(monotonic absolute frame within a run), and application transport
+(position in media/project, play/pause/seek/loop, later musical
+tempo). A paused or seeking transport must not stop the hardware
+clock or rewind the DSP processing frame counter. Current clock
+mapping describes processing time, not measured DAC presentation
+time. Future transport and latency compensation must define how
+source positions, scheduled events and device timestamps map to
+the processing timeline.
+
+These directions enable future digital mixers, pedalboards,
+multitrack playback/recording, loopers, analysis and embedded
+processing. A DAW is a possible client/application built on the
+library/host, not a responsibility of the core. Clip editing,
+project persistence, nondestructive media references, musical
+transport, overdubbing, tempo, automation and plugin hosting
+are additional application/infrastructure work. Generalized
+multichannel hardware, asynchronous file streams, dynamic routing,
+independent-clock validation, history buffers and DAW functionality
+are design goals, not features of 5.10.1. They must not delay the
+first host/daemon/frontend slice.
+
+### 6.4 Daemon and frontend direction
+
+Build the first grafited prototype around the same Runtime Host,
+initially with a predefined instrument. Add a minimal local control
+protocol, then a browser-based synth frontend as the first client
+(the browser controls C++ DSP, not Web Audio synthesis). Native
+and embedded clients remain possible. Keep network/IPC and GUI
+dependencies out of the mandatory library targets. Protocol, server
+library, security/authentication, client arbitration and public
+resource identity are open design decisions. Default to local
+access for early prototypes; do not expose an unauthenticated
+remote control service. Keep unified development until packaging
+boundaries and compatibility contracts justify extraction.
+General graph/session loading, routing, multi-device streaming and
+persistence follow the first vertical slice.
 
 ## 7. Open decisions
 

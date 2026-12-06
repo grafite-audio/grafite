@@ -22,12 +22,13 @@
 
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
 #include "grafite/backend/coremidi/coremidi_input.hpp"
-#include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/runtime/runtime_host.hpp"
 #include "grafite/io/processing_profiler.hpp"
 #include "native_synth_common.hpp"
 
 using namespace grafite;
 using namespace grafite::io;
+using namespace grafite::runtime;
 using namespace grafite::backend::coremidi;
 
 using namespace grafite::examples::native_synth;
@@ -71,19 +72,18 @@ try {
     }
     if (cc_map) bind_example_cc(*poly, gain);
     if (state) poly->enable_state_publication();
-    Engine engine(std::move(graph).compile({rate, block, 256}));
-    ProcessingClock clock(rate);
-    EventIngress ingress(engine);
-    ingress.attach_clock(clock);
-    auto& queue = ingress.add_input(in, 4096);
+    RuntimeHost host(ExecutionDomain(std::move(graph).compile({rate, block, 256})),
+                     {}, {{primary_domain_graph_id, out}});
+    const auto& clock = host.clock();
+    auto& queue = host.add_event_input({primary_domain_graph_id, in}, 4096);
     TimedMidiInput timed(clock, queue, block * 3);
     std::optional<ControlDemo> demo;
     if (parameter_port) {
-        auto& control_queue = ingress.add_input(*parameter_port, 256);
+        auto& control_queue = host.add_event_input({primary_domain_graph_id, *parameter_port}, 256);
         demo.emplace(poly->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input),
                      clock, control_queue, block * 3, gain, filter.has_value());
     }
-    EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
+    auto& adapter = host.processor();
     Meter meter(adapter);
     std::optional<ProcessingProfiler> profiler;
     std::optional<ProfiledAudioProcessor> profiled;
@@ -95,9 +95,11 @@ try {
         ? static_cast<AudioProcessor&>(*profiled)
         : static_cast<AudioProcessor&>(meter);
     const auto graph_ready = Clock::now();
-    CoreAudioOutputBackend audio(processor, rate, block);
+    RuntimeSession<CoreAudioOutputBackend> session(host,
+        std::make_unique<CoreAudioOutputBackend>(processor, rate, block));
+    auto& audio = session.driver();
     const auto audio_ready = Clock::now();
-    audio.start();
+    session.start();
     const auto audio_started = Clock::now();
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::seconds(2);
@@ -151,7 +153,7 @@ try {
     // release to elapse before stopping audio. This is not a hard drain
     // guarantee; pending events can remain if audio stops progressing.
     std::this_thread::sleep_for(std::chrono::milliseconds(1250));
-    audio.stop();
+    session.stop();
 
     const auto s = midi.stats();
     const auto& p = s.packets;
@@ -174,7 +176,7 @@ try {
               << " cleanup_errors=" << s.cleanup_errors << '\n';
     std::cout << "audio_callbacks=" << a.callbacks
               << " requested_frames=" << a.requested_frames
-              << " dsp_frames=" << engine.frame_position()
+              << " dsp_frames=" << host.stopped_frame_position()
               << " invalid_output_callbacks=" << a.invalid_output_callbacks
               << " finite_samples=" << meter.finite
               << " nonfinite_samples=" << meter.nonfinite

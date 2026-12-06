@@ -22,13 +22,14 @@
 
 #include "grafite/backend/alsa/alsa_playback.hpp"
 #include "grafite/backend/alsa/alsa_midi_input.hpp"
-#include "grafite/io/engine_audio_processor.hpp"
+#include "grafite/runtime/runtime_host.hpp"
 #include "grafite/io/processing_profiler.hpp"
 #include "native_synth_common.hpp"
 #include "synth_trace.hpp"
 
 using namespace grafite;
 using namespace grafite::io;
+using namespace grafite::runtime;
 using namespace grafite::backend::alsa;
 using namespace grafite::io::alsa;
 
@@ -91,24 +92,23 @@ try {
     }
     if (cc_map) bind_example_cc(*poly, gain);
     if (state) poly->enable_state_publication();
-    Engine engine(std::move(graph).compile({rate, block, 256}));
-    ProcessingClock clock(rate);
-    EventIngress ingress(engine);
-    ingress.attach_clock(clock);
-    auto& queue = ingress.add_input(in, 4096);
+    RuntimeHost host(ExecutionDomain(std::move(graph).compile({rate, block, 256})),
+                     {}, {{primary_domain_graph_id, out}});
+    const auto& clock = host.clock();
+    auto& queue = host.add_event_input({primary_domain_graph_id, in}, 4096);
     TimedMidiInput timed(clock, queue, block * 3);
     std::optional<ControlDemo> demo;
     if (parameter_port) {
-        auto& control_queue = ingress.add_input(*parameter_port, 256);
+        auto& control_queue = host.add_event_input({primary_domain_graph_id, *parameter_port}, 256);
         demo.emplace(poly->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input),
                      clock, control_queue, block * 3, gain, filter.has_value());
     }
-    EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
+    auto& adapter = host.processor();
     std::array<ConstAudioBufferView, 4> controls{};
     if (!poly)
         for (unsigned i = 0; i < controls.size(); ++i)
-            controls[i] = engine.audio_output_buffer(cv_ids[i]);
-    examples::SynthTrace trace(adapter, engine.event_input_buffer(in),
+            controls[i] = host.diagnostic_audio({primary_domain_graph_id, cv_ids[i]});
+    examples::SynthTrace trace(adapter, host.diagnostic_events({primary_domain_graph_id, in}),
         controls, !poly, static_cast<FrameCount>((seconds + 3) * rate),
         !trace_prefix.empty());
     Meter meter(trace);
@@ -131,9 +131,11 @@ try {
     constexpr unsigned reserve_seconds = 3;
     const auto total_frames = static_cast<FrameIndex>(seconds +
         reserve_seconds) * config.sample_rate;
-    AlsaPlayback audio(config, processor, block, total_frames);
+    RuntimeSession<AlsaPlayback> session(host,
+        std::make_unique<AlsaPlayback>(config, processor, block, total_frames));
+    auto& audio = session.driver();
     const auto audio_ready = Clock::now();
-    audio.start();
+    session.start();
     const auto audio_started = Clock::now();
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::seconds(2);
@@ -200,7 +202,7 @@ try {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         tail_start = clock.snapshot();
     }
-    audio.wait();
+    session.wait();
 
     const auto s = midi.stats();
     const auto q = queue.stats();
@@ -228,7 +230,7 @@ try {
     std::cout << "requested_frames=" << a.requested_frames
               << " processed_frames=" << a.processed_frames
               << " written_frames=" << a.written_frames
-              << " dsp_frames=" << engine.frame_position()
+              << " dsp_frames=" << host.stopped_frame_position()
               << " xruns=" << a.xruns << " recoveries=" << a.recoveries
               << " pcm_error=" << a.error
               << " pcm_cleanup_error=" << a.cleanup_error
@@ -278,7 +280,7 @@ try {
         a.requested_frames == total_frames &&
         a.processed_frames == a.requested_frames &&
         a.written_frames == a.processed_frames &&
-        engine.frame_position() == a.processed_frames &&
+        host.stopped_frame_position() == a.processed_frames &&
         meter.finite == 2 * a.processed_frames;
     std::cout << "MIDI " << (midi_ok ? "PASS" : "FAIL")
               << " AUDIO " << (audio_ok ? "PASS" : "FAIL")

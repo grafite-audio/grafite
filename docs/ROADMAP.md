@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated: 2026-12-02. This document orders work; architectural contracts
+Updated: 2026-12-06. This document orders work; architectural contracts
 belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
 next step belong in [STATUS.md](STATUS.md).
 
@@ -38,7 +38,7 @@ next step belong in [STATUS.md](STATUS.md).
    passed on 2026-11-28 after adding configurable gain and output level
    diagnostics. See STATUS.md for scope and remaining limitations.
 
-## Current priority: native ALSA on Linux
+## Native ALSA on Linux (remaining hardware work deferred)
 
 5.6.1. PCM discovery, optional CMake integration, RAII configuration
        and hardware-independent null PCM tests (validated on Linux Mint).
@@ -95,7 +95,7 @@ structural declarations, runtime bindings and their tests into separate
 commits. Graph description/serialization and broader control APIs
 remain subsequent work.
 
-## Current portable-core milestone 5.8: control plane and events
+## Portable-core milestone 5.8: control plane and events
 
 5.8.1. Qualified external event access, bounded absolute-frame SPSC
        queues, block ingress and optional audio adapter integration
@@ -144,21 +144,49 @@ Opt-in parameter and mono velocity smoothing validated (2026-12-06).
 Bounded anti-click stealing validated (2026-12-06). Optional waveform
 preserving overlap reserve validated (2026-12-06). Opt-in SPSC state
 publication validated for polyphonic targets/voices/tails (2026-12-06).
-MIDI CC mapping and application parameter input implemented, validation
-pending. Next first application/frontend prototype and native
-frontend/control. See the 2026-12-02 checkpoint in STATUS.md.
+MIDI CC mapping and application parameter input validated (2026-12-06).
+The 5.9 synthesis/control foundation is sufficient to move to the
+host/daemon vertical slice. See current checkpoint in STATUS.md.
+
+## Current milestone 5.10: Runtime Host, grafited and first frontend
+
+5.10.1. Portable RuntimeHost/RuntimeSession over ExecutionDomain,
+        clock, ingress and qualified audio buses; shared native
+        synth lifecycle and hardware-independent tests (implemented,
+        local/CI regression pending).
+5.10.2. Minimal grafited executable, initially hosting one predefined
+        instrument; lifecycle and local resource management. Derive
+        driver/device ownership from tested native contracts.
+5.10.3. Minimal local control protocol, serialized parameter submission,
+        coherent state distribution, error and lifecycle semantics.
+5.10.4. First browser synth frontend, with native clients and embedded
+        operation kept possible; no browser-side synthesis.
+5.10.5. Generalized graph/module registration and multigraph hosting,
+        qualified routing and resource management.
+5.10.6. Graph/session configuration, transport/presets and persistence.
+
+Avoid a separate synth-only server or mandatory daemon dependency.
+Keep the Runtime Host reusable and frontend/IPC dependencies optional.
+See ARCHITECTURE.md 6.2–6.4 for approved roles and future stream design.
+The first vertical slice need not implement asynchronous file I/O,
+arbitrary hardware channels, multiple clocks or a DAW.
+
+## Longer-term priorities (order indicative)
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.
 - Broader control model and real-time-safe state inspection.
 - Optional logarithmic and exponential parameter smoothing policies.
-- Expand DSP nodes incrementally; build a minimal synthesizer
-  demonstration (external MIDI, no mandatory on-screen keyboard).
-  A standalone frontend and routing view exercise core functionality
-  without imposing application-specific dependencies on libgrafite.
-- Common control model and official Python bindings; embedded usage and
-  eventually grafited as an optional orchestration service with remote
-  clients. Define third-party module loading and ABI only when needed.
+- Expand DSP nodes incrementally; reusable synth, effects, mixer and
+  analysis modules; editable routing and independent applications.
+- Generalized multichannel hardware and mixed sources/sinks; async file
+  read-ahead and recording FIFOs, EOF/drain/error semantics, sample-rate
+  bridges, independent device clocks, safe analysis/history buffers.
+- Distinct transport timeline and latency accounting; seeking, loops,
+  multitrack recording/playback and automation. DAW is a possible
+  external application, not an immediate core deliverable.
+- Common embedded/local/remote control model and Python bindings.
+  Define third-party module loading and ABI only when needed.
 - More advanced DSP, clock-domain bridges, latency reporting, quality
   resampling, performance measurement and production hardening.
 
@@ -177,8 +205,7 @@ then extract independently versioned packages when their contracts and
 distribution needs justify it. The optional daemon, client tools,
 applications, language bindings and specialized modules are candidates,
 not immediate deliverables. Keep native backends with the core library.
-This decision does not change the current execution-domain or ALSA
-priorities. See [architecture, section 6.1](ARCHITECTURE.md#61-repository-and-package-evolution).
+This decision does not require repository extraction in milestone 5.10. See [architecture, section 6.1](ARCHITECTURE.md#61-repository-and-package-evolution).
 
 ## Continuous engineering work
 

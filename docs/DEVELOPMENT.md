@@ -375,6 +375,117 @@ The control demo requires control_accepted > 0, accepted == delivered,
 no rejections, late events or drops for success. Adjustments are
 reported separately. No MIDI knob is required for this test.
 
+## Runtime Host and native session lifecycle
+
+The native synths now use RuntimeHost and RuntimeSession<Driver>.
+Build a prepared ExecutionDomain with qualified bus addresses,
+bind event queues before first start, then construct the selected
+driver on the control thread, borrowing host.processor() (possibly
+through a metering/profiling decorator). Start via session.start().
+Create native MIDI producers only after a clock anchor is published;
+stop them before session.stop() (CoreAudio) or session.wait() (finite
+ALSA). Inspect native diagnostics and host.stopped_frame_position()
+only after processing quiesces. For a second run destroy old native
+resources, stop producers, reset the host and create a fresh session.
+Do not access the live domain/diagnostic buffers from a GUI.
+
+Run the new hardware-independent test in Debug and Release:
+ctest --test-dir build -R '^runtime_host
+
+The optional final control argument to connect_polyphonic_voice is a
+GraphEventInputId, distinct from MIDI. Connect EventIngress to this bus
+and submit ParameterEvent::make(0, id, value) with the absolute target
+frame. Graph metadata lists only enabled controls and their ranges.
+For example, cutoff ID 10 is Hz, Q ID 11 is a ratio. Master gain ID 1
+is 0..1, divided by pool capacity. An explicit Engine reset restores
+defaults; MIDI CC120/121/123 preserve patch settings. Direct value inspection is processing-owner/stopped only; live clients
+use snapshots. Native --cc-map and --control-demo are available.
+Run shared_voice_parameters and dynamic_synthesis_parameters CTests for
+exact sample and lifecycle checks. ADSR IDs 30..33 (seconds/ratio),
+depth IDs 40..42 (ratio/ratio/Hz); see ARCHITECTURE.md 5.9.14.
+Durations take effect on stage entry; sustain remains a step.
+Modulation depth may use opt-in parameter smoothing. The full graph exposes 13 parameter descriptors.
+
+## Native loopback benchmark sweeps
+
+From the repository root, after building the intended revision, run:
+
+```sh
+python3 develop/loopback_sweep.py --backend coreaudio \
+    --targets 1200 960 720 480
+```
+
+The Python 3.8+ standard-library runner creates a unique directory under
+develop/output/loopback (ignored by Git). Only the summary.txt path is
+printed to the terminal; the summary contains exact commands, Git HEAD,
+working-tree status, host, selected diagnostics and per-run exit codes.
+Each invocation of the native executable has a complete separate log.
+The runner stops at the first failure by default; --repeat N repeats
+each target, and --continue-on-failure explicitly disables fail-fast.
+It returns nonzero on any failed run. --output-dir overrides the root
+of the report directory. --build-dir selects an existing build; default
+build for CoreAudio and build-gcc10 for ALSA. The script does not build
+or verify that a binary corresponds to the recorded Git revision.
+
+ALSA example (only on supported hardware):
+
+```sh
+python3 develop/loopback_sweep.py --backend alsa \
+    --targets 9600 4800 --pcm-period 512 --pcm-buffer 2048
+```
+
+Use --help for additional arguments. The runner is multigraph,
+adaptive by default (--fixed disables adaptation), with low gain 0.1.
+Use headphones and low output volume. A target sweep is not a direct
+latency measurement. Run the runner's hardware-independent tests with:
+
+```sh
+python3 -m unittest discover -s develop/tests
+```
+
+## Code conventions
+
+- C++20, CMake, portable core, explicit platform isolation.
+- Match surrounding source layout: four-space indentation, snake_case
+  methods/variables, PascalCase types, lower-case snake_case filenames,
+  include guards and existing namespaces (grafite, grafite::io,
+  grafite::event as appropriate).
+- Use English code comments and documentation, Doxygen-style public
+  API comments, existing copyright/project header and SPDX
+  LGPL-3.0-or-later for new C++ source files.
+- Prefer explicit ownership (RAII, move-only owning objects, non-owning
+  buffer views) and typed identifiers. Document lifetime, preconditions,
+  thread context, allocation and exception contracts.
+- Keep real-time paths allocation-free, non-blocking and noexcept;
+  perform potentially failing setup on the control side. Avoid hidden
+  I/O, logging, structural lookups or unsafe concurrent state access.
+- Preserve variable-block and zero-frame semantics. Do not introduce
+  unnecessary intermediate buffering or fixed channel assumptions in
+  the portable DSP core.
+- Add focused deterministic tests for behavior, boundary conditions and
+  regressions. Use the existing test organization and CTest naming
+  patterns; introduce tooling/dependencies only with justification.
+
+The existing project is predominantly header-only (grafite_core is an
+INTERFACE CMake target). Do not reorganize into compiled libraries as part
+of an unrelated increment. Existing empty source/backend directories are
+scaffolding, not functioning backends.
+
+## Documentation maintenance
+
+README.md is the public entry point and brief status overview.
+ARCHITECTURE.md defines durable contracts and distinguishes current from
+future behavior. ROADMAP.md describes priorities. This file describes how
+to work. STATUS.md is the rolling handover and validation checkpoint.
+Avoid duplicated detailed architecture; link to the authoritative file.
+Use ordinary English Markdown with relative repository links.
+ --output-on-failure
+Existing full suites and native commands remain the regression gate.
+Check legacy mono and full polyphonic control-demo runs, final idle,
+no invalid/nonfinite samples and control queue delivery; no special
+runtime command-line options were introduced. ALSA finite playback
+and trace paths retain the previous acceptance checks.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a
