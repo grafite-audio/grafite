@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "grafite/control/latest_snapshot.hpp"
+#include "grafite/control/midi_cc_map.hpp"
 #include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/polyphonic_state.hpp"
@@ -127,6 +128,14 @@ public:
             frequency_[n] = static_cast<Sample>(
                 440.0 * std::exp2((static_cast<double>(n) - 69) / 12));
         }
+    }
+
+    /// Setup only before prepare. Mapped CC uses the same authoritative
+    /// parameter update path as the external parameter input.
+    void bind_midi_cc(MidiCcBinding binding)
+    {
+        if (!pool_.empty()) throw std::logic_error("Bind MIDI CC before prepare");
+        cc_map_.bind(binding, parameters_.descriptors());
     }
 
     /// Setup only, before prepare and before consumer/producer start.
@@ -252,6 +261,7 @@ public:
         }
         clear_reserve();
         steal_transitions_ = overlap_transitions_ = overlap_fallbacks_ = 0;
+        mapped_cc_ = 0;
         peak_tails_ = 0;
         parameters_.reset();
         master_.reset(parameters_.value(0));
@@ -289,6 +299,8 @@ public:
     {
         return steal_transitions_;
     }
+
+    [[nodiscard]] std::uint64_t mapped_cc() const noexcept { return mapped_cc_; }
 
     [[nodiscard]] std::size_t reserve_capacity() const noexcept
     {
@@ -482,6 +494,7 @@ private:
         snapshot.master_gain_effective = master_.current();
         snapshot.allocation = allocator_.stats();
         snapshot.stolen_debt = allocator_.pending_stolen_notes();
+        snapshot.mapped_cc = mapped_cc_;
         snapshot.sample_blends = steal_transitions_;
         snapshot.overlaps = overlap_transitions_;
         snapshot.overlap_fallbacks = overlap_fallbacks_;
@@ -724,7 +737,7 @@ private:
         bend_ratio_ = std::exp2(bend_range_ * bend_ / 12.0);
     }
 
-    void control(unsigned cc, unsigned value) noexcept
+    void control(FrameCount offset, unsigned cc, unsigned value) noexcept
     {
         switch (cc) {
         case 1: wheel_ = static_cast<Sample>(value) / 127.0F; break;
@@ -744,7 +757,12 @@ private:
             allocator_.set_sustain(false);
             break;
         case 123: allocator_.all_notes_off(); break;
-        default: break;
+        default:
+            if (const auto mapped = cc_map_.translate(offset, cc, value)) {
+                apply_parameter(*mapped);
+                ++mapped_cc_;
+            }
+            break;
         }
     }
 
@@ -769,7 +787,7 @@ private:
                 }
             } else allocator_.note_off(a);
             break;
-        case 0xb0: control(a, b); break;
+        case 0xb0: control(e.frame_offset(), a, b); break;
         case 0xe0: set_bend(static_cast<unsigned>(a) |
                      (static_cast<unsigned>(b) << 7)); break;
         default: break;
@@ -783,6 +801,8 @@ private:
     const double bend_range_;
     const std::vector<VoiceParameterBus> buses_;
     ParameterBank parameters_;
+    MidiCcMap cc_map_;
+    std::uint64_t mapped_cc_ = 0;
     ParameterSmoother master_;
     const double divisor_;
     std::vector<bool> initialize_parameters_;

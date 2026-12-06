@@ -1233,7 +1233,7 @@ unity; overlapping/repeated transitions may increase headroom needs.
 No clipping or limiting is introduced. This is a true waveform
 overlap, not the patch's unrestricted natural release.
 
-#### 5.9.20 Real-time state publication (validation pending)
+#### 5.9.20 Real-time state publication (locally validated)
 
 LatestSnapshot<T> is a reusable single-producer/single-consumer
 latest-value triple buffer. Three independently owned payloads are
@@ -1282,6 +1282,56 @@ application thread at about 10 Hz; no logging on audio thread.
 This increment does not publish generic per-node effective values
 or monophonic state, does not support multiple direct consumers,
 and does not implement a GUI or MIDI CC parameter mapping.
+
+#### 5.9.21 MIDI CC mapping and application parameter input (validation pending)
+
+MidiCcMap is a setup-only lookup table of 128 optional absolute
+7-bit CC bindings. A binding declares a stable parameter ID, range
+in native units and linear or logarithmic interpolation. Validate
+against the immutable descriptor schema; reject missing targets,
+duplicate CCs, non-finite/out-of-range endpoints, reversed ranges
+and nonpositive logarithmic endpoints. The endpoints are exact
+at CC 0 and 127 (controller value, not controller number).
+Reserve CC1/64 and channel-mode CC120..127, plus bank select,
+Data Entry and RPN/NRPN selectors/increments; their semantics
+are not replaced by mapping. No automatic mapping is installed
+in generic instruments.
+
+PolyphonicVoiceNode::bind_midi_cc() configures the map before prepare.
+Matching channel CC messages are translated to ordinary ParameterEvents
+at the same offset and applied through the existing parameter path.
+At equal offsets MIDI is consumed first, then external parameter
+events; the last valid target wins. CC121 retains the patch while
+resetting the existing MIDI controls. CC120 retains targets/counters;
+explicit reset restores defaults and resets the mapped-CC count.
+Mapping affects live and releasing logical voices; detached overlap
+tails retain their frozen child patch. Shared master gain remains live.
+Mapping a knob logarithmically is independent of temporal smoothing.
+
+io::ParameterInput is the application-side producer for a dedicated
+ScheduledEventQueue bound to an external graph parameter input.
+It owns a descriptor copy, validates native-unit values, and submits
+ordinary ParameterEvents using either absolute DSP frame or monotonic
+timestamp mapped via ProcessingClock and explicit lead. Strict time
+submission rejects decreasing mapped frames; submit_arrival explicitly
+preserves arrival order and returns any forward adjustment. Queue
+full, clock unavailable, out-of-range time/value, unknown ID and
+out-of-order are distinct results. Accepted means queued, not
+necessarily delivered/applied; use queue diagnostics while stopped
+and published state for actual targets. Late/drop policy is unchanged.
+Each input has exactly one producer, MIDI and application use separate
+queues; no MPSC queue or concurrent mutable DSP inspection is added.
+
+Both native polyphonic examples offer --cc-map (example-local preset,
+absent modules skipped, master gain capped at initial CLI gain) and
+--control-demo (application-thread changes to gain and optional cutoff
+at roughly 1 Hz), independently or together. Both enable state display;
+the demo uses the dedicated external parameter queue and reports
+acceptance, delivery, lateness, drops and arrival adjustments. It is
+a demonstration, not a GUI, interactive MIDI learn or automation
+recording system. Monophonic mapping/publication, high-resolution and
+relative CC, runtime rebinding and multiple application producers
+remain future work.
 
 ## 6. Platform and application architecture
 

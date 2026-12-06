@@ -350,6 +350,31 @@ Use rapid overlapping notes and sustain, then release all keys.
 Check frame_end and sequence advance, active/releasing/notes and
 tail counts remain coherent; final stopped diagnostics still apply.
 
+## MIDI CC and application control
+
+Polyphonic native examples accept --cc-map and --control-demo.
+Both imply --state; neither changes the default behavior when absent.
+--cc-map installs the following example bindings when the parameter
+exists (not a universal MIDI standard):
+7 master gain 0..initial CLI gain (skip if zero);
+74 cutoff 20..10000 Hz logarithmic; 71 Q 0.1..10 logarithmic;
+73 attack, 75 decay, 72 release 0..1 s; 70 sustain 0..1;
+76 vibrato rate 0..20 Hz; 77 vibrato depth 0..0.1.
+CC1, CC64 and channel-mode semantics remain unchanged.
+Move an assigned knob while holding notes and observe mapped_cc and
+parameter target values in the state output. Without suitable
+hardware use --control-demo; gain alternates between a quarter
+and all of initial CLI gain, cutoff (if enabled) 300/3000 Hz.
+Use either source alone for comparison; when both are enabled, the
+demo will overwrite targets on its next update. Equal-offset external
+parameter events take precedence over MIDI CC events.
+
+Example:
+grafite_coremidi_synth 0 30 0.1 1 saw lp 1000 0.707 --voices=16 --reserve=4 --mix=sqrt --control-demo --profile
+The control demo requires control_accepted > 0, accepted == delivered,
+no rejections, late events or drops for success. Adjustments are
+reported separately. No MIDI knob is required for this test.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

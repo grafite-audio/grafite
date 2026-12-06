@@ -47,7 +47,7 @@ try {
         }
         if (available.empty()) std::cout << "No MIDI input sources available.\n";
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--state] [--output=PCM] [--trace=PREFIX (last option)]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--state] [--cc-map] [--control-demo] [--output=PCM] [--trace=PREFIX (last option)]\n";
         return 0;
     }
     std::string trace_prefix;
@@ -61,19 +61,21 @@ try {
         throw std::invalid_argument("Trace limited to 120 seconds");
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
-                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state] = options;
+                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state, cc_map, control_demo] = options;
 
     constexpr double rate = 48000;
     constexpr FrameCount block = 512;
     Graph graph;
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
+    std::optional<GraphEventInputId> parameter_port;
+    if (control_demo) parameter_port = graph.add_event_input("Application control");
     dsp::PolyphonicVoiceNode* poly = nullptr;
     std::array<GraphAudioOutputId, 4> cv_ids{};
     if (voices_seen) {
         poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
-            modulation, bend_range, std::nullopt, smoothing_seconds, mix, steal_seconds, overlap);
+            modulation, bend_range, parameter_port, smoothing_seconds, mix, steal_seconds, overlap);
     } else {
         const auto voice = examples::connect_monophonic_voice(graph, in, out,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
@@ -87,6 +89,7 @@ try {
         graph.connect(voice.envelope, AudioOutputIndex{0}, cv_ids[2]);
         graph.connect(voice.envelope, AudioOutputIndex{1}, cv_ids[3]);
     }
+    if (cc_map) bind_example_cc(*poly, gain);
     if (state) poly->enable_state_publication();
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
@@ -94,6 +97,12 @@ try {
     ingress.attach_clock(clock);
     auto& queue = ingress.add_input(in, 4096);
     TimedMidiInput timed(clock, queue, block * 3);
+    std::optional<ControlDemo> demo;
+    if (parameter_port) {
+        auto& control_queue = ingress.add_input(*parameter_port, 256);
+        demo.emplace(poly->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input),
+                     clock, control_queue, block * 3, gain, filter.has_value());
+    }
     EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
     std::array<ConstAudioBufferView, 4> controls{};
     if (!poly)
@@ -175,6 +184,7 @@ try {
     const auto finish = Clock::now() + std::chrono::seconds(seconds);
     auto next_state = Clock::now();
     while (Clock::now() < finish && !audio.transfer_finished()) {
+        if (demo) demo->tick();
         if (state && Clock::now() >= next_state) {
             report_live_state(*poly);
             next_state = Clock::now() + std::chrono::milliseconds(100);
@@ -273,7 +283,8 @@ try {
     std::cout << "MIDI " << (midi_ok ? "PASS" : "FAIL")
               << " AUDIO " << (audio_ok ? "PASS" : "FAIL")
               << " VOICES " << (voices_idle ? "PASS" : "FAIL") << '\n';
-    return midi_ok && audio_ok && voices_idle && !trace.dropped ? 0 : 1;
+    const bool control_ok = !demo || demo->report();
+    return midi_ok && audio_ok && voices_idle && control_ok && !trace.dropped ? 0 : 1;
 } catch (const std::exception& error) {
     std::cerr << "ALSA MIDI synth: " << error.what() << '\n';
     return 1;

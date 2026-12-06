@@ -1525,6 +1525,34 @@ live checks pending. Future MIDI CC mapping uses existing scheduled
 parameter events; generic per-node effective values and mono
 publication remain separate follow-up work.
 
+### State publication validation and application control (2026-12-06)
+
+Developer confirms tests and live state checks passed for 8229943;
+C++ CI 47655276680 succeeded. Additional supplied
+overlap_reserve4_stress.csv: 32 configurations x 1000 blocks at
+48 kHz/128 frames, 4 reserve graphs, 20 ms overlap, 3 ms blend.
+All traffic cases reached peak four tails, no budget overruns in
+32000 blocks. Full traffic 16/128 voices mean load 3.632/25.763%,
+P99 4.241/28.967%, max 4.561/41.622%. With >=2 nominal voices
+each traffic row had 500 overlaps and 500 fallbacks; with one
+voice, 4 overlaps and 996 fallbacks. At 2.667 ms inter-steal
+interval the 3 ms sample blend never finishes before the next
+single-slot steal; current policy disallows preserving its
+composite waveform as a detached graph. Document as future
+optimization; no native deadline inference from offline results.
+
+5.9.21 adds setup-only MIDI CC binding with linear/log mapping,
+sample-accurate conversion into ordinary ParameterEvents, dedicated
+application-side ParameterInput with frame/time/arrival scheduling,
+and native --cc-map/--control-demo, with state display and delivery
+diagnostics. Equal-offset application updates follow MIDI. New
+parameter_input CTest covers mapping validation, queue/timestamp
+failure modes, channel filtering, precedence, sample values,
+controller lifecycle and partition invariance. Expected 53 macOS
+CTest targets (59 ALSA Linux). Local/CI and live validation pending.
+Next: first application/frontend prototype and its lifecycle,
+after checking control-plane acceptance. No GUI toolkit selected yet.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

@@ -44,29 +44,32 @@ try {
         }
         if (available.empty()) std::cout << "No MIDI input sources available.\n";
         std::cout << "Usage: " << argv[0]
-                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--state]\n";
+                  << " SOURCE_INDEX [SECONDS [GAIN [MIDI_CHANNEL_1_TO_16 [WAVEFORM [FILTER [CUTOFF_HZ [Q]]]]]]] [--mod=off|vibrato|tremolo|wah|all|wheel] [--bend=SEMITONES] [--voices=N (1..128)] [--profile] [--smooth-ms=MS] [--mix=capacity|sqrt|unity] [--steal-ms=MS] [--reserve=N] [--overlap-ms=MS] [--state] [--cc-map] [--control-demo]\n";
         return 0;
     }
     const auto options = parse_options(argc, argv, available.size());
     const auto& [mod_name, bend_range, voices, voices_seen, profile, output,
                  index, seconds, channel, gain, shape, filter_name, waveform,
-                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state] = options;
+                 filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state, cc_map, control_demo] = options;
 
     constexpr double rate = 48000;
     constexpr FrameCount block = 512;
     Graph graph;
     auto in = graph.add_event_input("MIDI");
     auto out = graph.add_audio_output("Stereo", 2);
+    std::optional<GraphEventInputId> parameter_port;
+    if (control_demo) parameter_port = graph.add_event_input("Application control");
     dsp::PolyphonicVoiceNode* poly = nullptr;
     if (voices_seen) {
         poly = &examples::connect_polyphonic_voice(graph, in, out, voices,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
-            modulation, bend_range, std::nullopt, smoothing_seconds, mix, steal_seconds, overlap);
+            modulation, bend_range, parameter_port, smoothing_seconds, mix, steal_seconds, overlap);
     } else {
         examples::connect_monophonic_voice(graph, in, out,
             static_cast<unsigned>(channel - 1), gain, {}, waveform, filter,
             modulation, bend_range, smoothing_seconds);
     }
+    if (cc_map) bind_example_cc(*poly, gain);
     if (state) poly->enable_state_publication();
     Engine engine(std::move(graph).compile({rate, block, 256}));
     ProcessingClock clock(rate);
@@ -74,6 +77,12 @@ try {
     ingress.attach_clock(clock);
     auto& queue = ingress.add_input(in, 4096);
     TimedMidiInput timed(clock, queue, block * 3);
+    std::optional<ControlDemo> demo;
+    if (parameter_port) {
+        auto& control_queue = ingress.add_input(*parameter_port, 256);
+        demo.emplace(poly->parameter_descriptors(dsp::PolyphonicVoiceNode::parameter_input),
+                     clock, control_queue, block * 3, gain, filter.has_value());
+    }
     EngineAudioProcessor adapter(engine, {}, {out}, &ingress);
     Meter meter(adapter);
     std::optional<ProcessingProfiler> profiler;
@@ -129,6 +138,7 @@ try {
     if (state) {
         const auto finish = Clock::now() + std::chrono::seconds(seconds);
         while (Clock::now() < finish) {
+            if (demo) demo->tick();
             report_live_state(*poly);
             std::this_thread::sleep_until(std::min(finish,
                 Clock::now() + std::chrono::milliseconds(100)));
@@ -185,7 +195,8 @@ try {
                   << " over_budget=" << t.over_budget << '\n';
     }
     const bool voices_idle = report_voices(poly);
-    return !voices_idle || s.cleanup_errors || a.invalid_output_callbacks || meter.nonfinite
+    const bool control_ok = !demo || demo->report();
+    return !control_ok || !voices_idle || s.cleanup_errors || a.invalid_output_callbacks || meter.nonfinite
         ? 1 : 0;
 } catch (const std::exception& error) {
     std::cerr << "CoreMIDI synth: " << error.what() << '\n';

@@ -57,6 +57,7 @@ struct PolyphonicState {
     Sample wheel = 0, bend = 0;
     double master_gain_effective = 0;
     VoiceAllocationStats allocation;
+    std::uint64_t mapped_cc = 0;
     std::uint64_t stolen_debt = 0, sample_blends = 0, overlaps = 0,
                   overlap_fallbacks = 0;
     std::size_t peak_tails = 0, active_tails = 0, pending_transitions = 0;

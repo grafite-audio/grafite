@@ -17,6 +17,7 @@
 #define GRAFITE_EXAMPLE_NATIVE_SYNTH_COMMON_HPP
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +27,7 @@
 #include <string>
 
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/parameter_input.hpp"
 #include "monophonic_voice.hpp"
 #include "polyphonic_synth_voice.hpp"
 
@@ -144,7 +146,7 @@ struct Options {
     dsp::VoiceMix mix = dsp::VoiceMix::capacity;
     double steal_seconds = 0.003;
     dsp::VoiceOverlapSpec overlap;
-    bool state = false;
+    bool state = false, cc_map = false, control_demo = false;
 };
 
 inline Options parse_options(int argc, char** argv, std::size_t source_count,
@@ -157,6 +159,7 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     bool profile = false, output_seen = false;
     bool smooth_seen = false, mix_seen = false, steal_seen = false;
     bool reserve_seen = false, overlap_seen = false, state = false;
+    bool cc_map = false, control_demo = false;
     dsp::VoiceOverlapSpec overlap;
     double steal_seconds = 0.003;
     double smoothing_seconds = 0.005;
@@ -208,6 +211,10 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
             output = arg.substr(9);
             if (output.empty()) throw std::invalid_argument("Empty PCM name");
             output_seen = true;
+        } else if (arg == "--cc-map" && !cc_map) {
+            cc_map = true;
+        } else if (arg == "--control-demo" && !control_demo) {
+            control_demo = true;
         } else if (arg == "--state" && !state) {
             state = true;
         } else if (arg == "--profile" && !profile) {
@@ -218,8 +225,9 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
         --argc;
     }
     const auto modulation = parse_modulation(mod_name);
-    if ((mix_seen || steal_seen || reserve_seen || overlap_seen || state) && !voices_seen)
-        throw std::invalid_argument("Mix/steal/state options require --voices");
+    if ((mix_seen || steal_seen || reserve_seen || overlap_seen || state ||
+         cc_map || control_demo) && !voices_seen)
+        throw std::invalid_argument("Mix/steal/state/control options require --voices");
     if (overlap_seen && !overlap.reserve_voices)
         throw std::invalid_argument("Overlap duration requires a positive reserve");
     if (overlap.reserve_voices && !steal_seconds)
@@ -248,8 +256,98 @@ inline Options parse_options(int argc, char** argv, std::size_t source_count,
     }
     return {mod_name, bend_range, voices, voices_seen, profile, output,
             index, seconds, channel, gain, shape, filter_name, waveform,
-            filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state};
+            filter, modulation, smoothing_seconds, mix, steal_seconds, overlap, state || cc_map || control_demo,
+            cc_map, control_demo};
 }
+
+// Example-local opt-in bindings. Absent modules are skipped. Gain is
+// deliberately capped at the initial command-line gain for safe headroom.
+inline void bind_example_cc(dsp::PolyphonicVoiceNode& poly, double gain)
+{
+    const auto schema = poly.parameter_descriptors(
+        dsp::PolyphonicVoiceNode::parameter_input);
+    const auto bind = [&](unsigned cc, ParameterId id, double lo, double hi,
+                          ControlScale scale = ControlScale::linear) {
+        if (lo >= hi) return;
+        const auto d = std::find_if(schema.begin(), schema.end(),
+            [id](const auto& item) { return item.id == id; });
+        if (d == schema.end()) return;
+        poly.bind_midi_cc({cc, id, lo, hi, scale});
+        std::cout << "cc=" << cc << " parameter=" << d->key
+                  << " min=" << lo << " max=" << hi << '\n';
+    };
+    bind(7, dsp::PolyphonicVoiceNode::master_gain_id, 0, gain);
+    bind(74, filter_cutoff_id, 20, 10000, ControlScale::logarithmic);
+    bind(71, filter_q_id, 0.1, 10, ControlScale::logarithmic);
+    bind(73, attack_id, 0, 1);
+    bind(75, decay_id, 0, 1);
+    bind(70, sustain_id, 0, 1);
+    bind(72, release_id, 0, 1);
+    bind(76, vibrato_rate_id, 0, 20);
+    bind(77, vibrato_depth_id, 0, 0.1);
+}
+
+// Application-thread demo, separate SPSC queue from the MIDI producer.
+// Alternate modest gain/cutoff targets once per second while playing.
+class ControlDemo {
+public:
+    ControlDemo(std::span<const ParameterDescriptor> schema,
+                const io::ProcessingClock& clock,
+                event::ScheduledEventQueue& queue, FrameIndex lead,
+                double gain, bool filter)
+        : input_(schema, clock, queue, lead), queue_(queue),
+          gain_(gain), filter_(filter) {}
+
+    void tick()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_) return;
+        next_ = now + std::chrono::seconds(1);
+        const auto time = io::monotonic_now();
+        send(time, dsp::PolyphonicVoiceNode::master_gain_id,
+             low_ ? gain_ * 0.25 : gain_);
+        if (filter_) send(time, filter_cutoff_id, low_ ? 300 : 3000);
+        low_ = !low_;
+    }
+
+    // Only after the audio consumer stops.
+    bool report() const
+    {
+        const auto q = queue_.stats();
+        std::cout << "control_accepted=" << accepted_
+                  << " control_rejected=" << rejected_
+                  << " control_delivered=" << q.delivered
+                  << " control_late=" << q.late
+                  << " control_dropped=" << q.dropped
+                  << " control_adjusted=" << adjusted_
+                  << " control_max_adjustment=" << max_adjustment_ << '\n';
+        return accepted_ > 0 && accepted_ == q.delivered &&
+               !rejected_ && !q.late && !q.dropped;
+    }
+
+private:
+    void send(io::HostTime time, ParameterId id, double target)
+    {
+        FrameIndex adjustment = 0;
+        const auto result = input_.submit_arrival(time, id, target, adjustment);
+        if (result == io::ParameterSubmitResult::accepted) {
+            ++accepted_;
+            if (adjustment) ++adjusted_;
+            max_adjustment_ = std::max(max_adjustment_, adjustment);
+        } else {
+            ++rejected_;
+            std::cerr << "Control submit rejected: " << static_cast<int>(result) << '\n';
+        }
+    }
+
+    io::ParameterInput input_;
+    event::ScheduledEventQueue& queue_;
+    double gain_;
+    bool filter_, low_ = true;
+    std::chrono::steady_clock::time_point next_{};
+    std::uint64_t accepted_ = 0, rejected_ = 0, adjusted_ = 0;
+    FrameIndex max_adjustment_ = 0;
+};
 
 // Consumer-thread display: never inspect live allocator or node values.
 inline void report_live_state(dsp::PolyphonicVoiceNode& poly)
@@ -272,6 +370,9 @@ inline void report_live_state(dsp::PolyphonicVoiceNode& poly)
     for (const auto& voice : state->voices)
         if (voice.phase != dsp::VoicePhase::idle)
             std::cout << static_cast<unsigned>(voice.note) << ',';
+    std::cout << " mapped_cc=" << state->mapped_cc << " params=";
+    for (const auto& p : state->parameters)
+        std::cout << p.id.value << ':' << p.target << ',';
     std::cout << '\n' << std::flush;
 }
 

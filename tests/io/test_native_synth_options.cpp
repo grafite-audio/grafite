@@ -45,7 +45,11 @@ int main()
     assert(mono.channel == 1 && !mono.voices_seen && !mono.profile);
     assert(mono.smoothing_seconds == 0.005);
     assert(mono.steal_seconds == 0.003 && mono.overlap.reserve_voices == 0);
-    assert(!mono.state);
+    assert(!mono.state && !mono.cc_map && !mono.control_demo);
+    const auto control = parse({"synth", "0", "--voices=2", "--cc-map", "--control-demo"});
+    assert(control.state && control.cc_map && control.control_demo);
+    reject([] { parse({"synth", "0", "--cc-map"}); });
+    reject([] { parse({"synth", "0", "--control-demo"}); });
     assert(parse({"synth", "0", "--voices=2", "--state"}).state);
     reject([] { parse({"synth", "0", "--state"}); });
     const auto overlap = parse({"synth", "0", "--voices=16", "--reserve=4",

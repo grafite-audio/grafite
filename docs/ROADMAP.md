@@ -143,8 +143,9 @@ locally validated together at 44017900 (C++ CI also successful).
 Opt-in parameter and mono velocity smoothing validated (2026-12-06).
 Bounded anti-click stealing validated (2026-12-06). Optional waveform
 preserving overlap reserve validated (2026-12-06). Opt-in SPSC state
-publication implemented for polyphonic targets/voices/tails, validation
-pending. Next MIDI CC mapping and native
+publication validated for polyphonic targets/voices/tails (2026-12-06).
+MIDI CC mapping and application parameter input implemented, validation
+pending. Next first application/frontend prototype and native
 frontend/control. See the 2026-12-02 checkpoint in STATUS.md.
 
 - Reusable module definitions and graph description/serialization
