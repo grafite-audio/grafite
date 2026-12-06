@@ -160,14 +160,18 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
         (validated on macOS, 2026-12-06; native Linux pending).
 5.10.3. Opt-in loopback HTTP/JSON v1, authenticated serialized control,
         schema/state queries, parameter and virtual MIDI submission,
-        panic, shutdown and end-to-end test (implemented, validation pending).
-5.10.4. First browser synth frontend, with native clients and embedded
-        operation kept possible; no browser-side synthesis.
+        panic, shutdown and end-to-end test (validated, 2026-12-06).
+5.10.4. First same-origin browser synth frontend (embedded HTML/CSS/JS,
+        schema-driven controls, voice state, virtual keyboard and panic;
+        implemented, local/CI and browser validation pending).
 5.10.5. Generalized graph/module registration and multigraph hosting,
         qualified routing and resource management.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.
+Keep the in-tree HTTP subset and minimize dependencies. Future native
+TCP, Unix sockets or WebSocket adapters are optional; share control
+semantics and add platform abstraction only as needed.
 Keep the Runtime Host reusable and frontend/IPC dependencies optional.
 See ARCHITECTURE.md 6.2–6.4 for approved roles and future stream design.
 The first vertical slice need not implement asynchronous file I/O,

@@ -39,6 +39,7 @@ namespace grafite::daemon {
 struct HttpResponse {
     unsigned code;
     std::string body;
+    std::string content_type = "application/json";
 };
 
 inline HttpResponse http_error(unsigned code, const char* message)
@@ -69,8 +70,12 @@ inline const char* reason(unsigned code) noexcept
 inline std::string encode_response(HttpResponse response)
 {
     return "HTTP/1.1 " + std::to_string(response.code) + " " +
-        reason(response.code) + "\r\nContent-Type: application/json\r\n"
+        reason(response.code) + "\r\nContent-Type: " + response.content_type + "\r\n"
         "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+        "Content-Security-Policy: default-src 'none'; script-src 'self'; "
+        "style-src 'self'; connect-src 'self'; img-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n"
+        "Referrer-Policy: no-referrer\r\n"
         "Connection: close\r\nContent-Length: " +
         std::to_string(response.body.size()) + "\r\n\r\n" + response.body;
 }
@@ -134,6 +139,11 @@ HttpResponse dispatch_http(std::string_view request, const std::string& host,
         return http_error(403, "invalid_host");
     if (headers.count("origin") && headers.at("origin") != "http://" + host)
         return http_error(403, "invalid_origin");
+    // Only the exact public UI assets are credential-free. No data or
+    // mutation endpoints are exempt; Host and Origin checks apply to all.
+    if (method == "GET" && (target == "/" || target == "/synth.css" ||
+                            target == "/synth.js" || target == "/favicon.ico"))
+        return handler(method, target);
     if (!headers.count("authorization") ||
         headers.at("authorization") != "Bearer " + token)
         return http_error(401, "unauthorized");

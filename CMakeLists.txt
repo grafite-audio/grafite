@@ -846,6 +846,19 @@ if(GRAFITE_BUILD_DAEMON)
 
     if(UNIX)
         target_compile_definitions(grafited PRIVATE GRAFITED_LOCAL_HTTP)
+        # Embed only the three known assets; no runtime filesystem serving.
+        set(grafited_web_dir "${CMAKE_CURRENT_SOURCE_DIR}/apps/grafited/web")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${grafited_web_dir}/index.html"
+            "${grafited_web_dir}/synth.css"
+            "${grafited_web_dir}/synth.js")
+        file(READ "${grafited_web_dir}/index.html" GRAFITED_WEB_HTML)
+        file(READ "${grafited_web_dir}/synth.css" GRAFITED_WEB_CSS)
+        file(READ "${grafited_web_dir}/synth.js" GRAFITED_WEB_JS)
+        configure_file("${grafited_web_dir}/web_assets.hpp.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/generated/web_assets.hpp" @ONLY)
+        target_include_directories(grafited PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}/generated")
     endif()
 
     if(APPLE AND GRAFITE_BUILD_COREAUDIO)

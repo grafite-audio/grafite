@@ -560,6 +560,36 @@ Checks separate connections, auth, Host/Origin, schema, state,
 parameter validation, note lifecycle, panic, ownership conflicts,
 slow-peer deadline and shutdown. See ARCHITECTURE.md 6.6.
 
+## First web frontend
+
+Build grafited normally; HTML/CSS/JS are embedded during CMake
+configuration and rebuilt when changed. No npm, Node.js or
+additional service required at runtime.
+
+```sh
+export GRAFITED_TOKEN=$(openssl rand -hex 32)
+echo "$GRAFITED_TOKEN"
+./build-release/grafited --backend=coreaudio --listen=8765 --voices=16 --reserve=4
+```
+
+Open http://127.0.0.1:8765/ in a browser and enter the token.
+Use the exact host, not localhost. Null backend permits silent
+UI tests. ALSA uses --backend=alsa. With --midi=INDEX, physical
+MIDI owns notes while UI parameters remain writable. With
+--demo the UI is read-only. Verify sliders (including ends),
+live voice counts, mouse/touch and computer key note release,
+chords, blur/cancel, all sound off, and reconnection after
+stopping/restarting the service. Close the page only after
+releasing virtual notes; if a connection is interrupted, reconnect
+and use All sound off if needed. Multiple browser tabs share
+the same virtual source; no independent note ownership.
+Observe native stopped diagnostics after Ctrl-C. Never expose
+this prototype to other hosts. See ARCHITECTURE.md 6.7.
+
+Run the existing HTTP integration script for asset/route/security
+regression. Actual browser rendering and interactive usability
+are manual checks; they are not covered by the Python test.
+
 ## Shared instrument parameters
 
 The optional final control argument to connect_polyphonic_voice is a

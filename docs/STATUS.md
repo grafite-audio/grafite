@@ -1632,6 +1632,32 @@ when Python3 found. Expected 58 macOS/64 ALSA Linux tests with
 daemon/Python enabled. New build/CI/native validation pending.
 Next: first same-origin browser frontend (5.10.4).
 
+### Local protocol validation and first frontend (2026-12-06)
+
+Developer confirms all tests and native/manual HTTP checks passed
+for a892a83 (5.10.3); C++ CI 47666974591 succeeded. Decision:
+retain in-tree TCP/HTTP implementation, no external networking
+library; future native TCP/Unix-socket/WebSocket adapters may
+share the control API. Minimize dependencies and defer new
+transports until justified.
+
+5.10.4 implements the first same-origin browser synth controller
+in apps/grafited/web, embedded at build time. Public exact GET
+asset routes retain Host/Origin restrictions; API bearer auth
+unchanged. CSP and no-referrer added. Token stays in browser
+memory. Schema-derived parameter sliders, coherent snapshot
+display, voice states, C3-C6 virtual keyboard, computer keys,
+ordered bounded note requests, coalesced parameter updates,
+explicit panic and uncertainty recovery. Physical MIDI mode
+allows parameters and monitors notes; demo is read-only.
+No external JS/C++ dependencies, WebSocket, browser DSP,
+runtime graph editing or preset persistence. Extended existing
+HTTP integration test checks assets and authentication. Expected
+58 macOS/64 ALSA Linux CTests with Python/daemon enabled.
+New build/CI and actual browser validation pending. Next:
+consolidate frontend usability and review multigraph hosting
+before 5.10.5.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

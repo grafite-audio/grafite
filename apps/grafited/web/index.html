@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GRAFITE | Synth</title>
+  <link rel="stylesheet" href="/synth.css">
+  <script defer src="/synth.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><p class="eyebrow">G R A F I T E &nbsp; / &nbsp; 01</p>
+      <h1>Subtractive synthesizer</h1>
+      <p class="subtitle">Native DSP &middot; Local instrument controller</p></div>
+    <div class="status-block">
+      <span id="connection" class="status">Disconnected</span>
+      <span id="backend">Not connected</span>
+    </div>
+  </header>
+  <main>
+    <section class="panel connect-panel">
+      <form id="connect" autocomplete="off">
+        <label for="token">Service token</label>
+        <input id="token" type="password" required minlength="32"
+               maxlength="128" autocomplete="off" spellcheck="false">
+        <button id="connect-button" type="submit">Connect</button>
+      </form>
+      <p id="message" role="status">Enter the token used to start grafited.</p>
+    </section>
+    <section class="overview" aria-label="Instrument status">
+      <div><span>Instrument</span><strong id="instrument">—</strong></div>
+      <div><span>Processing time</span><strong id="time">—</strong></div>
+      <div><span>Active / release</span><strong id="voices">—</strong></div>
+      <div><span>Overlap tails</span><strong id="tails">—</strong></div>
+      <div><span>Master gain (effective)</span><strong id="effective">—</strong></div>
+    </section>
+    <div class="section-heading">
+      <h2>Sound design</h2>
+      <span>SAW / LP / ADSR / MOD &middot; Fixed topology</span>
+    </div>
+    <section id="controls" class="controls" aria-label="Sound parameters">
+      <p class="muted">Connect to load the instrument parameter schema.</p>
+    </section>
+    <section class="panel voice-panel">
+      <div class="section-heading"><h2>Voice allocation</h2>
+        <span>Idle / <span class="active-text">Active</span> /
+          <span class="release-text">Release</span></span></div>
+      <div id="voice-grid" class="voice-grid"></div>
+      <p id="controllers" class="muted">Waiting for instrument state.</p>
+    </section>
+    <section class="panel performance">
+      <div class="section-heading">
+        <div><h2>Performance</h2>
+          <p id="midi-mode" class="muted">Connect to enable the keyboard.</p></div>
+        <div class="actions">
+          <label for="velocity">Velocity <output id="velocity-value">100</output></label>
+          <input id="velocity" type="range" min="1" max="127" value="100">
+          <button id="panic" class="danger" type="button" disabled>All sound off</button>
+        </div>
+      </div>
+      <div id="keyboard" class="keyboard" aria-label="Virtual MIDI keyboard"></div>
+      <p class="muted">Computer keyboard: A W S E D F T G Y H U J K.
+        Click or touch the piano keys. Release to end a note.</p>
+    </section>
+  </main>
+  <footer><span>GRAFITE AUDIO &middot; Local control API v1</span>
+    <span>Audio stays in grafited. No browser synthesis.</span></footer>
+</body>
+</html>

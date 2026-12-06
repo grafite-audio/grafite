@@ -1686,6 +1686,75 @@ disconnect cleanup. Clients must release notes or explicitly panic.
 Client arbitration, mixed MIDI ingress, subscriptions, graph loading
 and stable resource identity are future work.
 
+### 6.7 Communication policy and first browser frontend (5.10.4)
+
+Decision (2026-12-06): minimize external dependencies; retain the
+small in-tree HTTP adapter, rather than introduce a general HTTP
+library. Use native OS socket primitives and introduce a narrow
+portable socket abstraction if/when another platform is supported.
+The present HTTP adapter already uses TCP over IPv4. HTTP is not the
+intrinsic GRAFITE control model: future native TCP (framed/versioned
+messages), Unix-domain sockets or WebSocket adapters may reuse the
+same control semantics. Do not duplicate lifecycle or DSP logic.
+A transport-neutral command/resource layer should emerge as a
+second transport is needed; no speculative protocol implementation.
+WebSocket is not implemented or required for this frontend. Avoid
+external packages unless their value and necessity justify them.
+Keep transport/control work separate from DSP and bulk signal I/O.
+
+The initial UI lives in apps/grafited/web (index.html, synth.css,
+synth.js), with no runtime JS framework, Web Audio synthesis, CDN,
+or extra service. CMake embeds the three assets in a generated
+header using raw literals and tracks their configure dependencies.
+The exact GET routes /, /synth.css and /synth.js serve only these
+immutable assets (favicon returns 404); no filesystem traversal or
+generic static directory. They are public on the existing loopback
+listener and contain no token or instrument state. Host/Origin checks
+remain mandatory for the assets. All API requests still require the
+bearer credential. The browser asks for the token and keeps it only
+in JS memory, not local/session storage, cookie, URL or embedded
+HTML. CSP restricts scripts, styles and connections to the same
+origin, blocks framing and form navigation; no-referrer and no-store.
+No listener or UI without --listen; no external access.
+
+The frontend uses the existing v1 schema and snapshots. Status adds
+parameter_control to describe demo ownership. UI groups the exposed
+parameters, uses native-unit sliders (logarithmic cutoff/Q, fourth-power
+ADSR duration scaling for short times, otherwise linear), shows authoritative target and effective master gain, voice
+allocation, tail count, MIDI controller state and processing position.
+This is a fixed-topology subtractive-synth controller, not a graph
+editor. A three-octave C3-C6 virtual keyboard and C4-C5 computer
+keyboard mapping use note on/off routes. Physical MIDI and demo
+disable virtual note writes but still show published note state.
+Demo also disables parameter writes. No change to DSP, backend or
+event queue contracts.
+
+A single browser request is outstanding at a time. Note transitions
+are ordered; local pointer/computer sources for the same pitch are
+deduplicated. A bounded 128-entry pending note queue prioritizes
+notes and panic over coalesced latest-value parameter updates
+and periodic snapshot reads (target about 10 Hz when idle).
+Overflow explicitly schedules panic; no blind retry of a POST.
+A 202 response is queued, not applied. Slider displays track pending
+targets until snapshot acknowledgement or bounded reconciliation.
+Pointer release/cancel, keyboard release, blur and visibility loss
+release local notes on a best-effort basis. A failed/ambiguous
+command locks further writes until explicit panic or reconnection;
+connection failure requires reconnection and, for virtual MIDI,
+panic to recover. Abrupt navigation, tab crash or multiple clients
+can still leave held notes or conflicting ownership; there are no
+per-client leases/disconnect guarantees. All sound off affects the
+shared virtual source. Browser polling and software pacing are not
+measured musical latency. No audio level meter or oscilloscope yet:
+master gain is a control value, not measured output RMS.
+
+The existing Python integration test now checks the public assets,
+MIME types, absence of credential, security headers, Host/Origin
+and protected API behavior. Actual browser rendering and input
+behavior require local manual validation. The first UI does not
+imply support for arbitrary graphs, runtime device selection,
+preset persistence or general-purpose native GUI toolkit.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

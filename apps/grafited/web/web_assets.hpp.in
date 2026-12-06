@@ -1,0 +1,11 @@
+#ifndef GRAFITED_WEB_ASSETS_HPP
+#define GRAFITED_WEB_ASSETS_HPP
+
+// Generated from the three local frontend assets by CMake.
+namespace grafite::daemon::web {
+inline constexpr char html[] = R"GRAFITEHTML(@GRAFITED_WEB_HTML@)GRAFITEHTML";
+inline constexpr char css[] = R"GRAFITECSS(@GRAFITED_WEB_CSS@)GRAFITECSS";
+inline constexpr char js[] = R"GRAFITEJS(@GRAFITED_WEB_JS@)GRAFITEJS";
+}
+
+#endif

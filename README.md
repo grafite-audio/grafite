@@ -513,7 +513,8 @@ The reusable RuntimeHost/RuntimeSession integrates the native
 synth examples (validated). An initial optional grafited foreground
 host with native or explicit null output and a predefined instrument
 is validated on macOS. Optional local HTTP/JSON control is
-implemented (validation pending). GUI, JACK,
+validated. First same-origin browser synth controller is implemented
+(validation pending); no external web dependencies. JACK,
 generalized mixed streams and Python bindings remain planned.
 
 ## Getting started
@@ -595,7 +596,9 @@ The first executable runs in foreground, optionally with a selected
 native MIDI source, and stops on Ctrl-C/SIGTERM. It uses the same
 C++ DSP engine as the native examples. On POSIX, --listen=PORT
 optionally exposes a loopback-only bearer-authenticated HTTP/JSON
-control API. No listener by default. See [development instructions](docs/DEVELOPMENT.md).
+control API and embedded synth UI at http://127.0.0.1:PORT/.
+Set a random GRAFITED_TOKEN and enter it in the UI. No listener
+by default. See [development instructions](docs/DEVELOPMENT.md).
 
 ## Build system
 

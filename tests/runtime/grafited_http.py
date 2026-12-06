@@ -64,12 +64,46 @@ def exercise(binary, demo=False):
                 finally:
                     connection.close()
 
+            # Public assets contain no credential or instrument data. They
+            # are embedded and served from this exact origin.
+            for path, mime, marker in [
+                    ("/", "text/html", b'id="keyboard"'),
+                    ("/synth.css", "text/css", b".voice-grid"),
+                    ("/synth.js", "text/javascript", b"Authorization")]:
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=3)
+                try:
+                    connection.request("GET", path)
+                    response = connection.getresponse()
+                    content = response.read()
+                    require(response.status == 200 and
+                            response.getheader("Content-Type").startswith(mime)
+                            and marker in content and
+                            token.encode("ascii") not in content,
+                            "Incorrect frontend asset: " + path)
+                    require("frame-ancestors 'none'" in
+                            response.getheader("Content-Security-Policy", "")
+                            and response.getheader("Cache-Control") == "no-store",
+                            "Missing security headers")
+                finally:
+                    connection.close()
+            request("/", auth=False, headers={"Host": "example.invalid"},
+                    code=403)
+            request("/synth.js", auth=False,
+                    headers={"Origin": "https://example.invalid"}, code=403)
+            request("/synth.js", method="POST", auth=False, code=401)
+            request("/v1/status", auth=False, code=401)
+            request("/../synth.js", auth=False, code=401)
+            request("/favicon.ico", auth=False, code=404)
+
             base = "/v1/instruments/1"
             status = request("/v1/status")
             require(status["api_version"] == 1 and status["running"],
                     "Invalid status")
             require(status["virtual_midi"] == (not demo),
                     "MIDI ownership status")
+            require(status["parameter_control"] == (not demo),
+                    "Parameter ownership status")
             request("/v1/status", auth=False, code=401)
             request("/v1/status", headers={"Host": "example.invalid"},
                     code=403)

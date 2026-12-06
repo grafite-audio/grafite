@@ -37,6 +37,7 @@
 #include "null_driver.hpp"
 #ifdef GRAFITED_LOCAL_HTTP
 #include "local_http.hpp"
+#include "web_assets.hpp"
 #endif
 
 #ifdef GRAFITED_COREAUDIO
@@ -381,13 +382,20 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
     constexpr std::string_view base = "/v1/instruments/1";
     if (shutdown) return http_error(503, "shutting_down");
     if (method == "GET") {
+        if (target == "/") return {200, daemon::web::html, "text/html; charset=utf-8"};
+        if (target == "/synth.css") return {200, daemon::web::css, "text/css; charset=utf-8"};
+        if (target == "/synth.js") return {200, daemon::web::js, "text/javascript; charset=utf-8"};
+        if (target == "/favicon.ico") return http_error(404, "no_favicon");
+    }
+    if (method == "GET") {
         auto out = json_stream();
         if (target == "/v1/status") {
             out << "{\"api_version\":1,\"running\":true,\"backend\":";
             json_string(out, o.backend);
             out << ",\"rate\":" << rate << ",\"max_block\":" << block
                 << ",\"channel\":" << o.channel << ",\"virtual_midi\":"
-                << (!o.midi && !o.demo) << '}';
+                << (!o.midi && !o.demo) << ",\"parameter_control\":"
+                << !o.demo << '}';
         } else if (target == "/v1/instruments") {
             out << "{\"instruments\":[{\"id\":1,\"kind\":\"subtractive_synth\","
                    "\"name\":\"GRAFITE Synth\",\"voices\":" << o.voices << "}]}";
