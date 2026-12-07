@@ -225,8 +225,9 @@ Use the normal per-increment local acceptance gates.
 
 C1a–b passed local macOS and CI validation on 2026-12-07 (see STATUS).
 C2 passed local software, physical MIDI and CI validation. C3 passed
-local tests after the namespace fix; corrected CI remains pending.
-C4 is the current implementation candidate; C5 follows its acceptance.
+local tests and corrected CI after the namespace fix. C4 passed local
+checks; CI remained pending at C5 verification. C5 is the current
+implementation candidate; 5.10.6 follows its acceptance.
 Agree on each concrete scope and
 acceptance criteria before editing. C1–C5 may be split only where
 independent validation or a risky contract requires it. Do not mix in
@@ -313,8 +314,9 @@ The core repository has been transferred to
 [grafite-audio/grafite](https://github.com/grafite-audio/grafite).
 Continue unified development on develop while interfaces mature.
 Keep library, daemon and application dependencies modular from the start.
-Establish standalone library installation and external CMake consumption,
-then extract independently versioned packages when their contracts and
+Establish standalone library installation and external CMake consumption
+(C5 portable package candidate), then extract independently versioned
+packages when their contracts and
 distribution needs justify it. The optional daemon, client tools,
 applications, language bindings and specialized modules are candidates,
 not immediate deliverables. Keep native backends with the core library.

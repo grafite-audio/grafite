@@ -13,6 +13,11 @@ import loopback_sweep
 
 
 class SweepTest(unittest.TestCase):
+    def test_default_output_dir(self):
+        args = loopback_sweep.arguments(["--backend", "coreaudio"])
+        self.assertEqual(args.output_dir, loopback_sweep.ROOT / "tools" /
+                         "output" / "loopback")
+
     def test_command(self):
         args = loopback_sweep.arguments([
             "--backend", "alsa", "--output-rate", "44100",

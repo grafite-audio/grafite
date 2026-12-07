@@ -9,17 +9,28 @@ project(
 
 include(cmake/Diagnostics.cmake)
 
+# CMake 3.16-compatible top-level detection (PROJECT_IS_TOP_LEVEL is newer).
+set(_grafite_standalone OFF)
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    set(_grafite_standalone ON)
+endif()
+option(GRAFITE_INSTALL "Install portable GRAFITE CMake package"
+    ${_grafite_standalone})
+include(GNUInstallDirs)
+
 # -----------------------------------------------------------------------------
 # Core library
 # -----------------------------------------------------------------------------
 
 add_library(grafite_core INTERFACE)
+add_library(grafite::core ALIAS grafite_core)
+set_target_properties(grafite_core PROPERTIES EXPORT_NAME core)
 
 target_include_directories(
     grafite_core
     INTERFACE
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 target_compile_features(
@@ -33,37 +44,33 @@ target_compile_features(
 # Tests
 # -----------------------------------------------------------------------------
 
-option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
+option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ${_grafite_standalone})
 
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
 
-    add_executable(test_audio_robustness tests/io/test_audio_robustness.cpp)
-    target_link_libraries(test_audio_robustness PRIVATE grafite_core)
-    add_test(NAME audio_robustness COMMAND test_audio_robustness)
+    # Keep target names, CTest names and source paths stable. Specialized
+    # targets with extra dependencies or arguments retain explicit setup.
+    function(grafite_add_core_test name source)
+        add_executable(test_${name} "${source}")
+        target_link_libraries(test_${name} PRIVATE grafite_core)
+        add_test(NAME ${name} COMMAND test_${name})
+    endfunction()
 
-    add_executable(test_output_protection tests/io/test_output_protection.cpp)
-    target_link_libraries(test_output_protection PRIVATE grafite_core)
-    add_test(NAME output_protection COMMAND test_output_protection)
+    grafite_add_core_test(audio_robustness tests/io/test_audio_robustness.cpp)
 
-    add_executable(test_signal_metrics tests/support/test_signal_metrics.cpp)
-    target_link_libraries(test_signal_metrics PRIVATE grafite_core)
-    add_test(NAME signal_metrics COMMAND test_signal_metrics)
+    grafite_add_core_test(output_protection tests/io/test_output_protection.cpp)
+
+    grafite_add_core_test(signal_metrics tests/support/test_signal_metrics.cpp)
 
     # The replacement allocator is deliberately isolated from sanitizer
     # runtimes and from all production targets.
     if(UNIX AND NOT _grafite_sanitizer_flags)
-        add_executable(test_processing_allocations
-            tests/support/test_processing_allocations.cpp)
-        target_link_libraries(test_processing_allocations PRIVATE grafite_core)
-        add_test(NAME processing_allocations COMMAND test_processing_allocations)
+        grafite_add_core_test(processing_allocations tests/support/test_processing_allocations.cpp)
     endif()
 
     if(GRAFITE_ENABLE_RTSAN)
-        add_executable(test_realtime_sanitizer
-            tests/support/test_realtime_sanitizer.cpp)
-        target_link_libraries(test_realtime_sanitizer PRIVATE grafite_core)
-        add_test(NAME realtime_sanitizer COMMAND test_realtime_sanitizer)
+        grafite_add_core_test(realtime_sanitizer tests/support/test_realtime_sanitizer.cpp)
         set_tests_properties(realtime_sanitizer PROPERTIES
             ENVIRONMENT "RTSAN_OPTIONS=halt_on_error=1")
         add_test(NAME realtime_sanitizer_negative COMMAND ${CMAKE_COMMAND}
@@ -81,17 +88,11 @@ if(GRAFITE_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/check_negative.cmake")
     set_tests_properties(check_support_negative PROPERTIES TIMEOUT 45)
 
-    add_executable(test_module_registry tests/core/test_module_registry.cpp)
-    target_link_libraries(test_module_registry PRIVATE grafite_core)
-    add_test(NAME module_registry COMMAND test_module_registry)
+    grafite_add_core_test(module_registry tests/core/test_module_registry.cpp)
 
-    add_executable(test_graph_definition tests/core/test_graph_definition.cpp)
-    target_link_libraries(test_graph_definition PRIVATE grafite_core)
-    add_test(NAME graph_definition COMMAND test_graph_definition)
+    grafite_add_core_test(graph_definition tests/core/test_graph_definition.cpp)
 
-    add_executable(test_runtime_definition tests/runtime/test_runtime_definition.cpp)
-    target_link_libraries(test_runtime_definition PRIVATE grafite_core)
-    add_test(NAME runtime_definition COMMAND test_runtime_definition)
+    grafite_add_core_test(runtime_definition tests/runtime/test_runtime_definition.cpp)
 
     add_executable(test_native_synth_options tests/io/test_native_synth_options.cpp)
     target_include_directories(test_native_synth_options PRIVATE
@@ -99,9 +100,7 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_native_synth_options PRIVATE grafite_core)
     add_test(NAME native_synth_options COMMAND test_native_synth_options)
 
-    add_executable(test_audio_stream_spec tests/io/test_audio_stream_spec.cpp)
-    target_link_libraries(test_audio_stream_spec PRIVATE grafite_core)
-    add_test(NAME audio_stream_spec COMMAND test_audio_stream_spec)
+    grafite_add_core_test(audio_stream_spec tests/io/test_audio_stream_spec.cpp)
 
     add_executable(test_loopback_config tests/io/test_loopback_config.cpp)
     target_include_directories(test_loopback_config PRIVATE
@@ -109,253 +108,45 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_loopback_config PRIVATE grafite_core)
     add_test(NAME loopback_config COMMAND test_loopback_config)
 
-    add_executable(test_input_block_dispatch
-        tests/io/test_input_block_dispatch.cpp)
-    target_link_libraries(test_input_block_dispatch PRIVATE grafite_core)
-    add_test(NAME input_block_dispatch COMMAND test_input_block_dispatch)
+    grafite_add_core_test(input_block_dispatch tests/io/test_input_block_dispatch.cpp)
 
-    add_executable(
-        test_audio_buffer
-        tests/core/test_audio_buffer.cpp
-    )
+    grafite_add_core_test(audio_buffer tests/core/test_audio_buffer.cpp)
 
-    target_link_libraries(
-        test_audio_buffer
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(port tests/core/test_port.cpp)
 
-    add_test(
-        NAME audio_buffer
-        COMMAND test_audio_buffer
-    )
+    grafite_add_core_test(event_buffer tests/event/test_event_buffer.cpp)
 
-    add_executable(
-        test_port
-        tests/core/test_port.cpp
-    )
+    grafite_add_core_test(process_context tests/core/test_process_context.cpp)
 
-    target_link_libraries(
-        test_port
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(node tests/core/test_node.cpp)
 
-    add_test(
-        NAME port
-        COMMAND test_port
-    )
+    grafite_add_core_test(graph tests/core/test_graph.cpp)
 
-    add_executable(
-        test_event_buffer
-        tests/event/test_event_buffer.cpp
-    )
+    grafite_add_core_test(compiled_graph tests/core/test_compiled_graph.cpp)
 
-    target_link_libraries(
-        test_event_buffer
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(engine tests/core/test_engine.cpp)
 
-    add_test(
-        NAME event_buffer
-        COMMAND test_event_buffer
-    )
+    grafite_add_core_test(execution_domain tests/core/test_execution_domain.cpp)
 
-    add_executable(
-        test_process_context
-        tests/core/test_process_context.cpp
-    )
+    grafite_add_core_test(execution_domain_multigraph tests/core/test_execution_domain_multigraph.cpp)
 
-    target_link_libraries(
-        test_process_context
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(domain_connections tests/core/test_domain_connections.cpp)
 
-    add_test(
-        NAME process_context
-        COMMAND test_process_context
-    )
+    grafite_add_core_test(domain_execution_plan tests/core/test_domain_execution_plan.cpp)
 
-    add_executable(
-        test_node
-        tests/core/test_node.cpp
-    )
+    grafite_add_core_test(domain_audio_routing tests/core/test_domain_audio_routing.cpp)
 
-    target_link_libraries(
-        test_node
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(graph_io tests/core/test_graph_io.cpp)
 
-    add_test(
-        NAME node
-        COMMAND test_node
-    )
+    grafite_add_core_test(graph_event_io tests/core/test_graph_event_io.cpp)
 
-    add_executable(
-        test_graph
-        tests/core/test_graph.cpp
-    )
-
-    target_link_libraries(
-        test_graph
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME graph
-        COMMAND test_graph
-    )
-
-    add_executable(
-        test_compiled_graph
-        tests/core/test_compiled_graph.cpp
-    )
-
-    target_link_libraries(
-        test_compiled_graph
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME compiled_graph
-        COMMAND test_compiled_graph
-    )
-
-    add_executable(
-        test_engine
-        tests/core/test_engine.cpp
-    )
-
-    target_link_libraries(
-        test_engine
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME engine
-        COMMAND test_engine
-    )
-
-    add_executable(
-        test_execution_domain
-        tests/core/test_execution_domain.cpp
-    )
-
-    target_link_libraries(
-        test_execution_domain
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME execution_domain
-        COMMAND test_execution_domain
-    )
-
-    add_executable(
-        test_execution_domain_multigraph
-        tests/core/test_execution_domain_multigraph.cpp
-    )
-
-    target_link_libraries(
-        test_execution_domain_multigraph
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME execution_domain_multigraph
-        COMMAND test_execution_domain_multigraph
-    )
-
-    add_executable(
-        test_domain_connections
-        tests/core/test_domain_connections.cpp
-    )
-
-    target_link_libraries(
-        test_domain_connections
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME domain_connections
-        COMMAND test_domain_connections
-    )
-
-    add_executable(
-        test_domain_execution_plan
-        tests/core/test_domain_execution_plan.cpp
-    )
-
-    target_link_libraries(
-        test_domain_execution_plan
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME domain_execution_plan
-        COMMAND test_domain_execution_plan
-    )
-
-    add_executable(
-        test_domain_audio_routing
-        tests/core/test_domain_audio_routing.cpp
-    )
-
-    target_link_libraries(
-        test_domain_audio_routing
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME domain_audio_routing
-        COMMAND test_domain_audio_routing
-    )
-
-    add_executable(
-        test_graph_io
-        tests/core/test_graph_io.cpp
-    )
-
-    target_link_libraries(
-        test_graph_io
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME graph_io
-        COMMAND test_graph_io
-    )
-
-    add_executable(
-        test_graph_event_io
-        tests/core/test_graph_event_io.cpp
-    )
-    target_link_libraries(test_graph_event_io PRIVATE grafite_core)
-    add_test(NAME graph_event_io COMMAND test_graph_event_io)
-
-    add_executable(test_composite_node tests/core/test_composite_node.cpp)
-    target_link_libraries(test_composite_node PRIVATE grafite_core)
-    add_test(NAME composite_node COMMAND test_composite_node)
+    grafite_add_core_test(composite_node tests/core/test_composite_node.cpp)
 
     find_package(Threads REQUIRED)
     add_executable(test_event_ingress tests/io/test_event_ingress.cpp)
     target_link_libraries(test_event_ingress PRIVATE grafite_core Threads::Threads)
     add_test(NAME event_ingress COMMAND test_event_ingress)
-    add_executable(test_parameter_control tests/core/test_parameter_control.cpp)
-    target_link_libraries(test_parameter_control PRIVATE grafite_core)
-    add_test(NAME parameter_control COMMAND test_parameter_control)
+    grafite_add_core_test(parameter_control tests/core/test_parameter_control.cpp)
     add_executable(test_timed_midi_input tests/io/test_timed_midi_input.cpp)
     target_link_libraries(test_timed_midi_input PRIVATE grafite_core Threads::Threads)
     add_test(NAME timed_midi_input COMMAND test_timed_midi_input)
@@ -367,12 +158,8 @@ if(GRAFITE_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/examples)
     target_link_libraries(test_monophonic_voice PRIVATE grafite_core)
     add_test(NAME monophonic_voice COMMAND test_monophonic_voice)
-    add_executable(test_oscillator_waveforms tests/dsp/test_oscillator_waveforms.cpp)
-    target_link_libraries(test_oscillator_waveforms PRIVATE grafite_core)
-    add_test(NAME oscillator_waveforms COMMAND test_oscillator_waveforms)
-    add_executable(test_state_variable_filter tests/dsp/test_state_variable_filter.cpp)
-    target_link_libraries(test_state_variable_filter PRIVATE grafite_core)
-    add_test(NAME state_variable_filter COMMAND test_state_variable_filter)
+    grafite_add_core_test(oscillator_waveforms tests/dsp/test_oscillator_waveforms.cpp)
+    grafite_add_core_test(state_variable_filter tests/dsp/test_state_variable_filter.cpp)
     add_executable(test_modulation tests/dsp/test_modulation.cpp)
     target_include_directories(test_modulation PRIVATE examples)
     target_link_libraries(test_modulation PRIVATE grafite_core)
@@ -381,9 +168,7 @@ if(GRAFITE_BUILD_TESTS)
     target_include_directories(test_midi_controls PRIVATE examples)
     target_link_libraries(test_midi_controls PRIVATE grafite_core)
     add_test(NAME midi_controls COMMAND test_midi_controls)
-    add_executable(test_polyphonic_voice tests/dsp/test_polyphonic_voice.cpp)
-    target_link_libraries(test_polyphonic_voice PRIVATE grafite_core)
-    add_test(NAME polyphonic_voice COMMAND test_polyphonic_voice)
+    grafite_add_core_test(polyphonic_voice tests/dsp/test_polyphonic_voice.cpp)
     add_executable(test_polyphonic_synth tests/dsp/test_polyphonic_synth.cpp)
     target_include_directories(test_polyphonic_synth PRIVATE examples)
     target_link_libraries(test_polyphonic_synth PRIVATE grafite_core)
@@ -404,67 +189,19 @@ if(GRAFITE_BUILD_TESTS)
     add_executable(test_state_publication tests/dsp/test_state_publication.cpp)
     target_link_libraries(test_state_publication PRIVATE grafite_core Threads::Threads)
     add_test(NAME state_publication COMMAND test_state_publication)
-    add_executable(test_parameter_input tests/io/test_parameter_input.cpp)
-    target_link_libraries(test_parameter_input PRIVATE grafite_core)
-    add_test(NAME parameter_input COMMAND test_parameter_input)
-    add_executable(test_runtime_host tests/runtime/test_runtime_host.cpp)
-    target_link_libraries(test_runtime_host PRIVATE grafite_core)
-    add_test(NAME runtime_host COMMAND test_runtime_host)
+    grafite_add_core_test(parameter_input tests/io/test_parameter_input.cpp)
+    grafite_add_core_test(runtime_host tests/runtime/test_runtime_host.cpp)
     set_tests_properties(state_publication PROPERTIES TIMEOUT 20)
-    add_executable(test_processing_profiler tests/io/test_processing_profiler.cpp)
-    target_link_libraries(test_processing_profiler PRIVATE grafite_core)
-    add_test(NAME processing_profiler COMMAND test_processing_profiler)
+    grafite_add_core_test(processing_profiler tests/io/test_processing_profiler.cpp)
     set_tests_properties(midi_packet_input PROPERTIES TIMEOUT 20)
     set_tests_properties(timed_midi_input PROPERTIES TIMEOUT 20)
     set_tests_properties(event_ingress PROPERTIES TIMEOUT 20)
 
-    add_executable(
-        test_wav_reader
-        tests/io/test_wav_reader.cpp
-    )
+    grafite_add_core_test(wav_reader tests/io/test_wav_reader.cpp)
 
-    target_link_libraries(
-        test_wav_reader
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(wav_writer tests/io/test_wav_writer.cpp)
 
-    add_test(
-        NAME wav_reader
-        COMMAND test_wav_reader
-    )
-
-    add_executable(
-        test_wav_writer
-        tests/io/test_wav_writer.cpp
-    )
-
-    target_link_libraries(
-        test_wav_writer
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME wav_writer
-        COMMAND test_wav_writer
-    )
-
-    add_executable(
-        test_engine_audio_processor
-        tests/io/test_engine_audio_processor.cpp
-    )
-
-    target_link_libraries(
-        test_engine_audio_processor
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME engine_audio_processor
-        COMMAND test_engine_audio_processor
-    )
+    grafite_add_core_test(engine_audio_processor tests/io/test_engine_audio_processor.cpp)
 
     add_executable(
         test_domain_audio_processor
@@ -488,21 +225,7 @@ if(GRAFITE_BUILD_TESTS)
         COMMAND test_domain_audio_processor
     )
 
-    add_executable(
-        test_planar_output_renderer
-        tests/io/test_planar_output_renderer.cpp
-    )
-
-    target_link_libraries(
-        test_planar_output_renderer
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME planar_output_renderer
-        COMMAND test_planar_output_renderer
-    )
+    grafite_add_core_test(planar_output_renderer tests/io/test_planar_output_renderer.cpp)
 
     find_package(Threads REQUIRED)
 
@@ -523,117 +246,19 @@ if(GRAFITE_BUILD_TESTS)
         COMMAND test_audio_ring_buffer
     )
 
-    add_executable(
-        test_linear_resampler
-        tests/io/test_linear_resampler.cpp
-    )
+    grafite_add_core_test(linear_resampler tests/io/test_linear_resampler.cpp)
 
-    target_link_libraries(
-        test_linear_resampler
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(multichannel_linear_resampler tests/io/test_multichannel_linear_resampler.cpp)
 
-    add_test(
-        NAME linear_resampler
-        COMMAND test_linear_resampler
-    )
+    grafite_add_core_test(fifo_drift_controller tests/io/test_fifo_drift_controller.cpp)
 
-    add_executable(
-        test_multichannel_linear_resampler
-        tests/io/test_multichannel_linear_resampler.cpp
-    )
+    grafite_add_core_test(fifo_drift_simulation tests/io/test_fifo_drift_simulation.cpp)
 
-    target_link_libraries(
-        test_multichannel_linear_resampler
-        PRIVATE
-            grafite_core
-    )
+    grafite_add_core_test(fifo_drift_end_to_end tests/io/test_fifo_drift_end_to_end.cpp)
 
-    add_test(
-        NAME multichannel_linear_resampler
-        COMMAND test_multichannel_linear_resampler
-    )
+    grafite_add_core_test(channel_routing tests/io/test_channel_routing.cpp)
 
-    add_executable(
-        test_fifo_drift_controller
-        tests/io/test_fifo_drift_controller.cpp
-    )
-
-    target_link_libraries(
-        test_fifo_drift_controller
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME fifo_drift_controller
-        COMMAND test_fifo_drift_controller
-    )
-
-    add_executable(
-        test_fifo_drift_simulation
-        tests/io/test_fifo_drift_simulation.cpp
-    )
-
-    target_link_libraries(
-        test_fifo_drift_simulation
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME fifo_drift_simulation
-        COMMAND test_fifo_drift_simulation
-    )
-
-    add_executable(
-        test_fifo_drift_end_to_end
-        tests/io/test_fifo_drift_end_to_end.cpp
-    )
-
-    target_link_libraries(
-        test_fifo_drift_end_to_end
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME fifo_drift_end_to_end
-        COMMAND test_fifo_drift_end_to_end
-    )
-
-    add_executable(
-        test_channel_routing
-        tests/io/test_channel_routing.cpp
-    )
-
-    target_link_libraries(
-        test_channel_routing
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME channel_routing
-        COMMAND test_channel_routing
-    )
-
-    add_executable(
-        test_ring_buffer_playback_processor
-        tests/io/test_ring_buffer_playback_processor.cpp
-    )
-
-    target_link_libraries(
-        test_ring_buffer_playback_processor
-        PRIVATE
-            grafite_core
-    )
-
-    add_test(
-        NAME ring_buffer_playback_processor
-        COMMAND test_ring_buffer_playback_processor
-    )
+    grafite_add_core_test(ring_buffer_playback_processor tests/io/test_ring_buffer_playback_processor.cpp)
 
     add_executable(
         test_ring_buffer_engine_processor
@@ -686,7 +311,7 @@ endif()
 # Offline audio example
 # -----------------------------------------------------------------------------
 
-option(GRAFITE_BUILD_EXAMPLES "Build GRAFITE examples" ON)
+option(GRAFITE_BUILD_EXAMPLES "Build GRAFITE examples" ${_grafite_standalone})
 
 if(GRAFITE_BUILD_EXAMPLES)
     add_executable(grafite_polyphony_benchmark examples/polyphony_benchmark.cpp)
@@ -712,7 +337,7 @@ endif()
 # Optional native CoreAudio probe (macOS only)
 # -----------------------------------------------------------------------------
 
-option(GRAFITE_BUILD_COREAUDIO "Build native CoreAudio components" ON)
+option(GRAFITE_BUILD_COREAUDIO "Build native CoreAudio components" ${_grafite_standalone})
 
 if(APPLE AND GRAFITE_BUILD_COREAUDIO AND GRAFITE_BUILD_EXAMPLES)
     add_executable(
@@ -869,7 +494,7 @@ endif()
 # Optional native CoreMIDI support (macOS only)
 # -----------------------------------------------------------------------------
 
-option(GRAFITE_BUILD_COREMIDI "Build native CoreMIDI input" ON)
+option(GRAFITE_BUILD_COREMIDI "Build native CoreMIDI input" ${_grafite_standalone})
 
 if(APPLE AND GRAFITE_BUILD_COREMIDI)
     find_package(Threads REQUIRED)
@@ -892,7 +517,7 @@ endif()
 # Optional headless host (no GUI or protocol dependencies)
 # -----------------------------------------------------------------------------
 
-option(GRAFITE_BUILD_DAEMON "Build grafited headless host" ON)
+option(GRAFITE_BUILD_DAEMON "Build grafited headless host" ${_grafite_standalone})
 
 if(GRAFITE_BUILD_DAEMON)
     find_package(Threads REQUIRED)
@@ -972,6 +597,67 @@ if(GRAFITE_BUILD_DAEMON)
             grafited_null_smoke
             grafited_reject_conflicting_producers PROPERTIES TIMEOUT 20)
     endif()
+endif()
+
+# Portable, header-only package. Optional native backends and applications
+# remain source-build targets, not dependencies of the installed core.
+if(GRAFITE_INSTALL)
+    # Keep the exported package relocatable, and keep staged installation
+    # inside its chosen prefix even when install directory overrides exist.
+    foreach(_dir CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR
+                 CMAKE_INSTALL_DATADIR)
+        if(IS_ABSOLUTE "${${_dir}}" OR "${${_dir}}" MATCHES "(^|/)\\.\\.(/|$)")
+            message(FATAL_ERROR "${_dir} must be relative to the install prefix")
+        endif()
+    endforeach()
+    include(CMakePackageConfigHelpers)
+    set(_grafite_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/grafite")
+    install(TARGETS grafite_core EXPORT grafiteTargets)
+    install(DIRECTORY include/grafite DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        FILES_MATCHING PATTERN "*.hpp"
+        PATTERN "alsa" EXCLUDE
+        PATTERN "coreaudio" EXCLUDE
+        PATTERN "coremidi" EXCLUDE
+        PATTERN "coreaudio_input_backend.hpp" EXCLUDE
+        PATTERN "coreaudio_output_backend.hpp" EXCLUDE)
+    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/grafite")
+    install(EXPORT grafiteTargets NAMESPACE grafite::
+        DESTINATION "${_grafite_package_dir}")
+    configure_package_config_file(cmake/grafiteConfig.cmake.in
+        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfig.cmake"
+        INSTALL_DESTINATION "${_grafite_package_dir}")
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY ExactVersion ARCH_INDEPENDENT)
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
+        DESTINATION "${_grafite_package_dir}")
+endif()
+
+# Independent consumer projects validate both usage modes. Skip execution
+# when cross-compiling; the ordinary CTest suite also needs a runner.
+if(GRAFITE_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    function(grafite_add_consumer_test mode)
+        add_test(NAME ${mode}_consumer COMMAND ${CMAKE_COMMAND}
+            "-DGRAFITE_MODE=${mode}"
+            "-DGRAFITE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DGRAFITE_BUILD=${CMAKE_CURRENT_BINARY_DIR}"
+            "-DGRAFITE_GENERATOR=${CMAKE_GENERATOR}"
+            "-DGRAFITE_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+            "-DGRAFITE_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+            "-DGRAFITE_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DGRAFITE_CONFIG=$<CONFIG>"
+            "-DGRAFITE_VERSION=${PROJECT_VERSION}"
+            "-DGRAFITE_CTEST=${CMAKE_CTEST_COMMAND}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/consumer_test.cmake")
+        set_tests_properties(${mode}_consumer PROPERTIES TIMEOUT 180)
+    endfunction()
+    if(GRAFITE_INSTALL)
+        grafite_add_consumer_test(installed)
+    endif()
+    grafite_add_consumer_test(subproject)
 endif()
 
 # Apply internal diagnostics to concrete targets, not the public interface.

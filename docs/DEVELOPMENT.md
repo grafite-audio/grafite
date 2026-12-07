@@ -555,7 +555,7 @@ resources, stop producers, reset the host and create a fresh session.
 Do not access the live domain/diagnostic buffers from a GUI.
 
 Run the new hardware-independent test in Debug and Release:
-ctest --test-dir build -R '^runtime_host
+ctest --test-dir build -R '^runtime_host$' --output-on-failure
 
 The optional final control argument to connect_polyphonic_voice is a
 GraphEventInputId, distinct from MIDI. Connect EventIngress to this bus
@@ -571,80 +571,7 @@ depth IDs 40..42 (ratio/ratio/Hz); see ARCHITECTURE.md 5.9.14.
 Durations take effect on stage entry; sustain remains a step.
 Modulation depth may use opt-in parameter smoothing. The full graph exposes 13 parameter descriptors.
 
-## Native loopback benchmark sweeps
 
-From the repository root, after building the intended revision, run:
-
-```sh
-python3 develop/loopback_sweep.py --backend coreaudio \
-    --targets 1200 960 720 480
-```
-
-The Python 3.8+ standard-library runner creates a unique directory under
-develop/output/loopback (ignored by Git). Only the summary.txt path is
-printed to the terminal; the summary contains exact commands, Git HEAD,
-working-tree status, host, selected diagnostics and per-run exit codes.
-Each invocation of the native executable has a complete separate log.
-The runner stops at the first failure by default; --repeat N repeats
-each target, and --continue-on-failure explicitly disables fail-fast.
-It returns nonzero on any failed run. --output-dir overrides the root
-of the report directory. --build-dir selects an existing build; default
-build for CoreAudio and build-gcc10 for ALSA. The script does not build
-or verify that a binary corresponds to the recorded Git revision.
-
-ALSA example (only on supported hardware):
-
-```sh
-python3 develop/loopback_sweep.py --backend alsa \
-    --targets 9600 4800 --pcm-period 512 --pcm-buffer 2048
-```
-
-Use --help for additional arguments. The runner is multigraph,
-adaptive by default (--fixed disables adaptation), with low gain 0.1.
-Use headphones and low output volume. A target sweep is not a direct
-latency measurement. Run the runner's hardware-independent tests with:
-
-```sh
-python3 -m unittest discover -s develop/tests
-```
-
-## Code conventions
-
-- C++20, CMake, portable core, explicit platform isolation.
-- Match surrounding source layout: four-space indentation, snake_case
-  methods/variables, PascalCase types, lower-case snake_case filenames,
-  include guards and existing namespaces (grafite, grafite::io,
-  grafite::event as appropriate).
-- Use English code comments and documentation, Doxygen-style public
-  API comments, existing copyright/project header and SPDX
-  LGPL-3.0-or-later for new C++ source files.
-- Prefer explicit ownership (RAII, move-only owning objects, non-owning
-  buffer views) and typed identifiers. Document lifetime, preconditions,
-  thread context, allocation and exception contracts.
-- Keep real-time paths allocation-free, non-blocking and noexcept;
-  perform potentially failing setup on the control side. Avoid hidden
-  I/O, logging, structural lookups or unsafe concurrent state access.
-- Preserve variable-block and zero-frame semantics. Do not introduce
-  unnecessary intermediate buffering or fixed channel assumptions in
-  the portable DSP core.
-- Add focused deterministic tests for behavior, boundary conditions and
-  regressions. Use the existing test organization and CTest naming
-  patterns; introduce tooling/dependencies only with justification.
-
-The existing project is predominantly header-only (grafite_core is an
-INTERFACE CMake target). Do not reorganize into compiled libraries as part
-of an unrelated increment. Existing empty source/backend directories are
-scaffolding, not functioning backends.
-
-## Documentation maintenance
-
-README.md is the public entry point and brief status overview.
-ARCHITECTURE.md defines durable contracts and distinguishes current from
-future behavior. ROADMAP.md describes priorities. This file describes how
-to work. STATUS.md is the rolling handover and validation checkpoint.
-Avoid duplicated detailed architecture; link to the authoritative file.
-Use ordinary English Markdown with relative repository links.
- --output-on-failure
 Existing full suites and native commands remain the regression gate.
 Check legacy mono and full polyphonic control-demo runs, final idle,
 no invalid/nonfinite samples and control queue delivery; no special
@@ -831,17 +758,37 @@ depth IDs 40..42 (ratio/ratio/Hz); see ARCHITECTURE.md 5.9.14.
 Durations take effect on stage entry. Depth and sustain updates are
 steps, not smoothed. The full graph exposes 13 parameter descriptors.
 
+## Portable package and external consumption
+
+Standalone builds enable installation by default. Embedded builds
+default to only the portable core; explicitly opt into other targets.
+Use the same grafite::core target in both modes. The first package
+installs portable headers and metadata, not native backend archives or
+grafited. Do not treat 0.x exact-version matching as a stable ABI.
+
+```sh
+ctest --test-dir build-release --output-on-failure \
+    -R '^(installed_consumer|subproject_consumer)$'
+```
+
+These tests configure separate projects and execute a sample-accurate
+gain/event regression. The install test stages and relocates its
+prefix inside the build directory (no sudo or system install).
+For manual install, follow the README. Keep install directory settings
+relative for relocatable packages. Test names remain stable even where
+simple declarations share grafite_add_core_test.
+
 ## Native loopback benchmark sweeps
 
 From the repository root, after building the intended revision, run:
 
 ```sh
-python3 develop/loopback_sweep.py --backend coreaudio \
+python3 tools/loopback_sweep.py --backend coreaudio \
     --targets 1200 960 720 480
 ```
 
 The Python 3.8+ standard-library runner creates a unique directory under
-develop/output/loopback (ignored by Git). Only the summary.txt path is
+tools/output/loopback (ignored by Git). Only the summary.txt path is
 printed to the terminal; the summary contains exact commands, Git HEAD,
 working-tree status, host, selected diagnostics and per-run exit codes.
 Each invocation of the native executable has a complete separate log.
@@ -855,7 +802,7 @@ or verify that a binary corresponds to the recorded Git revision.
 ALSA example (only on supported hardware):
 
 ```sh
-python3 develop/loopback_sweep.py --backend alsa \
+python3 tools/loopback_sweep.py --backend alsa \
     --targets 9600 4800 --pcm-period 512 --pcm-buffer 2048
 ```
 
@@ -865,7 +812,7 @@ Use headphones and low output volume. A target sweep is not a direct
 latency measurement. Run the runner's hardware-independent tests with:
 
 ```sh
-python3 -m unittest discover -s develop/tests
+python3 -m unittest discover -s tools/tests
 ```
 
 ## Code conventions
@@ -893,8 +840,8 @@ python3 -m unittest discover -s develop/tests
 
 The existing project is predominantly header-only (grafite_core is an
 INTERFACE CMake target). Do not reorganize into compiled libraries as part
-of an unrelated increment. Existing empty source/backend directories are
-scaffolding, not functioning backends.
+of an unrelated increment. The comment-only backend/core scaffolding
+was removed in C5; actual compatibility shims remain.
 
 ## Documentation maintenance
 
@@ -904,3 +851,5 @@ future behavior. ROADMAP.md describes priorities. This file describes how
 to work. STATUS.md is the rolling handover and validation checkpoint.
 Avoid duplicated detailed architecture; link to the authoritative file.
 Use ordinary English Markdown with relative repository links.
+Preserve older validation evidence in docs/history; STATUS.md is the
+current handover. Historical commands may refer to pre-C5 paths.

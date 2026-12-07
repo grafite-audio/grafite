@@ -1,11 +1,11 @@
-# Build directories
-build/
-build-release/
-
-# Local benchmark reports and Python caches
-develop/output/
+# Out-of-source build and local install directories
+/build/
+/build-*/
+/_install/
+# Local benchmark reports (including old untracked report directories)
+/tools/output/
+/develop/output/
 __pycache__/
 
 # macOS
 .DS_Store
-

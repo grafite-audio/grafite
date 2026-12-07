@@ -112,9 +112,9 @@ and synchronized on a common sample timeline.
 [GRAFITE Audio](https://github.com/grafite-audio) is the home of the
 GRAFITE open-source ecosystem. This repository remains the unified
 development repository for the core framework while its interfaces
-mature. The long-term goal is an independently installable libgrafite
-and separate packages for applications, the optional daemon, bindings
-and specialized modules where justified. The portable core and native
+mature. The portable core can be installed as a CMake package. Separate
+packages for native backends, applications, the daemon, bindings and
+specialized modules remain future work. The portable core and native
 backend implementations remain together, with optional build targets.
 See [architecture](docs/ARCHITECTURE.md) for the modularity and packaging
 direction.
@@ -455,18 +455,19 @@ The implementation is currently predominantly header-only:
 
 ```text
 grafite/
-├── .github/workflows/ci.yml
-├── include/grafite/
-│   ├── core/             # Buffers, nodes, graphs, engine
-│   ├── event/            # Event interfaces
-│   └── io/               # AudioProcessor, WAV and CoreAudio
-├── tests/
-│   ├── core/
-│   ├── event/
-│   └── io/
-├── examples/             # WAV gain and CoreAudio programs
-├── CMakeLists.txt
-└── README.md
+├── include/grafite/      # Public core, control, DSP, event, I/O, runtime
+│   └── backend/         # Offline and optional native backends
+├── src/backend/         # Compiled native ALSA and CoreMIDI sources
+├── apps/
+│   ├── common/          # Internal application synthesis recipes
+│   └── grafited/        # Optional headless host and web controller
+├── examples/             # Standalone offline and native programs
+├── tests/                # Software, integration and consumer tests
+├── tools/                # Development/benchmark scripts and Python tests
+├── cmake/                # Diagnostics and package configuration
+├── docs/                 # Architecture, roadmap, workflow and history
+├── bindings/python/      # Planned bindings (placeholder)
+└── CMakeLists.txt
 ```
 
 Platform-specific code is isolated from the portable processing core.
@@ -517,8 +518,11 @@ validated. First same-origin browser synth controller is operational
 on macOS; CI and native sound checks passed, with further browser
 usability review planned. Listener restart, native MIDI diagnostics
 and fixed multigraph hosting are validated on macOS and CI.
-No external web dependencies. JACK,
-generalized mixed streams and Python bindings remain planned.
+No external web dependencies. The consolidation phase adds always-active
+Release checks, optional sanitizers, native MIDI/clock correctness,
+audio boundary checks, optional daemon output protection, multi-slot
+local HTTP and portable CMake packaging. See STATUS.md for acceptance
+scope. JACK, generalized mixed streams and Python bindings remain planned.
 
 ## Getting started
 
@@ -528,7 +532,7 @@ GRAFITE requires CMake 3.16 or later and a C++20 compiler.
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug &&
 cmake --build build --parallel &&
 ctest --test-dir build --output-on-failure &&
-python3 -m unittest discover -s develop/tests &&
+python3 -m unittest discover -s tools/tests &&
 echo "ALL CHECKS PASSED"
 ```
 
@@ -609,16 +613,19 @@ See [development instructions](docs/DEVELOPMENT.md).
 
 ## Build system
 
-CMake defines the portable `grafite_core` interface target and optional
-tests and examples. Relevant configuration switches are:
+CMake defines the portable `grafite::core` interface target (the existing
+`grafite_core` target remains available in source builds). Standalone
+defaults are listed below. When embedded through add_subdirectory, tests,
+examples, native backends, daemon and installation default to OFF.
 
 - `GRAFITE_BUILD_TESTS` (default `ON`).
 - `GRAFITE_BUILD_EXAMPLES` (default `ON`).
-- `GRAFITE_BUILD_COREAUDIO` (default `ON`, effective only on macOS
-  when examples are enabled).
+- `GRAFITE_BUILD_COREAUDIO` (default `ON`, macOS only; used by native
+  examples and the daemon).
 - `GRAFITE_BUILD_COREMIDI` (default `ON`, macOS only).
 - `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
 - `GRAFITE_BUILD_DAEMON` (default `ON`, optional grafited executable).
+- `GRAFITE_INSTALL` (default `ON`, portable core package).
 
 The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
 runs for pushes to `develop` and pull requests targeting `develop` or
@@ -628,6 +635,45 @@ software tests. Hardware-dependent audio execution is excluded.
 
 The badge at the top reports the combined workflow result on `develop`,
 not physical audio-device compatibility or measured real-time latency.
+
+### Install and use from an independent CMake project
+
+The first installable package is header-only and portable. It has no
+daemon, GUI or platform SDK dependency. Build optional native backends
+from the source repository for now.
+
+```sh
+cmake -S . -B build-package \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DGRAFITE_BUILD_TESTS=OFF \
+    -DGRAFITE_BUILD_EXAMPLES=OFF \
+    -DGRAFITE_BUILD_DAEMON=OFF \
+    -DGRAFITE_BUILD_COREAUDIO=OFF \
+    -DGRAFITE_BUILD_COREMIDI=OFF \
+    -DGRAFITE_BUILD_ALSA=OFF \
+    -DGRAFITE_INSTALL=ON
+cmake --build build-package
+cmake --install build-package --prefix "$PWD/_install"
+```
+
+Consumer CMakeLists.txt:
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(my_audio_app LANGUAGES CXX)
+find_package(grafite 0.1.0 CONFIG REQUIRED)
+add_executable(my_audio_app main.cpp)
+target_link_libraries(my_audio_app PRIVATE grafite::core)
+```
+
+Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/_install`.
+C++20 and the include directory propagate from the target. For source
+embedding, use `add_subdirectory(path/to/grafite)` and the same target.
+The pre-1.0 package matches the exact project version; no stable API
+or ABI is promised. Relative GNUInstallDirs destinations permit relocation.
+Native backend headers/targets and grafited are not part of this first
+portable install. The `installed_consumer` and `subproject_consumer`
+CTest regressions exercise both paths independently.
 
 ## Development roadmap
 

@@ -77,7 +77,7 @@ def arguments(argv=None):
                         default=default_backend)
     parser.add_argument("--build-dir", type=Path)
     parser.add_argument("--output-dir", type=Path,
-                        default=ROOT / "develop" / "output" / "loopback")
+                        default=ROOT / "tools" / "output" / "loopback")
     parser.add_argument("--targets", type=positive, nargs="+",
                         default=[1200, 960, 720, 480])
     parser.add_argument("--duration", type=positive, default=30)

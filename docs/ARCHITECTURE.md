@@ -7,10 +7,28 @@ compilation and same-block routing validated by software tests;
 monograph hardware regression passed, including 5.5.6 fan-in.
 Connected hardware runtime tests and qualitative acoustic listening passed.
 **Baseline:** develop, `cb77b93` (2026-10-29).
-**Updated:** 2026-11-30.
+**Updated:** 2026-12-07 (historical baseline above; current contracts below).
 
 See [roadmap](ROADMAP.md), [development workflow](DEVELOPMENT.md) and
 [current checkpoint](STATUS.md).
+
+## Navigation
+
+- [Scope and invariants](#1-scope-and-invariants)
+- [Current baseline](#2-current-baseline)
+- [Separation of responsibilities](#3-target-separation-of-responsibilities)
+- [ExecutionDomain](#4-executiondomain-first-implementation-contract)
+- [Multi-graph execution, composition and control](#5-multi-graph-domain-implemented-baseline-and-design-constraints)
+- [Platform and application architecture](#6-platform-and-application-architecture)
+- [Runtime Host](#62-runtime-host-and-session-lifecycle-5101)
+- [Local HTTP v1](#66-local-http-control-protocol-v1-5103)
+- [Declarative graph/runtime](#612-declarative-graph-construction-5105d)
+- [Future multicore execution](#615-future-multicore-dsp-execution-agreed-2026-12-07)
+- [MIDI and processing clock](#617-processing-time-and-ordered-native-midi-510c2)
+- [Audio robustness](#618-audio-boundary-robustness-and-output-protection-510c3)
+- [Application transport](#619-application-boundaries-and-local-transport-510c4)
+- [Portable packaging](#620-portable-package-and-repository-hygiene-510c5)
+- [Open decisions](#7-open-decisions)
 
 ## 1. Scope and invariants
 
@@ -2206,6 +2224,41 @@ shutdown acknowledgement) within their existing deadlines. No further
 mutations are dispatched. Signal/timeout shutdown keeps existing
 immediate-stop semantics. This is bounded local control, not an
 Internet-facing service or a guarantee of hard real-time latency.
+
+### 6.20 Portable package and repository hygiene (5.10.C5)
+
+The core remains a header-only INTERFACE target. Source builds retain
+grafite_core and add the grafite::core alias; installed packages expose
+the same namespaced target via export name core. C++20 and portable
+include paths are usage requirements; private diagnostic flags do not
+propagate. A relative GNUInstallDirs layout installs portable headers,
+license and CMake configuration/export/version files. The first
+package excludes native ALSA, CoreAudio and CoreMIDI headers/targets
+and their legacy I/O shims, daemon, recipes, examples and development
+tools. Platform source targets remain available from the repository.
+Native package export/dependencies are deferred until needed.
+find_package(grafite CONFIG) does not require platform SDKs.
+The version file uses ExactVersion and ARCH_INDEPENDENT: this is
+an experimental 0.x header-only API, not an ABI stability promise.
+
+CMake 3.16 top-level detection preserves standalone defaults; when
+embedded using add_subdirectory, tests, examples, optional backends,
+daemon and install default to OFF. Options remain explicitly
+overridable. The installed consumer test installs to a temporary
+prefix under the build tree, relocates it, configures an independent
+project using only grafite::core, and builds/runs a sample-accurate
+gain regression. The source consumer repeats that processing using
+add_subdirectory and checks optional defaults. No system installation,
+SDK dependency or network access is required.
+
+Development scripts live under tools/ (tools/output/ is ignored).
+The Git branch remains develop. Old untracked develop/output is
+still ignored; users may move those reports separately. Removed
+scratch write probe, verified comment-only files, and redundant
+empty placeholders. Retained actual compatibility shims, native
+source files and planned Python binding directory. The working
+checkpoint links to archived historical records rather than repeating
+them; see the development workflow for current commands.
 
 ## 7. Open decisions
 

@@ -67,7 +67,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
       - name: Run Python development tests
-        run: python3 -m unittest discover -s develop/tests
+        run: python3 -m unittest discover -s tools/tests
 
       - name: Run frontend controller tests
         run: node tests/runtime/grafited_web.cjs
