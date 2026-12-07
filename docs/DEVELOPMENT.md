@@ -77,6 +77,15 @@ deterministic offline driver through RuntimeSession, including qualified
 routing, independent queues, ordered buses, reset and invalid recipes.
 No audio device, MIDI controller or daemon is needed.
 
+## Declarative grafited hosting regression
+
+The existing grafited self-tests and HTTP integration must pass after
+changes to the app-local factory or startup recipe. In Release run
+`grafited --self-test`, `grafited --self-test-multigraph` and the
+Python HTTP regression using the built executable. The graph_definition
+test also covers whole-bus exposure and conflicts. The null backend
+does not replace native audio and MIDI checks.
+
 ## Local build and verification
 
 ```sh

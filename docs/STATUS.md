@@ -1783,10 +1783,26 @@ compiler, runtime host, sessions and DSP remain unchanged. The new
 runtime_definition CTest uses Release-active checks for heterogeneous
 graphs, fan-in/fan-out, sample-accurate events, independent runtimes,
 reset and invalid configurations. Expected counts with Node.js:
-63 macOS / 69 ALSA Linux. Local tests and CI pending. No hardware
-required for the new regression. grafited still hosts its existing fixed
-instrument configuration; application integration and session/file
-configuration remain next steps, not completed features.
+63 macOS / 69 ALSA Linux. Developer confirmed all local tests passed
+on 2026-12-07; CI 47841342064 was queued at the last inspection.
+No hardware required for the new regression.
+
+### 5.10.5f — Generic application hosting integration (2026-12-07)
+
+Migrated grafited's existing synth/mixer topology to the declarative
+runtime builder. Extracted the reusable native synth factory from
+the existing graph helper, kept all voice configuration and control
+semantics, added whole-bus descriptor exposure with validation.
+Existing offline synth and multigraph self-tests and HTTP integration
+exercise the new path. CTest counts unchanged (63 macOS / 69 ALSA
+Linux with Node.js). Local tests and CI pending. Native audio/MIDI
+verification still deferred. No arbitrary recipe loading yet.
+
+Developer requested comprehensive library and tool documentation once
+interfaces mature. Roadmap now records library guides, API and DSP
+reference, implementation contracts, developer guides, tool manuals,
+protocol/configuration and validation documentation. Maintain current
+technical docs incrementally; full manual milestone remains planned.
 
 ## Known technical debt (not immediate blockers)
 

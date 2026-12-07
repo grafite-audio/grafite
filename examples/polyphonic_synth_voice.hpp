@@ -87,20 +87,18 @@ inline std::vector<dsp::VoiceParameterBus> synthesis_parameter_buses(
     return buses;
 }
 
-/// Wire independent stereo voices using the same DSP as the mono example.
-/// Configuration is captured by value and instantiated during prepare().
-inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
-    Graph& graph, GraphEventInputId midi, GraphAudioOutputId output,
+/// Construct independent stereo voices using the same DSP as the mono
+/// example. Configuration is captured by value; preparation builds slots.
+inline std::unique_ptr<dsp::PolyphonicVoiceNode> make_polyphonic_voice(
     std::size_t voices = 8, unsigned channel = 0, double gain = 0.1,
     dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
     std::optional<dsp::SvfSpec> filter = std::nullopt,
     Modulation modulation = Modulation::off, double bend_range = 2,
-    std::optional<GraphEventInputId> control = std::nullopt,
     double smoothing_seconds = 0, dsp::VoiceMix mix = dsp::VoiceMix::capacity,
     double steal_seconds = 0, dsp::VoiceOverlapSpec overlap = {})
 {
     auto buses = synthesis_parameter_buses(filter, modulation, adsr);
-    auto& poly = graph.add_node<dsp::PolyphonicVoiceNode>(
+    return std::make_unique<dsp::PolyphonicVoiceNode>(
         [=](Graph& child, const dsp::VoiceGraphPorts& ports) {
             const auto voice = connect_synthesis_voice(child,
                 [&](VoiceControl control, Node& destination,
@@ -135,6 +133,24 @@ inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
             }
         }, voices, 2, channel, gain, bend_range, std::move(buses), smoothing_seconds,
            mix, steal_seconds, overlap);
+}
+
+/// Preserve the original programmatic graph API for native examples.
+inline dsp::PolyphonicVoiceNode& connect_polyphonic_voice(
+    Graph& graph, GraphEventInputId midi, GraphAudioOutputId output,
+    std::size_t voices = 8, unsigned channel = 0, double gain = 0.1,
+    dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
+    std::optional<dsp::SvfSpec> filter = std::nullopt,
+    Modulation modulation = Modulation::off, double bend_range = 2,
+    std::optional<GraphEventInputId> control = std::nullopt,
+    double smoothing_seconds = 0, dsp::VoiceMix mix = dsp::VoiceMix::capacity,
+    double steal_seconds = 0, dsp::VoiceOverlapSpec overlap = {})
+{
+    auto instance = make_polyphonic_voice(voices, channel, gain, adsr,
+        waveform, filter, modulation, bend_range, smoothing_seconds, mix,
+        steal_seconds, overlap);
+    auto& poly = *instance;
+    graph.adopt_node(std::move(instance));
     graph.connect(midi, poly, dsp::PolyphonicVoiceNode::midi_input);
     if (control) {
         graph.connect(*control, poly, dsp::PolyphonicVoiceNode::parameter_input);

@@ -1968,6 +1968,37 @@ arbitrary recipes through the daemon requires an application-level
 integration and resource identity/control contract. No file format,
 runtime graph replacement, intergraph event routing or plugin ABI.
 
+### 6.14 Declarative hosting of the existing synth application (5.10.5f)
+
+grafited now constructs its fixed startup instrument/mixer topology
+through RuntimeDefinition and RuntimeBuilder. The existing native
+example voice recipe is factored into make_polyphonic_voice, while
+connect_polyphonic_voice preserves its previous public helper signature
+and wiring. The app registers a local subtractive-synth factory with
+typed options and a per-build resource key. This recipe is not a core
+built-in module or a public serialization contract. CC mappings and
+snapshot publication are enabled before preparation, as before.
+
+The application-local factory records borrowed pointers keyed by the
+explicit resource name. After the build the instrument adapters bind
+to these exact instances, qualified output addresses and named queues.
+RuntimeHost owns the nodes and queues; adapters are destroyed first.
+The local registry and pointer table are discarded before processing.
+There is no setup lookup or new ownership in the audio path.
+
+GraphDefinition also supports ParameterBusExposureDefinition to
+publish all descriptors of a single directly connected receiver.
+Individual and whole-bus exposure share routing and duplicate checks.
+The synth publishes its full existing parameter schema through this
+mechanism; no duplicate hard-coded parameter list.
+
+Single-instrument bypass, 1/N mixer normalization, graph IDs, MIDI
+producer ownership, queue capacities, snapshot semantics, API v1 and
+frontend are unchanged. Existing deterministic synth and multigraph
+self-tests and HTTP regression exercise the new hosting path.
+No arbitrary user graph loading, new HTTP resource kinds, new backend
+or persistent identity is introduced here.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

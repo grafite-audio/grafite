@@ -110,6 +110,14 @@ void test_audio(const GraphBuilder& builder)
         check(std::abs(other(0, i) - 0.25f) < 1e-6f,
               "Independent graph instances");
     }
+    auto all = d;
+    all.parameters.clear();
+    all.parameter_buses = {{"control", {"first", {0}}}};
+    auto all_built = builder.compile(all, {48000, 8, 8});
+    check(all_built.graph.parameters().size() == 1 &&
+          all_built.graph.parameters()[0].descriptor ==
+              first.graph().parameters()[0].descriptor,
+          "Whole-bus exposure");
     auto built = builder.build(d);
     check(built.graph->node(built.bindings.nodes.at("first")) != nullptr,
           "Uncompiled graph identity");
@@ -178,6 +186,12 @@ void test_invalid(const GraphBuilder& builder)
     rejects([&] { (void)builder.build(d); });
     d = gain_definition();
     d.parameters.push_back(d.parameters.front());
+    rejects([&] { (void)builder.build(d); });
+    d = gain_definition();
+    d.parameter_buses = {{"control", {"first", {0}}}};
+    rejects([&] { (void)builder.build(d); });
+    d.parameters.clear();
+    d.event_input_connections.push_back({"control", {"second", {0}}});
     rejects([&] { (void)builder.build(d); });
     d = gain_definition();
     d.audio_input_connections.clear();

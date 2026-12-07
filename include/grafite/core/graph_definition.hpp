@@ -65,6 +65,13 @@ struct ParameterExposureDefinition {
     ParameterId parameter;
 };
 
+/// Expose every configured parameter of a single direct receiver.
+/// Uses the same routing and duplicate checks as individual exposures.
+struct ParameterBusExposureDefinition {
+    std::string input;
+    EventDestination destination;
+};
+
 /// Reusable setup-time recipe, independent of serialization or runtime.
 /// Boundary names are scoped by kind/direction, like Graph itself.
 struct GraphDefinition {
@@ -84,6 +91,7 @@ struct GraphDefinition {
     std::vector<GraphLinkDefinition<EventSource, std::string>>
         event_output_connections;
     std::vector<ParameterExposureDefinition> parameters;
+    std::vector<ParameterBusExposureDefinition> parameter_buses;
 };
 
 /// Graph-local identities, retained independently of graph ownership.
@@ -170,10 +178,12 @@ public:
                           require(ids.event_outputs, link.destination));
         }
 
-        for (const auto& exposure : definition.parameters) {
-            const auto input = require(ids.event_inputs, exposure.input);
-            const auto& target = node(exposure.destination.node);
-            const auto index = exposure.destination.port;
+        const auto expose = [&](const std::string& name,
+                                const EventDestination& destination,
+                                const ParameterId* parameter) {
+            const auto input = require(ids.event_inputs, name);
+            const auto& target = node(destination.node);
+            const auto index = destination.port;
             if (!target.has_port(index)) {
                 throw std::invalid_argument("Unknown parameter event input");
             }
@@ -193,15 +203,21 @@ public:
             }
             bool found = false;
             for (const auto& descriptor : target.parameter_descriptors(index)) {
-                if (descriptor.id == exposure.parameter) {
+                if (!parameter || descriptor.id == *parameter) {
                     graph.expose_parameter(input, descriptor);
                     found = true;
-                    break;
+                    if (parameter) break;
                 }
             }
             if (!found) {
-                throw std::invalid_argument("Unknown exposed parameter ID");
+                throw std::invalid_argument("No matching exposed parameter");
             }
+        };
+        for (const auto& exposure : definition.parameters) {
+            expose(exposure.input, exposure.destination, &exposure.parameter);
+        }
+        for (const auto& exposure : definition.parameter_buses) {
+            expose(exposure.input, exposure.destination, nullptr);
         }
         return result;
     }

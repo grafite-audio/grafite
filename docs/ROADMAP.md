@@ -183,8 +183,11 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
         d. Declarative graph construction, named bindings and typed links
            (software validated, 2026-12-07).
         e. Fixed multigraph/routing and runtime bus/queue configuration
-           (generic C++ builders implemented, software validation pending).
-           Application integration follows; no live graph replacement.
+           (generic C++ builders locally validated, 2026-12-07).
+        f. Migrate existing grafited startup topology to generic builders
+           and reusable app-local synth factory
+           (implemented, software validation pending).
+           No live graph replacement or arbitrary recipe loading yet.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.
@@ -231,6 +234,34 @@ distribution needs justify it. The optional daemon, client tools,
 applications, language bindings and specialized modules are candidates,
 not immediate deliverables. Keep native backends with the core library.
 This decision does not require repository extraction in milestone 5.10. See [architecture, section 6.1](ARCHITECTURE.md#61-repository-and-package-evolution).
+
+## Documentation and user manual milestone
+
+Once the library and tool interfaces reach adequate maturity, produce
+comprehensive versioned documentation alongside releases. This is a
+project deliverable, not just incremental developer notes:
+
+- Library user guide: build/install, external CMake integration, quick
+  start, complete worked examples and troubleshooting.
+- C++ API and technical reference: public interfaces, ownership,
+  errors, memory/threading, real-time guarantees and limitations,
+  processing timelines, events, routing and backend contracts.
+- DSP reference: equations, signal units, parameter ranges, numerical
+  behavior, assumptions, algorithms and validation.
+- Application/module developer guide: factories, graphs, runtime,
+  custom components, integration patterns and extension contracts.
+- Tool user manuals: grafited, CLI, frontend and future tools, with
+  all supported options, configuration and reproducible workflows.
+- Protocol/configuration reference: API, schemas, versions, security,
+  error handling, compatibility and migration.
+- Validation and diagnostics guide: test procedures, benchmarks,
+  hardware setup, limitations and reproducible performance measures.
+
+Prefer examples covered by automated tests, navigable online reference
+and printable/exportable manuals. Select the documentation generator
+and publication pipeline after API stabilization; no dependency added
+now. Keep current architecture and development notes accurate in the
+meantime. Track the manual milestone before a stable public release.
 
 ## Continuous engineering work
 
