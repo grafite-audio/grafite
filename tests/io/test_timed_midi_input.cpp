@@ -26,6 +26,9 @@
 #include "grafite/core/graph.hpp"
 #include "grafite/io/engine_audio_processor.hpp"
 #include "grafite/io/timed_midi_input.hpp"
+#include "grafite/io/domain_audio_processor.hpp"
+#include "grafite/io/planar_output_renderer.hpp"
+#include "grafite/io/processing_profiler.hpp"
 
 namespace {
 
@@ -242,6 +245,101 @@ void test_ingress()
     GRAFITE_CHECK(clock.snapshot()->frame == 3 && engine.frame_position() == 5);
 }
 
+
+// Observe the clock from inside each real DSP subblock and verify that
+// event draining still uses the advancing DSP frame, not the batch start.
+class ClockObserver final : public Node {
+public:
+    explicit ClockObserver(const ProcessingClock& clock) : clock_(clock)
+    {
+        (void)add_event_input();
+        (void)add_audio_output(1);
+    }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        anchors[calls] = clock_.snapshot();
+        positions[calls++] = context.frame_position();
+        auto out = context.audio_output(AudioOutputIndex{0});
+        for (FrameCount i = 0; i < context.frames(); ++i) out(0, i) = 0;
+        for (const auto& event : context.event_input(EventInputIndex{0}))
+            out(0, event.frame_offset()) = MidiEvent::byte(event, 2);
+    }
+
+    const ProcessingClock& clock_;
+    std::array<std::optional<ProcessingClockAnchor>, 8> anchors{};
+    std::array<FrameIndex, 8> positions{};
+    std::size_t calls = 0;
+};
+
+template<class Owner, class Adapter>
+void check_batch(Owner& owner, Adapter& adapter, ProcessingClock& clock,
+                 ScheduledEventQueue& queue, ClockObserver& node)
+{
+    ProcessingProfiler profiler(48000, 8);
+    ProfiledAudioProcessor wrapped(adapter, profiler);
+    AudioBuffer scratch(1, 4);
+    PlanarOutputRenderer renderer(wrapped, scratch);
+    std::array<Sample, 12> data{};
+    std::array<Sample*, 1> channels{data.data()};
+    GRAFITE_CHECK(queue.submit(6, MidiEvent::make(0, 0x90, 60, 9)) ==
+                  SubmitResult::accepted);
+    GRAFITE_CHECK(renderer.render(channels, 10, 1000000000));
+    GRAFITE_CHECK(node.calls == 3 && owner.frame_position() == 10);
+    for (std::size_t i = 0; i < 3; ++i) {
+        GRAFITE_CHECK(node.anchors[i]);
+        GRAFITE_CHECK(node.anchors[i]->frame == 0);
+        GRAFITE_CHECK(node.anchors[i]->host_time == 1000000000);
+        GRAFITE_CHECK(node.positions[i] == 4 * i);
+    }
+    GRAFITE_CHECK(data[6] == 9 && data[5] == 0 && data[7] == 0);
+    GRAFITE_CHECK(queue.stats().delivered == 1 && queue.stats().late == 0);
+    GRAFITE_CHECK(renderer.render(channels, 0, 2000000000));
+    std::array<Sample*, 1> invalid{nullptr};
+    GRAFITE_CHECK(!renderer.render(invalid, 2, 2000000000));
+    GRAFITE_CHECK(clock.snapshot()->frame == 0);
+    GRAFITE_CHECK(renderer.render(channels, 2, 1000208333));
+    GRAFITE_CHECK(clock.snapshot()->frame == 10);
+    GRAFITE_CHECK(clock.snapshot()->host_time == 1000208333);
+    GRAFITE_CHECK(node.anchors[3]->frame == 10);
+    GRAFITE_CHECK(owner.frame_position() == 12);
+    // Standalone processing resumes per-block observations.
+    std::array<AudioBufferView, 1> outputs{scratch.view()};
+    adapter.process({}, outputs, 1);
+    GRAFITE_CHECK(clock.snapshot()->frame == 12);
+    GRAFITE_CHECK(owner.frame_position() == 13);
+}
+
+void test_render_batch()
+{
+    for (bool multi : {false, true}) {
+        ProcessingClock clock(48000);
+        Graph graph;
+        const auto midi = graph.add_event_input("MIDI");
+        const auto audio = graph.add_audio_output("Audio", 1);
+        auto& node = graph.add_node<ClockObserver>(clock);
+        graph.connect(midi, node, EventInputIndex{0});
+        graph.connect(node, AudioOutputIndex{0}, audio);
+        auto compiled = std::move(graph).compile({48000, 4, 8});
+        if (multi) {
+            ExecutionDomain domain(std::move(compiled));
+            EventIngress ingress(domain);
+            ingress.attach_clock(clock);
+            auto& queue = ingress.add_input({primary_domain_graph_id, midi}, 8);
+            DomainAudioProcessor adapter(domain, {},
+                {{primary_domain_graph_id, audio}}, &ingress);
+            check_batch(domain, adapter, clock, queue, node);
+        } else {
+            Engine engine(std::move(compiled));
+            EventIngress ingress(engine);
+            ingress.attach_clock(clock);
+            auto& queue = ingress.add_input(midi, 8);
+            EngineAudioProcessor adapter(engine, {}, {audio}, &ingress);
+            check_batch(engine, adapter, clock, queue, node);
+        }
+    }
+}
+
 }  // namespace
 
 int main()
@@ -251,4 +349,5 @@ int main()
     test_midi();
     test_arrival_order();
     test_ingress();
+    test_render_batch();
 }

@@ -47,6 +47,24 @@ public:
 
 class TestProcessor final : public grafite::io::AudioProcessor {
 public:
+    void begin_render_batch(std::optional<grafite::io::HostTime> time) noexcept override
+    {
+        GRAFITE_CHECK(!active);
+        active = true;
+        ++begins;
+        anchor = time;
+    }
+
+    void end_render_batch() noexcept override
+    {
+        GRAFITE_CHECK(active);
+        active = false;
+        ++ends;
+    }
+
+    bool active = false;
+    unsigned begins = 0, ends = 0;
+    std::optional<grafite::io::HostTime> anchor;
     void process(
         std::span<const grafite::ConstAudioBufferView> inputs,
         std::span<grafite::AudioBufferView> outputs,
@@ -56,7 +74,7 @@ public:
         GRAFITE_CHECK(inputs.empty());
         GRAFITE_CHECK(outputs.size() == 1);
         GRAFITE_CHECK(outputs[0].channels() == 2);
-        GRAFITE_CHECK(frames <= 3);
+        GRAFITE_CHECK(frames <= 3 && active);
         ++calls;
         for (grafite::FrameCount i = 0; i < frames; ++i) {
             outputs[0](0, i) = static_cast<float>(position + i);
@@ -79,7 +97,9 @@ int main()
 
     std::array<float, 9> left{};
     std::array<float, 9> right{};
-    GRAFITE_CHECK(renderer.render(left.data(), right.data(), 8));
+    GRAFITE_CHECK(renderer.render(left.data(), right.data(), 8, 123456));
+    GRAFITE_CHECK(processor.begins == 1 && processor.ends == 1);
+    GRAFITE_CHECK(!processor.active && processor.anchor == 123456);
     GRAFITE_CHECK(processor.calls == 3);
     GRAFITE_CHECK(processor.position == 8);
     for (std::size_t i = 0; i < 8; ++i) {
@@ -101,6 +121,7 @@ int main()
     );
     GRAFITE_CHECK(!invalid.render(left.data(), right.data(), 3));
     GRAFITE_CHECK(processor.calls == 3);
+    GRAFITE_CHECK(processor.begins == 1 && processor.ends == 1);
 
     MultichannelProcessor multichannel;
     grafite::AudioBuffer multi_scratch(3, 2);

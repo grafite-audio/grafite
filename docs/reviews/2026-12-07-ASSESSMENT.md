@@ -32,7 +32,10 @@ do not establish real-time or production safety certification.
 ## Accepted consolidation work
 
 Use the C1–C5 gates in ROADMAP.md; priorities are project decisions,
-not a verbatim adoption of the reviewer plan. All items are open.
+not a verbatim adoption of the reviewer plan. Dispositions below record the original review. C1a–b passed local
+macOS and CI validation; optional RTSan remains unverified. C2 is an
+implementation candidate pending acceptance; C3–C5 remain open.
+See STATUS and architecture section 6.17 for current evidence.
 
 | Item | Disposition | Scope / gate |
 | --- | --- | --- |

@@ -223,7 +223,9 @@ Use the normal per-increment local acceptance gates.
   install/export the core with a namespaced CMake target and external
   consumer test; reorganize working docs without losing history.
 
-C1 is the immediate next increment. Agree on each concrete scope and
+C1a–b passed local macOS and CI validation on 2026-12-07 (see STATUS).
+C2 is the current implementation candidate; C3 follows its acceptance.
+Agree on each concrete scope and
 acceptance criteria before editing. C1–C5 may be split only where
 independent validation or a risky contract requires it. Do not mix in
 unrelated DSP features, new backends, graph replacement or session

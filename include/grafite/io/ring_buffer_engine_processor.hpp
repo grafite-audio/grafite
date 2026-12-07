@@ -48,6 +48,18 @@ public:
         }
     }
 
+    void begin_render_batch(std::optional<HostTime> time) noexcept override
+    {
+        source_.begin_render_batch(time);
+        engine_.begin_render_batch(time);
+    }
+
+    void end_render_batch() noexcept override
+    {
+        engine_.end_render_batch();
+        source_.end_render_batch();
+    }
+
     void process(
         std::span<const ConstAudioBufferView> inputs,
         std::span<AudioBufferView> outputs,

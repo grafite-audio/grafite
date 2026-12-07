@@ -89,8 +89,8 @@ public:
         return SubmitResult::accepted;
     }
 
-    /// Producer only, explicitly for ordered arrival-time streams.
-    /// A changing clock estimate may map a later arrival before the last
+    /// Producer only, for explicitly serialized event streams.
+    /// A changing clock estimate or regressive source time may map before the last
     /// accepted frame. Keep arrival order by using that frame as a floor;
     /// equal-frame events retain submission order. Report the correction
     /// in frames only on success. Strict submit() is unchanged.

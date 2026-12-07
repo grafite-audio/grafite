@@ -1104,7 +1104,8 @@ have no assumed mapping to the processing clock. The ordered arrival
 submission path floors mapped frames at the last accepted frame if a
 new clock observation would otherwise reverse event order. Equal-frame
 events retain producer order; count forward adjustments and their max
-size. Strict timestamp submission and CoreMIDI are unchanged. This is not hardware
+size. Strict timestamp submission is unchanged; CoreMIDI's later C2 policy
+is specified in section 6.17. This is not hardware
 MIDI timestamp fidelity or physical sample accuracy. Count queue overrun,
 invalid, foreign, unsupported and submit outcomes. Stop requests worker
 termination, joins, then disconnects and closes; inspect stats only
@@ -2053,6 +2054,62 @@ Persistent identities will be separate from current numeric runtime
 IDs. Configuration, preset values and transient DSP state are separate
 concerns. Start with stopped-runtime topology replacement and do not
 make live graph replacement or musical transport prerequisites.
+
+### 6.17 Processing-time and ordered native MIDI (5.10.C2)
+
+This contract supersedes the older per-block-only anchor and strict
+native packet submission descriptions in sections 5.9.3–5.9.4.
+ProcessingClock remains a nominal-rate observation in the monotonic
+processing-entry timebase, not a hardware presentation clock. Direct
+AudioProcessor::process calls retain per-block clock publication.
+Drivers splitting one render request may call begin_render_batch(time)
+once before the first nonzero block and end_render_batch() once after
+the last; calls are serialized, paired and non-nested. A missing time
+samples the monotonic clock only if EventIngress has a clock attached.
+Decorators must forward the hooks. The default hooks do nothing for
+other processors. PlanarOutputRenderer validates its buffers before
+opening the batch and does not open one for zero frames. EventIngress
+publishes the current DSP frame once at batch start, retains this
+anchor through all subblocks, and still clears/drains each subblock
+using its actual frame position. Reset is quiescent only.
+
+CoreAudio samples processing entry in the shared steady-clock epoch
+at callback entry, passing it to the renderer. The native
+AudioTimeStamp host time remains used for callback-gap diagnostics:
+it describes the native render/presentation timeline and is not
+silently substituted for processing time. ALSA renders one software
+block per process call, preserving pending PCM data across partial
+writes; no new publication for those writes. Null/offline processing
+retains its existing per-block semantics. No calibrated hardware
+clock, latency measurement or physical timing accuracy is implied.
+
+TimedMidiInput::submit retains strict queue ordering.
+submit_arrival retains its existing receipt-time semantics. The new
+explicit submit_ordered accepts a caller's coherent clock snapshot
+and original timestamp, using the existing SPSC floor operation.
+MidiPacketInput obtains one snapshot per packet, so same-packet
+messages use the same nominal time mapping even if the publisher
+advances. Native Mach timestamps remain converted as before, with
+receipt fallback only for zero or unrepresentable native times.
+A valid mapped frame preceding the last accepted queue frame is
+advanced to that frame, never reordered or dropped solely for that
+regression. This policy explicitly prioritizes serialized packet
+order (including note-off) over genuinely regressive native times;
+it can compress inter-event timing. Count native-time regressions
+between consecutive non-fallback packet observations separately
+from accepted frame adjustments and their maximum size. Invalid or
+out-of-range timestamps and full queues still reject; rejections do
+not advance the queue floor. No retry, sort, extra producer, or
+automatic recovery from lost events is introduced.
+
+The native callback gate still rejects overlapping callbacks rather
+than blocking. Busy list/packet and closed list/packet counters are
+distinct: closed counts describe lifecycle rejection and may change
+if late callbacks occur after shutdown; they do not represent an
+active-stream error. Read decoder statistics only after stop and
+queue statistics after both threads stop. Recreate the decoder with
+a new native stream. A native regression or forward correction is
+diagnostic evidence, not proof of measured latency.
 
 ## 7. Open decisions
 

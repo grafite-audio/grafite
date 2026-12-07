@@ -40,10 +40,13 @@ public:
     }
 
     /// General planar transfer for the configured number of channels.
-    /// Invalid buffers return false without writing any samples.
+    /// Invalid buffers return false without writing any samples or
+    /// opening a render batch. Zero frames also leave the clock alone.
+    /// If supplied, time is processing entry, not DAC presentation.
     bool render(
         std::span<Sample* const> channels,
-        FrameCount frames
+        FrameCount frames,
+        std::optional<HostTime> time = std::nullopt
     ) noexcept
     {
         if (channels.size() != scratch_.channels() ||
@@ -61,6 +64,8 @@ public:
             }
         }
 
+        if (!frames) return true;
+        processor_.begin_render_batch(time);
         for (auto* channel : channels) {
             std::fill_n(channel, frames, Sample{0});
         }
@@ -78,6 +83,7 @@ public:
             }
             offset += count;
         }
+        processor_.end_render_batch();
         return true;
     }
 
@@ -85,11 +91,12 @@ public:
     bool render(
         Sample* left,
         Sample* right,
-        FrameCount frames
+        FrameCount frames,
+        std::optional<HostTime> time = std::nullopt
     ) noexcept
     {
         std::array<Sample*, 2> channels{left, right};
-        return render(channels, frames);
+        return render(channels, frames, time);
     }
 
 private:

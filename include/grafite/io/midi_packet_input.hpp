@@ -16,6 +16,7 @@
 #ifndef GRAFITE_IO_MIDI_PACKET_INPUT_HPP
 #define GRAFITE_IO_MIDI_PACKET_INPUT_HPP
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -98,12 +99,19 @@ struct MidiPacketStats {
     std::uint64_t malformed = 0;
     std::uint64_t skipped_sysex_bytes = 0;
     std::uint64_t orphan_data_bytes = 0;
+    std::uint64_t timing_adjustments = 0;
+    FrameIndex max_adjustment_frames = 0;
+    std::uint64_t native_timestamp_regressions = 0;
 };
 
 /// Decode packets of complete MIDI 1.0 messages without running status.
 /// No allocation, no cross-packet short-message assembly. SysEx packets
 /// and data-only continuation bytes are discarded, not reconstructed.
 /// One serialized producer; stats may be read only while quiescent.
+/// All complete messages in a packet share its original time and one
+/// clock observation. Preserve packet traversal order at the queue floor,
+/// including genuine native time regressions (reported separately).
+/// Recreate the decoder with a new stream; no cross-stream watermark.
 class MidiPacketInput {
 public:
     explicit MidiPacketInput(TimedMidiInput& input) noexcept : input_(input) {}
@@ -115,7 +123,13 @@ public:
         stats_.bytes += bytes.size();
         if (time.fallback) {
             ++stats_.fallback_packets;
+        } else {
+            if (previous_native_time_ && time.time < *previous_native_time_) {
+                ++stats_.native_timestamp_regressions;
+            }
+            previous_native_time_ = time.time;
         }
+        const auto anchor = input_.snapshot();
         std::array<std::uint8_t, 3> message{};
         std::size_t used = 0, needed = 0;
         bool sysex = false;
@@ -124,7 +138,7 @@ public:
                 if (byte == 0xf9 || byte == 0xfd) {
                     ++stats_.malformed;
                 } else {
-                    submit(time.time, {&byte, 1});
+                    submit(anchor, time.time, {&byte, 1});
                 }
                 continue;
             }
@@ -158,7 +172,7 @@ public:
                 ++stats_.orphan_data_bytes;
             }
             if (used && used == needed) {
-                submit(time.time, {message.data(), used});
+                submit(anchor, time.time, {message.data(), used});
                 used = needed = 0;
             }
         }
@@ -184,11 +198,20 @@ private:
         }
     }
 
-    void submit(HostTime time, std::span<const std::uint8_t> message) noexcept
+    void submit(const std::optional<ProcessingClockAnchor>& anchor,
+                HostTime time, std::span<const std::uint8_t> message) noexcept
     {
         ++stats_.messages;
-        switch (input_.submit(time, message)) {
-        case MidiSubmitResult::accepted: ++stats_.accepted; break;
+        FrameIndex adjustment = 0;
+        switch (input_.submit_ordered(anchor, time, message, adjustment)) {
+        case MidiSubmitResult::accepted:
+            ++stats_.accepted;
+            if (adjustment) {
+                ++stats_.timing_adjustments;
+                stats_.max_adjustment_frames = std::max(
+                    stats_.max_adjustment_frames, adjustment);
+            }
+            break;
         case MidiSubmitResult::invalid_message: ++stats_.invalid_message; break;
         case MidiSubmitResult::clock_unavailable: ++stats_.clock_unavailable; break;
         case MidiSubmitResult::timestamp_out_of_range:
@@ -200,6 +223,7 @@ private:
 
     TimedMidiInput& input_;
     MidiPacketStats stats_{};
+    std::optional<HostTime> previous_native_time_;
 };
 
 }  // namespace grafite::io

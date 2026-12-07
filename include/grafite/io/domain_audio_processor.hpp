@@ -69,6 +69,16 @@ public:
         }
     }
 
+    void begin_render_batch(std::optional<HostTime> time) noexcept override
+    {
+        if (ingress_) ingress_->begin_render_batch(time);
+    }
+
+    void end_render_batch() noexcept override
+    {
+        if (ingress_) ingress_->end_render_batch();
+    }
+
     /// Transfers one block between backend buffers and graph-owned buffers.
     ///
     /// Buffer counts and channel counts must match the configured buses.

@@ -16,6 +16,7 @@
 #ifndef GRAFITE_IO_EVENT_INGRESS_HPP
 #define GRAFITE_IO_EVENT_INGRESS_HPP
 
+#include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -95,6 +96,24 @@ public:
         clock_ = &clock;
     }
 
+    /// Consumer only. Publish the first frame of an entire render request
+    /// once, even when the renderer must split it into smaller DSP blocks.
+    /// A caller must pair begin/end around nonzero processing; no nesting.
+    void begin_render_batch(std::optional<HostTime> time) noexcept
+    {
+        assert(!batch_active_);
+        batch_active_ = true;
+        if (clock_) {
+            clock_->publish(time ? *time : monotonic_now(), frame_position());
+        }
+    }
+
+    void end_render_batch() noexcept
+    {
+        assert(batch_active_);
+        batch_active_ = false;
+    }
+
     /// Consumer only; sample the monotonic clock only when opted in.
     /// The timestamp describes entry into DSP ingress, not DAC playback.
     void prepare_block(FrameCount frames) noexcept
@@ -102,21 +121,22 @@ public:
         if (frames == 0) {
             return;
         }
-        prepare_block(frames, clock_ ? monotonic_now() : HostTime{0});
+        prepare_block(frames, clock_ && !batch_active_
+            ? monotonic_now() : HostTime{0});
     }
 
     /// Consumer only. Explicit timestamp for deterministic drivers/tests
     /// or native drivers with a consistently defined shared timebase.
     /// Must denote the start of this processing block, not a future
-    /// presentation time unless all mapping semantics are adjusted.
+    /// presentation time. While inside a render batch the batch anchor
+    /// is retained and the supplied per-block time is ignored.
     void prepare_block(FrameCount frames, HostTime time) noexcept
     {
         if (frames == 0) {
             return;
         }
-        const auto start = engine_ ? engine_->frame_position() :
-            domain_->frame_position();
-        if (clock_) {
+        const auto start = frame_position();
+        if (clock_ && !batch_active_) {
             clock_->publish(time, start);
         }
         clear_inputs();
@@ -133,12 +153,18 @@ public:
             binding.queue->reset();
         }
         clear_inputs();
+        batch_active_ = false;
         if (clock_) {
             clock_->reset();
         }
     }
 
 private:
+    [[nodiscard]] FrameIndex frame_position() const noexcept
+    {
+        return engine_ ? engine_->frame_position() : domain_->frame_position();
+    }
+
     struct Binding {
         DomainEventInputAddress address;
         event::EventBufferView destination;
@@ -172,6 +198,7 @@ private:
     }
 
     ProcessingClock* clock_ = nullptr;
+    bool batch_active_ = false;
     Engine* engine_ = nullptr;
     ExecutionDomain* domain_ = nullptr;
     std::vector<Binding> bindings_;

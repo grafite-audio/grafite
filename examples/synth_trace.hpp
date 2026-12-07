@@ -44,6 +44,16 @@ public:
           events_(capture ? 65536 : 0), blocks_(capture ? 65536 : 0),
           capture_(capture) {}
 
+    void begin_render_batch(std::optional<io::HostTime> time) noexcept override
+    {
+        inner_.begin_render_batch(time);
+    }
+
+    void end_render_batch() noexcept override
+    {
+        inner_.end_render_batch();
+    }
+
     void process(std::span<const ConstAudioBufferView> inputs,
                  std::span<AudioBufferView> outputs,
                  FrameCount frames) noexcept override

@@ -162,6 +162,8 @@ try {
     std::cout << "midi_callbacks=" << s.callbacks
               << " busy_callbacks=" << s.busy_callbacks
               << " busy_packets=" << s.busy_packets
+              << " closed_callbacks=" << s.closed_callbacks
+              << " closed_packets=" << s.closed_packets
               << " packets=" << p.packets << " messages=" << p.messages
               << " accepted=" << p.accepted << " delivered=" << q.delivered
               << " late=" << q.late << " destination_drops=" << q.dropped
@@ -170,6 +172,9 @@ try {
               << " clock_unavailable=" << p.clock_unavailable
               << " time_range=" << p.timestamp_out_of_range
               << " full=" << p.full << " out_of_order=" << p.out_of_order
+              << " timing_adjustments=" << p.timing_adjustments
+              << " max_adjustment_frames=" << p.max_adjustment_frames
+              << " native_timestamp_regressions=" << p.native_timestamp_regressions
               << " malformed=" << p.malformed
               << " sysex_bytes=" << p.skipped_sysex_bytes
               << " orphan_bytes=" << p.orphan_data_bytes

@@ -38,6 +38,10 @@ struct InputStats {
     std::uint64_t busy_callbacks = 0;
     std::uint64_t busy_packets = 0;
     std::uint32_t cleanup_errors = 0;
+    // Shutdown callbacks may arrive after close; these atomic snapshots
+    // count lifecycle rejection, not an active-stream processing error.
+    std::uint64_t closed_callbacks = 0;
+    std::uint64_t closed_packets = 0;
 };
 
 /// One selected source and exclusive serialized access to a borrowed

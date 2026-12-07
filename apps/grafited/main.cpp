@@ -884,6 +884,8 @@ int launch(const Options& o)
                 std::cout << "midi_callbacks=" << s.callbacks
                           << " midi_busy_callbacks=" << s.busy_callbacks
                           << " midi_busy_packets=" << s.busy_packets
+                          << " midi_closed_callbacks=" << s.closed_callbacks
+                          << " midi_closed_packets=" << s.closed_packets
                           << " midi_packets=" << s.packets.packets
                           << " midi_bytes=" << s.packets.bytes
                           << " midi_fallback_packets=" << s.packets.fallback_packets
@@ -894,6 +896,9 @@ int launch(const Options& o)
                           << " midi_time_range=" << s.packets.timestamp_out_of_range
                           << " midi_full=" << s.packets.full
                           << " midi_out_of_order=" << s.packets.out_of_order
+                          << " midi_timing_adjustments=" << s.packets.timing_adjustments
+                          << " midi_max_adjustment_frames=" << s.packets.max_adjustment_frames
+                          << " midi_native_timestamp_regressions=" << s.packets.native_timestamp_regressions
                           << " midi_malformed=" << s.packets.malformed
                           << " midi_skipped_sysex_bytes=" << s.packets.skipped_sysex_bytes
                           << " midi_orphan_data_bytes=" << s.packets.orphan_data_bytes

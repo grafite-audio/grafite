@@ -8,13 +8,14 @@ Updated: 2026-12-07.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest validated software checkpoint | 574888c4a1cfea15e2d7fdb8a0f885f9b7540873 |
-| Latest validated CI | 47879748176, success |
+| Latest validated software checkpoint | 55bc3ab111b5e7927b4076a9064e761777d0be61 |
+| Latest validated CI | 47881447721, success |
 | main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
-| 5.10.C1b | Implementation candidate; local and CI validation pending |
-| Next after C1b acceptance | 5.10.C2 — MIDI and processing clock correctness |
+| 5.10.C1b | Local macOS and eight-configuration CI passed |
+| 5.10.C2 | Implementation candidate; local and CI validation pending |
+| Next after C2 acceptance | 5.10.C3 — Audio robustness and efficiency |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -32,7 +33,23 @@ No new DSP semantics or public API. Fuzz targets and broader numerical
 and allocation coverage are future work. Expected normal CTest counts:
 67 macOS / 73 ALSA Linux, with Python, Node.js, examples and daemon.
 ASan/UBSan and TSan are not real-time deadline or hardware validation.
-C1b has not yet been compiled or validated by the maintainer.
+The maintainer confirmed all requested macOS tests passed; the eight-job
+CI completed successfully (47881447721). Full local transcript was not
+supplied. Optional RTSan was not separately validated.
+
+C2 retains native MIDI timestamps and one processing-clock snapshot per
+packet; serialized packet messages floor decreasing mapped frames at
+the queue watermark, including genuine converted native-time regressions.
+Count accepted adjustments, maximum adjustment, native-time regressions,
+and busy/closed callback rejection separately. Strict timed submission
+and ALSA receipt-time policy remain unchanged. CoreAudio publishes one
+processing-entry anchor per valid nonzero rendering request, preserving
+it through split blocks and forwarding boundaries through decorators.
+Event draining still uses each subblock's actual DSP position. Native
+CoreAudio host timestamps remain diagnostic presentation/render times,
+not processing-entry anchors. Deterministic regression tests extend
+existing MIDI and clock targets. C2 is not yet locally/CI validated;
+physical MIDI and latency measurements remain open.
 
 The developer confirmed local software tests for 5.10.5b–e and
 successful browser audio with CoreAudio after 5.10.5f. The full local
@@ -40,7 +57,7 @@ successful browser audio with CoreAudio after 5.10.5f. The full local
 pre-C1 Release assert-based results had incomplete coverage.
 
 See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture section 6.15. C2–C5 review fixes
+[roadmap](ROADMAP.md) and architecture section 6.15. C2 validation and C3–C5 review fixes
 remain open; the original review documents and experimental probes
 are not committed. Multicore DSP is an explicit later milestone.
 

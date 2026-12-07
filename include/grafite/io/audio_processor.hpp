@@ -16,10 +16,12 @@
 #ifndef GRAFITE_IO_AUDIO_PROCESSOR_HPP
 #define GRAFITE_IO_AUDIO_PROCESSOR_HPP
 
+#include <optional>
 #include <span>
 
 #include "grafite/core/audio_buffer.hpp"
 #include "grafite/core/types.hpp"
+#include "grafite/io/processing_clock.hpp"
 
 namespace grafite::io {
 
@@ -43,6 +45,15 @@ public:
 
     AudioProcessor(const AudioProcessor&) = delete;
     AudioProcessor& operator=(const AudioProcessor&) = delete;
+
+    /// Optional render-batch boundary for a driver splitting one request
+    /// into multiple DSP blocks. Call once before the first nonzero block
+    /// and pair with end_render_batch() after the last. No nesting or
+    /// concurrent calls. Explicit time denotes processing entry in the
+    /// shared monotonic timebase, not hardware presentation time. Existing
+    /// drivers may call process() directly. Decorators forward both hooks.
+    virtual void begin_render_batch(std::optional<HostTime>) noexcept {}
+    virtual void end_render_batch() noexcept {}
 
     virtual void process(
         std::span<const ConstAudioBufferView> inputs,

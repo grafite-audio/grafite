@@ -73,6 +73,8 @@ struct CallbackState {
     {
         const auto admission = gate.enter();
         if (admission == io::MidiCallbackGate::Admission::closed) {
+            closed_callbacks.fetch_add(1, std::memory_order_relaxed);
+            closed_packets.fetch_add(list->numPackets, std::memory_order_relaxed);
             return;
         }
         if (admission == io::MidiCallbackGate::Admission::busy) {
@@ -111,6 +113,8 @@ struct CallbackState {
     std::uint64_t callbacks = 0;
     std::atomic<std::uint64_t> busy_callbacks{0};
     std::atomic<std::uint64_t> busy_packets{0};
+    std::atomic<std::uint64_t> closed_callbacks{0};
+    std::atomic<std::uint64_t> closed_packets{0};
 };
 
 }  // namespace
@@ -197,7 +201,9 @@ InputStats CoreMidiInput::stats() const noexcept
     return {state.decoder.stats(), state.callbacks,
             state.busy_callbacks.load(std::memory_order_relaxed),
             state.busy_packets.load(std::memory_order_relaxed),
-            impl_->cleanup_errors};
+            impl_->cleanup_errors,
+            state.closed_callbacks.load(std::memory_order_relaxed),
+            state.closed_packets.load(std::memory_order_relaxed)};
 }
 
 }  // namespace grafite::backend::coremidi

@@ -67,7 +67,10 @@ int main()
     decoder.receive({1000000000, false}, note);
     GRAFITE_CHECK(decoder.stats().full == 1);
     decoder.receive({999000000, false}, note);
-    GRAFITE_CHECK(decoder.stats().out_of_order == 1);
+    GRAFITE_CHECK(decoder.stats().out_of_order == 0);
+    GRAFITE_CHECK(decoder.stats().full == 2);
+    GRAFITE_CHECK(decoder.stats().timing_adjustments == 0);
+    GRAFITE_CHECK(decoder.stats().native_timestamp_regressions == 1);
     decoder.receive({3000000000, false}, note);
     GRAFITE_CHECK(decoder.stats().timestamp_out_of_range == 1);
 
@@ -95,4 +98,52 @@ int main()
     GRAFITE_CHECK(buffer[1].frame_offset() == 47);
     GRAFITE_CHECK(queue.stats().late == 1);
     GRAFITE_CHECK(queue.stats().delivered == 7);
+
+    // A later native timestamp can map backwards when a new audio
+    // anchor follows a scheduling pause. Keep the note-off, not a
+    // stuck note, without substituting receipt time for native time.
+    ProcessingClock jitter_clock(48000);
+    ScheduledEventQueue jitter_queue(8);
+    TimedMidiInput jitter_midi(jitter_clock, jitter_queue, 48);
+    MidiPacketInput jitter_decoder(jitter_midi);
+    const std::array<std::uint8_t, 3> off{0x80, 60, 0};
+    jitter_clock.publish(0, 100);
+    jitter_decoder.receive({10000000, false}, note); // frame 628
+    jitter_clock.publish(11000000, 228);
+    jitter_decoder.receive({11000000, false}, off); // 276 -> 628
+    GRAFITE_CHECK(jitter_decoder.stats().timing_adjustments == 1);
+    GRAFITE_CHECK(jitter_decoder.stats().max_adjustment_frames == 352);
+    GRAFITE_CHECK(jitter_decoder.stats().native_timestamp_regressions == 0);
+    // Genuinely regressive native timestamp, distinct from anchor jitter.
+    jitter_decoder.receive({10000000, false}, note); // 228 -> 628
+    GRAFITE_CHECK(jitter_decoder.stats().native_timestamp_regressions == 1);
+    GRAFITE_CHECK(jitter_decoder.stats().timing_adjustments == 2);
+    GRAFITE_CHECK(jitter_decoder.stats().max_adjustment_frames == 400);
+    // Future native time remains intact when it maps after the floor.
+    jitter_decoder.receive({21000000, false}, off); // 756
+    jitter_queue.drain(628, 1, buffer.view());
+    GRAFITE_CHECK(buffer.size() == 3);
+    GRAFITE_CHECK(MidiEvent::byte(buffer[0], 0) == 0x90);
+    GRAFITE_CHECK(MidiEvent::byte(buffer[1], 0) == 0x80);
+    GRAFITE_CHECK(MidiEvent::byte(buffer[2], 0) == 0x90);
+    jitter_queue.drain(756, 1, buffer.view());
+    GRAFITE_CHECK(buffer.size() == 1 && MidiEvent::byte(buffer[0], 0) == 0x80);
+    GRAFITE_CHECK(jitter_decoder.stats().accepted == 4);
+    GRAFITE_CHECK(jitter_decoder.stats().out_of_order == 0);
+    GRAFITE_CHECK(jitter_queue.stats().late == 0);
+
+    // Explicit packet observation is stable even if the publisher moves
+    // between messages; same-time events keep the exact same frame.
+    ScheduledEventQueue packet_queue(4);
+    TimedMidiInput packet_midi(jitter_clock, packet_queue, 48);
+    const auto anchor = packet_midi.snapshot();
+    FrameIndex adjustment = 99;
+    GRAFITE_CHECK(packet_midi.submit_ordered(anchor, 11000000, note,
+        adjustment) == MidiSubmitResult::accepted && adjustment == 0);
+    jitter_clock.publish(12000000, 400);
+    GRAFITE_CHECK(packet_midi.submit_ordered(anchor, 11000000, off,
+        adjustment) == MidiSubmitResult::accepted && adjustment == 0);
+    packet_queue.drain(276, 1, buffer.view());
+    GRAFITE_CHECK(buffer.size() == 2 && buffer[0].frame_offset() == 0 &&
+                  buffer[1].frame_offset() == 0);
 }

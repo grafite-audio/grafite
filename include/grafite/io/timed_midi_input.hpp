@@ -17,6 +17,7 @@
 #define GRAFITE_IO_TIMED_MIDI_INPUT_HPP
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "grafite/event/midi_event.hpp"
@@ -43,6 +44,8 @@ enum class MidiSubmitResult {
 /// Strict submit() rejects decreasing mapped frames. For an explicitly
 /// ordered receipt-time stream, submit_arrival() preserves arrival order
 /// across changing clock anchors and reports any forward adjustment.
+/// Packet streams may explicitly choose the same queue-order policy with
+/// one coherent clock snapshot shared by all messages in the packet.
 class TimedMidiInput {
 public:
     TimedMidiInput(
@@ -75,10 +78,30 @@ public:
         return submit_impl(time, message, &adjustment);
     }
 
+    /// Producer-side observation, sampled once for a native packet.
+    [[nodiscard]] std::optional<ProcessingClockAnchor> snapshot() const noexcept
+    {
+        return clock_.snapshot();
+    }
+
+    /// Preserve serialized packet/message order, using the supplied native
+    /// timestamp (not receipt time) and a single observation for the packet.
+    /// A valid mapped frame below the queue watermark is moved forward;
+    /// invalid timestamps, invalid messages and full queues still fail.
+    [[nodiscard]] MidiSubmitResult submit_ordered(
+        const std::optional<ProcessingClockAnchor>& anchor, HostTime time,
+        std::span<const std::uint8_t> message, FrameIndex& adjustment
+    ) noexcept
+    {
+        adjustment = 0;
+        return submit_impl(time, message, &adjustment, &anchor);
+    }
+
 private:
     MidiSubmitResult submit_impl(
         HostTime time, std::span<const std::uint8_t> message,
-        FrameIndex* adjustment
+        FrameIndex* adjustment,
+        const std::optional<ProcessingClockAnchor>* packet_anchor = nullptr
     ) noexcept
     {
         if (message.empty() || message.size() != message_size(message[0])) {
@@ -90,7 +113,7 @@ private:
             }
         }
 
-        const auto anchor = clock_.snapshot();
+        const auto anchor = packet_anchor ? *packet_anchor : clock_.snapshot();
         if (!anchor) {
             return MidiSubmitResult::clock_unavailable;
         }

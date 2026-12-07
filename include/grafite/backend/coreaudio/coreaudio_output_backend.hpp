@@ -222,6 +222,10 @@ private:
     )
     {
         auto& self = *static_cast<CoreAudioOutputBackend*>(context);
+        // Observe callback entry in the MIDI/processing timebase. The
+        // AudioTimeStamp host time describes the native render timeline;
+        // retain it for diagnostics, not as a processing-entry anchor.
+        const auto processing_entry = monotonic_now();
         self.callback_count_.fetch_add(1, std::memory_order_relaxed);
         self.requested_frames_.fetch_add(frames, std::memory_order_relaxed);
         if (timestamp != nullptr &&
@@ -299,7 +303,7 @@ private:
         );
 
         self.renderer_.render(
-            destination_left, destination_right, frames
+            destination_left, destination_right, frames, processing_entry
         );
 
         return noErr;
