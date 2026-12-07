@@ -25,7 +25,7 @@
 
 namespace grafite {
 
-namespace detail {
+namespace audio_buffer_detail {
 // Metadata cannot establish the lifetime or actual allocation extent of
 // a caller-owned pointer. Do not perform pointer arithmetic until checked.
 inline bool valid_audio_layout(const Sample* data, ChannelCount channels,
@@ -40,7 +40,7 @@ inline bool valid_audio_layout(const Sample* data, ChannelCount channels,
     if (frames > max) return false;
     return channels == 1 || stride <= (max - frames) / (channels - 1);
 }
-} // namespace detail
+} // namespace audio_buffer_detail
 
 /// Non-owning mutable view over planar audio data.
 ///
@@ -112,8 +112,8 @@ public:
 
     [[nodiscard]] bool valid_for(FrameCount frames) const noexcept
     {
-        return detail::valid_audio_layout(data_, channels_, frames_,
-                                          channel_stride_, frames);
+        return audio_buffer_detail::valid_audio_layout(
+            data_, channels_, frames_, channel_stride_, frames);
     }
 
     /// Clear only the active prefix of each channel, leaving tails intact.
@@ -211,8 +211,8 @@ public:
 
     [[nodiscard]] bool valid_for(FrameCount frames) const noexcept
     {
-        return detail::valid_audio_layout(data_, channels_, frames_,
-                                          channel_stride_, frames);
+        return audio_buffer_detail::valid_audio_layout(
+            data_, channels_, frames_, channel_stride_, frames);
     }
 
 private:
