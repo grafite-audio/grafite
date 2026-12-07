@@ -14,6 +14,7 @@
 // =============================================================================
 
 #include "../support/check.hpp"
+#include "../support/signal_metrics.hpp"
 
 #include <array>
 #include <cmath>
@@ -92,11 +93,22 @@ void test_waveform(Waveform shape)
     const auto a = render(shape, hz, {48});
     const auto b = render(shape, hz, {1, 7, 0, 16, 24});
     GRAFITE_CHECK(a == b);
+    const auto partition_error = grafite::test::error_metrics(a, b);
+    GRAFITE_CHECK(partition_error.nonfinite_pairs == 0);
+    GRAFITE_CHECK_NEAR(partition_error.max_absolute, 0, 0);
+    const auto stats = grafite::test::signal_metrics(a);
+    GRAFITE_CHECK(stats.finite == a.size() && stats.nonfinite == 0);
     std::vector<Sample> reference;
     for (unsigned i = 0; i < 48; ++i) {
         reference.push_back(static_cast<Sample>(naive(shape, (i * 7 % 48) / 48.0)));
     }
     if (shape == Waveform::sine) {
+        const auto error = grafite::test::error_metrics(a, reference);
+        GRAFITE_CHECK(error.nonfinite_pairs == 0);
+        GRAFITE_CHECK_NEAR(error.max_absolute, 0, 1e-6);
+        GRAFITE_CHECK_NEAR(stats.rms, std::sqrt(0.5), 1e-6);
+        GRAFITE_CHECK_NEAR(stats.dc, 0, 1e-6);
+        GRAFITE_CHECK_NEAR(stats.peak, 1, 1e-6);
         for (unsigned i = 0; i < 48; ++i) {
             GRAFITE_CHECK(std::abs(a[i] - reference[i]) < 1e-6);
         }

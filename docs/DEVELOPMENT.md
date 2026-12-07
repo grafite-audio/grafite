@@ -75,6 +75,70 @@ configuration verifies that NDEBUG is defined. Run CTest in both
 Debug and Release. CI covers Linux GCC/Clang and Apple Clang in both
 configurations, with Python and Node.js regression steps.
 
+### Optional diagnostic builds (C1b)
+
+All diagnostic options default to OFF. Use separate build directories.
+GRAFITE_ENABLE_WARNINGS enables -Wall -Wextra -Wpedantic on GCC/Clang
+(or /W4 on MSVC); GRAFITE_WARNINGS_AS_ERRORS adds -Werror or /WX
+only when warnings are enabled. Existing warnings are not suppressed.
+The C1b ASan/UBSan CI reports warnings without making them fatal.
+
+GRAFITE_ENABLE_ASAN and GRAFITE_ENABLE_UBSAN may be combined.
+GRAFITE_ENABLE_TSAN and GRAFITE_ENABLE_RTSAN each require a separate
+build. Requested sanitizers must pass compile/link feature detection;
+unsupported requests are errors, never silently uninstrumented builds.
+RTSan also checks the Clang nonblocking attribute and runtime feature.
+All concrete project targets receive private diagnostic flags, not
+grafite_core's INTERFACE. For instrumented static backend archives,
+the final executable must link the matching runtime; use normal
+unsanitized builds for external consumption.
+
+Example (Linux/macOS with supported GCC or Clang):
+
+```sh
+cmake -S . -B build-asan \
+    -DCMAKE_BUILD_TYPE=Debug \
+    -DGRAFITE_ENABLE_WARNINGS=ON \
+    -DGRAFITE_ENABLE_ASAN=ON \
+    -DGRAFITE_ENABLE_UBSAN=ON
+cmake --build build-asan --parallel 4
+ctest --test-dir build-asan --output-on-failure
+```
+
+For TSan configure build-tsan with GRAFITE_ENABLE_TSAN=ON alone.
+CI exercises the portable event_ingress, timed_midi_input,
+midi_packet_input, state_publication, shared_voice_parameters and
+runtime_host tests. ASan+UBSan CI runs the normal instrumented suite
+with ALSA null devices. TSan cannot certify absence of races outside
+executed paths; report runtime startup failures rather than treating
+them as passing tests.
+
+With a compatible upstream Clang/compiler-rt configure build-rtsan
+with GRAFITE_ENABLE_RTSAN=ON alone. The tests realtime_sanitizer and
+realtime_sanitizer_negative mark the processing entry point with
+[[clang::nonblocking]] and exercise both real graph processing and a
+deliberate malloc violation. No production annotation is implied.
+See https://clang.llvm.org/docs/RealtimeSanitizer.html.
+RTSan is optional and not a mandatory default CI job.
+
+The unsanitized UNIX processing_allocations test replaces global C++
+allocation/deallocation operators in its own executable. It checks
+interception first, then prepared single-graph and routed fan-in
+processing with variable block lengths. It counts only calls on the
+measured thread, not direct malloc/free, custom allocators or other
+threads. Setup, destruction and test diagnostics are outside the
+measured region. Do not equate this with a hard real-time guarantee.
+
+tests/support/signal_metrics.hpp provides offline finite-sample
+peak, RMS, DC, maximum absolute error and RMS error. Check nonfinite
+counts explicitly: finite statistics exclude invalid samples.
+Empty/all-invalid input has zero finite count and zero statistics;
+length mismatch in comparisons is rejected. Existing oscillator
+checks retain their original tolerances; the helpers add objective
+regressions without introducing FFT or third-party dependencies.
+Future fuzz harnesses can reuse deterministic fixtures and metrics;
+no fuzz campaign is claimed by C1b.
+
 Maintain deterministic offline numerical and event regressions; use
 tolerance-based cross-platform DSP checks and exact comparisons only
 where justified. Reproduce external findings with focused tests before

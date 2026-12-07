@@ -71,3 +71,64 @@ jobs:
 
       - name: Run frontend controller tests
         run: node tests/runtime/grafited_web.cjs
+
+  sanitizer-address-undefined:
+    name: Linux / Clang / ASan + UBSan
+    runs-on: ubuntu-latest
+    env:
+      CXX: clang++
+      ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install ALSA development headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Configure sanitizer and warnings
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DGRAFITE_BUILD_TESTS=ON
+          -DGRAFITE_BUILD_EXAMPLES=ON
+          -DGRAFITE_BUILD_DAEMON=ON
+          -DGRAFITE_BUILD_ALSA=ON
+          -DGRAFITE_ENABLE_WARNINGS=ON
+          -DGRAFITE_ENABLE_ASAN=ON
+          -DGRAFITE_ENABLE_UBSAN=ON
+      - name: Build instrumented targets
+        run: cmake --build build --parallel 2
+      - name: Run instrumented software tests
+        run: ctest --test-dir build --output-on-failure --timeout 120
+
+  sanitizer-thread:
+    name: Linux / GCC / TSan
+    runs-on: ubuntu-latest
+    env:
+      CXX: g++
+      TSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure TSan (portable concurrency tests)
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DGRAFITE_BUILD_TESTS=ON
+          -DGRAFITE_BUILD_EXAMPLES=ON
+          -DGRAFITE_BUILD_DAEMON=OFF
+          -DGRAFITE_BUILD_ALSA=OFF
+          -DGRAFITE_ENABLE_TSAN=ON
+      - name: Build concurrency regression targets
+        run: >-
+          cmake --build build --parallel 2 --target
+          test_event_ingress test_timed_midi_input test_midi_packet_input
+          test_state_publication test_shared_voice_parameters
+          test_runtime_host
+      - name: Run concurrency regression tests
+        run: >-
+          ctest --test-dir build --output-on-failure --timeout 120
+          -R '^(event_ingress|timed_midi_input|midi_packet_input|state_publication|shared_voice_parameters|runtime_host)$'

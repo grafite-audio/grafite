@@ -4,49 +4,45 @@ Updated: 2026-12-07.
 
 ## Current checkpoint — start here
 
-### 5.10.C1a implementation candidate — local validation pending
-
-All 60 pre-existing C++ test sources have been migrated to the shared
-always-active checks in tests/support/check.hpp (1,406 legacy assert
-calls replaced; existing local check/require helpers unified).
-Intentional library assertions and existing numerical criteria are
-unchanged. Two additional CTest entries validate the check facility,
-including real process failures and NDEBUG in Release.
-Expected CTest counts with Python, Node.js, examples and daemon:
-65 macOS / 71 ALSA Linux. CI now covers Debug and Release for Linux
-GCC, Linux Clang and Apple Clang. Python development and frontend
-tests are also explicit CI steps. No compilation or local acceptance
-is claimed by this record. C1b remains next only after local and CI
-validation; the historical checkpoint below remains the last
-validated baseline.
-
-
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest software checkpoint | 64c798610955e367ff2325d2d936fb7dd060101c |
-| Documentation baseline before review assessment | 360b7ddac1d01375f5031fceffa535e5545dfc86 |
+| Latest validated software checkpoint | 574888c4a1cfea15e2d7fdb8a0f885f9b7540873 |
+| Latest validated CI | 47879748176, success |
 | main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
-| Latest verified CI before this docs update | 47868030267, success |
 | 5.10.5a–f | Complete at recorded software/functional scope |
-| Next | 5.10.C1 — Test and validation infrastructure |
+| 5.10.C1a | Local software and six-configuration CI passed |
+| 5.10.C1b | Implementation candidate; local and CI validation pending |
+| Next after C1b acceptance | 5.10.C2 — MIDI and processing clock correctness |
+
+C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
+assert calls), unified local checks and added two CTest entries.
+The maintainer confirmed all local tests passed; the six-configuration
+CI run completed successfully. Full local transcript was not supplied.
+The library's Release semantics and numerical thresholds were preserved.
+
+C1b introduces optional private diagnostic flags, compile/link feature
+detection, separate Linux ASan+UBSan and TSan CI jobs, offline signal
+and error metrics, a deterministic C++ allocation/deallocation probe
+for prepared Engine and routed ExecutionDomain processing, and optional
+RTSan positive/negative probes. The replacement allocation probe runs
+only in unsanitized UNIX builds; RTSan needs a compatible Clang/runtime.
+No new DSP semantics or public API. Fuzz targets and broader numerical
+and allocation coverage are future work. Expected normal CTest counts:
+67 macOS / 73 ALSA Linux, with Python, Node.js, examples and daemon.
+ASan/UBSan and TSan are not real-time deadline or hardware validation.
+C1b has not yet been compiled or validated by the maintainer.
 
 The developer confirmed local software tests for 5.10.5b–e and
-successful browser audio with CoreAudio after 5.10.5f. CI for the last
-software increment and subsequent documentation checkpoints passed.
-The full local 5.10.5f regression transcript was not separately
-supplied. CTest baseline with Node.js: expected 63 macOS / 69 ALSA
-Linux. Legacy assert-based Release tests have incomplete coverage;
-C1 addresses this before interpreting Release results as acceptance.
+successful browser audio with CoreAudio after 5.10.5f. The full local
+5.10.5f regression transcript was not separately supplied. Historical
+pre-C1 Release assert-based results had incomplete coverage.
 
-The independent review was assessed and the developer agreed to
-technical consolidation C1–C5 before 5.10.6, and an explicit later
-multicore DSP milestone. See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture section 6.15. No review fix has
-been implemented yet. Only the assessment is retained in the repo;
-original review documents and experimental probes are not committed.
-Read the actual remote HEAD before implementing C1.
+See [assessment](reviews/2026-12-07-ASSESSMENT.md),
+[roadmap](ROADMAP.md) and architecture section 6.15. C2–C5 review fixes
+remain open; the original review documents and experimental probes
+are not committed. Multicore DSP is an explicit later milestone.
 
 Current native limitations remain: physical MIDI regression for the
 latest hosting increment, final Linux MIDI/daemon acceptance, direct

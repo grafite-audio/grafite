@@ -1,0 +1,94 @@
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#pragma once
+
+#include <array>
+#include <utility>
+#include <vector>
+
+#include "check.hpp"
+#include "grafite/core/engine.hpp"
+#include "grafite/core/graph.hpp"
+#include "grafite/dsp/gain.hpp"
+#include "grafite/event/parameter_event.hpp"
+
+namespace grafite::test {
+
+struct GainFixture {
+    Graph graph;
+    GraphAudioInputId input = graph.add_audio_input("In", 1);
+    GraphAudioOutputId output = graph.add_audio_output("Out", 1);
+    GraphEventInputId control = graph.add_event_input("Gain");
+
+    explicit GainFixture(double gain)
+    {
+        auto& node = graph.add_node<dsp::GainNode>(1, gain);
+        graph.connect(input, node, AudioInputIndex{0});
+        graph.connect(node, AudioOutputIndex{0}, output);
+        graph.connect(control, node, EventInputIndex{0});
+    }
+};
+
+inline constexpr ProcessSpec probe_spec{48000, 64, 16};
+
+// run() wraps only the measured call; construction and test diagnostics
+// remain outside it. Each block executes real graph work.
+template<class Run>
+void exercise_processing(Run&& run)
+{
+    GainFixture fixture(0.5);
+    Engine engine(std::move(fixture.graph).compile(probe_spec));
+    auto input = engine.audio_input_buffer(fixture.input);
+    auto output = engine.audio_output_buffer(fixture.output);
+
+    for (FrameCount frames : {64, 1, 17, 0, 32, 63}) {
+        engine.clear_event_inputs();
+        auto events = engine.event_input_buffer(fixture.control);
+        if (frames) {
+            GRAFITE_CHECK(events.push(event::ParameterEvent::make(
+                frames / 2, dsp::GainNode::gain_id, 0.25)));
+        }
+        run([&] {
+            engine.clear_audio_inputs(frames);
+            for (FrameCount i = 0; i < frames; ++i) input(0, i) = 1;
+            engine.process(frames);
+        });
+        if (frames) {
+            GRAFITE_CHECK(output(0, frames - 1) == 0.25F);
+        }
+    }
+    GRAFITE_CHECK(engine.frame_position() == 177);
+
+    // Independent source graphs fan in to one destination, exercising
+    // the same-block routing plan and deterministic reduction.
+    GainFixture a(0.5), b(0.25), c(2);
+    std::vector<CompiledGraph> additional;
+    additional.push_back(std::move(b.graph).compile(probe_spec));
+    additional.push_back(std::move(c.graph).compile(probe_spec));
+    const std::array connections{
+        DomainAudioConnection{{{1}, a.output}, {{3}, c.input}},
+        DomainAudioConnection{{{2}, b.output}, {{3}, c.input}}
+    };
+    ExecutionDomain domain(std::move(a.graph).compile(probe_spec),
+                           std::move(additional), connections);
+    auto in_a = domain.audio_input_buffer(a.input);
+    auto in_b = domain.qualified_audio_input_buffer({{2}, b.input});
+    auto out_c = domain.qualified_audio_output_buffer({{3}, c.output});
+    for (FrameCount frames : {64, 17, 1, 32}) {
+        run([&] {
+            domain.clear_audio_inputs(frames);
+            for (FrameCount i = 0; i < frames; ++i) {
+                in_a(0, i) = 1;
+                in_b(0, i) = 2;
+            }
+            domain.process(frames);
+        });
+        for (FrameCount i = 0; i < frames; ++i) {
+            GRAFITE_CHECK(out_c(0, i) == 2);
+        }
+    }
+    GRAFITE_CHECK(domain.frame_position() == 114);
+}
+
+} // namespace grafite::test

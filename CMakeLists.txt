@@ -7,6 +7,8 @@ project(
     LANGUAGES CXX
 )
 
+include(cmake/Diagnostics.cmake)
+
 # -----------------------------------------------------------------------------
 # Core library
 # -----------------------------------------------------------------------------
@@ -35,6 +37,32 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
 
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
+
+    add_executable(test_signal_metrics tests/support/test_signal_metrics.cpp)
+    target_link_libraries(test_signal_metrics PRIVATE grafite_core)
+    add_test(NAME signal_metrics COMMAND test_signal_metrics)
+
+    # The replacement allocator is deliberately isolated from sanitizer
+    # runtimes and from all production targets.
+    if(UNIX AND NOT _grafite_sanitizer_flags)
+        add_executable(test_processing_allocations
+            tests/support/test_processing_allocations.cpp)
+        target_link_libraries(test_processing_allocations PRIVATE grafite_core)
+        add_test(NAME processing_allocations COMMAND test_processing_allocations)
+    endif()
+
+    if(GRAFITE_ENABLE_RTSAN)
+        add_executable(test_realtime_sanitizer
+            tests/support/test_realtime_sanitizer.cpp)
+        target_link_libraries(test_realtime_sanitizer PRIVATE grafite_core)
+        add_test(NAME realtime_sanitizer COMMAND test_realtime_sanitizer)
+        set_tests_properties(realtime_sanitizer PROPERTIES
+            ENVIRONMENT "RTSAN_OPTIONS=halt_on_error=1")
+        add_test(NAME realtime_sanitizer_negative COMMAND ${CMAKE_COMMAND}
+            "-DTEST_EXECUTABLE=$<TARGET_FILE:test_realtime_sanitizer>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/realtime_negative.cmake")
+        set_tests_properties(realtime_sanitizer_negative PROPERTIES TIMEOUT 25)
+    endif()
 
     add_executable(test_check_support tests/support/test_check.cpp)
     target_compile_features(test_check_support PRIVATE cxx_std_20)
@@ -929,4 +957,9 @@ if(GRAFITE_BUILD_DAEMON)
             grafited_null_smoke
             grafited_reject_conflicting_producers PROPERTIES TIMEOUT 20)
     endif()
+endif()
+
+# Apply internal diagnostics to concrete targets, not the public interface.
+if(_grafite_warning_flags OR _grafite_sanitizer_flags)
+    grafite_apply_diagnostics()
 endif()
