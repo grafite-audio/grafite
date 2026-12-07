@@ -1784,7 +1784,9 @@ runtime_definition CTest uses Release-active checks for heterogeneous
 graphs, fan-in/fan-out, sample-accurate events, independent runtimes,
 reset and invalid configurations. Expected counts with Node.js:
 63 macOS / 69 ALSA Linux. Developer confirmed all local tests passed
-on 2026-12-07; CI 47841342064 was queued at the last inspection.
+on 2026-12-07. CI 47841342064 completed with Linux GCC and Clang
+successful; macOS job cancelled (no result, cause not established).
+Local macOS testing passed; full CI matrix not confirmed for 5.10.5e.
 No hardware required for the new regression.
 
 ### 5.10.5f — Generic application hosting integration (2026-12-07)
