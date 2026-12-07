@@ -181,9 +181,10 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            native node factories and graph ownership transfer
            (software validated, 2026-12-07).
         d. Declarative graph construction, named bindings and typed links
-           (implemented, software validation pending).
-        e. Fixed multigraph/routing configuration. No live graph
-           replacement yet.
+           (software validated, 2026-12-07).
+        e. Fixed multigraph/routing and runtime bus/queue configuration
+           (generic C++ builders implemented, software validation pending).
+           Application integration follows; no live graph replacement.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.

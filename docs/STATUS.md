@@ -1770,9 +1770,23 @@ exposure and reusable definitions. Existing Graph/CompiledGraph handle
 validation and execution; no changes to daemon or runtime. New
 graph_definition test covers actual DSP output, sample-accurate events,
 event relay routing, independent builds and invalid definitions.
-Expected counts with Node.js: 62 macOS / 68 ALSA Linux. Local tests
-and CI pending. Next: fixed multigraph/routing configuration using the
-existing runtime contract. No native hardware required for 5.10.5d.
+Expected counts with Node.js: 62 macOS / 68 ALSA Linux. Developer
+confirmed all tests passed on 2026-12-07; CI 47786017715 (70b5f93)
+succeeded. Software accepted.
+
+### 5.10.5e — Configurable multigraph hosting (2026-12-07)
+
+Implemented DomainDefinition/DomainBuilder with named graphs and
+qualified audio routes, and RuntimeDefinition/RuntimeBuilder with
+ordered backend buses and named event ingress queues. Existing domain
+compiler, runtime host, sessions and DSP remain unchanged. The new
+runtime_definition CTest uses Release-active checks for heterogeneous
+graphs, fan-in/fan-out, sample-accurate events, independent runtimes,
+reset and invalid configurations. Expected counts with Node.js:
+63 macOS / 69 ALSA Linux. Local tests and CI pending. No hardware
+required for the new regression. grafited still hosts its existing fixed
+instrument configuration; application integration and session/file
+configuration remain next steps, not completed features.
 
 ## Known technical debt (not immediate blockers)
 

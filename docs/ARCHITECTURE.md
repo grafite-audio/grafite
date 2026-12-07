@@ -1931,6 +1931,43 @@ session configuration yet. The builder is setup-only and independent
 of native audio/MIDI, grafited and HTTP. Existing programmatic graph
 construction is unchanged.
 
+### 6.13 Declarative domain and runtime construction (5.10.5e)
+
+DomainDefinition declares named graph instances and qualified audio
+routes between their named boundary ports. DomainBuilder compiles each
+GraphDefinition using a common ProcessSpec and constructs the existing
+ExecutionDomain. The first declared graph is the primary graph;
+DomainGraphId follows declaration order, not execution order.
+DomainBindings resolves names to qualified addresses during setup;
+its graph-local bindings are valid for that build only. Existing domain
+validation and execution-plan compilation implement channel checks,
+same-block routing, deterministic fan-in/fan-out and cycle rejection.
+No implicit mixing normalization, conversion or intergraph event
+routing is added. A domain must contain at least one graph.
+
+RuntimeDefinition adds ordered backend input/output bus bindings and
+named SPSC ingress queues with capacities. RuntimeBuilder constructs a
+stationary RuntimeHost, returning its ownership, domain bindings and
+borrowed queue pointers. DomainAudioProcessor and EventIngress retain
+responsibility for rejecting duplicate or routed backend input bindings
+and duplicate queue destinations. Duplicate output bindings are allowed.
+The host owns the queues; names are control-side aliases, not transport
+identities. Queue capacity and compiled per-port event capacity remain
+distinct. Empty bus and queue lists are supported.
+
+The driver and RuntimeSession are selected and managed by the caller.
+All builders are setup-only and require the registry to outlive them.
+No new execution path or native backend dependency. Each build creates
+independent state. The offline regression uses a heterogeneous domain,
+same-block fan-in/fan-out, sample-accurate independent event queues,
+ordered external buses, reset and invalid definitions.
+
+This is the generic C++ hosting layer. grafited still uses its existing
+specialized instrument construction and fixed startup options; exposing
+arbitrary recipes through the daemon requires an application-level
+integration and resource identity/control contract. No file format,
+runtime graph replacement, intergraph event routing or plugin ABI.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

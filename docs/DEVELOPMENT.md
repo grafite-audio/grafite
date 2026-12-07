@@ -69,6 +69,14 @@ numerical audio output, sample-accurate parameter events, event links,
 independent graph instances and rejection of invalid definitions.
 No hardware, external parser or configuration file is required.
 
+## Declarative domain/runtime regression
+
+Run `ctest --test-dir build -R '^runtime_definition$' --output-on-failure`
+in Debug and Release. The test exercises the generic builders with a
+deterministic offline driver through RuntimeSession, including qualified
+routing, independent queues, ordered buses, reset and invalid recipes.
+No audio device, MIDI controller or daemon is needed.
+
 ## Local build and verification
 
 ```sh
