@@ -79,6 +79,7 @@ def exercise(binary, demo=False, requested_port=0, count=1):
             # Public assets contain no credential or instrument data. They
             # are embedded and served from this exact origin.
             for path, mime, marker in [
+                    ("/", "text/html", b'id="instrument-select"'),
                     ("/", "text/html", b'id="keyboard"'),
                     ("/synth.css", "text/css", b".voice-grid"),
                     ("/synth.js", "text/javascript", b"Authorization")]:

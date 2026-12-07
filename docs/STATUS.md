@@ -1736,6 +1736,18 @@ transport or external dependencies without a demonstrated need.
 Static mixer normalization and 1..4 instance limit are provisional.
 Persistence/session/transport work follows in 5.10.6.
 
+### 5.10.5b — Multi-instrument frontend (2026-12-07)
+
+Implemented resource selection, qualified commands, switch drain and
+explicit recovery on the original resource. No DSP or HTTP API changes.
+Node.js controller regression registered in CTest when available; the
+existing HTTP integration checks the selector asset. Expected count
+with Node.js: 60 macOS / 66 ALSA Linux (otherwise unchanged).
+Validation pending: Debug/Release, Python, JS, null-backend browser
+check, CI. Native audio and physical MIDI verification deferred while
+the developer is travelling. Do not mark hardware acceptance complete.
+After software validation, review reusable module/factory registration.
+
 ## Known technical debt (not immediate blockers)
 
 - Test assertions can be disabled in Release builds; CI currently uses

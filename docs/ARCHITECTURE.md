@@ -1836,6 +1836,31 @@ panic, same-port restart and exclusive bind. No claim of arbitrary
 graph/module registration, runtime graph mutation, multi-device clock
 management, dynamic routing or preset persistence yet.
 
+### 6.10 Multi-instrument browser control (5.10.5b)
+
+The selector uses the fixed startup registry and per-resource capability
+metadata. All queued notes, parameter commands and panic carry the
+destination ID. The browser has one outstanding HTTP request, including
+selection reads. A switch freezes new input, appends releases for the
+distinct locally held notes (bounded by the keyboard's 37 notes), drains
+the old note and parameter commands, then reads the new schema and state
+before updating the selected resource. HTTP 202 is queue acceptance, not
+a DSP completion barrier. Release tails may continue after switching.
+
+A failed write cancels the transition, clears pending local input and
+marks the original resource uncertain. Explicit scoped panic or reconnect
+to the same resource is required for recovery; selection cannot bypass
+uncertainty. A failed selection read retains the previous instrument.
+No implicit panic on switching; the preexisting input backlog panic is
+still scoped to the current instrument. No per-client note ownership or
+session identity is added; simultaneous clients playing the same note
+and service restarts remain limitations. The UI shows physical MIDI,
+virtual MIDI or demo ownership using resource metadata.
+
+The optional Node.js test exercises the actual controller with a minimal
+DOM and simulated requests; HTTP integration and DSP self-tests remain
+separate. No changes to the runtime, API version or native backends.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

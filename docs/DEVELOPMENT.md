@@ -41,6 +41,17 @@ For a local patch fallback, use unique contextual anchors or a unified diff
 against an explicitly verified base commit. Do not rely on line numbers
 alone. A custom runner is not required for the current GitHub workflow.
 
+## Multi-instrument frontend regression
+
+Run `node tests/runtime/grafited_web.cjs` (Node.js is optional and
+development-only). CTest registers it when node/nodejs is found.
+Use `grafited --backend=null --instruments=4 --listen=8765 --state`
+with GRAFITED_TOKEN set. In the browser, switch while holding a note
+and after changing a parameter. Check distinct parameter targets,
+voice release on the old resource, scoped panic and the single-
+instrument configuration. The null backend does not validate sound,
+physical MIDI, device deadlines or latency. Record these separately.
+
 ## Local build and verification
 
 ```sh

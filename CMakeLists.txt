@@ -887,6 +887,14 @@ if(GRAFITE_BUILD_DAEMON)
                 set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
             endif()
         endif()
+        # Optional development-only JS test runner; no runtime dependency.
+        find_program(GRAFITE_NODE_EXECUTABLE NAMES node nodejs)
+        if(GRAFITE_NODE_EXECUTABLE)
+            add_test(NAME grafited_web_controller
+                COMMAND ${GRAFITE_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_web.cjs)
+            set_tests_properties(grafited_web_controller PROPERTIES TIMEOUT 20)
+        endif()
         add_test(NAME grafited_self_test COMMAND grafited --self-test)
         add_test(NAME grafited_multigraph_self_test COMMAND grafited
             --self-test-multigraph)

@@ -26,15 +26,17 @@ main { padding-top: 0; display: grid; gap: 16px; }
 .connect-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 label { font-size: 12px; color: var(--muted); }
-input[type=password], input[type=number] {
+input[type=password], input[type=number], select {
   background: #141819; color: var(--text); border: 1px solid var(--border);
   border-radius: 4px; padding: 7px; font: inherit; min-width: 0;
 }
 input[type=password] { width: min(250px, 55vw); }
 button { font: inherit; font-size: 13px; border: 1px solid #587b76; border-radius: 4px;
   background: #2a4843; color: var(--text); padding: 8px 12px; cursor: pointer; }
-button:disabled, input:disabled { opacity: .48; cursor: not-allowed; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled, input:disabled, select:disabled { opacity: .48; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.instrument-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.instrument-panel select { min-width: min(250px, 100%); }
 #message { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 #message.error { color: #ffb79b; }
 .overview { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 8px; }

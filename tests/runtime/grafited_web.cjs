@@ -1,0 +1,179 @@
+/* Test the actual browser controller without browser/runtime dependencies. */
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(path.join(__dirname,
+  "../../apps/grafited/web/synth.js"), "utf8");
+
+function harness(resources) {
+  class Element {
+    constructor() {
+      this.children = [];
+      this.handlers = new Map();
+      this.classList = { toggle() {}, add() {}, remove() {} };
+      this.value = "";
+      this.disabled = false;
+    }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    addEventListener(name, fn) { this.handlers.set(name, fn); }
+    setAttribute() {}
+    fire(name, event = {}) {
+      return this.handlers.get(name)({ target: this, preventDefault() {}, ...event });
+    }
+  }
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  element("velocity").value = "100";
+  element("token").value = "a".repeat(32);
+  const calls = [];
+  const jobs = [];
+  const state = id => ({ frame_end: 48000, voices: [], active_tails: 0,
+    master_effective: 0.1, sustain: false, wheel: 0, bend: 0, mapped_cc: 0,
+    sequence: id, parameters: [{ id: 10, target: id * 1000 }] });
+  const schema = { parameters: [{ id: 10, key: "filter_cutoff",
+    label: "Cutoff", minimum: 20, maximum: 10000, default: 1000 }] };
+  let fail = null;
+  let hold = null;
+  const transport = async (url, method = "GET") => {
+    calls.push([method, url]);
+    if (hold && hold.url === url) {
+      const gate = hold;
+      hold = null;
+      await gate.promise;
+    }
+    if (fail === url) {
+      fail = null;
+      throw new Error("simulated failure");
+    }
+    if (url === "/v1/status") return { api_version: 1, running: true,
+      rate: 48000, backend: "null", virtual_midi: resources[0].virtual_midi,
+      parameter_control: true };
+    if (url === "/v1/instruments") return { instruments: resources };
+    const match = url.match(/^\/v1\/instruments\/(\d+)\/(.+)$/);
+    assert.ok(match, url);
+    if (method === "POST") return {};
+    if (match[2] === "parameters") return JSON.parse(JSON.stringify(schema));
+    if (match[2] === "state") return state(Number(match[1]));
+    throw new Error(url);
+  };
+  const ctx = vm.createContext({ document: { getElementById: element,
+    createElement: () => new Element(), addEventListener() {} },
+    window: { addEventListener() {} }, performance: { now: () => 1000 },
+    setTimeout: fn => jobs.push(fn), setInterval() {}, transport });
+  vm.runInContext(source, ctx);
+  vm.runInContext("request = transport", ctx);
+  const run = script => vm.runInContext(script, ctx);
+  async function drain() {
+    for (let count = 0; count < 1000; count++) {
+      if (jobs.length) await jobs.shift()();
+      else if (!run("busy")) return;
+      else await Promise.resolve();
+    }
+    throw new Error("controller did not drain");
+  }
+  return { element, calls, run, drain,
+    connect: async () => { element("token").value = "a".repeat(32);
+      await element("connect").fire("submit"); },
+    select: id => { element("instrument-select").value = String(id);
+      element("instrument-select").fire("change"); },
+    fail: url => { fail = url; },
+    hold: url => { let release; const promise = new Promise(resolve => {
+      release = resolve; }); hold = { url, promise }; return release; } };
+}
+
+const resource = (id, virtual_midi = true) => ({ id, name: "Synth " + id,
+  kind: "subtractive_synth", voices: 8, channel: 1,
+  virtual_midi, parameter_control: true });
+const base = id => "/v1/instruments/" + id;
+
+async function main() {
+  const h = harness([resource(1), resource(2)]);
+  await h.connect();
+  assert.equal(h.run("instrument.id"), 1);
+  assert.equal(h.element("instrument-select").disabled, false);
+  assert.equal(h.run("controls.get(10).target"), 1000);
+
+  // Hold a POST in flight, then queue a parameter and switch.
+  const resume = h.hold(base(1) + "/notes/60?velocity=100");
+  h.run('press("a", 60); press("b", 60)');
+  h.run('controls.get(10).slider.value = "500"; controls.get(10).slider.fire("input")');
+  h.select(2);
+  assert.equal(h.run("instrument.id"), 1);
+  assert.equal(h.element("instrument-select").disabled, true);
+  h.run('press("blocked", 62)');
+  resume();
+  await h.drain();
+  assert.equal(h.run("instrument.id"), 2);
+  assert.equal(h.run("controls.get(10).target"), 2000);
+  assert.deepEqual(h.calls.filter(c => c[0] === "POST").map(c => c[1]), [
+    base(1) + "/notes/60?velocity=100",
+    base(1) + "/notes/60?velocity=0",
+    h.calls.find(c => c[1].startsWith(base(1) + "/parameters/10?"))[1]
+  ]);
+  assert.equal(h.run("held.size"), 0);
+  h.run('controls.get(10).slider.value = "400"; controls.get(10).slider.fire("input")');
+  await h.drain();
+  assert.ok(h.calls.some(c => c[1].startsWith(base(2) + "/parameters/10?")));
+  h.run('requestPanic()');
+  await h.drain();
+  assert.equal(h.calls.filter(c => c[1].endsWith("/panic")).at(-1)[1],
+    base(2) + "/panic");
+
+  // A read failure must leave the previous selection and schema intact.
+  h.fail(base(1) + "/state");
+  h.select(1);
+  await h.drain();
+  assert.equal(h.run("instrument.id"), 2);
+  assert.equal(h.run("uncertain"), false);
+
+  // Failed release prevents a switch; reconnect retains the old identity.
+  h.run('press("x", 65)');
+  await h.drain();
+  h.fail(base(2) + "/notes/65?velocity=0");
+  h.select(1);
+  await h.drain();
+  assert.equal(h.run("instrument.id"), 2);
+  assert.equal(h.run("uncertain"), true);
+  assert.equal(h.element("instrument-select").disabled, true);
+  await h.connect();
+  assert.equal(h.run("instrument.id"), 2);
+  assert.equal(h.run("uncertain"), true);
+  h.run("requestPanic()");
+  await h.drain();
+  assert.equal(h.run("uncertain"), false);
+  h.select(1);
+  await h.drain();
+  assert.equal(h.run("instrument.id"), 1);
+
+  const mixed = harness([resource(1, false), resource(2)]);
+  await mixed.connect();
+  assert.equal(mixed.element("velocity").disabled, true);
+  assert.match(mixed.element("midi-mode").textContent, /Physical MIDI/);
+  mixed.select(2);
+  await mixed.drain();
+  assert.equal(mixed.element("velocity").disabled, false);
+  mixed.select(1);
+  await mixed.drain();
+  assert.equal(mixed.element("panic").disabled, true);
+
+  const single = harness([resource(1)]);
+  await single.connect();
+  assert.equal(single.element("instrument-select").disabled, true);
+  assert.equal(single.element("velocity").disabled, false);
+  single.run('press("single", 60); release("single")');
+  await single.drain();
+  assert.deepEqual(single.calls.filter(c => c[0] === "POST").map(c => c[1]), [
+    base(1) + "/notes/60?velocity=100", base(1) + "/notes/60?velocity=0"
+  ]);
+  console.log("grafited web controller PASS (selection, drain, recovery, capabilities)");
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
