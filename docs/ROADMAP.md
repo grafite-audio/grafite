@@ -179,9 +179,11 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            native listening/MIDI deferred).
         c. Setup-time module registry, typed constructor configuration,
            native node factories and graph ownership transfer
+           (software validated, 2026-12-07).
+        d. Declarative graph construction, named bindings and typed links
            (implemented, software validation pending).
-        d. Declarative graph construction; then fixed multigraph/routing
-           configuration. No live graph replacement yet.
+        e. Fixed multigraph/routing configuration. No live graph
+           replacement yet.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.

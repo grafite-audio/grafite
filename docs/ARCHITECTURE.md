@@ -1898,6 +1898,39 @@ Declarative graph construction will build on this contract in the next
 increment; graph interfaces, external connections and structural
 validation remain the responsibility of Graph and its compiler.
 
+### 6.12 Declarative graph construction (5.10.5d)
+
+GraphDefinition is a reusable in-memory C++ recipe with named module
+instances, typed constructor options, named external audio/event ports,
+and six typed connection categories (internal, boundary input and
+boundary output for audio and events). Node endpoint indices are local
+to the port kind/direction; boundary names share Graph's per-kind and
+per-direction scope. Instance names are unique within the definition;
+they are not runtime NodeIds or persistent session IDs.
+
+GraphBuilder borrows a ModuleRegistry and creates fresh nodes for each
+build. BuiltGraph contains the ordinary Graph and separate GraphBindings
+maps from names to local IDs. compile() consumes the new Graph and
+returns CompiledGraph with the same bindings. IDs remain usable for
+that build only; topological execution order is independent of declared
+node order. No runtime name lookup is required. Existing Graph methods
+validate channel counts, port indices, input ownership and output
+connections; the compiler detects cycles. build() alone does not
+validate acyclicity. Failure returns no partial graph; custom factory
+side effects are not rolled back.
+
+ParameterExposureDefinition explicitly copies a configured descriptor
+from a directly connected event input. The first implementation requires
+exactly one destination for an exposed graph event input and retains the
+original parameter ID. Event fan-out without exposure is supported;
+translated IDs or shared parameter fan-out remain explicit Graph
+operations until a clear mapping contract is established.
+
+No JSON parser, file format, new runtime path, graph mutation, or
+session configuration yet. The builder is setup-only and independent
+of native audio/MIDI, grafited and HTTP. Existing programmatic graph
+construction is unchanged.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

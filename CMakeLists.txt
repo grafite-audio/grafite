@@ -40,6 +40,10 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_module_registry PRIVATE grafite_core)
     add_test(NAME module_registry COMMAND test_module_registry)
 
+    add_executable(test_graph_definition tests/core/test_graph_definition.cpp)
+    target_link_libraries(test_graph_definition PRIVATE grafite_core)
+    add_test(NAME graph_definition COMMAND test_graph_definition)
+
     add_executable(test_native_synth_options tests/io/test_native_synth_options.cpp)
     target_include_directories(test_native_synth_options PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/examples)

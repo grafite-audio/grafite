@@ -1758,8 +1758,21 @@ algorithms, native synth graphs, daemon and audio runtime unchanged.
 New module_registry CTest uses Release-active checks, validates
 registration/configuration/metadata and processes a factory-created
 node in a compiled graph. Expected counts with Node.js: 61 macOS /
-67 ALSA Linux. Local tests and CI pending. Next: declarative graph
-construction after validation; no hardware required for this increment.
+67 ALSA Linux. Developer confirmed compilation, tests and verification
+on 2026-12-07. CI 47784956009 (71ae4f7) succeeded. Software accepted;
+no hardware test required for the setup-only change.
+
+### 5.10.5d — Declarative graph construction (2026-12-07)
+
+Implemented GraphDefinition, GraphBuilder and GraphBindings. Typed
+audio/event internal and boundary connections, configured parameter
+exposure and reusable definitions. Existing Graph/CompiledGraph handle
+validation and execution; no changes to daemon or runtime. New
+graph_definition test covers actual DSP output, sample-accurate events,
+event relay routing, independent builds and invalid definitions.
+Expected counts with Node.js: 62 macOS / 68 ALSA Linux. Local tests
+and CI pending. Next: fixed multigraph/routing configuration using the
+existing runtime contract. No native hardware required for 5.10.5d.
 
 ## Known technical debt (not immediate blockers)
 

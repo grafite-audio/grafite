@@ -61,6 +61,14 @@ The test covers native and custom factories, typed defaults, invalid
 configuration, instance metadata and factory-created graph execution.
 No physical audio or MIDI device is required.
 
+## Declarative graph regression
+
+Run `ctest --test-dir build -R '^graph_definition$' --output-on-failure`
+in Debug and Release. The test uses in-memory recipes and verifies
+numerical audio output, sample-accurate parameter events, event links,
+independent graph instances and rejection of invalid definitions.
+No hardware, external parser or configuration file is required.
+
 ## Local build and verification
 
 ```sh
