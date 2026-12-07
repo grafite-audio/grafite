@@ -8,16 +8,16 @@ Updated: 2026-12-07.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | c262ddab910dda7aece8734144e64b6386316b55 |
-| Latest validated CI | 47906863537, success (C3 corrected) |
-| main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
+| Latest locally validated software checkpoint | d7325b40477499d6eadb0de5246b434774d5aa3c |
+| Latest complete successful software CI | 47908842628, C4 |
+| main synchronization | Authorized 2026-12-07; pending successful C5 CI; verify actual branch HEAD |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
 | 5.10.C1b | Local macOS and eight-configuration CI passed |
 | 5.10.C2 | Local tests, physical MIDI and CI passed |
 | 5.10.C3 | Corrected local tests and CI passed |
-| 5.10.C4 | Local tests and daemon checks passed; CI pending at verification |
-| 5.10.C5 | Implementation candidate; local and CI validation pending |
+| 5.10.C4 | Local checks and all eight CI jobs passed |
+| 5.10.C5 | Local checks and static audit passed; seven CI jobs passed; macOS Release rerun pending |
 | Next after C5 acceptance | 5.10.6 — Session configuration and persistence |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
@@ -86,8 +86,9 @@ incomplete requests; drain prepared responses within existing deadlines.
 HTTP API v1 and browser assets remain unchanged. Extended Python test
 covers slow-peer isolation, fragmented requests, request limit and
 shutdown with partial peers. The maintainer confirmed the requested local
-tests and checks passed; full transcript not supplied. CI 47908842628 was
-queued at initial C5 verification. No new CTest entry; counts unchanged.
+tests and checks passed; full transcript not supplied. CI 47908842628
+completed successfully in all eight configurations. No new CTest entry;
+counts unchanged.
 
 C5 renames development tools from develop/ to tools/, removes the write
 probe and comment-only source/header placeholders and redundant empty
@@ -103,8 +104,20 @@ processing and dependency propagation. 44 simple CTest declarations use
 a shared helper without renaming targets. Expected normal counts:
 72 macOS / 78 ALSA Linux with optional dependencies available.
 The Python runner has a fourth unit test for its new default output path.
-C5 has not yet been compiled or accepted by the maintainer. Historical
-checkpoint text is archived verbatim; active documentation is updated.
+The maintainer confirmed all C5 local checks passed (Debug, Release,
+portable install and sanitizer verification were requested; no complete
+transcript supplied). A final read-only audit found no blocking defect:
+seven consecutive commits, 156 affected paths relative to c62ba17,
+1406 legacy assert calls removed and none added, all 78 prior static
+CTest names retained, archive text verified identical, no stale active
+paths in the checked documents/scripts. The diff whitespace check covers
+available patches, not an independent full build. CI 47911163699 passed
+seven jobs; macOS Release was cancelled with no executed steps and no
+available log. The specific job 146948692086 was resubmitted (attempt 2).
+Final CI acceptance remains pending; do not advance code or main until success.
+The maintainer authorized a fast-forward of main after validation; no
+release/tag or history rewrite authorized. Historical checkpoint text is
+archived verbatim.
 
 The developer confirmed local software tests for 5.10.5b–e and
 successful browser audio with CoreAudio after 5.10.5f. The full local
@@ -112,13 +125,24 @@ successful browser audio with CoreAudio after 5.10.5f. The full local
 pre-C1 Release assert-based results had incomplete coverage.
 
 See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture sections 6.15–6.20. C4 CI and C5 acceptance
-remain open; the original review documents and experimental probes
+[roadmap](ROADMAP.md) and architecture sections 6.15–6.20. Only final C5 CI acceptance remains open; the original review documents and experimental probes
 are not committed. Multicore DSP is an explicit later milestone.
 
 Current native limitations remain: final Linux MIDI/daemon acceptance, direct
 PCM and independent hardware clock tests, measured latency and tuning.
 Software-only work can proceed; explicitly record hardware deferrals.
+
+## Next work: 5.10.6
+
+Read the current remote branch heads and check the C5 run before any
+new code. The agreed roadmap calls for persistent identities, versioned
+session configuration, serialization and preset semantics using the
+existing declarative builders and reusable RuntimeHost. Proposed
+increments a–d are in ROADMAP.md; parser choice, schema, parameter-state
+and lifecycle contracts remain design decisions. Start with a read-only
+design review and obtain maintainer approval before implementation.
+No live graph replacement, new DSP or protocol, or mandatory daemon
+dependency. Preserve the explicit subsequent multicore milestone.
 
 ## Historical evidence
 

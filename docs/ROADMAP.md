@@ -226,8 +226,9 @@ Use the normal per-increment local acceptance gates.
 C1a–b passed local macOS and CI validation on 2026-12-07 (see STATUS).
 C2 passed local software, physical MIDI and CI validation. C3 passed
 local tests and corrected CI after the namespace fix. C4 passed local
-checks; CI remained pending at C5 verification. C5 is the current
-implementation candidate; 5.10.6 follows its acceptance.
+checks and all CI configurations. C5 passed local verification and
+static audit; seven CI jobs passed and the cancelled macOS Release job
+was resubmitted. Complete the CI gate before starting 5.10.6.
 Agree on each concrete scope and
 acceptance criteria before editing. C1–C5 may be split only where
 independent validation or a risky contract requires it. Do not mix in
@@ -254,6 +255,31 @@ Keep the Runtime Host reusable and frontend/IPC dependencies optional.
 See ARCHITECTURE.md 6.2–6.4 for approved roles and future stream design.
 The first vertical slice need not implement asynchronous file I/O,
 arbitrary hardware channels, multiple clocks or a DAW.
+
+Proposed implementation sequence (review and agree concrete contracts
+before editing):
+
+- 5.10.6a — Persistent Session Model: typed session definition,
+  persistent graph/resource/module identity, versioned schema and
+  setup-time validation/conversion to existing runtime definitions.
+- 5.10.6b — Serialization and File I/O: select format/parser, isolate
+  dependency, bounded parsing, migration policy, deterministic round
+  trip, safe file replacement and contextual errors. JSON is the
+  initial preference, not a finalized decision.
+- 5.10.6c — Presets and Parameter State: distinguish constructor
+  configuration, accepted/applied parameter targets and transient DSP
+  state; define compatible recall and coherent control-side capture.
+- 5.10.6d — Session-aware grafited: CLI load/save and integration with
+  existing control semantics, null-backend end-to-end checks, native
+  trials where needed. Keep in-process standalone use available.
+
+Initial session replacement occurs only while stopped; build and validate
+a candidate before committing changes. Do not persist numeric runtime
+IDs, active voices, queued events, buffer contents, or credentials.
+File I/O, parsing, migration, validation and resource construction are
+control-side operations. No live graph replacement or multicore DSP in
+this milestone; preserve the serial reference and future dependency
+planning. This is a proposed breakdown, not a frozen API or schema.
 
 ## Longer-term priorities (order indicative)
 

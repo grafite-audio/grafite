@@ -53,10 +53,11 @@ event model. Audio and discrete events are represented as separate streams
 and synchronized on a common sample timeline.
 
 > [!IMPORTANT]
-> GRAFITE is an early-stage project. Graph execution, offline WAV processing,
-> and experimental CoreAudio capture/playback with adaptive clock-drift
-> compensation are functional, but APIs are not stable.
-> Some features described below remain design goals.
+> GRAFITE is an early-stage C++20 framework. Portable graph execution,
+> offline WAV processing, native audio/MIDI prototypes, polyphonic synthesis,
+> a local headless host and portable CMake packaging are functional.
+> APIs are not stable; hardware support and real-time performance are
+> validated only in documented configurations. Some features remain design goals.
 
 ## Key features and design goals
 
@@ -73,6 +74,11 @@ and synchronized on a common sample timeline.
   backends.
 - Real-time-oriented execution model with a clear separation between control
   and audio processing domains.
+- Declarative module, graph, execution-domain and runtime definitions,
+  constructed through setup-time factories and typed bindings.
+- Optional headless host with local HTTP control and a browser synth
+  controller; no daemon dependency in the portable core.
+- Installable portable CMake target (`grafite::core`).
 - C++ DSP core with future Python bindings focused on composition,
   configuration, scripting, and control.
 - Architecture intended to let independently developed GRAFITE components
@@ -474,55 +480,58 @@ Platform-specific code is isolated from the portable processing core.
 
 ## Current implementation
 
-Implemented and covered by deterministic software tests:
+### Portable processing
 
-- Audio and event buffers, typed ports, and node lifecycle.
-- Graph validation, compilation, topological scheduling and execution.
-- External graph audio I/O and variable-size block processing.
-- `Engine`, `AudioProcessor`, and `EngineAudioProcessor`.
-- PCM16 WAV reader/writer, offline `FileAudioBackend`, and end-to-end gain
-  processing.
-- CMake builds and CTest on Ubuntu (GCC and Clang) and macOS (Apple Clang).
+- Typed audio/event ports, planar buffers, graph compilation and
+  topological execution, variable-size processing blocks.
+- Hierarchical composite nodes and fixed multi-graph execution domains,
+  including deterministic same-block routing and fan-in mixing.
+- Sample-accurate event ingress, scalar parameter control, smoothing,
+  coherent state publication, and MIDI CC mapping.
+- Setup-time module registry and declarative graph, domain and runtime
+  builders; reusable RuntimeHost and RuntimeSession lifecycle.
+- PCM16 WAV reading/writing and offline processing.
+- Oscillators, gain, envelopes, state-variable filters, LFOs and
+  modulation, MIDI note handling and fixed-capacity polyphonic voices.
+  The synth recipe supports 1–128 preallocated voices, shared controls,
+  voice stealing and short overlap transitions.
 
-Experimental CoreAudio capture and stereo output, including the live
-Engine loopback with FIFO buffering and adaptive resampling, have been
-validated manually on macOS hardware. See [the checkpoint](docs/STATUS.md)
-for the validated code revision and test scope.
+### Native audio and applications
 
-The single-graph ExecutionDomain is software- and hardware-validated.
-Fixed membership of independent graphs on a shared timeline is validated.
-Declarative audio connection validation and topological order compilation
-are validated. Same-block connected-domain routing has passed software
-validation and monograph hardware regression. Fan-in mixing and the
-opt-in connected loopback passed software and native hardware runtime
-tests, including a 600-second run. A subsequent qualitative acoustic
-listening check passed (see [checkpoint](docs/STATUS.md)).
+- Experimental CoreAudio input/output and ALSA PCM capture/playback;
+  FIFO-based adaptive clock-drift compensation and diagnostic resampling.
+- CoreMIDI and ALSA Sequencer input, ordered MIDI event scheduling and
+  processing-clock mapping. Remaining Linux native acceptance and
+  physical latency measurements are tracked separately.
+- Optional grafited foreground host, with native or null audio output,
+  one to four independent synth instruments and a fixed stereo mix.
+- Loopback-only authenticated HTTP/JSON API v1 and embedded browser
+  controller, including multi-instrument selection. The bounded
+  multi-connection transport preserves serialized control ownership.
+- Optional daemon output protection, enabled by default, distinct from
+  generic DSP semantics.
 
-Portable composite nodes, event ingress, scalar parameter control, MIDI
-synthesis nodes and fixed-capacity polyphonic instruments are implemented.
-Native CoreMIDI and experimental ALSA PCM paths have been validated on
-hardware in their documented configurations. The native polyphonic
-example and opt-in processing profiling are locally validated on macOS.
-The portable instrument supports 1–128 preallocated voices, shared
-sample-accurate scalar parameters, dynamic ADSR and modulation depths.
-Offline saturation benchmarks through 128 voices have been run on macOS.
-Parameter/velocity smoothing, anti-click voice stealing, auxiliary
-waveform overlap, state publication, MIDI CC mapping and application
-parameter input are implemented and validated on macOS. ALSA Sequencer
-is implemented; remaining Linux MIDI hardware checks are documented.
-The reusable RuntimeHost/RuntimeSession integrates the native
-synth examples (validated). An initial optional grafited foreground
-host with native or explicit null output and a predefined instrument
-is validated on macOS. Optional local HTTP/JSON control is
-validated. First same-origin browser synth controller is operational
-on macOS; CI and native sound checks passed, with further browser
-usability review planned. Listener restart, native MIDI diagnostics
-and fixed multigraph hosting are validated on macOS and CI.
-No external web dependencies. The consolidation phase adds always-active
-Release checks, optional sanitizers, native MIDI/clock correctness,
-audio boundary checks, optional daemon output protection, multi-slot
-local HTTP and portable CMake packaging. See STATUS.md for acceptance
-scope. JACK, generalized mixed streams and Python bindings remain planned.
+### Engineering and validation
+
+- C++20, CMake 3.16+, portable header-only core exported as
+  `grafite::core`, independent installed and source consumer tests.
+- Always-active deterministic checks in Debug and Release, allocation
+  probes, numerical regressions, optional warning and sanitizer modes.
+- Linux GCC/Clang and macOS Apple Clang CI, including separate ASan/UBSan
+  and targeted TSan configurations.
+- Documented native audio/MIDI trials, including macOS connected-domain
+  loopback and polyphony and Linux ALSA validation.
+
+The 5.10.C consolidation increments are implemented and passed local
+macOS verification. Seven configurations of the final C5 CI passed; the cancelled macOS Release job was resubmitted.
+See the [current checkpoint](docs/STATUS.md) for precise acceptance
+scope, outstanding validation and the latest verified revision.
+Sanitizer and allocation tests do not establish hard real-time safety
+or measured hardware latency.
+
+Session files, preset persistence, live topology replacement,
+parallel DSP, generalized mixed streams, JACK and Python bindings are
+not yet implemented.
 
 ## Getting started
 
@@ -591,7 +600,7 @@ The benchmark sweeps fixed-capacity pools of 1–128 occupied voices in
 simple and full DSP configurations. Timing compares processor wall time
 to the nominal frame budget, not hardware XRUNs or deadline misses.
 
-### Initial grafited host
+### Headless grafited host
 
 ```sh
 ./build/grafited --self-test
@@ -599,16 +608,16 @@ to the nominal frame budget, not hardware XRUNs or deadline misses.
 ./build/grafited --help
 ```
 
-The first executable runs in foreground, optionally with a selected
-native MIDI source, and stops on Ctrl-C/SIGTERM. It uses the same
+The self-test exits after deterministic offline checks. The live host
+runs in foreground, optionally with a native MIDI source, and stops on
+Ctrl-C/SIGTERM or its configured duration. It uses the same
 C++ DSP engine as the native examples. On POSIX, --listen=PORT
 optionally exposes a loopback-only bearer-authenticated HTTP/JSON
 control API and embedded synth UI at http://127.0.0.1:PORT/.
 Set a random GRAFITED_TOKEN and enter it in the UI. No listener
 by default. Optional --instruments=1..4 prepares independent synth
 instances on a shared execution domain with a fixed stereo mix;
-qualified API control is validated on macOS. The current browser
-controls instrument 1; the API addresses all instruments.
+qualified API and browser control address all configured instruments.
 See [development instructions](docs/DEVELOPMENT.md).
 
 ## Build system
@@ -630,8 +639,9 @@ examples, native backends, daemon and installation default to OFF.
 The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
 runs for pushes to `develop` and pull requests targeting `develop` or
 `main`. It compiles the core, tests, and examples on Ubuntu/GCC,
-Ubuntu/Clang, and macOS/Apple Clang, then runs deterministic CTest
-software tests. Hardware-dependent audio execution is excluded.
+Ubuntu/Clang, and macOS/Apple Clang in Debug and Release, then runs
+CTest, Python and frontend regressions. Separate Linux jobs exercise
+ASan/UBSan and targeted TSan. Hardware audio execution is excluded.
 
 The badge at the top reports the combined workflow result on `develop`,
 not physical audio-device compatibility or measured real-time latency.
@@ -679,13 +689,15 @@ CTest regressions exercise both paths independently.
 
 Development proceeds in small, tested increments on `develop`.
 
-The portable core, offline processing and experimental CoreAudio loopback
-are established, including the connected execution-domain listening
-check. Polyphonic synthesis and shared dynamic controls are established.
-Current work prioritizes the reusable Runtime Host, the optional
-grafited daemon and its first client. Native Linux MIDI hardware
-work is deferred. See the [detailed roadmap](docs/ROADMAP.md).
-Larger DSP libraries and Python bindings remain design goals.
+The next planned milestone (5.10.6) is session configuration and
+persistence: stable resource identities, versioned configuration,
+serialization, presets and session-aware application hosting. The
+current runtime will be reused; no file I/O or parsing in the audio
+thread. Parallel DSP execution is an explicit subsequent milestone,
+starting from independent domain graphs with a serial reference path.
+Live topology replacement, additional native/transport features, larger
+DSP libraries, Python bindings and comprehensive user/developer manuals
+remain separate priorities. See the [detailed roadmap](docs/ROADMAP.md).
 
 ## Non-goals of the core
 

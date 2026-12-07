@@ -35,9 +35,10 @@ Use the C1–C5 gates in ROADMAP.md; priorities are project decisions,
 not a verbatim adoption of the reviewer plan. Dispositions below record the original review. C1a–b passed local
 macOS and CI validation; optional RTSan remains unverified. C2 passed
 local software, physical MIDI and CI validation. C3 passed corrected
-local tests and CI. C4 passed local checks; CI remains pending at
-verification. C5 is an implementation candidate. See STATUS and
-architecture sections 6.17–6.20 for current evidence.
+local tests and CI. C4 passed local checks and all CI jobs. C5 passed
+local tests and a read-only final audit; seven CI jobs passed; the cancelled
+macOS Release job was resubmitted and final acceptance remains pending.
+See STATUS and architecture sections 6.17–6.20 for current evidence.
 
 | Item | Disposition | Scope / gate |
 | --- | --- | --- |
