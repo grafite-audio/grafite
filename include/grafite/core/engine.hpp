@@ -146,7 +146,7 @@ public:
     /// Processes one block and advances the absolute frame position.
     ///
     /// frames must not exceed the maximum block size of the compiled graph.
-    /// A zero-frame block is ignored and does not advance the timeline.
+    /// Zero and oversized blocks leave the timeline and buffers unchanged.
     ///
     /// This method performs no dynamic memory allocation.
     void process(FrameCount frames) noexcept

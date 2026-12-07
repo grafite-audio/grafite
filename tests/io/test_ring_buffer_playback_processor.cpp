@@ -107,6 +107,10 @@ int main()
     std::array<grafite::AudioBufferView, 1> stereo_views{
         stereo_output.view()
     };
+    const auto before = stereo_ring.available_read();
+    stereo_processor.process({}, stereo_views, 3);
+    GRAFITE_CHECK(stereo_processor.invalid_blocks() == 1);
+    GRAFITE_CHECK(stereo_ring.available_read() == before);
     stereo_processor.process({}, stereo_views, 2);
     for (std::size_t i = 0; i < 2; ++i) {
         GRAFITE_CHECK(stereo_output(0, i) == 100.0F + 2.0F * i);

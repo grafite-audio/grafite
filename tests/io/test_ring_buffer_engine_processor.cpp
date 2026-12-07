@@ -59,6 +59,10 @@ int main()
     grafite::io::RingBufferEngineProcessor processor(source, dsp, 4);
     grafite::AudioBuffer output(2, 4);
     std::array<grafite::AudioBufferView, 1> outputs{output.view()};
+    const auto before = ring.available_read();
+    processor.process({}, outputs, 5);
+    GRAFITE_CHECK(processor.invalid_blocks() == 1);
+    GRAFITE_CHECK(ring.available_read() == before && engine.frame_position() == 0);
     processor.process({}, outputs, 4);
 
     for (std::size_t i = 0; i < 4; ++i) {

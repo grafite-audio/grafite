@@ -17,11 +17,30 @@
 #define GRAFITE_CORE_AUDIO_BUFFER_HPP
 
 #include <algorithm>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include "grafite/core/types.hpp"
 
 namespace grafite {
+
+namespace detail {
+// Metadata cannot establish the lifetime or actual allocation extent of
+// a caller-owned pointer. Do not perform pointer arithmetic until checked.
+inline bool valid_audio_layout(const Sample* data, ChannelCount channels,
+                               FrameCount capacity, FrameCount stride,
+                               FrameCount frames) noexcept
+{
+    if (frames > capacity) return false;
+    if (!frames || !channels) return true;
+    if (!data || (channels > 1 && stride < capacity)) return false;
+    constexpr auto max = static_cast<std::size_t>(
+        std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(Sample);
+    if (frames > max) return false;
+    return channels == 1 || stride <= (max - frames) / (channels - 1);
+}
+} // namespace detail
 
 /// Non-owning mutable view over planar audio data.
 ///
@@ -47,6 +66,8 @@ public:
           channel_stride_(channel_stride)
     {
     }
+
+    [[nodiscard]] Sample* data() const noexcept { return data_; }
 
     /// Returns a pointer to the first sample of a channel.
     [[nodiscard]]
@@ -89,12 +110,24 @@ public:
         return channels_ == 0 || frames_ == 0;
     }
 
+    [[nodiscard]] bool valid_for(FrameCount frames) const noexcept
+    {
+        return detail::valid_audio_layout(data_, channels_, frames_,
+                                          channel_stride_, frames);
+    }
+
+    /// Clear only the active prefix of each channel, leaving tails intact.
+    void clear_prefix(FrameCount frames) noexcept
+    {
+        if (!frames || !valid_for(frames)) return;
+        for (ChannelCount ch = 0; ch < channels_; ++ch)
+            std::fill_n(channel(ch), frames, Sample{0});
+    }
+
     /// Sets all samples referenced by the view to zero.
     void clear() noexcept
     {
-        for (ChannelCount ch = 0; ch < channels_; ++ch) {
-            std::fill_n(channel(ch), frames_, Sample{0});
-        }
+        clear_prefix(frames_);
     }
 
 private:
@@ -128,7 +161,7 @@ public:
 
     /// Creates a read-only view from a mutable view.
     ConstAudioBufferView(const AudioBufferView& view) noexcept
-        : data_(view.channels() == 0 ? nullptr : view.channel(0)),
+        : data_(view.data()),
           channels_(view.channels()),
           frames_(view.frames()),
           channel_stride_(view.channel_stride())
@@ -176,6 +209,12 @@ public:
         return channels_ == 0 || frames_ == 0;
     }
 
+    [[nodiscard]] bool valid_for(FrameCount frames) const noexcept
+    {
+        return detail::valid_audio_layout(data_, channels_, frames_,
+                                          channel_stride_, frames);
+    }
+
 private:
     const Sample* data_ = nullptr;
     ChannelCount channels_ = 0;
@@ -194,7 +233,7 @@ public:
     AudioBuffer() = default;
 
     AudioBuffer(ChannelCount channels, FrameCount frames)
-        : data_(channels * frames, Sample{0}),
+        : data_(sample_count(channels, frames), Sample{0}),
           channels_(channels),
           frames_(frames)
     {
@@ -206,7 +245,7 @@ public:
     /// safe.
     void resize(ChannelCount channels, FrameCount frames)
     {
-        data_.assign(channels * frames, Sample{0});
+        data_.assign(sample_count(channels, frames), Sample{0});
         channels_ = channels;
         frames_ = frames;
     }
@@ -294,6 +333,15 @@ public:
     }
 
 private:
+    static std::size_t sample_count(ChannelCount channels, FrameCount frames)
+    {
+        constexpr auto max = static_cast<std::size_t>(
+            std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(Sample);
+        if (channels && frames > max / channels)
+            throw std::length_error("Audio buffer size overflow");
+        return channels * frames;
+    }
+
     std::vector<Sample> data_;
     ChannelCount channels_ = 0;
     FrameCount frames_ = 0;

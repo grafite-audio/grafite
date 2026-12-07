@@ -224,7 +224,9 @@ Use the normal per-increment local acceptance gates.
   consumer test; reorganize working docs without losing history.
 
 C1a–b passed local macOS and CI validation on 2026-12-07 (see STATUS).
-C2 is the current implementation candidate; C3 follows its acceptance.
+C2 passed local software and physical MIDI validation; its CI was not
+visible at the last verification. C3 is the current implementation
+candidate; C4 follows its acceptance.
 Agree on each concrete scope and
 acceptance criteria before editing. C1–C5 may be split only where
 independent validation or a risky contract requires it. Do not mix in

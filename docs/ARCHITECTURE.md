@@ -2111,6 +2111,55 @@ queue statistics after both threads stop. Recreate the decoder with
 a new native stream. A native regression or forward correction is
 diagnostic evidence, not proof of measured latency.
 
+### 6.18 Audio boundary robustness and output protection (5.10.C3)
+
+Public Engine/ExecutionDomain/CompiledGraph processing and input clearing
+ignore oversized requests before modifying state. Zero blocks remain
+no-ops. The prepared graph's internal Node/ProcessContext preconditions
+remain explicit. AudioBuffer rejects size multiplication overflow;
+planar views can validate metadata (capacity, null data, stride and
+representable offset). This cannot establish allocation extent/lifetime
+or disjoint external writable buses; callers still guarantee those.
+
+EngineAudioProcessor and DomainAudioProcessor validate bus counts,
+channels, frames and layouts before copying, clearing or draining events.
+On invalid nonzero metadata, increment invalid_blocks(), do not advance
+the DSP timeline or consume events, and clear the available prefix
+min(requested, declared frames) of each independently valid output view.
+An invalid view is not dereferenced. RingBufferEngineProcessor and
+RingBufferPlaybackProcessor apply the same policy within their known
+boundary contracts (the downstream processor owns its expected width).
+AudioRingBuffer read/write reject invalid metadata before transfer.
+Counters are inspected only while quiescent. An explicitly opened
+render batch may already have published its first anchor before a
+subblock rejection; processing and draining are still skipped.
+
+CompiledGraph clears each node audio output only over frames() per
+channel, preserving the unused tail. Downstream consumers must not
+read past the active region. EventBuffer remains append-only; valid
+timing requires nondecreasing offsets in [0, frames). Graph validates
+each external event input and produced node output once per block,
+discarding the entire malformed sequence and incrementing a
+quiescent invalid_event_sequences counter before fan-out. Reset
+clears the counter. Equal offsets preserve producer order; no sorting,
+retry or event payload policy is added. Direct Node callers must obey
+the same contract. This is diagnostic containment, not recovery of
+missing note-offs. The bounded validation cost scales with event count.
+
+OutputProtectionProcessor is an optional outer AudioProcessor
+decorator, forwarding render batch hooks. It checks writable output
+metadata, replaces NaN/Inf with zero, and hard clips finite samples
+outside [-1,1] only in the processed region. Counts clipped samples,
+nonfinite replacements and invalid blocks, read after stop. It is
+not a lookahead limiter, dynamics processor or loudness guarantee.
+grafited enables it by default (including the null backend) and
+supports --output-protection=on|off. Metering remains inside the
+protection boundary, so raw nonfinite samples still mark the run
+unhealthy even if replaced. Offline/self-test graph values remain
+unmodified; users may explicitly wrap other processors. The core
+GainNode and graph mixing do not clip. No new DSP algorithm or
+hardware latency guarantee is introduced.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

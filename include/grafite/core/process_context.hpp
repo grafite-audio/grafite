@@ -47,7 +47,9 @@ struct ProcessSpec {
 /// frames() frames.
 ///
 /// Event frame offsets are relative to the beginning of the current block and
-/// must be smaller than frames().
+/// must be smaller than frames() and nondecreasing per port. Equal offsets
+/// preserve producer order. CompiledGraph discards invalid timing sequences
+/// at external inputs and after node output, before fan-out.
 ///
 /// All referenced binding arrays and buffer storage must remain valid for the
 /// entire process() call. Nodes must not retain views or references obtained

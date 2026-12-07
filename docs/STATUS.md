@@ -8,14 +8,15 @@ Updated: 2026-12-07.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest validated software checkpoint | 55bc3ab111b5e7927b4076a9064e761777d0be61 |
+| Latest locally validated software checkpoint | aff194a17921a27b6302dfa7dc2c4c8dc3218714 |
 | Latest validated CI | 47881447721, success |
 | main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
 | 5.10.C1b | Local macOS and eight-configuration CI passed |
-| 5.10.C2 | Implementation candidate; local and CI validation pending |
-| Next after C2 acceptance | 5.10.C3 — Audio robustness and efficiency |
+| 5.10.C2 | Local tests, checks and physical MIDI passed; CI not yet verified |
+| 5.10.C3 | Implementation candidate; local and CI validation pending |
+| Next after C3 acceptance | 5.10.C4 — Application and control refactoring |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -48,8 +49,26 @@ it through split blocks and forwarding boundaries through decorators.
 Event draining still uses each subblock's actual DSP position. Native
 CoreAudio host timestamps remain diagnostic presentation/render times,
 not processing-entry anchors. Deterministic regression tests extend
-existing MIDI and clock targets. C2 is not yet locally/CI validated;
-physical MIDI and latency measurements remain open.
+existing MIDI and clock targets. The maintainer confirmed the requested
+local tests/checks and physical MIDI trial passed. Full counters and
+transcript were not supplied; CI for aff194a was not visible at the
+last check. Physical latency measurements and Linux acceptance remain open.
+
+C3 checks public graph/FIFO adapter bus counts, frame bounds, pointer
+metadata, channel counts and stride before processing, rejecting invalid
+nonzero requests with quiescent diagnostic counters and silence in valid
+available output prefixes. Core oversized calls are no-ops; internal Node
+preconditions remain. Graph node outputs clear only the processed prefix.
+Invalid event timing sequences are discarded at graph boundaries and counted;
+equal offsets retain order. Daemon output protection defaults on, replaces
+nonfinite samples with zero and clips finite samples outside [-1,1].
+Raw metering precedes protection; nonfinite samples remain an unhealthy
+exit condition. --output-protection=off bypasses sample modification.
+New regressions cover graph/FIFO boundaries, active-prefix preservation,
+invalid event timing, and protection. Expected normal CTest counts:
+70 macOS / 76 ALSA Linux with optional dependencies available. No actual
+memory extent validation is possible for caller-owned views. C3 has not
+been compiled or accepted by the maintainer yet.
 
 The developer confirmed local software tests for 5.10.5b–e and
 successful browser audio with CoreAudio after 5.10.5f. The full local
@@ -57,12 +76,11 @@ successful browser audio with CoreAudio after 5.10.5f. The full local
 pre-C1 Release assert-based results had incomplete coverage.
 
 See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture section 6.15. C2 validation and C3–C5 review fixes
+[roadmap](ROADMAP.md) and architecture section 6.15. C2 CI verification and C3–C5 acceptance
 remain open; the original review documents and experimental probes
 are not committed. Multicore DSP is an explicit later milestone.
 
-Current native limitations remain: physical MIDI regression for the
-latest hosting increment, final Linux MIDI/daemon acceptance, direct
+Current native limitations remain: final Linux MIDI/daemon acceptance, direct
 PCM and independent hardware clock tests, measured latency and tuning.
 Software-only work can proceed; explicitly record hardware deferrals.
 

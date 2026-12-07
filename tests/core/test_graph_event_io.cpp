@@ -188,6 +188,55 @@ void test_runtime()
     GRAFITE_CHECK(event::MidiEvent::byte(result->view()[0], 1) == 72);
 }
 
+class InvalidSource final : public Node {
+public:
+    InvalidSource() { (void)add_event_output(); }
+    void process(const ProcessContext& context) noexcept override
+    {
+        auto out = context.event_output(EventOutputIndex{0});
+        GRAFITE_CHECK(out.push(event::MidiEvent::make(2, 0x90, 60, 100)));
+        GRAFITE_CHECK(out.push(event::MidiEvent::make(1, 0x80, 60, 0)));
+    }
+};
+
+void test_invalid_timing()
+{
+    Graph graph;
+    auto& relay = graph.add_node<Relay>();
+    auto& bad = graph.add_node<InvalidSource>();
+    const auto input = graph.add_event_input("in");
+    const auto output = graph.add_event_output("out");
+    const auto invalid_output = graph.add_event_output("bad");
+    graph.connect(input, relay, EventInputIndex{0});
+    graph.connect(relay, EventOutputIndex{0}, output);
+    graph.connect(bad, EventOutputIndex{0}, invalid_output);
+    auto compiled = std::move(graph).compile({48000, 8, 4});
+    auto in = compiled.event_input_buffer(input);
+    GRAFITE_CHECK(in.push(event::MidiEvent::make(2, 0x90, 60, 100)));
+    GRAFITE_CHECK(in.push(event::MidiEvent::make(1, 0x80, 60, 0)));
+    compiled.process(8, 0);
+    GRAFITE_CHECK(compiled.invalid_event_sequences() == 2);
+    GRAFITE_CHECK(in.empty());
+    GRAFITE_CHECK(compiled.event_output_buffer(output).empty());
+    GRAFITE_CHECK(compiled.event_output_buffer(invalid_output).empty());
+
+    GRAFITE_CHECK(in.push(event::MidiEvent::make(8, 0x90, 60, 100)));
+    compiled.process(8, 8);
+    GRAFITE_CHECK(compiled.invalid_event_sequences() == 4);
+    GRAFITE_CHECK(in.empty());
+
+    GRAFITE_CHECK(in.push(event::MidiEvent::make(2, 0x90, 60, 100)));
+    GRAFITE_CHECK(in.push(event::MidiEvent::make(2, 0x80, 60, 0)));
+    compiled.process(8, 16);
+    const auto& events = compiled.event_output_buffer(output);
+    GRAFITE_CHECK(events.size() == 2);
+    GRAFITE_CHECK(event::MidiEvent::byte(events[0], 0) == 0x90);
+    GRAFITE_CHECK(event::MidiEvent::byte(events[1], 0) == 0x80);
+    GRAFITE_CHECK(compiled.invalid_event_sequences() == 5);
+    compiled.reset();
+    GRAFITE_CHECK(compiled.invalid_event_sequences() == 0);
+}
+
 void test_zero_capacity()
 {
     Graph graph;
@@ -211,4 +260,5 @@ int main()
     test_structure();
     test_runtime();
     test_zero_capacity();
+    test_invalid_timing();
 }

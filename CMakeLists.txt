@@ -38,6 +38,14 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
 
+    add_executable(test_audio_robustness tests/io/test_audio_robustness.cpp)
+    target_link_libraries(test_audio_robustness PRIVATE grafite_core)
+    add_test(NAME audio_robustness COMMAND test_audio_robustness)
+
+    add_executable(test_output_protection tests/io/test_output_protection.cpp)
+    target_link_libraries(test_output_protection PRIVATE grafite_core)
+    add_test(NAME output_protection COMMAND test_output_protection)
+
     add_executable(test_signal_metrics tests/support/test_signal_metrics.cpp)
     target_link_libraries(test_signal_metrics PRIVATE grafite_core)
     add_test(NAME signal_metrics COMMAND test_signal_metrics)
@@ -949,6 +957,9 @@ if(GRAFITE_BUILD_DAEMON)
             --self-test-multigraph)
         add_test(NAME grafited_null_smoke COMMAND grafited
             --backend=null --seconds=1 --demo --state)
+        add_test(NAME grafited_output_protection_off COMMAND grafited
+            --backend=null --seconds=1 --demo --output-protection=off)
+        set_tests_properties(grafited_output_protection_off PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_reject_conflicting_producers COMMAND grafited
             --backend=null --demo --midi=0)
         set_tests_properties(grafited_reject_conflicting_producers

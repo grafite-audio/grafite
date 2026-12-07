@@ -307,6 +307,7 @@ public:
     /// This method does not allocate memory.
     void clear_audio_inputs(FrameCount frames) noexcept
     {
+        if (!frames || frames > graph_.spec().max_block_size) return;
         graph_.clear_audio_inputs(frames);
         for (auto& member : additional_graphs_) {
             member.clear_audio_inputs(frames);
@@ -316,12 +317,12 @@ public:
     /// Processes all graphs with the same block start, then advances once.
     ///
     /// frames must not exceed the maximum block size of the compiled graph.
-    /// A zero-frame block is ignored and does not advance the timeline.
+    /// Zero and oversized blocks leave the timeline and buffers unchanged.
     ///
     /// This method performs no dynamic memory allocation.
     void process(FrameCount frames) noexcept
     {
-        assert(frames <= graph_.spec().max_block_size);
+        if (frames > graph_.spec().max_block_size) return;
 
         if (frames == 0) {
             return;

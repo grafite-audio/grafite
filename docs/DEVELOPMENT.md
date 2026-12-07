@@ -148,6 +148,19 @@ distinct evidence. Do not publish original third-party review texts
 or unverified probe sources; the dated assessment is sufficient for
 working context. No claim of independent reproduction until performed.
 
+## Audio robustness regression
+
+Run the full Debug and Release suite, including audio_robustness,
+output_protection and graph_event_io. Invalid requests must not
+advance graph/FIFO state or drain pending events. Check tails and
+strided views as well as null pointers and oversized requests.
+Use the normal ASan/UBSan and TSan configurations. Read diagnostic
+counters after stopping processing. Use the daemon's default output
+protection for live playback; --output-protection=off is an explicit
+bypass, suitable for controlled testing. The raw peak and nonfinite
+statistics remain upstream of protection. Do not equate clipping
+with dynamic limiting or absence of unsafe acoustic levels.
+
 ## Multi-instrument frontend regression
 
 Run `node tests/runtime/grafited_web.cjs` (Node.js is optional and

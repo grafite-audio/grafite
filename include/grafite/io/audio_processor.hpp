@@ -35,7 +35,11 @@ namespace grafite::io {
 /// process() must not allocate, block, or throw. The caller guarantees that
 /// frames does not exceed the configured maximum block size and that all
 /// views contain at least frames samples per channel. A zero-frame call
-/// must leave buffers and the processing timeline unchanged.
+/// must leave buffers and the processing timeline unchanged. Built-in
+/// graph/FIFO adapters reject invalid nonzero metadata before processing;
+/// they silence available valid output prefixes and count rejected blocks.
+/// Caller still guarantees storage extent/lifetime and non-overlapping
+/// writable output buses. Other implementations define their own policy.
 ///
 /// The processor and its buffers must not be modified or destroyed while
 /// process() is running. Configuration and lifecycle are control-side tasks.

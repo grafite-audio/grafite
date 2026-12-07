@@ -96,7 +96,7 @@ public:
         FrameCount frames
     ) noexcept
     {
-        if (source.channels() != channels_ || frames > source.frames()) {
+        if (!frames || source.channels() != channels_ || !source.valid_for(frames)) {
             return 0;
         }
         const auto write = write_pos_.load(std::memory_order_relaxed);
@@ -122,8 +122,8 @@ public:
         FrameCount frames
     ) noexcept
     {
-        if (destination.channels() != channels_ ||
-            frames > destination.frames()) {
+        if (!frames || destination.channels() != channels_ ||
+            !destination.valid_for(frames)) {
             return 0;
         }
         const auto read = read_pos_.load(std::memory_order_relaxed);

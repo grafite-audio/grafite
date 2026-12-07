@@ -21,6 +21,7 @@
 #include <stdexcept>
 
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/detail/audio_block_validation.hpp"
 
 namespace grafite::io {
 
@@ -66,14 +67,13 @@ public:
         FrameCount frames
     ) noexcept override
     {
-        assert(inputs.empty());
-        assert(outputs.size() == 1);
-        // Output channel count belongs to the downstream processor.
-        // It need not match the intermediate source bus width.
-        assert(outputs[0].frames() >= frames);
-        assert(frames <= scratch_.frames());
-
-        if (frames == 0) {
+        if (!frames) return;
+        // The downstream processor owns its expected channel count.
+        if (!inputs.empty() || outputs.size() != 1 ||
+            !outputs[0].channels() || !outputs[0].valid_for(frames) ||
+            frames > scratch_.frames()) {
+            ++invalid_blocks_;
+            detail::silence_available(outputs, frames);
             return;
         }
 
@@ -88,7 +88,13 @@ public:
         engine_.process(engine_inputs, outputs, frames);
     }
 
+    [[nodiscard]] std::uint64_t invalid_blocks() const noexcept
+    {
+        return invalid_blocks_;
+    }
+
 private:
+    std::uint64_t invalid_blocks_ = 0;
     AudioProcessor& source_;
     AudioProcessor& engine_;
     AudioBuffer scratch_;

@@ -24,6 +24,7 @@
 
 #include "grafite/core/execution_domain.hpp"
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/detail/audio_block_validation.hpp"
 #include "grafite/io/event_ingress.hpp"
 
 namespace grafite::io {
@@ -82,7 +83,8 @@ public:
     /// Transfers one block between backend buffers and graph-owned buffers.
     ///
     /// Buffer counts and channel counts must match the configured buses.
-    /// These conditions are assertions rather than callback-time exceptions.
+    /// Invalid nonzero blocks are counted and rejected before DSP or ingress;
+    /// silence only valid writable output prefixes. Read counters quiescent.
     /// Inputs are cleared before copying; outputs are overwritten after DSP.
     /// If supplied, the borrowed ingress clears and fills event inputs
     /// immediately before DSP; otherwise event inputs are caller-managed.
@@ -92,11 +94,14 @@ public:
         FrameCount frames
     ) noexcept override
     {
-        assert(inputs.size() == inputs_.size());
-        assert(outputs.size() == outputs_.size());
-        assert(frames <= domain_.spec().max_block_size);
-
-        if (frames == 0) {
+        if (!frames) return;
+        if (frames > domain_.spec().max_block_size ||
+            !detail::matching_buses(inputs,
+                std::span<const AudioBufferView>(inputs_), frames) ||
+            !detail::matching_buses(std::span<const AudioBufferView>(outputs),
+                std::span<const ConstAudioBufferView>(outputs_), frames)) {
+            ++invalid_blocks_;
+            detail::silence_available(outputs, frames);
             return;
         }
 
@@ -105,9 +110,6 @@ public:
         for (std::size_t bus = 0; bus < inputs_.size(); ++bus) {
             const auto source = inputs[bus];
             const auto destination = inputs_[bus];
-
-            assert(source.channels() == destination.channels());
-            assert(source.frames() >= frames);
 
             for (ChannelCount channel = 0;
                  channel < destination.channels(); ++channel) {
@@ -128,9 +130,6 @@ public:
             const auto source = outputs_[bus];
             const auto destination = outputs[bus];
 
-            assert(source.channels() == destination.channels());
-            assert(destination.frames() >= frames);
-
             for (ChannelCount channel = 0;
                  channel < source.channels(); ++channel) {
                 std::copy_n(
@@ -142,7 +141,13 @@ public:
         }
     }
 
+    [[nodiscard]] std::uint64_t invalid_blocks() const noexcept
+    {
+        return invalid_blocks_;
+    }
+
 private:
+    std::uint64_t invalid_blocks_ = 0;
     ExecutionDomain& domain_;
     EventIngress* ingress_;
     std::vector<AudioBufferView> inputs_;

@@ -107,7 +107,7 @@ public:
     /// Processes one block through all nodes in topological order.
     ///
     /// frames must not exceed the maximum block size supplied during
-    /// compilation. A zero-frame block is ignored.
+    /// compilation. A zero or oversized block is ignored.
     ///
     /// This method performs no dynamic memory allocation.
     void process(
@@ -115,15 +115,19 @@ public:
         FrameIndex frame_position
     ) noexcept
     {
-        assert(frames <= spec_.max_block_size);
+        if (frames > spec_.max_block_size) return;
 
         if (frames == 0) {
             return;
         }
 
+        for (auto& resource : external_event_inputs_) {
+            auto input = resource.buffer->view();
+            validate_events(input, frames);
+        }
         for (auto& runtime_node : runtime_nodes_) {
             for (auto& output : runtime_node.audio_outputs) {
-                output.clear();
+                output.clear_prefix(frames);
             }
 
             for (auto& output : runtime_node.event_outputs) {
@@ -150,7 +154,15 @@ public:
             );
 
             runtime_node.node->process(context);
+            for (auto output : runtime_node.event_outputs)
+                validate_events(output, frames);
         }
+    }
+
+    /// Quiescent-only cumulative number of discarded malformed sequences.
+    [[nodiscard]] std::uint64_t invalid_event_sequences() const noexcept
+    {
+        return invalid_event_sequences_;
     }
 
     /// Returns a writable view of a preallocated external audio input.
@@ -204,7 +216,7 @@ public:
     /// does not allocate memory or perform structural graph lookups.
     void clear_audio_inputs(FrameCount frames) noexcept
     {
-        assert(frames <= spec_.max_block_size);
+        if (!frames || frames > spec_.max_block_size) return;
 
         for (auto& resource : external_audio_inputs_) {
             auto view = resource.buffer->view();
@@ -223,7 +235,8 @@ public:
     /// Resolves a writable, fixed-capacity external event input at setup.
     /// The view tracks the current size and remains valid while the graph
     /// owns its storage, including across moves. Clear before each block
-    /// and supply events with offsets smaller than that block's frame count.
+    /// and supply nondecreasing offsets smaller than the block's frame count.
+    /// Invalid timing discards the entire sequence and increments diagnostics.
     /// Unknown identifiers throw; do not resolve them on the audio thread.
     [[nodiscard]]
     event::EventBufferView event_input_buffer(GraphEventInputId id)
@@ -272,12 +285,21 @@ public:
     /// processing specification. It is not assumed to be real-time safe.
     void reset() noexcept
     {
+        invalid_event_sequences_ = 0;
         for (auto& node : nodes_) {
             node->reset();
         }
     }
 
 private:
+    void validate_events(event::EventBufferView view, FrameCount frames) noexcept
+    {
+        if (!event::valid_event_timing(view, frames)) {
+            ++invalid_event_sequences_;
+            view.clear();
+        }
+    }
+
     friend class Graph;
 
     struct AudioResource {
@@ -787,6 +809,7 @@ private:
     }
 
     ProcessSpec spec_;
+    std::uint64_t invalid_event_sequences_ = 0;
 
     std::vector<std::unique_ptr<Node>> nodes_;
 

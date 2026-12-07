@@ -34,6 +34,7 @@
 #include "grafite/runtime/runtime_definition.hpp"
 #include "grafite/dsp/builtin_modules.hpp"
 #include "grafite/io/timed_midi_input.hpp"
+#include "grafite/io/output_protection_processor.hpp"
 #include "native_synth_common.hpp"
 #include "null_driver.hpp"
 #ifdef GRAFITED_LOCAL_HTTP
@@ -91,6 +92,7 @@ struct Options {
     unsigned instruments = 1;
     double gain = 0.1;
     bool demo = false, state = false, cc_map = false, list_midi = false;
+    bool protect_output = true;
 };
 
 unsigned number(const std::string& value, unsigned lo, unsigned hi)
@@ -130,6 +132,8 @@ Options parse(int argc, char** argv)
         else if (arg == "--state") o.state = true;
         else if (arg == "--cc-map") o.cc_map = true;
         else if (arg == "--list-midi") o.list_midi = true;
+        else if (key == "--output-protection" && (value == "on" || value == "off"))
+            o.protect_output = value == "on";
         else if (key == "--backend" && !value.empty()) o.backend = value;
         else if (key == "--pcm" && !value.empty()) o.pcm = value;
         else if (key == "--seconds") o.seconds = number(value, 1, 86400);
@@ -178,6 +182,7 @@ void usage()
               << "] [--midi=INDEX | --demo] [--channel=1..16]\n"
                  "         [--voices=1..128] [--reserve=0..32] [--gain=0..1]\n"
                  "         [--instruments=1..4] [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
+                 "         [--output-protection=on|off (default on)]\n"
                  "         [--listen=PORT (local HTTP; GRAFITED_TOKEN required)]\n"
                  "grafited --list-midi [--backend=BACKEND]\n"
                  "grafited --self-test | --self-test-multigraph\n"
@@ -760,6 +765,7 @@ struct NoMidi { void stop() noexcept {} };
 
 template <typename Driver, typename OpenMidi, typename Finished, typename Report>
 int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
+             OutputProtectionProcessor& protection,
              std::unique_ptr<Driver> driver, OpenMidi open_midi,
              Finished finished, Report report
 #ifdef GRAFITED_LOCAL_HTTP
@@ -786,6 +792,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
     std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
               << " instruments=" << synth.count() << " graphs=" << synth.host->graph_count()
               << " rate=" << rate << " block=" << block
+              << " output_protection=" << (o.protect_output ? "on" : "off")
               << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
               << std::endl;
 #ifdef GRAFITED_LOCAL_HTTP
@@ -818,7 +825,9 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
     }
     if (midi) midi->stop();
     session.stop();
-    healthy = report(session.driver(), midi.get()) && healthy;
+    const auto safety = protection.stats();
+    healthy = report(session.driver(), midi.get()) && healthy &&
+              !safety.invalid_blocks && !meter.nonfinite;
     const auto m = synth.midi_stats();
     const auto p = synth.parameter_stats();
     std::cout << "grafited stopped frames=" << synth.host->stopped_frame_position()
@@ -826,6 +835,9 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
               << " midi_dropped=" << m.dropped << " parameter_delivered=" << p.delivered
               << " parameter_late=" << p.late << " parameter_dropped=" << p.dropped
               << " nonfinite=" << meter.nonfinite << " peak=" << meter.peak
+              << " output_clipped=" << safety.clipped
+              << " output_nonfinite_replaced=" << safety.nonfinite
+              << " output_invalid_blocks=" << safety.invalid_blocks
               << " healthy=" << healthy << '\n';
     // Shutdown stops playback immediately: scheduled future events need not
     // drain, and live keys need not be released. No false all-idle guarantee.
@@ -850,9 +862,10 @@ int launch(const Options& o)
     SynthRuntime synth(o);
     if (o.demo) synth.instrument(1).schedule_demo(o.channel, o.gain);
     Meter meter(synth.host->processor());
+    OutputProtectionProcessor protection(meter, o.protect_output);
     if (o.backend == "null") {
-        return run_live(o, synth, meter,
-            std::make_unique<NullDriver>(meter, 2, block, rate),
+        return run_live(o, synth, meter, protection,
+            std::make_unique<NullDriver>(protection, 2, block, rate),
             [] { return std::unique_ptr<NoMidi>{}; },
             [](const auto&) { return false; },
             [](const auto&, const auto*) { return true; }
@@ -920,8 +933,8 @@ int launch(const Options& o)
             return !d.diagnostics().invalid_output_callbacks;
         };
 #endif
-        return run_live(o, synth, meter,
-            std::make_unique<CoreAudioOutputBackend>(meter, rate, block),
+        return run_live(o, synth, meter, protection,
+            std::make_unique<CoreAudioOutputBackend>(protection, rate, block),
             open_midi, [](const auto&) { return false; }, report
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
@@ -950,8 +963,8 @@ int launch(const Options& o)
                       << ':' << source.address.port << std::endl;
             return input;
         };
-        return run_live(o, synth, meter,
-            std::make_unique<io::alsa::AlsaPlayback>(config, meter, block, std::nullopt),
+        return run_live(o, synth, meter, protection,
+            std::make_unique<io::alsa::AlsaPlayback>(config, protection, block, std::nullopt),
             open_midi, [](const auto& d) { return d.transfer_finished(); },
             [](const auto& d, const Midi* m) {
                 const auto a = d.diagnostics();

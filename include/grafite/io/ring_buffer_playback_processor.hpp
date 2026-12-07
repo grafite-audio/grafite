@@ -25,6 +25,7 @@
 #include <stdexcept>
 
 #include "grafite/io/audio_processor.hpp"
+#include "grafite/io/detail/audio_block_validation.hpp"
 #include "grafite/io/audio_ring_buffer.hpp"
 #include "grafite/io/channel_routing.hpp"
 #include "grafite/io/fifo_drift_controller.hpp"
@@ -101,17 +102,17 @@ public:
     }
 
     void process(
-        std::span<const ConstAudioBufferView>,
+        std::span<const ConstAudioBufferView> inputs,
         std::span<AudioBufferView> outputs,
         FrameCount frames
     ) noexcept override
     {
-        if (outputs.size() != 1 ||
+        if (!frames) return;
+        if (!inputs.empty() || outputs.size() != 1 ||
             outputs[0].channels() != routing_.output_channels() ||
-            outputs[0].frames() < frames) {
-            return;
-        }
-        if (frames == 0) {
+            !outputs[0].valid_for(frames)) {
+            ++invalid_blocks_;
+            detail::silence_available(outputs, frames);
             return;
         }
         auto output = outputs[0];
@@ -208,7 +209,14 @@ public:
         }
     }
 
+    /// Read only after the consumer stops.
+    [[nodiscard]] std::uint64_t invalid_blocks() const noexcept
+    {
+        return invalid_blocks_;
+    }
+
 private:
+    std::uint64_t invalid_blocks_ = 0;
     bool take(AudioBufferView frame) noexcept
     {
         return ring_.read(frame, 1) == 1;

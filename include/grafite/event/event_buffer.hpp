@@ -43,7 +43,8 @@ public:
     {
     }
 
-    /// Appends an event without allocating memory.
+    /// Appends without sorting or validating event order/offset. Producers
+    /// must supply nondecreasing offsets; graph processing checks sequences.
     ///
     /// Returns false when the available capacity has been exhausted.
     [[nodiscard]]
@@ -100,7 +101,7 @@ public:
     [[nodiscard]]
     const Event* end() const noexcept
     {
-        return data_ + size();
+        return size() ? data_ + size() : data_;
     }
 
 private:
@@ -151,7 +152,7 @@ public:
     [[nodiscard]]
     const Event* end() const noexcept
     {
-        return data_ + size_;
+        return size_ ? data_ + size_ : data_;
     }
 
 private:
@@ -159,6 +160,21 @@ private:
     std::size_t size_ = 0;
 };
 
+
+// Linear, bounded validation; equal offsets preserve producer order.
+// This checks timing only, not the event payload or type.
+template<class View>
+[[nodiscard]] bool valid_event_timing(const View& events,
+                                      FrameCount frames) noexcept
+{
+    FrameCount previous = 0;
+    for (const auto& event : events) {
+        const auto offset = event.frame_offset();
+        if (offset >= frames || offset < previous) return false;
+        previous = offset;
+    }
+    return true;
+}
 
 /// Owning fixed-capacity storage for real-time events.
 ///
