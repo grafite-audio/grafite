@@ -1,0 +1,160 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// GRAFITE is designed as a flexible foundation for building modular,
+// reusable, and interoperable audio applications and processing components.
+//
+// Copyright (c) 2026 GRAFITE contributors.
+//
+// SPDX-License-Identifier: LGPL-3.0-or-later
+//
+// This file is part of GRAFITE and is distributed under the terms of the
+// GNU Lesser General Public License. See the LICENSE file for details.
+
+#ifndef GRAFITE_DSP_BUILTIN_MODULES_HPP
+#define GRAFITE_DSP_BUILTIN_MODULES_HPP
+
+#include <limits>
+
+#include "grafite/core/module_registry.hpp"
+#include "grafite/dsp/adsr.hpp"
+#include "grafite/dsp/control_math.hpp"
+#include "grafite/dsp/gain.hpp"
+#include "grafite/dsp/lfo.hpp"
+#include "grafite/dsp/midi_note_controller.hpp"
+#include "grafite/dsp/modulation_depth.hpp"
+#include "grafite/dsp/oscillator.hpp"
+#include "grafite/dsp/state_variable_filter.hpp"
+#include "grafite/dsp/vca.hpp"
+
+namespace grafite::dsp {
+
+namespace detail {
+
+inline double number(const ModuleConfig& c, const char* key)
+{
+    return std::get<double>(c.at(key));
+}
+
+inline const std::string& choice(const ModuleConfig& c, const char* key)
+{
+    return std::get<std::string>(c.at(key));
+}
+
+inline ChannelCount channels(const ModuleConfig& c)
+{
+    const auto n = std::get<std::int64_t>(c.at("channels"));
+    if (n <= 0 || static_cast<std::uint64_t>(n) >
+        std::numeric_limits<ChannelCount>::max()) {
+        throw std::invalid_argument("Invalid channel count");
+    }
+    return static_cast<ChannelCount>(n);
+}
+
+}  // namespace detail
+
+/// Explicitly register the first set of reusable native DSP node types.
+/// Keys identify constructor recipes, not instances or a plugin ABI.
+inline void register_builtin_modules(ModuleRegistry& registry)
+{
+    using detail::number;
+    using detail::choice;
+    using detail::channels;
+    const ModuleOption channel_option{"channels", std::int64_t{1}, {}};
+    const ModuleOption smoothing{"smoothing_seconds", 0.0, {}};
+
+    registry.register_module({"grafite.gain", "Gain", {
+        channel_option, {"initial_gain", 1.0, {}}, smoothing}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<GainNode>(channels(c),
+                number(c, "initial_gain"), number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.oscillator", "Oscillator", {
+        channel_option, {"waveform", std::string("sine"),
+            {"sine", "triangle", "saw", "square"}}}},
+        [](const ModuleConfig& c) {
+            const auto& wave = choice(c, "waveform");
+            const auto waveform = wave == "sine" ? Waveform::sine :
+                wave == "triangle" ? Waveform::triangle :
+                wave == "saw" ? Waveform::saw : Waveform::square;
+            return std::make_unique<OscillatorNode>(channels(c), waveform);
+        });
+
+    registry.register_module({"grafite.vca", "VCA", {channel_option}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<VcaNode>(channels(c));
+        });
+
+    registry.register_module({"grafite.adsr", "ADSR envelope", {
+        {"attack", AdsrSpec{}.attack, {}}, {"decay", AdsrSpec{}.decay, {}},
+        {"sustain", AdsrSpec{}.sustain, {}},
+        {"release", AdsrSpec{}.release, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<AdsrNode>(AdsrSpec{
+                number(c, "attack"), number(c, "decay"),
+                number(c, "sustain"), number(c, "release")});
+        });
+
+    registry.register_module({"grafite.svf", "State variable filter", {
+        channel_option, {"mode", std::string("lowpass"),
+            {"lowpass", "highpass", "bandpass", "notch"}},
+        {"cutoff", SvfSpec{}.cutoff, {}}, {"q", SvfSpec{}.q, {}}, smoothing}},
+        [](const ModuleConfig& c) {
+            const auto& mode = choice(c, "mode");
+            const auto filter = mode == "lowpass" ? FilterMode::lowpass :
+                mode == "highpass" ? FilterMode::highpass :
+                mode == "bandpass" ? FilterMode::bandpass : FilterMode::notch;
+            return std::make_unique<StateVariableFilterNode>(channels(c),
+                SvfSpec{filter, number(c, "cutoff"), number(c, "q")},
+                number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.lfo", "LFO", {
+        {"initial_rate", 5.0, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<LfoNode>(number(c, "initial_rate"));
+        });
+
+    registry.register_module({"grafite.control_math", "Control math", {
+        {"operation", std::string("add"), {"add", "multiply"}},
+        {"scale", 1.0, {}}, {"bias", 0.0, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<ControlMathNode>(
+                choice(c, "operation") == "add" ? ControlOperation::add :
+                    ControlOperation::multiply,
+                number(c, "scale"), number(c, "bias"));
+        });
+
+    registry.register_module({"grafite.modulation_depth", "Modulation depth", {
+        {"shape", std::string("bipolar"), {"bipolar", "ratio", "attenuation"}},
+        {"initial", 0.0, {}}, {"maximum", 1.0, {}},
+        {"unit", std::string("ratio"), {}}, smoothing}},
+        [](const ModuleConfig& c) {
+            const auto& shape = choice(c, "shape");
+            const auto mode = shape == "bipolar" ? ModulationShape::bipolar :
+                shape == "ratio" ? ModulationShape::ratio :
+                    ModulationShape::attenuation;
+            return std::make_unique<ModulationDepthNode>(mode,
+                number(c, "initial"), number(c, "maximum"), choice(c, "unit"),
+                number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.midi_note_controller", "MIDI notes", {
+        {"channel", std::int64_t{0}, {}}, {"bend_range", 2.0, {}},
+        {"velocity_smoothing_seconds", 0.0, {}}}},
+        [](const ModuleConfig& c) {
+            const auto channel = std::get<std::int64_t>(c.at("channel"));
+            if (channel < 0 || channel > 15) {
+                throw std::invalid_argument("Invalid MIDI channel");
+            }
+            return std::make_unique<MidiNoteController>(
+                static_cast<unsigned>(channel), number(c, "bend_range"),
+                number(c, "velocity_smoothing_seconds"));
+        });
+}
+
+}  // namespace grafite::dsp
+
+#endif  // GRAFITE_DSP_BUILTIN_MODULES_HPP

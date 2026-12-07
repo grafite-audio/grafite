@@ -1861,6 +1861,43 @@ The optional Node.js test exercises the actual controller with a minimal
 DOM and simulated requests; HTTP integration and DSP self-tests remain
 separate. No changes to the runtime, API version or native backends.
 
+### 6.11 Setup-time module registry and factories (5.10.5c)
+
+ModuleRegistry is a reusable, explicitly owned, setup-only component in
+grafite/core/module_registry.hpp. ModuleDescriptor identifies a node
+type using a string key, a label and typed constructor options with
+defaults and optional string choices. ModuleValue supports signed
+64-bit integers, doubles and strings. Resolve rejects unknown options,
+incorrect types, nonfinite doubles and invalid choices; constructors
+remain authoritative for semantic ranges and cross-option constraints.
+No implicit numeric coercion. No runtime parameter updates through
+ModuleConfig; initial parameter values are constructor options and
+subsequent updates continue through the existing parameter event model.
+
+ModuleFactory returns a fresh unique_ptr<Node>. The registry does not
+own or prepare instances. Graph::adopt_node transfers ownership and
+assigns the local structural NodeId; the typed add_node API remains
+available and delegates to the same ownership path. ModuleRegistry::
+describe copies actual structural ports and parameter descriptors,
+scoped by event input, from a configured node. inspect constructs a
+temporary unprepared instance for the same purpose. This avoids
+duplicating variable channel counts and configured parameter defaults.
+No stable port names or complete static option bounds are claimed;
+construction and inspection may allocate and throw.
+
+grafite/dsp/builtin_modules.hpp explicitly registers nine existing
+native node types: gain, oscillator, VCA, ADSR, SVF, LFO, control math,
+modulation depth and MIDI note controller. Applications may register
+custom node factories without any dependency on grafited, HTTP or
+device backends. Keys are provisional in-tree type identifiers, not
+a versioned plugin ABI. Registry operations are not thread-safe and
+must not be performed in the audio callback. No static registration,
+JSON parser, dynamic loading, graph mutation or changes to processing.
+
+Declarative graph construction will build on this contract in the next
+increment; graph interfaces, external connections and structural
+validation remain the responsibility of Graph and its compiler.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

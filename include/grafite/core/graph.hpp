@@ -73,14 +73,22 @@ public:
             std::forward<Args>(args)...
         );
 
-        node->set_id(next_node_id_);
-
         NodeType& reference = *node;
+        adopt_node(std::move(node));
+        return reference;
+    }
 
+    /// Transfers a freshly constructed, type-erased node to this graph.
+    /// Setup only; the graph assigns the structural identity.
+    Node& adopt_node(std::unique_ptr<Node> node)
+    {
+        if (!node || node->id() != invalid_node_id) {
+            throw std::invalid_argument("Expected an unowned node");
+        }
+        node->set_id(next_node_id_);
+        Node& reference = *node;
         nodes_.push_back(std::move(node));
-
         ++next_node_id_;
-
         return reference;
     }
 

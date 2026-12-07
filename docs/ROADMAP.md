@@ -175,9 +175,13 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            API routing and deterministic/integration tests
            (validated on macOS and CI, 2026-12-06).
         b. Instrument selection in the browser, resource-scoped input and
-           pending-command lifecycle (implemented, software validation pending).
-           Then review reusable module/factory registration and declarative
-           graph/routing configuration. No live graph replacement yet.
+           pending-command lifecycle (software validated, 2026-12-07;
+           native listening/MIDI deferred).
+        c. Setup-time module registry, typed constructor configuration,
+           native node factories and graph ownership transfer
+           (implemented, software validation pending).
+        d. Declarative graph construction; then fixed multigraph/routing
+           configuration. No live graph replacement yet.
 5.10.6. Graph/session configuration, transport/presets and persistence.
 
 Avoid a separate synth-only server or mandatory daemon dependency.

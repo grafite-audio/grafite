@@ -1743,10 +1743,23 @@ explicit recovery on the original resource. No DSP or HTTP API changes.
 Node.js controller regression registered in CTest when available; the
 existing HTTP integration checks the selector asset. Expected count
 with Node.js: 60 macOS / 66 ALSA Linux (otherwise unchanged).
-Validation pending: Debug/Release, Python, JS, null-backend browser
-check, CI. Native audio and physical MIDI verification deferred while
-the developer is travelling. Do not mark hardware acceptance complete.
-After software validation, review reusable module/factory registration.
+Developer confirmed ALL CHECKS PASSED (Debug/Release, Python, JS)
+and functional browser controls on 2026-12-07. CI 47783175117
+(03005db) completed successfully. Browser testing was silent;
+native audio and physical MIDI verification remain deferred.
+Software validation accepted; no new hardware acceptance claim.
+
+### 5.10.5c — Setup-time module registry and factories (2026-12-07)
+
+Implemented explicit ModuleRegistry, typed constructor options and
+factory construction, configured port/parameter metadata inspection,
+nine built-in native node recipes and Graph::adopt_node. Existing DSP
+algorithms, native synth graphs, daemon and audio runtime unchanged.
+New module_registry CTest uses Release-active checks, validates
+registration/configuration/metadata and processes a factory-created
+node in a compiled graph. Expected counts with Node.js: 61 macOS /
+67 ALSA Linux. Local tests and CI pending. Next: declarative graph
+construction after validation; no hardware required for this increment.
 
 ## Known technical debt (not immediate blockers)
 

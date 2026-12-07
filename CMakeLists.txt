@@ -36,6 +36,10 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
 
+    add_executable(test_module_registry tests/core/test_module_registry.cpp)
+    target_link_libraries(test_module_registry PRIVATE grafite_core)
+    add_test(NAME module_registry COMMAND test_module_registry)
+
     add_executable(test_native_synth_options tests/io/test_native_synth_options.cpp)
     target_include_directories(test_native_synth_options PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/examples)
