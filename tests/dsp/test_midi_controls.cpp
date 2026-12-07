@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -38,7 +39,7 @@ using Controls = std::array<Sample, 7>;
 void push(EventBufferView view, const Event& e)
 {
     const bool ok = view.push(e);
-    assert(ok); (void)ok;
+    GRAFITE_CHECK(ok); (void)ok;
 }
 
 struct Message {
@@ -112,19 +113,19 @@ std::vector<Controls> render(FrameCount block, double range)
     push(dirty, MidiEvent::make(0, 0xe0, 127, 127));
     engine.process(1);
     for (std::size_t j = 1; j <= 5; ++j) {
-        assert(engine.audio_output_buffer(ids[j])(0, 0) == 1);
+        GRAFITE_CHECK(engine.audio_output_buffer(ids[j])(0, 0) == 1);
     }
 
     // Engine::reset resets node state and timeline, not external input
     // buffers. Explicitly clear the previous block's MIDI events to
     // avoid replaying them at offset zero after reset.
     engine.reset();
-    assert(engine.frame_position() == 0);
+    GRAFITE_CHECK(engine.frame_position() == 0);
     engine.clear_event_inputs();
     engine.process(1);
-    assert(engine.audio_output_buffer(ids[0])(0, 0) == 440);
+    GRAFITE_CHECK(engine.audio_output_buffer(ids[0])(0, 0) == 440);
     for (std::size_t j = 1; j < ids.size(); ++j) {
-        assert(engine.audio_output_buffer(ids[j])(0, 0) == 0);
+        GRAFITE_CHECK(engine.audio_output_buffer(ids[j])(0, 0) == 0);
     }
     return result;
 }
@@ -132,26 +133,26 @@ std::vector<Controls> render(FrameCount block, double range)
 void test_controller()
 {
     const auto a = render(24, 2);
-    assert(a == render(7, 2));
-    assert(a[0][0] == 440 && a[0][1] == 1 && a[0][2] == 1);
-    assert(std::abs(a[1][0] - 440 * std::exp2(2.0 / 12)) < 0.001);
-    assert(std::abs(a[2][0] - 440 * std::exp2(-2.0 / 12)) < 0.001);
-    assert(a[1][4] == 1 && a[2][4] == -1 && a[3][4] == 0);
-    assert(a[3][0] == 440 && a[4][3] == 1);
-    assert(a[7][0] == 880 && a[7][1] == 1 && a[7][5] == 1);
-    assert(a[8][0] == 440 && a[8][1] == 1 && a[8][5] == 0);
-    assert(a[10][1] == 1 && a[10][5] == 1);
-    assert(a[11][1] == 0 && a[11][3] == 0 && a[11][5] == 0);
-    assert(a[13][1] == 1 && a[13][6] == 0);
-    assert(a[14][1] == 0 && a[14][2] == 0 && a[14][6] == 1);
-    assert(a[15][1] == 1 && a[15][6] == 0);
-    assert(a[16][0] == 440 && a[16][1] == 1 && a[16][6] == 1);
-    assert(a[17][1] == 0 && a[17][2] == 1 && a[17][6] == 0);
-    assert(a[18][0] > 440 && a[19][0] == 440);
-    assert(a[20][2] == 0 && a[20][6] == 1 && a[21][6] == 0);
+    GRAFITE_CHECK(a == render(7, 2));
+    GRAFITE_CHECK(a[0][0] == 440 && a[0][1] == 1 && a[0][2] == 1);
+    GRAFITE_CHECK(std::abs(a[1][0] - 440 * std::exp2(2.0 / 12)) < 0.001);
+    GRAFITE_CHECK(std::abs(a[2][0] - 440 * std::exp2(-2.0 / 12)) < 0.001);
+    GRAFITE_CHECK(a[1][4] == 1 && a[2][4] == -1 && a[3][4] == 0);
+    GRAFITE_CHECK(a[3][0] == 440 && a[4][3] == 1);
+    GRAFITE_CHECK(a[7][0] == 880 && a[7][1] == 1 && a[7][5] == 1);
+    GRAFITE_CHECK(a[8][0] == 440 && a[8][1] == 1 && a[8][5] == 0);
+    GRAFITE_CHECK(a[10][1] == 1 && a[10][5] == 1);
+    GRAFITE_CHECK(a[11][1] == 0 && a[11][3] == 0 && a[11][5] == 0);
+    GRAFITE_CHECK(a[13][1] == 1 && a[13][6] == 0);
+    GRAFITE_CHECK(a[14][1] == 0 && a[14][2] == 0 && a[14][6] == 1);
+    GRAFITE_CHECK(a[15][1] == 1 && a[15][6] == 0);
+    GRAFITE_CHECK(a[16][0] == 440 && a[16][1] == 1 && a[16][6] == 1);
+    GRAFITE_CHECK(a[17][1] == 0 && a[17][2] == 1 && a[17][6] == 0);
+    GRAFITE_CHECK(a[18][0] > 440 && a[19][0] == 440);
+    GRAFITE_CHECK(a[20][2] == 0 && a[20][6] == 1 && a[21][6] == 0);
     const auto octave = render(11, 12);
-    assert(octave[1][0] == 880 && octave[2][0] == 220);
-    assert(render(9, 0)[1][0] == 440);
+    GRAFITE_CHECK(octave[1][0] == 880 && octave[2][0] == 220);
+    GRAFITE_CHECK(render(9, 0)[1][0] == 440);
 }
 
 std::vector<Sample> voice(FrameCount block, examples::Modulation mode)
@@ -180,7 +181,7 @@ std::vector<Sample> voice(FrameCount block, examples::Modulation mode)
         }
         engine.process(n);
         for (FrameCount i = 0; i < n; ++i) {
-            assert(std::isfinite(signal(0, i)) && signal(0, i) == signal(1, i));
+            GRAFITE_CHECK(std::isfinite(signal(0, i)) && signal(0, i) == signal(1, i));
             result.push_back(signal(0, i));
         }
         pos += n;
@@ -193,15 +194,15 @@ void test_voice()
     using examples::Modulation;
     const auto dry = voice(64, Modulation::off);
     const auto mod = voice(64, Modulation::wheel);
-    assert(mod == voice(17, Modulation::wheel));
+    GRAFITE_CHECK(mod == voice(17, Modulation::wheel));
     double diff = 0;
     for (std::size_t i = 0; i < mod.size(); ++i) {
-        if (i < 100) assert(mod[i] == dry[i]);
-        if (i >= 500) assert(mod[i] == 0 && dry[i] == 0);
+        if (i < 100) GRAFITE_CHECK(mod[i] == dry[i]);
+        if (i >= 500) GRAFITE_CHECK(mod[i] == 0 && dry[i] == 0);
         if (i >= 101 && i < 300) diff += std::abs(mod[i] - dry[i]);
     }
-    assert(diff > 0.01);
-    assert(std::abs(mod[499]) > 1e-5 || std::abs(mod[498]) > 1e-5);
+    GRAFITE_CHECK(diff > 0.01);
+    GRAFITE_CHECK(std::abs(mod[499]) > 1e-5 || std::abs(mod[498]) > 1e-5);
 }
 
 void test_scheduled_release()

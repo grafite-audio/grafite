@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+
+#include "../support/check.hpp"
 
 #include "grafite/core/port.hpp"
 
@@ -128,13 +129,13 @@ void test_runtime_values()
         2
     );
 
-    assert(port.id() == 42);
-    assert(port.direction() == grafite::PortDirection::output);
-    assert(port.type() == grafite::PortType::audio);
-    assert(port.channels() == 2);
+    GRAFITE_CHECK(port.id() == 42);
+    GRAFITE_CHECK(port.direction() == grafite::PortDirection::output);
+    GRAFITE_CHECK(port.type() == grafite::PortType::audio);
+    GRAFITE_CHECK(port.channels() == 2);
 
-    assert(port.is_output());
-    assert(port.is_audio());
+    GRAFITE_CHECK(port.is_output());
+    GRAFITE_CHECK(port.is_audio());
 }
 
 }  // namespace

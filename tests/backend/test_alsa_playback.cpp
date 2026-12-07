@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include "alsa_playback.hpp"
 
-#include <cassert>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -42,27 +43,27 @@ void test_complete()
     constexpr unsigned frames = 1003;
     AlsaPlayback playback(config, std::vector<float>(frames * 2, 0.01F));
     const auto spec = playback.stream_spec();
-    assert(spec.valid() && spec.sample_rate == 48000.0);
-    assert(spec.channels == 2);
-    assert(spec.max_block_size == playback.config().period_frames);
-    assert(!playback.transfer_finished());
+    GRAFITE_CHECK(spec.valid() && spec.sample_rate == 48000.0);
+    GRAFITE_CHECK(spec.channels == 2);
+    GRAFITE_CHECK(spec.max_block_size == playback.config().period_frames);
+    GRAFITE_CHECK(!playback.transfer_finished());
     playback.start();
     playback.wait();
-    assert(playback.transfer_finished());
+    GRAFITE_CHECK(playback.transfer_finished());
     const auto d = playback.diagnostics();
-    assert(d.requested_frames == frames);
-    assert(d.written_frames == frames);
-    assert(d.write_calls > 0);
-    assert(d.error == 0 && d.cleanup_error == 0);
-    assert(d.xruns == 0 && d.recoveries == 0);
-    assert(d.drained && !d.cancelled);
+    GRAFITE_CHECK(d.requested_frames == frames);
+    GRAFITE_CHECK(d.written_frames == frames);
+    GRAFITE_CHECK(d.write_calls > 0);
+    GRAFITE_CHECK(d.error == 0 && d.cleanup_error == 0);
+    GRAFITE_CHECK(d.xruns == 0 && d.recoveries == 0);
+    GRAFITE_CHECK(d.drained && !d.cancelled);
     bool rejected = false;
     try {
         playback.start();
     } catch (const std::logic_error&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
     playback.stop();
 }
 
@@ -72,12 +73,12 @@ void test_cancel()
     playback.start();
     playback.stop();
     playback.stop();
-    assert(playback.transfer_finished());
+    GRAFITE_CHECK(playback.transfer_finished());
     const auto d = playback.diagnostics();
-    assert(d.error == 0 && d.cleanup_error == 0);
-    assert(d.written_frames <= d.requested_frames);
+    GRAFITE_CHECK(d.error == 0 && d.cleanup_error == 0);
+    GRAFITE_CHECK(d.written_frames <= d.requested_frames);
     // The null device can finish before the stop request is observed.
-    assert(d.cancelled || d.drained);
+    GRAFITE_CHECK(d.cancelled || d.drained);
 }
 
 class CountingProcessor final : public grafite::io::AudioProcessor {
@@ -88,9 +89,9 @@ public:
         grafite::FrameCount frames
     ) noexcept override
     {
-        assert(inputs.empty() && outputs.size() == 1);
-        assert(outputs[0].channels() == 2);
-        assert(frames > 0 && frames <= 64);
+        GRAFITE_CHECK(inputs.empty() && outputs.size() == 1);
+        GRAFITE_CHECK(outputs[0].channels() == 2);
+        GRAFITE_CHECK(frames > 0 && frames <= 64);
         ++calls;
         total += frames;
         last = frames;
@@ -112,18 +113,18 @@ void test_processor_playback()
     constexpr unsigned frames = 1003;
     AlsaPlayback playback(null_config(), processor, 64, frames);
     const auto spec = playback.stream_spec();
-    assert(spec.valid() && spec.sample_rate == 48000.0);
-    assert(spec.channels == 2 && spec.max_block_size == 64);
+    GRAFITE_CHECK(spec.valid() && spec.sample_rate == 48000.0);
+    GRAFITE_CHECK(spec.channels == 2 && spec.max_block_size == 64);
     playback.start();
     playback.wait();
     const auto d = playback.diagnostics();
-    assert(d.requested_frames == frames);
-    assert(d.processed_frames == frames && d.written_frames == frames);
-    assert(processor.total == frames);
-    assert(processor.calls == 16 && processor.last == 43);
-    assert(d.error == 0 && d.cleanup_error == 0);
-    assert(d.xruns == 0 && d.recoveries == 0);
-    assert(d.drained && !d.cancelled);
+    GRAFITE_CHECK(d.requested_frames == frames);
+    GRAFITE_CHECK(d.processed_frames == frames && d.written_frames == frames);
+    GRAFITE_CHECK(processor.total == frames);
+    GRAFITE_CHECK(processor.calls == 16 && processor.last == 43);
+    GRAFITE_CHECK(d.error == 0 && d.cleanup_error == 0);
+    GRAFITE_CHECK(d.xruns == 0 && d.recoveries == 0);
+    GRAFITE_CHECK(d.drained && !d.cancelled);
 }
 
 void test_continuous()
@@ -157,7 +158,7 @@ void test_invalid_buffer()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 }  // namespace

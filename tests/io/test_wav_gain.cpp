@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -102,7 +103,7 @@ void write_fixture(
     stream.write(
         reinterpret_cast<const char*>(bytes.data()), bytes.size()
     );
-    assert(stream.good());
+    GRAFITE_CHECK(stream.good());
 }
 
 void test_variable_blocks_and_gain()
@@ -116,9 +117,9 @@ void test_variable_blocks_and_gain()
     );
 
     grafite::io::WavReader reader(output.string());
-    assert(reader.channels() == 2);
-    assert(reader.sample_rate() == 48000);
-    assert(reader.total_frames() == 515);
+    GRAFITE_CHECK(reader.channels() == 2);
+    GRAFITE_CHECK(reader.sample_rate() == 48000);
+    GRAFITE_CHECK(reader.total_frames() == 515);
 
     grafite::AudioBuffer buffer(2, 256);
     std::uint64_t position = 0;
@@ -133,13 +134,13 @@ void test_variable_blocks_and_gain()
             const auto expected =
                 ((position + frame) % 2 == 0) ? 0.25F : -0.25F;
             for (grafite::ChannelCount ch = 0; ch < 2; ++ch) {
-                assert(buffer(ch, frame) == expected);
+                GRAFITE_CHECK(buffer(ch, frame) == expected);
             }
         }
         position += count;
     }
 
-    assert(position == 515);
+    GRAFITE_CHECK(position == 515);
 }
 
 void test_empty_file()
@@ -153,8 +154,8 @@ void test_empty_file()
     );
 
     grafite::io::WavReader reader(output.string());
-    assert(reader.channels() == 1);
-    assert(reader.total_frames() == 0);
+    GRAFITE_CHECK(reader.channels() == 1);
+    GRAFITE_CHECK(reader.total_frames() == 0);
 }
 
 void test_reject_same_file()
@@ -170,10 +171,10 @@ void test_reject_same_file()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
+    GRAFITE_CHECK(failed);
 
     grafite::io::WavReader reader(input.string());
-    assert(reader.total_frames() == 1);
+    GRAFITE_CHECK(reader.total_frames() == 1);
 }
 
 }  // namespace

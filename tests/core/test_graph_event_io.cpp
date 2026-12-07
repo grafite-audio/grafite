@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -39,7 +40,7 @@ public:
         auto output = context.event_output(EventOutputIndex{0});
         for (std::size_t i = 0; i < input.size(); ++i) {
             const bool pushed = output.push(input[i]);
-            assert(pushed);
+            GRAFITE_CHECK(pushed);
             (void)pushed;
         }
     }
@@ -54,7 +55,7 @@ void expect_exception(Function&& function)
     } catch (const Exception&) {
         caught = true;
     }
-    assert(caught);
+    GRAFITE_CHECK(caught);
 }
 
 void test_structure()
@@ -69,10 +70,10 @@ void test_structure()
     const auto audio = graph.add_audio_input("events", 1);
     const auto input = graph.add_event_input("events");
     const auto output = graph.add_event_output("events");
-    assert(audio.value != input.value && input.value != output.value);
-    assert(graph.event_ports().size() == 2);
-    assert(graph.event_ports()[0].name == "events");
-    assert(graph.event_ports()[1].direction == GraphPortDirection::output);
+    GRAFITE_CHECK(audio.value != input.value && input.value != output.value);
+    GRAFITE_CHECK(graph.event_ports().size() == 2);
+    GRAFITE_CHECK(graph.event_ports()[0].name == "events");
+    GRAFITE_CHECK(graph.event_ports()[1].direction == GraphPortDirection::output);
 
     expect_exception<std::invalid_argument>([&] {
         (void)graph.add_event_input("");
@@ -140,13 +141,13 @@ void test_runtime()
     graph.connect(parallel, EventOutputIndex{0}, fanout);
 
     auto compiled = std::move(graph).compile(ProcessSpec{48000, 16, 2});
-    assert(compiled.event_ports().size() == 5);
+    GRAFITE_CHECK(compiled.event_ports().size() == 5);
     auto in = compiled.event_input_buffer(input);
     const auto* result = &compiled.event_output_buffer(out);
     const auto* parallel_result = &compiled.event_output_buffer(fanout);
-    assert(result == &compiled.event_output_buffer(alias));
-    assert(compiled.event_output_buffer(empty).view().empty());
-    assert(in.capacity() == 2);
+    GRAFITE_CHECK(result == &compiled.event_output_buffer(alias));
+    GRAFITE_CHECK(compiled.event_output_buffer(empty).view().empty());
+    GRAFITE_CHECK(in.capacity() == 2);
 
     expect_exception<std::invalid_argument>([&] {
         (void)compiled.event_input_buffer(GraphEventInputId{out.value});
@@ -158,33 +159,33 @@ void test_runtime()
     const bool first = in.push(event::MidiEvent::make(1, 0x90, 60, 100));
     const bool second = in.push(event::MidiEvent::make(7, 0x80, 60, 0));
     const bool overflow = in.push(event::MidiEvent::make(7, 0x90, 64, 100));
-    assert(first && second && !overflow);
+    GRAFITE_CHECK(first && second && !overflow);
 
     compiled.process(8, 100);
     for (const auto* buffer : {result, parallel_result}) {
         const auto view = buffer->view();
-        assert(view.size() == 2);
-        assert(view[0].frame_offset() == 1);
-        assert(view[1].frame_offset() == 7);
-        assert(event::MidiEvent::byte(view[0], 0) == 0x90);
-        assert(event::MidiEvent::byte(view[1], 0) == 0x80);
+        GRAFITE_CHECK(view.size() == 2);
+        GRAFITE_CHECK(view[0].frame_offset() == 1);
+        GRAFITE_CHECK(view[1].frame_offset() == 7);
+        GRAFITE_CHECK(event::MidiEvent::byte(view[0], 0) == 0x90);
+        GRAFITE_CHECK(event::MidiEvent::byte(view[1], 0) == 0x80);
     }
 
     auto moved = std::move(compiled);
     moved.clear_event_inputs();
-    assert(in.empty());
+    GRAFITE_CHECK(in.empty());
     moved.process(0, 108);
-    assert(result->view().size() == 2);
+    GRAFITE_CHECK(result->view().size() == 2);
     moved.process(3, 108);
-    assert(result->view().empty());
-    assert(parallel_result->view().empty());
+    GRAFITE_CHECK(result->view().empty());
+    GRAFITE_CHECK(parallel_result->view().empty());
 
     const bool pushed = in.push(event::MidiEvent::make(2, 0x90, 72, 90));
-    assert(pushed);
+    GRAFITE_CHECK(pushed);
     moved.process(3, 111);
-    assert(result->view().size() == 1);
-    assert(result->view()[0].frame_offset() == 2);
-    assert(event::MidiEvent::byte(result->view()[0], 1) == 72);
+    GRAFITE_CHECK(result->view().size() == 1);
+    GRAFITE_CHECK(result->view()[0].frame_offset() == 2);
+    GRAFITE_CHECK(event::MidiEvent::byte(result->view()[0], 1) == 72);
 }
 
 void test_zero_capacity()
@@ -198,9 +199,9 @@ void test_zero_capacity()
     auto compiled = std::move(graph).compile(ProcessSpec{48000, 8, 0});
     auto in = compiled.event_input_buffer(input);
     const bool pushed = in.push(event::MidiEvent::make(0, 0x90, 60, 100));
-    assert(!pushed);
+    GRAFITE_CHECK(!pushed);
     compiled.process(8, 0);
-    assert(compiled.event_output_buffer(output).view().empty());
+    GRAFITE_CHECK(compiled.event_output_buffer(output).view().empty());
 }
 
 }  // namespace

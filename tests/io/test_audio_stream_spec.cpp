@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <limits>
 
 #include "grafite/io/audio_stream_spec.hpp"
@@ -33,13 +34,13 @@ int main()
     };
     const AudioStreamSpec zero_channels{48000.0, 0, 512};
     const AudioStreamSpec zero_block{48000.0, 2, 0};
-    assert(valid.valid());
-    assert(!empty.valid());
-    assert(!zero_rate.valid());
-    assert(!negative_rate.valid());
-    assert(!nan_rate.valid());
-    assert(!infinite_rate.valid());
-    assert(!zero_channels.valid());
-    assert(!zero_block.valid());
+    GRAFITE_CHECK(valid.valid());
+    GRAFITE_CHECK(!empty.valid());
+    GRAFITE_CHECK(!zero_rate.valid());
+    GRAFITE_CHECK(!negative_rate.valid());
+    GRAFITE_CHECK(!nan_rate.valid());
+    GRAFITE_CHECK(!infinite_rate.valid());
+    GRAFITE_CHECK(!zero_channels.valid());
+    GRAFITE_CHECK(!zero_block.valid());
     return 0;
 }

@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 
 #include "grafite/core/node.hpp"
 
@@ -91,7 +92,7 @@ void test_default_identity()
 {
     const TestNode node;
 
-    assert(node.id() == grafite::invalid_node_id);
+    GRAFITE_CHECK(node.id() == grafite::invalid_node_id);
 }
 
 
@@ -100,32 +101,32 @@ void test_port_declaration()
     const TestNode node;
     const auto& ports = node.ports();
 
-    assert(ports.size() == 5);
+    GRAFITE_CHECK(ports.size() == 5);
 
-    assert(ports[0].id() == 1);
-    assert(ports[0].is_audio());
-    assert(ports[0].is_input());
-    assert(ports[0].channels() == 2);
+    GRAFITE_CHECK(ports[0].id() == 1);
+    GRAFITE_CHECK(ports[0].is_audio());
+    GRAFITE_CHECK(ports[0].is_input());
+    GRAFITE_CHECK(ports[0].channels() == 2);
 
-    assert(ports[1].id() == 2);
-    assert(ports[1].is_event());
-    assert(ports[1].is_input());
-    assert(ports[1].channels() == 0);
+    GRAFITE_CHECK(ports[1].id() == 2);
+    GRAFITE_CHECK(ports[1].is_event());
+    GRAFITE_CHECK(ports[1].is_input());
+    GRAFITE_CHECK(ports[1].channels() == 0);
 
-    assert(ports[2].id() == 3);
-    assert(ports[2].is_audio());
-    assert(ports[2].is_output());
-    assert(ports[2].channels() == 2);
+    GRAFITE_CHECK(ports[2].id() == 3);
+    GRAFITE_CHECK(ports[2].is_audio());
+    GRAFITE_CHECK(ports[2].is_output());
+    GRAFITE_CHECK(ports[2].channels() == 2);
 
-    assert(ports[3].id() == 4);
-    assert(ports[3].is_event());
-    assert(ports[3].is_output());
-    assert(ports[3].channels() == 0);
+    GRAFITE_CHECK(ports[3].id() == 4);
+    GRAFITE_CHECK(ports[3].is_event());
+    GRAFITE_CHECK(ports[3].is_output());
+    GRAFITE_CHECK(ports[3].channels() == 0);
 
-    assert(ports[4].id() == 5);
-    assert(ports[4].is_audio());
-    assert(ports[4].is_input());
-    assert(ports[4].channels() == 1);
+    GRAFITE_CHECK(ports[4].id() == 5);
+    GRAFITE_CHECK(ports[4].is_audio());
+    GRAFITE_CHECK(ports[4].is_input());
+    GRAFITE_CHECK(ports[4].channels() == 1);
 }
 
 
@@ -133,31 +134,31 @@ void test_processing_indices()
 {
     const TestNode node;
 
-    assert(node.audio_input_a().value == 0);
-    assert(node.audio_input_b().value == 1);
+    GRAFITE_CHECK(node.audio_input_a().value == 0);
+    GRAFITE_CHECK(node.audio_input_b().value == 1);
 
-    assert(node.audio_output().value == 0);
+    GRAFITE_CHECK(node.audio_output().value == 0);
 
-    assert(node.event_input().value == 0);
-    assert(node.event_output().value == 0);
+    GRAFITE_CHECK(node.event_input().value == 0);
+    GRAFITE_CHECK(node.event_output().value == 0);
 
-    assert(
+    GRAFITE_CHECK(
         node.port_id(node.audio_input_a()) == 1
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.port_id(node.event_input()) == 2
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.port_id(node.audio_output()) == 3
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.port_id(node.event_output()) == 4
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.port_id(node.audio_input_b()) == 5
     );
 }
@@ -197,8 +198,8 @@ void test_processing()
 
     node.process(context);
 
-    assert(output(0, 32) == 0.25f);
-    assert(output(1, 32) == -0.25f);
+    GRAFITE_CHECK(output(0, 32) == 0.25f);
+    GRAFITE_CHECK(output(1, 32) == -0.25f);
 }
 
 }  // namespace

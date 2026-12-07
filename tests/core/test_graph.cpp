@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <stdexcept>
 
 #include "grafite/core/graph.hpp"
@@ -162,14 +163,14 @@ void test_add_nodes()
     auto& sink =
         graph.add_node<AudioSinkNode>(2);
 
-    assert(source.id() == 1);
-    assert(sink.id() == 2);
+    GRAFITE_CHECK(source.id() == 1);
+    GRAFITE_CHECK(sink.id() == 2);
 
-    assert(graph.nodes().size() == 2);
+    GRAFITE_CHECK(graph.nodes().size() == 2);
 
-    assert(graph.node(1) == &source);
-    assert(graph.node(2) == &sink);
-    assert(graph.node(3) == nullptr);
+    GRAFITE_CHECK(graph.node(1) == &source);
+    GRAFITE_CHECK(graph.node(2) == &sink);
+    GRAFITE_CHECK(graph.node(3) == nullptr);
 }
 
 
@@ -190,24 +191,24 @@ void test_audio_connection()
         sink.input()
     );
 
-    assert(graph.connections().size() == 1);
+    GRAFITE_CHECK(graph.connections().size() == 1);
 
     const auto& connection =
         graph.connections()[0];
 
-    assert(connection.source.node_id == source.id());
+    GRAFITE_CHECK(connection.source.node_id == source.id());
 
-    assert(
+    GRAFITE_CHECK(
         connection.source.port_id ==
         source.port_id(source.output())
     );
 
-    assert(
+    GRAFITE_CHECK(
         connection.destination.node_id ==
         sink.id()
     );
 
-    assert(
+    GRAFITE_CHECK(
         connection.destination.port_id ==
         sink.port_id(sink.input())
     );
@@ -231,24 +232,24 @@ void test_event_connection()
         sink.input()
     );
 
-    assert(graph.connections().size() == 1);
+    GRAFITE_CHECK(graph.connections().size() == 1);
 
     const auto& connection =
         graph.connections()[0];
 
-    assert(connection.source.node_id == source.id());
+    GRAFITE_CHECK(connection.source.node_id == source.id());
 
-    assert(
+    GRAFITE_CHECK(
         connection.source.port_id ==
         source.port_id(source.output())
     );
 
-    assert(
+    GRAFITE_CHECK(
         connection.destination.node_id ==
         sink.id()
     );
 
-    assert(
+    GRAFITE_CHECK(
         connection.destination.port_id ==
         sink.port_id(sink.input())
     );
@@ -282,7 +283,7 @@ void test_audio_fan_out()
         sink_b.input()
     );
 
-    assert(graph.connections().size() == 2);
+    GRAFITE_CHECK(graph.connections().size() == 2);
 }
 
 
@@ -319,8 +320,8 @@ void test_reject_duplicate_destination()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().size() == 1);
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().size() == 1);
 }
 
 
@@ -347,8 +348,8 @@ void test_reject_channel_mismatch()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 
@@ -376,8 +377,8 @@ void test_reject_foreign_node()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph_a.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph_a.connections().empty());
 }
 
 
@@ -401,8 +402,8 @@ void test_reject_self_connection()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 
@@ -429,8 +430,8 @@ void test_reject_invalid_audio_source_index()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 
@@ -457,8 +458,8 @@ void test_reject_invalid_audio_destination_index()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 
@@ -485,8 +486,8 @@ void test_reject_invalid_event_source_index()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 
@@ -513,8 +514,8 @@ void test_reject_invalid_event_destination_index()
         rejected = true;
     }
 
-    assert(rejected);
-    assert(graph.connections().empty());
+    GRAFITE_CHECK(rejected);
+    GRAFITE_CHECK(graph.connections().empty());
 }
 
 }  // namespace

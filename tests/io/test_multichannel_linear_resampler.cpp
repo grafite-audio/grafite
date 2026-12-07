@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -25,7 +26,7 @@ int main()
 {
     using grafite::io::MultichannelLinearResampler;
     MultichannelLinearResampler src(2, 48000.0, 96000.0);
-    assert(src.channels() == 2);
+    GRAFITE_CHECK(src.channels() == 2);
     grafite::AudioBuffer first(2, 1);
     grafite::AudioBuffer second(2, 1);
     first(0, 0) = 0.0F;
@@ -43,21 +44,21 @@ int main()
         return true;
     };
     for (int i = 0; i < 8; ++i) {
-        assert(src.render(pull, output.view()));
-        assert(std::abs(output(0, 0) - i) < 1e-6F);
-        assert(std::abs(output(1, 0) - (100 + i)) < 1e-6F);
+        GRAFITE_CHECK(src.render(pull, output.view()));
+        GRAFITE_CHECK(std::abs(output(0, 0) - i) < 1e-6F);
+        GRAFITE_CHECK(std::abs(output(1, 0) - (100 + i)) < 1e-6F);
     }
 
     // Failure invalidates the whole frame, not an individual channel.
     auto exhausted = [](grafite::AudioBufferView) noexcept {
         return false;
     };
-    assert(!src.render(exhausted, output.view()));
-    assert(!src.render(pull, output.view()));
+    GRAFITE_CHECK(!src.render(exhausted, output.view()));
+    GRAFITE_CHECK(!src.render(pull, output.view()));
     src.reset(first.view(), second.view());
-    assert(src.render(pull, output.view()));
-    assert(output(0, 0) == 0.0F);
-    assert(output(1, 0) == 100.0F);
+    GRAFITE_CHECK(src.render(pull, output.view()));
+    GRAFITE_CHECK(output(0, 0) == 0.0F);
+    GRAFITE_CHECK(output(1, 0) == 100.0F);
 
     // Decimation by four must pull multiple complete frames per output.
     MultichannelLinearResampler decimator(2, 48000.0, 12000.0);
@@ -70,23 +71,23 @@ int main()
         return true;
     };
     for (int i = 0; i < 4; ++i) {
-        assert(decimator.render(decimate_pull, output.view()));
-        assert(output(0, 0) == 8.0F * i);
-        assert(output(1, 0) == 100.0F + 8.0F * i);
+        GRAFITE_CHECK(decimator.render(decimate_pull, output.view()));
+        GRAFITE_CHECK(output(0, 0) == 8.0F * i);
+        GRAFITE_CHECK(output(1, 0) == 100.0F + 8.0F * i);
     }
 
     // Failed pulls must not produce a partial multichannel output.
     MultichannelLinearResampler limited(2, 48000.0, 12000.0);
     limited.reset(first.view(), second.view());
-    assert(limited.render(decimate_pull, output.view()));
+    GRAFITE_CHECK(limited.render(decimate_pull, output.view()));
     output(0, 0) = -999.0F;
     output(1, 0) = -999.0F;
-    assert(!limited.render(
+    GRAFITE_CHECK(!limited.render(
         [](grafite::AudioBufferView) noexcept { return false; },
         output.view()
     ));
-    assert(output(0, 0) == -999.0F);
-    assert(output(1, 0) == -999.0F);
+    GRAFITE_CHECK(output(0, 0) == -999.0F);
+    GRAFITE_CHECK(output(1, 0) == -999.0F);
 
     // Non-integer ratio and variable render groupings share one timeline.
     MultichannelLinearResampler fractional(2, 48000.0, 44100.0);
@@ -99,12 +100,12 @@ int main()
         return true;
     };
     for (int i = 0; i < 30; ++i) {
-        assert(fractional.render(fractional_pull, output.view()));
+        GRAFITE_CHECK(fractional.render(fractional_pull, output.view()));
         const float expected = static_cast<float>(
             i * 48000.0 / 44100.0 * 2.0
         );
-        assert(std::abs(output(0, 0) - expected) < 1e-4F);
-        assert(std::abs(output(1, 0) - (100.0F + expected)) < 1e-4F);
+        GRAFITE_CHECK(std::abs(output(0, 0) - expected) < 1e-4F);
+        GRAFITE_CHECK(std::abs(output(1, 0) - (100.0F + expected)) < 1e-4F);
     }
 
     // Updating the ratio preserves the existing interpolation phase.
@@ -117,25 +118,25 @@ int main()
         ++adjustable_index;
         return true;
     };
-    assert(adjustable.render(adjustable_pull, output.view()));
-    assert(output(0, 0) == 0.0F);
-    assert(adjustable.set_ratio(0.5));
-    assert(adjustable.ratio() == 0.5);
-    assert(adjustable.render(adjustable_pull, output.view()));
-    assert(output(0, 0) == 2.0F);
-    assert(adjustable.render(adjustable_pull, output.view()));
-    assert(output(0, 0) == 3.0F);
-    assert(output(1, 0) == 103.0F);
-    assert(!adjustable.set_ratio(0.0));
-    assert(!adjustable.set_ratio(-1.0));
-    assert(!adjustable.set_ratio(17.0));
-    assert(!adjustable.set_ratio(
+    GRAFITE_CHECK(adjustable.render(adjustable_pull, output.view()));
+    GRAFITE_CHECK(output(0, 0) == 0.0F);
+    GRAFITE_CHECK(adjustable.set_ratio(0.5));
+    GRAFITE_CHECK(adjustable.ratio() == 0.5);
+    GRAFITE_CHECK(adjustable.render(adjustable_pull, output.view()));
+    GRAFITE_CHECK(output(0, 0) == 2.0F);
+    GRAFITE_CHECK(adjustable.render(adjustable_pull, output.view()));
+    GRAFITE_CHECK(output(0, 0) == 3.0F);
+    GRAFITE_CHECK(output(1, 0) == 103.0F);
+    GRAFITE_CHECK(!adjustable.set_ratio(0.0));
+    GRAFITE_CHECK(!adjustable.set_ratio(-1.0));
+    GRAFITE_CHECK(!adjustable.set_ratio(17.0));
+    GRAFITE_CHECK(!adjustable.set_ratio(
         std::numeric_limits<double>::quiet_NaN()
     ));
-    assert(!adjustable.set_ratio(
+    GRAFITE_CHECK(!adjustable.set_ratio(
         std::numeric_limits<double>::infinity()
     ));
-    assert(adjustable.ratio() == 0.5);
+    GRAFITE_CHECK(adjustable.ratio() == 0.5);
 
     bool rejected = false;
     try {
@@ -143,5 +144,5 @@ int main()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }

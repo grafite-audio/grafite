@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -34,7 +35,7 @@ int main()
     for (std::size_t i = 0; i < 8; ++i) {
         samples(0, i) = static_cast<float>(i + 1);
     }
-    assert(ring.write(samples.view(), 8) == 8);
+    GRAFITE_CHECK(ring.write(samples.view(), 8) == 8);
 
     grafite::io::RingBufferPlaybackProcessor source(
         ring, 48000.0, 48000.0, 2, 1.0F
@@ -62,7 +63,7 @@ int main()
 
     for (std::size_t i = 0; i < 4; ++i) {
         const float expected = 0.25F * static_cast<float>(i + 1);
-        assert(std::abs(output(0, i) - expected) < 1e-6F);
-        assert(std::abs(output(1, i) - expected) < 1e-6F);
+        GRAFITE_CHECK(std::abs(output(0, i) - expected) < 1e-6F);
+        GRAFITE_CHECK(std::abs(output(1, i) - expected) < 1e-6F);
     }
 }

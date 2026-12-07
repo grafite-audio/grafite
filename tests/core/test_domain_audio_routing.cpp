@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <cstddef>
 #include <stdexcept>
 #include <utility>
@@ -46,7 +47,7 @@ public:
 
     void process(const ProcessContext& context) noexcept override
     {
-        assert(trace_.count < trace_.ids.size());
+        GRAFITE_CHECK(trace_.count < trace_.ids.size());
         trace_.ids[trace_.count] = id_;
         trace_.positions[trace_.count++] = context.frame_position();
 
@@ -111,7 +112,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_same_block_routing()
@@ -161,32 +162,32 @@ void test_same_block_routing()
     source(1, 63) = -0.5F;
     external(0, 0) = 0.25F;
     domain.process(64);
-    assert(domain.frame_position() == 64);
-    assert(trace.count == 5);
+    GRAFITE_CHECK(domain.frame_position() == 64);
+    GRAFITE_CHECK(trace.count == 5);
     const std::array<unsigned, 5> order{3, 2, 1, 4, 5};
     for (std::size_t i = 0; i < order.size(); ++i) {
-        assert(trace.ids[i] == order[i]);
-        assert(trace.positions[i] == 0);
+        GRAFITE_CHECK(trace.ids[i] == order[i]);
+        GRAFITE_CHECK(trace.positions[i] == 0);
     }
-    assert(out_b(0, 0) == 8.0F);
-    assert(routed(0, 0) == 8.0F);
-    assert(out_a(0, 0) == 4.25F);
-    assert(out_a(1, 63) == -2.0F);
-    assert(out_d(0, 0) == -4.0F);
-    assert(out_d(1, 63) == 2.0F);
+    GRAFITE_CHECK(out_b(0, 0) == 8.0F);
+    GRAFITE_CHECK(routed(0, 0) == 8.0F);
+    GRAFITE_CHECK(out_a(0, 0) == 4.25F);
+    GRAFITE_CHECK(out_a(1, 63) == -2.0F);
+    GRAFITE_CHECK(out_d(0, 0) == -4.0F);
+    GRAFITE_CHECK(out_d(1, 63) == 2.0F);
     for (ChannelCount ch = 0; ch < 2; ++ch) {
         for (FrameCount i = 0; i < 64; ++i) {
-            assert(out_e(ch, i) == 0.0F);
+            GRAFITE_CHECK(out_e(ch, i) == 0.0F);
         }
     }
 
     // Zero blocks must not run or change the current buffers.
     domain.clear_audio_inputs(0);
     domain.process(0);
-    assert(trace.count == 5);
-    assert(domain.frame_position() == 64);
-    assert(out_a(0, 0) == 4.25F);
-    assert(routed(0, 0) == 8.0F);
+    GRAFITE_CHECK(trace.count == 5);
+    GRAFITE_CHECK(domain.frame_position() == 64);
+    GRAFITE_CHECK(out_a(0, 0) == 4.25F);
+    GRAFITE_CHECK(routed(0, 0) == 8.0F);
 
     ExecutionDomain moved(std::move(domain));
     Graph empty;
@@ -198,37 +199,37 @@ void test_same_block_routing()
     destination.clear_audio_inputs(3);
     source(1, 2) = 0.25F;
     destination.process(3);
-    assert(destination.frame_position() == 67);
-    assert(trace.count == 10);
+    GRAFITE_CHECK(destination.frame_position() == 67);
+    GRAFITE_CHECK(trace.count == 10);
     for (std::size_t i = 0; i < order.size(); ++i) {
-        assert(trace.ids[i + 5] == order[i]);
-        assert(trace.positions[i + 5] == 64);
+        GRAFITE_CHECK(trace.ids[i + 5] == order[i]);
+        GRAFITE_CHECK(trace.positions[i + 5] == 64);
     }
-    assert(out_a(0, 0) == 0.0F);
-    assert(out_a(1, 2) == 1.0F);
-    assert(out_d(1, 2) == -1.0F);
-    assert(out_e(1, 2) == 0.0F);
-    assert(routed(1, 2) == 2.0F);
-    assert(destination.audio_output_buffer(a.output).channel(0) ==
+    GRAFITE_CHECK(out_a(0, 0) == 0.0F);
+    GRAFITE_CHECK(out_a(1, 2) == 1.0F);
+    GRAFITE_CHECK(out_d(1, 2) == -1.0F);
+    GRAFITE_CHECK(out_e(1, 2) == 0.0F);
+    GRAFITE_CHECK(routed(1, 2) == 2.0F);
+    GRAFITE_CHECK(destination.audio_output_buffer(a.output).channel(0) ==
            out_a.channel(0));
-    assert(destination.qualified_audio_input_buffer({{3}, c.input})
+    GRAFITE_CHECK(destination.qualified_audio_input_buffer({{3}, c.input})
                .channel(1) == source.channel(1));
     expect_invalid([&] {
         (void)destination.audio_input_buffer(a.input);
     });
 
     destination.reset();
-    assert(destination.frame_position() == 0);
+    GRAFITE_CHECK(destination.frame_position() == 0);
     for (const auto* n : {a.node, b.node, c.node, d.node, e.node}) {
-        assert(n->resets == 1);
+        GRAFITE_CHECK(n->resets == 1);
     }
     destination.clear_audio_inputs(1);
     source(0, 0) = -0.25F;
     destination.process(1);
-    assert(out_a(0, 0) == -1.0F);
-    assert(out_d(0, 0) == 1.0F);
-    assert(destination.frame_position() == 1);
-    assert(trace.positions[10] == 0);
+    GRAFITE_CHECK(out_a(0, 0) == -1.0F);
+    GRAFITE_CHECK(out_d(0, 0) == 1.0F);
+    GRAFITE_CHECK(destination.frame_position() == 1);
+    GRAFITE_CHECK(trace.positions[10] == 0);
 }
 
 void test_fan_in_and_fan_out()
@@ -278,23 +279,23 @@ void test_fan_in_and_fan_out()
     input(1, 63) = -0.5F;
     external(0, 0) = 0.25F;
     domain.process(64);
-    assert(routed(0, 0) == 2.0F);
-    assert(routed(1, 63) == -0.5F);
-    assert(out(0, 0) == 2.25F); // No normalization or clipping.
-    assert(out(1, 63) == -0.5F);
-    assert(downstream(0, 0) == 4.25F);
-    assert(downstream(1, 63) == -1.0F);
+    GRAFITE_CHECK(routed(0, 0) == 2.0F);
+    GRAFITE_CHECK(routed(1, 63) == -0.5F);
+    GRAFITE_CHECK(out(0, 0) == 2.25F); // No normalization or clipping.
+    GRAFITE_CHECK(out(1, 63) == -0.5F);
+    GRAFITE_CHECK(downstream(0, 0) == 4.25F);
+    GRAFITE_CHECK(downstream(1, 63) == -1.0F);
     const std::array<unsigned, 5> order{4, 2, 3, 1, 5};
-    assert(trace.count == order.size());
+    GRAFITE_CHECK(trace.count == order.size());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        assert(trace.ids[i] == order[i]);
-        assert(trace.positions[i] == 0);
+        GRAFITE_CHECK(trace.ids[i] == order[i]);
+        GRAFITE_CHECK(trace.positions[i] == 0);
     }
     domain.clear_audio_inputs(0);
     domain.process(0);
-    assert(domain.frame_position() == 64);
-    assert(trace.count == 5);
-    assert(routed(0, 0) == 2.0F);
+    GRAFITE_CHECK(domain.frame_position() == 64);
+    GRAFITE_CHECK(trace.count == 5);
+    GRAFITE_CHECK(routed(0, 0) == 2.0F);
 
     ExecutionDomain moved(std::move(domain));
     Graph empty;
@@ -311,36 +312,36 @@ void test_fan_in_and_fan_out()
     }
     input(1, 2) = 0.75F;
     destination.process(3);
-    assert(destination.frame_position() == 67);
-    assert(routed(0, 0) == 0.0F);
-    assert(routed(1, 2) == 0.75F);
-    assert(routed(1, 63) == -0.5F); // Outside the valid region.
-    assert(downstream(1, 2) == 1.5F);
-    assert(trace.count == 10);
+    GRAFITE_CHECK(destination.frame_position() == 67);
+    GRAFITE_CHECK(routed(0, 0) == 0.0F);
+    GRAFITE_CHECK(routed(1, 2) == 0.75F);
+    GRAFITE_CHECK(routed(1, 63) == -0.5F); // Outside the valid region.
+    GRAFITE_CHECK(downstream(1, 2) == 1.5F);
+    GRAFITE_CHECK(trace.count == 10);
     for (std::size_t i = 0; i < order.size(); ++i) {
-        assert(trace.ids[i + 5] == order[i]);
-        assert(trace.positions[i + 5] == 64);
+        GRAFITE_CHECK(trace.ids[i + 5] == order[i]);
+        GRAFITE_CHECK(trace.positions[i + 5] == 64);
     }
-    assert(destination.audio_output_buffer(a.output).channel(0) ==
+    GRAFITE_CHECK(destination.audio_output_buffer(a.output).channel(0) ==
            out.channel(0));
     expect_invalid([&] {
         (void)destination.audio_input_buffer(a.input);
     });
 
     destination.reset();
-    assert(destination.frame_position() == 0);
+    GRAFITE_CHECK(destination.frame_position() == 0);
     for (const auto* n : {a.node, b.node, c.node, d.node, e.node}) {
-        assert(n->resets == 1);
+        GRAFITE_CHECK(n->resets == 1);
     }
     destination.clear_audio_inputs(64);
     destination.process(64);
-    assert(destination.frame_position() == 64);
-    assert(trace.positions[10] == 0);
+    GRAFITE_CHECK(destination.frame_position() == 64);
+    GRAFITE_CHECK(trace.positions[10] == 0);
     for (ChannelCount ch = 0; ch < 2; ++ch) {
         for (FrameCount i = 0; i < 64; ++i) {
-            assert(routed(ch, i) == 0.0F);
-            assert(out(ch, i) == 0.0F);
-            assert(downstream(ch, i) == 0.0F);
+            GRAFITE_CHECK(routed(ch, i) == 0.0F);
+            GRAFITE_CHECK(out(ch, i) == 0.0F);
+            GRAFITE_CHECK(downstream(ch, i) == 0.0F);
         }
     }
 }
@@ -391,8 +392,8 @@ void test_canonical_accumulation_order()
         in_c(1, 1) = 1.0F;
         domain.process(2);
         const auto out = domain.audio_output_buffer(a.output);
-        assert(out(0, 0) == 1.0F);
-        assert(out(1, 1) == 0.0F); // Cancellation.
+        GRAFITE_CHECK(out(0, 0) == 1.0F);
+        GRAFITE_CHECK(out(1, 1) == 0.0F); // Cancellation.
     } while (std::next_permutation(
         permutation.begin(), permutation.end()
     ));
@@ -420,7 +421,7 @@ void test_invalid_routes_at_construction()
                 std::move(additional), connections
             );
         });
-        assert(trace.count == 0);
+        GRAFITE_CHECK(trace.count == 0);
     }
 }
 
@@ -429,7 +430,7 @@ void test_empty_routes()
     Graph graph;
     ExecutionDomain domain(std::move(graph).compile(spec()), {}, {});
     domain.process(1);
-    assert(domain.frame_position() == 1);
+    GRAFITE_CHECK(domain.frame_position() == 1);
 }
 
 }  // namespace

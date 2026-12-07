@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -89,8 +90,8 @@ double response(FilterMode mode, double hz, double q)
         }
         h.engine.process(64);
         for (unsigned i = 0; i < 64; ++i) {
-            assert(out(1, i) == 0);
-            assert(std::isfinite(out(0, i)));
+            GRAFITE_CHECK(out(1, i) == 0);
+            GRAFITE_CHECK(std::isfinite(out(0, i)));
             if (block >= 375) sum += out(0, i) * out(0, i);
         }
     }
@@ -118,17 +119,17 @@ std::vector<Sample> render(const std::vector<FrameCount>& blocks,
             if (event_control && t == 17) {
                 const bool ok = events.push(ParameterEvent::make(
                     i, StateVariableFilterNode::cutoff_id, 3000));
-                assert(ok); (void)ok;
+                GRAFITE_CHECK(ok); (void)ok;
             }
             if (event_control && t == 31) {
                 const bool ok = events.push(ParameterEvent::make(
                     i, StateVariableFilterNode::q_id, 1));
-                assert(ok); (void)ok;
+                GRAFITE_CHECK(ok); (void)ok;
             }
         }
         h.engine.process(n);
         for (FrameCount i = 0; i < n; ++i) {
-            assert(out(1, i) == 0);
+            GRAFITE_CHECK(out(1, i) == 0);
             result.push_back(out(0, i));
         }
     }
@@ -138,9 +139,9 @@ std::vector<Sample> render(const std::vector<FrameCount>& blocks,
 void test_modulation()
 {
     const auto a = render({64, 64}, true);
-    assert(a == render({1, 16, 0, 14, 33, 64}, true));
-    assert(a == render({32, 32, 64}, false));
-    assert(a[0] != 0 && a[17] != 0); // preserved impulse state
+    GRAFITE_CHECK(a == render({1, 16, 0, 14, 33, 64}, true));
+    GRAFITE_CHECK(a == render({32, 32, 64}, false));
+    GRAFITE_CHECK(a[0] != 0 && a[17] != 0); // preserved impulse state
 }
 
 void test_limits_reset()
@@ -163,14 +164,14 @@ void test_limits_reset()
         h.engine.process(64);
         std::vector<Sample> result;
         for (FrameCount i = 0; i < 64; ++i) {
-            assert(std::isfinite(out(0, i)) && out(1, i) == 0);
+            GRAFITE_CHECK(std::isfinite(out(0, i)) && out(1, i) == 0);
             result.push_back(out(0, i));
         }
         return result;
     };
     const auto a = run();
     h.engine.reset();
-    assert(a == run());
+    GRAFITE_CHECK(a == run());
 }
 
 }  // namespace
@@ -178,16 +179,16 @@ void test_limits_reset()
 int main()
 {
     const double q = std::sqrt(0.5);
-    assert(response(FilterMode::lowpass, 100, q) > 0.99);
-    assert(response(FilterMode::lowpass, 8000, q) < 0.02);
-    assert(response(FilterMode::highpass, 100, q) < 0.02);
-    assert(response(FilterMode::highpass, 8000, q) > 0.99);
+    GRAFITE_CHECK(response(FilterMode::lowpass, 100, q) > 0.99);
+    GRAFITE_CHECK(response(FilterMode::lowpass, 8000, q) < 0.02);
+    GRAFITE_CHECK(response(FilterMode::highpass, 100, q) < 0.02);
+    GRAFITE_CHECK(response(FilterMode::highpass, 8000, q) > 0.99);
     for (auto mode : {FilterMode::lowpass, FilterMode::highpass,
                       FilterMode::bandpass}) {
-        assert(std::abs(response(mode, 1000, q) - q) < 0.001);
+        GRAFITE_CHECK(std::abs(response(mode, 1000, q) - q) < 0.001);
     }
-    assert(response(FilterMode::notch, 1000, q) < 0.001);
-    assert(std::abs(response(FilterMode::bandpass, 1000, 4) - 4) < 0.002);
+    GRAFITE_CHECK(response(FilterMode::notch, 1000, q) < 0.001);
+    GRAFITE_CHECK(std::abs(response(FilterMode::bandpass, 1000, 4) - 4) < 0.002);
     test_modulation();
     test_limits_reset();
 }

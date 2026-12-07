@@ -4,6 +4,23 @@ Updated: 2026-12-07.
 
 ## Current checkpoint — start here
 
+### 5.10.C1a implementation candidate — local validation pending
+
+All 60 pre-existing C++ test sources have been migrated to the shared
+always-active checks in tests/support/check.hpp (1,406 legacy assert
+calls replaced; existing local check/require helpers unified).
+Intentional library assertions and existing numerical criteria are
+unchanged. Two additional CTest entries validate the check facility,
+including real process failures and NDEBUG in Release.
+Expected CTest counts with Python, Node.js, examples and daemon:
+65 macOS / 71 ALSA Linux. CI now covers Debug and Release for Linux
+GCC, Linux Clang and Apple Clang. Python development and frontend
+tests are also explicit CI steps. No compilation or local acceptance
+is claimed by this record. C1b remains next only after local and CI
+validation; the historical checkpoint below remains the last
+validated baseline.
+
+
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |

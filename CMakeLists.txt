@@ -36,6 +36,15 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ON)
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
 
+    add_executable(test_check_support tests/support/test_check.cpp)
+    target_compile_features(test_check_support PRIVATE cxx_std_20)
+    add_test(NAME check_support COMMAND test_check_support
+        $<IF:$<CONFIG:Release>,--expect-ndebug,--normal>)
+    add_test(NAME check_support_negative COMMAND ${CMAKE_COMMAND}
+        "-DTEST_EXECUTABLE=$<TARGET_FILE:test_check_support>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/check_negative.cmake")
+    set_tests_properties(check_support_negative PROPERTIES TIMEOUT 45)
+
     add_executable(test_module_registry tests/core/test_module_registry.cpp)
     target_link_libraries(test_module_registry PRIVATE grafite_core)
     add_test(NAME module_registry COMMAND test_module_registry)

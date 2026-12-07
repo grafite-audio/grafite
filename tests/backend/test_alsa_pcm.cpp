@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // ===========================================================================
 
+#include "../support/check.hpp"
+
 #include "alsa_backend.hpp"
 
-#include <cassert>
 #include <stdexcept>
 
 namespace {
@@ -31,13 +32,13 @@ void test_null_pcm(Direction direction, Format format)
     config.channels = direction == Direction::playback ? 2 : 1;
     AlsaPcm pcm(config);
     const auto& actual = pcm.config();
-    assert(actual.device == config.device);
-    assert(actual.direction == direction);
-    assert(actual.format == format);
-    assert(actual.channels == config.channels);
-    assert(actual.sample_rate == config.sample_rate);
-    assert(actual.period_frames > 0);
-    assert(actual.buffer_frames > actual.period_frames);
+    GRAFITE_CHECK(actual.device == config.device);
+    GRAFITE_CHECK(actual.direction == direction);
+    GRAFITE_CHECK(actual.format == format);
+    GRAFITE_CHECK(actual.channels == config.channels);
+    GRAFITE_CHECK(actual.sample_rate == config.sample_rate);
+    GRAFITE_CHECK(actual.period_frames > 0);
+    GRAFITE_CHECK(actual.buffer_frames > actual.period_frames);
 }
 
 void test_invalid_config()
@@ -51,7 +52,7 @@ void test_invalid_config()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 }  // namespace

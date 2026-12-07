@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -43,7 +44,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 ParameterDescriptor descriptor()
@@ -58,9 +59,9 @@ void test_parameter_payload()
     const std::array<unsigned, 12> expected{
         0x78, 0x56, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 0xf0, 0xbf
     };
-    assert(encoded.payload_size() == expected.size());
+    GRAFITE_CHECK(encoded.payload_size() == expected.size());
     for (std::size_t i = 0; i < expected.size(); ++i) {
-        assert(std::to_integer<unsigned>(encoded.payload()[i]) == expected[i]);
+        GRAFITE_CHECK(std::to_integer<unsigned>(encoded.payload()[i]) == expected[i]);
     }
     for (double value : {-1.0, -0.0, 0.0, 1.0,
                          std::numeric_limits<double>::denorm_min(),
@@ -68,8 +69,8 @@ void test_parameter_payload()
                          std::numeric_limits<double>::lowest()}) {
         const auto decoded = ParameterEvent::decode(
             ParameterEvent::make(0, id, value));
-        assert(decoded && decoded->id == id && decoded->value == value);
-        assert(std::signbit(decoded->value) == std::signbit(value));
+        GRAFITE_CHECK(decoded && decoded->id == id && decoded->value == value);
+        GRAFITE_CHECK(std::signbit(decoded->value) == std::signbit(value));
     }
 }
 
@@ -77,29 +78,29 @@ void test_parameters()
 {
     auto d = descriptor();
     ParameterBank bank({d});
-    assert(bank.descriptors().size() == 1 && bank.value(0) == 1000);
+    GRAFITE_CHECK(bank.descriptors().size() == 1 && bank.value(0) == 1000);
     const auto event = ParameterEvent::make(7, d.id, 1234.125);
-    assert(event.type() == EventType::parameter && event.payload_size() == 12);
+    GRAFITE_CHECK(event.type() == EventType::parameter && event.payload_size() == 12);
     const auto change = ParameterEvent::decode(event.with_frame_offset(2));
-    assert(change && change->id == d.id && change->value == 1234.125);
-    assert(event.frame_offset() == 7);
-    assert(event.with_frame_offset(2).frame_offset() == 2);
+    GRAFITE_CHECK(change && change->id == d.id && change->value == 1234.125);
+    GRAFITE_CHECK(event.frame_offset() == 7);
+    GRAFITE_CHECK(event.with_frame_offset(2).frame_offset() == 2);
     const auto applied = bank.apply(event);
-    assert(applied == ParameterUpdate::applied && bank.value(0) == 1234.125);
+    GRAFITE_CHECK(applied == ParameterUpdate::applied && bank.value(0) == 1234.125);
     const auto outside = bank.apply(ParameterEvent::make(0, d.id, 20001));
-    assert(outside == ParameterUpdate::out_of_range && bank.value(0) == 1234.125);
+    GRAFITE_CHECK(outside == ParameterUpdate::out_of_range && bank.value(0) == 1234.125);
     const auto unknown = bank.apply(ParameterEvent::make(0, {18}, 100));
-    assert(unknown == ParameterUpdate::unknown_id);
+    GRAFITE_CHECK(unknown == ParameterUpdate::unknown_id);
     const auto midi = bank.apply(MidiEvent::make(0, 0x90, 60, 100));
-    assert(midi == ParameterUpdate::not_parameter);
-    assert(!ParameterEvent::decode(MidiEvent::make(0, 0x90)));
-    assert(ParameterEvent::make(0, {}, 1).type() == EventType::invalid);
-    assert(ParameterEvent::make(0, d.id,
+    GRAFITE_CHECK(midi == ParameterUpdate::not_parameter);
+    GRAFITE_CHECK(!ParameterEvent::decode(MidiEvent::make(0, 0x90)));
+    GRAFITE_CHECK(ParameterEvent::make(0, {}, 1).type() == EventType::invalid);
+    GRAFITE_CHECK(ParameterEvent::make(0, d.id,
         std::numeric_limits<double>::infinity()).type() == EventType::invalid);
-    assert(ParameterEvent::make(0, d.id,
+    GRAFITE_CHECK(ParameterEvent::make(0, d.id,
         std::numeric_limits<double>::quiet_NaN()).type() == EventType::invalid);
     bank.reset();
-    assert(bank.value(0) == d.default_value);
+    GRAFITE_CHECK(bank.value(0) == d.default_value);
     expect_invalid([&] { ParameterBank bad({d, d}); });
     auto duplicate = d;
     duplicate.id = {18};
@@ -167,18 +168,18 @@ void test_schema()
     });
     const auto other = graph.add_event_input("other");
     graph.expose_parameter(other, d); // ID/key scope is per port
-    assert(graph.parameters().size() == 2);
+    GRAFITE_CHECK(graph.parameters().size() == 2);
     auto compiled = std::move(graph).compile({48000, 8, 4});
-    assert(compiled.parameters()[0].descriptor == d);
+    GRAFITE_CHECK(compiled.parameters()[0].descriptor == d);
 
     double initial = 1;
     CompositeNode node([&] { return module(initial); });
-    assert(node.parameter_descriptors(EventInputIndex{0}).size() == 1);
-    assert(node.parameter_descriptors(EventInputIndex{1}).empty());
+    GRAFITE_CHECK(node.parameter_descriptors(EventInputIndex{0}).size() == 1);
+    GRAFITE_CHECK(node.parameter_descriptors(EventInputIndex{1}).empty());
     node.prepare({48000, 8, 4});
     initial = 2;
     expect_invalid([&] { node.prepare({48000, 8, 4}); });
-    assert(node.parameter_descriptors(EventInputIndex{0})[0].default_value == 1);
+    GRAFITE_CHECK(node.parameter_descriptors(EventInputIndex{0})[0].default_value == 1);
 
     // An internal parameter is private unless explicitly exposed.
     CompositeNode hidden([] {
@@ -190,14 +191,14 @@ void test_schema()
         graph->connect(ports.control, gain, EventInputIndex{0});
         return graph;
     });
-    assert(hidden.parameter_descriptors(EventInputIndex{0}).empty());
+    GRAFITE_CHECK(hidden.parameter_descriptors(EventInputIndex{0}).empty());
 }
 
 void submit(ScheduledEventQueue& queue, FrameIndex frame, double value,
             ParameterId id = dsp::GainNode::gain_id)
 {
     const auto result = queue.submit(frame, ParameterEvent::make(0, id, value));
-    assert(result == SubmitResult::accepted);
+    GRAFITE_CHECK(result == SubmitResult::accepted);
     (void)result;
 }
 
@@ -208,8 +209,8 @@ void test_sample_accurate_gain()
     auto& node = graph.add_node<CompositeNode>(nested);
     connect(graph, ports, node);
     Engine engine(std::move(graph).compile({48000, 8, 8}));
-    assert(engine.graph().parameters().size() == 1);
-    assert(engine.graph().parameters()[0].descriptor.key == "gain");
+    GRAFITE_CHECK(engine.graph().parameters().size() == 1);
+    GRAFITE_CHECK(engine.graph().parameters()[0].descriptor.key == "gain");
     EventIngress ingress(engine);
     auto& queue = ingress.add_input(ports.control, 16);
     EngineAudioProcessor adapter(engine, {ports.audio_in}, {ports.audio_out},
@@ -228,21 +229,21 @@ void test_sample_accurate_gain()
     submit(queue, 5, 0, {99}); // unknown ID, ignored
     submit(queue, 7, 0);
     adapter.process(inputs, outputs, 4);
-    assert(outputs[0](0, 0) == 2 && outputs[0](0, 1) == 2);
-    assert(outputs[0](0, 2) == 0.5F && outputs[0](0, 3) == 0.5F);
-    assert(outputs[0](1, 2) == -0.75F);
+    GRAFITE_CHECK(outputs[0](0, 0) == 2 && outputs[0](0, 1) == 2);
+    GRAFITE_CHECK(outputs[0](0, 2) == 0.5F && outputs[0](0, 3) == 0.5F);
+    GRAFITE_CHECK(outputs[0](1, 2) == -0.75F);
     adapter.process(inputs, outputs, 3);
-    assert(outputs[0](0, 0) == 6 && outputs[0](0, 2) == 6);
+    GRAFITE_CHECK(outputs[0](0, 0) == 6 && outputs[0](0, 2) == 6);
     adapter.process(inputs, outputs, 0);
-    assert(engine.frame_position() == 7);
+    GRAFITE_CHECK(engine.frame_position() == 7);
     adapter.process(inputs, outputs, 1);
-    assert(outputs[0](0, 0) == 0 && engine.frame_position() == 8);
+    GRAFITE_CHECK(outputs[0](0, 0) == 0 && engine.frame_position() == 8);
     adapter.process(inputs, outputs, 2);
-    assert(outputs[0](0, 1) == 0);
+    GRAFITE_CHECK(outputs[0](0, 1) == 0);
     engine.reset();
     ingress.reset();
     adapter.process(inputs, outputs, 1);
-    assert(outputs[0](0, 0) == 2 && outputs[0](1, 0) == -3);
+    GRAFITE_CHECK(outputs[0](0, 0) == 2 && outputs[0](1, 0) == -3);
 }
 
 void test_domain_scope()
@@ -272,8 +273,8 @@ void test_domain_scope()
     submit(qa, 1, 0.5);
     submit(qb, 2, 4);
     adapter.process(inputs, outputs, 3);
-    assert(outputs[0](0, 0) == 1 && outputs[0](0, 1) == 0.5F);
-    assert(outputs[1](0, 1) == 2 && outputs[1](0, 2) == 4);
+    GRAFITE_CHECK(outputs[0](0, 0) == 1 && outputs[0](0, 1) == 0.5F);
+    GRAFITE_CHECK(outputs[1](0, 1) == 2 && outputs[1](0, 2) == 4);
 }
 
 }  // namespace

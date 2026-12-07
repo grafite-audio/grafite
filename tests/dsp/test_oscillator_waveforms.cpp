@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -45,12 +46,12 @@ std::vector<Sample> render(Waveform shape, const std::vector<Sample>& hz,
         osc.process(ProcessContext(n, result.size(), inputs, outputs, {}, {}));
         for (FrameCount i = 0; i < n; ++i) {
             const auto v = outputs[0](0, i);
-            assert(std::isfinite(v) && std::abs(v) <= 1.000001);
-            assert(v == outputs[0](1, i));
+            GRAFITE_CHECK(std::isfinite(v) && std::abs(v) <= 1.000001);
+            GRAFITE_CHECK(v == outputs[0](1, i));
             result.push_back(v);
         }
     }
-    assert(result.size() == hz.size());
+    GRAFITE_CHECK(result.size() == hz.size());
     return result;
 }
 
@@ -90,17 +91,17 @@ void test_waveform(Waveform shape)
     const std::vector<Sample> hz(48, 7000);
     const auto a = render(shape, hz, {48});
     const auto b = render(shape, hz, {1, 7, 0, 16, 24});
-    assert(a == b);
+    GRAFITE_CHECK(a == b);
     std::vector<Sample> reference;
     for (unsigned i = 0; i < 48; ++i) {
         reference.push_back(static_cast<Sample>(naive(shape, (i * 7 % 48) / 48.0)));
     }
     if (shape == Waveform::sine) {
         for (unsigned i = 0; i < 48; ++i) {
-            assert(std::abs(a[i] - reference[i]) < 1e-6);
+            GRAFITE_CHECK(std::abs(a[i] - reference[i]) < 1e-6);
         }
     } else {
-        assert(energy(a, shape) < 0.1 * energy(reference, shape));
+        GRAFITE_CHECK(energy(a, shape) < 0.1 * energy(reference, shape));
     }
 
     // Invalid samples silence and freeze phase.
@@ -110,10 +111,10 @@ void test_waveform(Waveform shape)
     f.insert(f.begin() + 3, 25000);
     f.insert(f.begin() + 4, -10);
     const auto actual = render(shape, f, {3, 5});
-    assert(actual[2] == 0 && actual[3] == 0 && actual[4] == 0);
-    assert(actual[0] == expected[0] && actual[1] == expected[1]);
+    GRAFITE_CHECK(actual[2] == 0 && actual[3] == 0 && actual[4] == 0);
+    GRAFITE_CHECK(actual[0] == expected[0] && actual[1] == expected[1]);
     for (unsigned i = 2; i < expected.size(); ++i) {
-        assert(actual[i + 3] == expected[i]);
+        GRAFITE_CHECK(actual[i + 3] == expected[i]);
     }
 }
 

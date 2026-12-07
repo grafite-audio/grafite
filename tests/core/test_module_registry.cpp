@@ -12,6 +12,8 @@
 // This file is part of GRAFITE and is distributed under the terms of the
 // GNU Lesser General Public License. See the LICENSE file for details.
 
+#include "../support/check.hpp"
+
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -24,11 +26,6 @@
 
 namespace {
 using namespace grafite;
-
-void check(bool condition, const char* message)
-{
-    if (!condition) throw std::runtime_error(message);
-}
 
 template <typename F>
 void rejects(F&& operation)
@@ -68,26 +65,26 @@ private:
 void test_registry()
 {
     ModuleRegistry registry;
-    check(registry.descriptors().empty(), "Empty registry");
+    GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    check(registry.descriptors().size() == 9, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 9, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
-        check(a.get() != b.get() && a->id() == invalid_node_id,
+        GRAFITE_CHECK_MSG(a.get() != b.get() && a->id() == invalid_node_id,
               "Independent fresh instances");
-        check(!registry.inspect(descriptor.type).empty(), "Port metadata");
+        GRAFITE_CHECK_MSG(!registry.inspect(descriptor.type).empty(), "Port metadata");
     }
     const auto* gain = registry.find("grafite.gain");
-    check(gain && gain->options.size() == 3, "Gain options");
-    check(!registry.find("missing"), "Unknown type lookup");
+    GRAFITE_CHECK_MSG(gain && gain->options.size() == 3, "Gain options");
+    GRAFITE_CHECK_MSG(!registry.find("missing"), "Unknown type lookup");
     const auto config = registry.resolve("grafite.gain", {
         {"channels", std::int64_t{2}}});
-    check(std::get<double>(config.at("initial_gain")) == 1.0,
+    GRAFITE_CHECK_MSG(std::get<double>(config.at("initial_gain")) == 1.0,
           "Default resolution");
     const auto ports = registry.inspect("grafite.gain", {
         {"channels", std::int64_t{2}}, {"initial_gain", 0.5}});
-    check(ports.size() == 3 && ports[0].port.channels() == 2 &&
+    GRAFITE_CHECK_MSG(ports.size() == 3 && ports[0].port.channels() == 2 &&
           ports[1].port.channels() == 2 && ports[2].port.is_event() &&
           ports[2].parameters.size() == 1 &&
           ports[2].parameters[0].default_value == 0.5, "Configured metadata");
@@ -114,7 +111,7 @@ void test_registry()
     registry.register_module({"custom", "Custom", {}},
         [](const ModuleConfig&) { return std::make_unique<CustomNode>(); });
     const auto custom = registry.inspect("custom");
-    check(custom.size() == 3 && custom[0].parameters.empty() &&
+    GRAFITE_CHECK_MSG(custom.size() == 3 && custom[0].parameters.empty() &&
           custom[1].parameters.empty() && custom[2].parameters.size() == 1 &&
           custom[2].parameters[0].key == "custom",
           "Parameter metadata scoped by event input index");
@@ -132,7 +129,7 @@ void test_graph()
     auto& a = graph.adopt_node(registry.create("grafite.gain", {
         {"channels", std::int64_t{2}}, {"initial_gain", 0.5}}));
     auto& b = graph.add_node<dsp::GainNode>(2, 0.5);
-    check(a.id() == 1 && b.id() == 2 && graph.node(a.id()) == &a,
+    GRAFITE_CHECK_MSG(a.id() == 1 && b.id() == 2 && graph.node(a.id()) == &a,
           "Graph owns both construction styles");
     const auto input = graph.add_audio_input("in", 2);
     const auto output = graph.add_audio_output("out", 2);
@@ -153,7 +150,7 @@ void test_graph()
     auto result = engine.audio_output_buffer(output);
     for (ChannelCount ch = 0; ch < 2; ++ch) {
         for (FrameCount i = 0; i < 8; ++i) {
-            check(std::abs(result(ch, i) - 0.25f) < 1e-6f,
+            GRAFITE_CHECK_MSG(std::abs(result(ch, i) - 0.25f) < 1e-6f,
                   "Factory-created node in compiled graph");
         }
     }

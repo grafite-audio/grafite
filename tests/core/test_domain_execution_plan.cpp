@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cstdint>
 #include <initializer_list>
 #include <stdexcept>
@@ -98,10 +99,10 @@ void expect_order(
     std::initializer_list<std::uint64_t> expected
 )
 {
-    assert(order.size() == expected.size());
+    GRAFITE_CHECK(order.size() == expected.size());
     std::size_t index = 0;
     for (const auto id : expected) {
-        assert(order[index++].value == id);
+        GRAFITE_CHECK(order[index++].value == id);
     }
 }
 
@@ -114,7 +115,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_empty_and_independent()
@@ -220,16 +221,16 @@ void test_rejection_and_no_side_effects()
         compile_domain_execution_order(f.domain, std::array{connection}),
         {2, 3, 1, 4, 5}
     );
-    assert(f.domain.frame_position() == 4);
-    assert(input(0, 0) == 0.75F);
+    GRAFITE_CHECK(f.domain.frame_position() == 4);
+    GRAFITE_CHECK(input(0, 0) == 0.75F);
     for (std::size_t i = 0; i < f.members.size(); ++i) {
         const DomainGraphId id{static_cast<std::uint64_t>(i) + 1};
-        assert(&f.domain.graph(id).node(0) == f.members[i].node);
-        assert(f.members[i].node->calls == 1);
+        GRAFITE_CHECK(&f.domain.graph(id).node(0) == f.members[i].node);
+        GRAFITE_CHECK(f.members[i].node->calls == 1);
     }
     f.domain.process(1);
-    assert(f.domain.frame_position() == 5);
-    assert(input(0, 0) == 0.75F);
+    GRAFITE_CHECK(f.domain.frame_position() == 5);
+    GRAFITE_CHECK(input(0, 0) == 0.75F);
 }
 
 }  // namespace

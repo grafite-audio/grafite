@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
 #include <atomic>
-#include <cassert>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -43,7 +44,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void submit(ScheduledEventQueue& queue, FrameIndex frame, unsigned value)
@@ -51,7 +52,7 @@ void submit(ScheduledEventQueue& queue, FrameIndex frame, unsigned value)
     const auto result = queue.submit(
         frame, MidiEvent::make(99, 0x90, 60, static_cast<std::uint8_t>(value))
     );
-    assert(result == SubmitResult::accepted);
+    GRAFITE_CHECK(result == SubmitResult::accepted);
     (void)result;
 }
 
@@ -65,44 +66,44 @@ void test_queue()
     submit(queue, 10, 3);
     submit(queue, 14, 4);
     const auto full = queue.submit(15, MidiEvent::make(0, 0x80));
-    assert(full == SubmitResult::full);
+    GRAFITE_CHECK(full == SubmitResult::full);
     queue.drain(10, 0, destination.view());
-    assert(destination.empty() && queue.stats().delivered == 0);
+    GRAFITE_CHECK(destination.empty() && queue.stats().delivered == 0);
     queue.drain(10, 4, destination.view());
-    assert(destination.size() == 2);
-    assert(destination[0].frame_offset() == 0);
-    assert(destination[1].frame_offset() == 0);
-    assert(MidiEvent::byte(destination[0], 2) == 1);
-    assert(MidiEvent::byte(destination[1], 2) == 2);
-    assert(queue.stats().late == 1 && queue.stats().dropped == 1);
+    GRAFITE_CHECK(destination.size() == 2);
+    GRAFITE_CHECK(destination[0].frame_offset() == 0);
+    GRAFITE_CHECK(destination[1].frame_offset() == 0);
+    GRAFITE_CHECK(MidiEvent::byte(destination[0], 2) == 1);
+    GRAFITE_CHECK(MidiEvent::byte(destination[1], 2) == 2);
+    GRAFITE_CHECK(queue.stats().late == 1 && queue.stats().dropped == 1);
     const auto order = queue.submit(13, MidiEvent::make(0, 0x80));
-    assert(order == SubmitResult::out_of_order);
+    GRAFITE_CHECK(order == SubmitResult::out_of_order);
     const auto invalid = queue.submit(15, Event{});
-    assert(invalid == SubmitResult::invalid_event);
+    GRAFITE_CHECK(invalid == SubmitResult::invalid_event);
     submit(queue, 14, 5);
     submit(queue, 18, 6);
     queue.drain(14, 4, destination.view());
-    assert(destination.size() == 2);
-    assert(MidiEvent::byte(destination[0], 2) == 4);
-    assert(MidiEvent::byte(destination[1], 2) == 5);
+    GRAFITE_CHECK(destination.size() == 2);
+    GRAFITE_CHECK(MidiEvent::byte(destination[0], 2) == 4);
+    GRAFITE_CHECK(MidiEvent::byte(destination[1], 2) == 5);
     queue.drain(18, 1, destination.view());
-    assert(destination.size() == 1 && destination[0].frame_offset() == 0);
+    GRAFITE_CHECK(destination.size() == 1 && destination[0].frame_offset() == 0);
     queue.drain(19, 1, destination.view());
-    assert(destination.empty() && queue.stats().delivered == 5);
+    GRAFITE_CHECK(destination.empty() && queue.stats().delivered == 5);
     queue.reset();
     submit(queue, 1, 7);
     queue.drain(0, 2, destination.view());
-    assert(destination[0].frame_offset() == 1 && queue.stats().late == 0);
+    GRAFITE_CHECK(destination[0].frame_offset() == 1 && queue.stats().late == 0);
     queue.reset();
     submit(queue, std::numeric_limits<FrameIndex>::max(), 8);
     queue.drain(std::numeric_limits<FrameIndex>::max() - 1, 2,
                 destination.view());
-    assert(destination.size() == 1 && destination[0].frame_offset() == 1);
+    GRAFITE_CHECK(destination.size() == 1 && destination[0].frame_offset() == 1);
     queue.reset();
     submit(queue, 0, 1);
     EventBuffer zero(0);
     queue.drain(0, 1, zero.view());
-    assert(queue.stats().dropped == 1 && zero.empty());
+    GRAFITE_CHECK(queue.stats().dropped == 1 && zero.empty());
 }
 
 // Stress publication and slot reuse with concurrent producer and consumer.
@@ -127,7 +128,7 @@ void test_spsc()
     const auto drain = [&] {
         queue.drain(0, 1, buffer.view());
         for (std::size_t i = 0; i < buffer.size(); ++i) {
-            assert(MidiEvent::byte(buffer[i], 2) == received % 128);
+            GRAFITE_CHECK(MidiEvent::byte(buffer[i], 2) == received % 128);
             ++received;
         }
     };
@@ -137,7 +138,7 @@ void test_spsc()
     }
     drain();
     producer.join();
-    assert(received == count && queue.stats().dropped == 0);
+    GRAFITE_CHECK(received == count && queue.stats().dropped == 0);
 }
 
 class Voice final : public Node {
@@ -161,7 +162,7 @@ public:
             while (cursor < input.size() && input[cursor].frame_offset() == i) {
                 level_ = MidiEvent::byte(input[cursor], 2);
                 const bool pushed = events.push(input[cursor++]);
-                assert(pushed);
+                GRAFITE_CHECK(pushed);
                 (void)pushed;
             }
             output(0, i) = level_;
@@ -225,28 +226,28 @@ void test_engine_ingress()
     submit(queue, 4, 5);
     submit(queue, 7, 9);
     const bool pushed = unused.push(MidiEvent::make(0, 0x90));
-    assert(pushed);
+    GRAFITE_CHECK(pushed);
     adapter.process({}, outputs, 0);
-    assert(engine.frame_position() == 0 && unused.size() == 1);
+    GRAFITE_CHECK(engine.frame_position() == 0 && unused.size() == 1);
     adapter.process({}, outputs, 4);
-    assert(engine.frame_position() == 4 && unused.empty());
-    assert(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 0);
-    assert(outputs[0](0, 2) == 3 && outputs[0](0, 3) == 3);
-    assert(out->size() == 1 && (*out)[0].frame_offset() == 2);
+    GRAFITE_CHECK(engine.frame_position() == 4 && unused.empty());
+    GRAFITE_CHECK(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 0);
+    GRAFITE_CHECK(outputs[0](0, 2) == 3 && outputs[0](0, 3) == 3);
+    GRAFITE_CHECK(out->size() == 1 && (*out)[0].frame_offset() == 2);
     adapter.process({}, outputs, 3);
-    assert(outputs[0](0, 0) == 5 && outputs[0](0, 2) == 5);
-    assert(out->size() == 1 && (*out)[0].frame_offset() == 0);
+    GRAFITE_CHECK(outputs[0](0, 0) == 5 && outputs[0](0, 2) == 5);
+    GRAFITE_CHECK(out->size() == 1 && (*out)[0].frame_offset() == 0);
     adapter.process({}, outputs, 1);
-    assert(outputs[0](0, 0) == 9 && engine.frame_position() == 8);
+    GRAFITE_CHECK(outputs[0](0, 0) == 9 && engine.frame_position() == 8);
     adapter.process({}, outputs, 2);
-    assert(out->empty() && outputs[0](0, 1) == 9);
+    GRAFITE_CHECK(out->empty() && outputs[0](0, 1) == 9);
     submit(queue, 20, 7);
     ingress.reset();
     engine.reset();
     submit(queue, 1, 2);
     adapter.process({}, outputs, 3);
-    assert(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 2);
-    assert(queue.stats().delivered == 1);
+    GRAFITE_CHECK(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 2);
+    GRAFITE_CHECK(queue.stats().delivered == 1);
 }
 
 void test_domain_ingress()
@@ -264,9 +265,9 @@ void test_domain_ingress()
     // Manual synchronous input access is independent of the ingress.
     auto direct = domain.event_input_buffer(first.input);
     const bool pushed = direct.push(MidiEvent::make(1, 0x90, 60, 2));
-    assert(pushed);
+    GRAFITE_CHECK(pushed);
     domain.process(2);
-    assert(first_out->size() == 1 && second_out->empty());
+    GRAFITE_CHECK(first_out->size() == 1 && second_out->empty());
     domain.clear_event_inputs();
     domain.reset();
 
@@ -282,14 +283,14 @@ void test_domain_ingress()
     submit(q1, 1, 4);
     submit(q2, 2, 8);
     adapter.process({}, outputs, 4);
-    assert(domain.frame_position() == 4);
-    assert(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 4);
-    assert(outputs[1](0, 1) == 0 && outputs[1](0, 2) == 8);
-    assert(first_out->size() == 1 && (*first_out)[0].frame_offset() == 1);
-    assert(second_out->size() == 1 && (*second_out)[0].frame_offset() == 2);
+    GRAFITE_CHECK(domain.frame_position() == 4);
+    GRAFITE_CHECK(outputs[0](0, 0) == 0 && outputs[0](0, 1) == 4);
+    GRAFITE_CHECK(outputs[1](0, 1) == 0 && outputs[1](0, 2) == 8);
+    GRAFITE_CHECK(first_out->size() == 1 && (*first_out)[0].frame_offset() == 1);
+    GRAFITE_CHECK(second_out->size() == 1 && (*second_out)[0].frame_offset() == 2);
     adapter.process({}, outputs, 3);
-    assert(first_out->empty() && second_out->empty());
-    assert(outputs[0](0, 0) == 4 && outputs[1](0, 0) == 8);
+    GRAFITE_CHECK(first_out->empty() && second_out->empty());
+    GRAFITE_CHECK(outputs[0](0, 0) == 4 && outputs[1](0, 0) == 8);
 }
 
 }  // namespace

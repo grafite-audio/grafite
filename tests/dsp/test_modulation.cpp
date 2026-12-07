@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -68,14 +69,14 @@ void test_envelope_equivalence()
         multiply.process({frames, start, math_inputs, math_out, {}, {}});
         vca.process({frames, start, vca_inputs, vca_out, {}, {}});
         for (FrameCount i = 0; i < frames; ++i) {
-            assert(a.view()(0, i) == b.view()(0, i));
-            assert(a.view()(1, i) == b.view()(1, i));
-            assert(env.view()(0, i) >= 0 && env.view()(0, i) <= 1);
+            GRAFITE_CHECK(a.view()(0, i) == b.view()(0, i));
+            GRAFITE_CHECK(a.view()(1, i) == b.view()(1, i));
+            GRAFITE_CHECK(env.view()(0, i) >= 0 && env.view()(0, i) <= 1);
         }
     };
     run(8, 0);
     run(12, 8);
-    assert(b.view()(0, 11) == 0);
+    GRAFITE_CHECK(b.view()(0, 11) == 0);
     legacy.reset();
     adsr.reset();
     run(16, 0);
@@ -96,14 +97,14 @@ void test_math_vca()
     const std::array<ConstAudioBufferView, 2> inputs{x.view(), y.view()};
     std::array<AudioBufferView, 1> outputs{z.view()};
     affine.process({5, 0, inputs, outputs, {}, {}});
-    assert(z.view()(0, 0) == 1 && z.view()(0, 1) == 3);
-    assert(z.view()(0, 2) == -1 && z.view()(0, 3) == 0);
-    assert(z.view()(0, 4) == 7);
+    GRAFITE_CHECK(z.view()(0, 0) == 1 && z.view()(0, 1) == 3);
+    GRAFITE_CHECK(z.view()(0, 2) == -1 && z.view()(0, 3) == 0);
+    GRAFITE_CHECK(z.view()(0, 4) == 7);
     const std::array<ConstAudioBufferView, 2> vi{signal.view(), z.view()};
     std::array<AudioBufferView, 1> vo{out.view()};
     vca.process({5, 0, vi, vo, {}, {}});
-    assert(out.view()(0, 0) == 2 && out.view()(0, 1) == 6);
-    for (FrameCount i = 2; i < 5; ++i) assert(out.view()(0, i) == 0);
+    GRAFITE_CHECK(out.view()(0, 0) == 2 && out.view()(0, 1) == 6);
+    for (FrameCount i = 2; i < 5; ++i) GRAFITE_CHECK(out.view()(0, i) == 0);
 }
 
 void test_lfo()
@@ -120,21 +121,21 @@ void test_lfo()
     Engine engine(std::move(g).compile({100, 8, 8}));
     auto events = engine.event_input_buffer(control);
     const bool ok = events.push(ParameterEvent::make(2, LfoNode::rate_id, 0));
-    assert(ok); (void)ok;
+    GRAFITE_CHECK(ok); (void)ok;
     engine.process(4);
     auto out = engine.audio_output_buffer(output);
-    assert(near(out(0, 0), 0) && near(out(0, 1), 1));
-    assert(near(out(0, 2), 0) && near(out(0, 3), 0));
+    GRAFITE_CHECK(near(out(0, 0), 0) && near(out(0, 1), 1));
+    GRAFITE_CHECK(near(out(0, 2), 0) && near(out(0, 3), 0));
     engine.clear_event_inputs();
     events = engine.event_input_buffer(control);
     const bool resumed = events.push(ParameterEvent::make(1, LfoNode::rate_id, 25));
-    assert(resumed); (void)resumed;
+    GRAFITE_CHECK(resumed); (void)resumed;
     engine.process(4);
-    assert(near(out(0, 0), 0) && near(out(0, 1), 0));
-    assert(near(out(0, 2), -1) && near(out(0, 3), 0));
+    GRAFITE_CHECK(near(out(0, 0), 0) && near(out(0, 1), 0));
+    GRAFITE_CHECK(near(out(0, 2), -1) && near(out(0, 3), 0));
     engine.reset();
     engine.process(2);
-    assert(near(out(0, 0), 0) && near(out(0, 1), 1));
+    GRAFITE_CHECK(near(out(0, 0), 0) && near(out(0, 1), 1));
 }
 
 std::vector<Sample> render(examples::Modulation mode, FrameCount block)
@@ -154,21 +155,21 @@ std::vector<Sample> render(examples::Modulation mode, FrameCount block)
         auto events = engine.event_input_buffer(midi);
         if (pos == 0) {
             const bool ok = events.push(MidiEvent::make(0, 0x90, 69, 100));
-            assert(ok); (void)ok;
+            GRAFITE_CHECK(ok); (void)ok;
         }
         if (pos <= 3500 && pos + n > 3500) {
             const bool ok = events.push(MidiEvent::make(
                 static_cast<FrameCount>(3500 - pos), 0x80, 69, 0));
-            assert(ok); (void)ok;
+            GRAFITE_CHECK(ok); (void)ok;
         }
         engine.process(n);
         for (FrameCount i = 0; i < n; ++i) {
-            assert(std::isfinite(out(0, i)) && out(0, i) == out(1, i));
+            GRAFITE_CHECK(std::isfinite(out(0, i)) && out(0, i) == out(1, i));
             result.push_back(out(0, i));
         }
         pos += n;
     }
-    assert(result.back() == 0);
+    GRAFITE_CHECK(result.back() == 0);
     return result;
 }
 
@@ -176,17 +177,17 @@ void test_voice_modulation()
 {
     using examples::Modulation;
     const auto dry = render(Modulation::off, 64);
-    assert(dry == render(Modulation::off, 17));
+    GRAFITE_CHECK(dry == render(Modulation::off, 17));
     for (auto mode : {Modulation::vibrato, Modulation::tremolo,
                       Modulation::wah, Modulation::all}) {
         const auto a = render(mode, 64);
-        assert(a == render(mode, 17));
+        GRAFITE_CHECK(a == render(mode, 17));
         double difference = 0, energy = 0;
         for (std::size_t i = 0; i < a.size(); ++i) {
             difference += std::abs(a[i] - dry[i]);
             energy += std::abs(a[i]);
         }
-        assert(difference > 0.01 && energy > 0.01);
+        GRAFITE_CHECK(difference > 0.01 && energy > 0.01);
     }
 }
 

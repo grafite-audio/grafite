@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <initializer_list>
 #include "alsa_midi_message.hpp"
 #include "grafite/io/timed_midi_input.hpp"
@@ -26,10 +27,10 @@ int main()
     snd_seq_event_t e{};
     ShortMessage m;
     auto expect = [&](std::initializer_list<unsigned> bytes) {
-        assert(decode(e, m) == DecodeResult::message);
-        assert(m.size == bytes.size());
+        GRAFITE_CHECK(decode(e, m) == DecodeResult::message);
+        GRAFITE_CHECK(m.size == bytes.size());
         unsigned i = 0;
-        for (auto byte : bytes) assert(m.bytes[i++] == byte);
+        for (auto byte : bytes) GRAFITE_CHECK(m.bytes[i++] == byte);
     };
     e.type = SND_SEQ_EVENT_NOTEON;
     e.data.note.channel = 2;
@@ -43,7 +44,7 @@ int main()
     e.type = SND_SEQ_EVENT_KEYPRESS;
     expect({0xa2, 60, 0});
     e.data.note.channel = 16;
-    assert(decode(e, m) == DecodeResult::invalid && m.size == 0);
+    GRAFITE_CHECK(decode(e, m) == DecodeResult::invalid && m.size == 0);
     e = {};
     e.type = SND_SEQ_EVENT_CONTROLLER;
     e.data.control.channel = 15;
@@ -51,7 +52,7 @@ int main()
     e.data.control.value = 127;
     expect({0xbf, 64, 127});
     e.data.control.param = 128;
-    assert(decode(e, m) == DecodeResult::invalid);
+    GRAFITE_CHECK(decode(e, m) == DecodeResult::invalid);
     e.type = SND_SEQ_EVENT_PGMCHANGE;
     expect({0xcf, 127});
     e.type = SND_SEQ_EVENT_CHANPRESS;
@@ -64,16 +65,16 @@ int main()
     e.data.control.value = 8191;
     expect({0xef, 127, 127});
     e.data.control.value = 8192;
-    assert(decode(e, m) == DecodeResult::invalid);
+    GRAFITE_CHECK(decode(e, m) == DecodeResult::invalid);
     e.type = SND_SEQ_EVENT_SONGPOS;
     e.data.control.value = 16383;
     expect({0xf2, 127, 127});
     e.type = SND_SEQ_EVENT_CLOCK;
     expect({0xf8});
     e.type = SND_SEQ_EVENT_SYSEX;
-    assert(decode(e, m) == DecodeResult::unsupported && m.size == 0);
+    GRAFITE_CHECK(decode(e, m) == DecodeResult::unsupported && m.size == 0);
     e.type = SND_SEQ_EVENT_CONTROL14;
-    assert(decode(e, m) == DecodeResult::unsupported);
+    GRAFITE_CHECK(decode(e, m) == DecodeResult::unsupported);
     e.type = SND_SEQ_EVENT_NOTEON;
     e.data.note.channel = 0;
     e.data.note.note = 69;
@@ -83,10 +84,10 @@ int main()
     event::ScheduledEventQueue queue(8);
     io::TimedMidiInput midi(clock, queue, 48);
     clock.publish(1000000000, 100);
-    assert(midi.submit(1001000000, m.view()) ==
+    GRAFITE_CHECK(midi.submit(1001000000, m.view()) ==
            io::MidiSubmitResult::accepted);
     event::EventBuffer buffer(8);
     queue.drain(100, 128, buffer.view());
-    assert(buffer.view().size() == 1);
-    assert(buffer.view()[0].frame_offset() == 96);
+    GRAFITE_CHECK(buffer.view().size() == 1);
+    GRAFITE_CHECK(buffer.view()[0].frame_offset() == 96);
 }

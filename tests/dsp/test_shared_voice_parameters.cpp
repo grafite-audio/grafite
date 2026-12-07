@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -67,7 +68,7 @@ std::vector<Sample> render(FrameCount block)
     for (const auto& d : poly.parameter_descriptors(
             PolyphonicVoiceNode::parameter_input)) graph.expose_parameter(control, d);
     Engine engine(std::move(graph).compile({1000, 16, 16}));
-    assert(engine.graph().parameters().size() == 2);
+    GRAFITE_CHECK(engine.graph().parameters().size() == 2);
     io::EventIngress ingress(engine);
     auto& m = ingress.add_input(midi, 32);
     auto& c = ingress.add_input(control, 32);
@@ -105,13 +106,13 @@ std::vector<Sample> render(FrameCount block)
         for (FrameCount i = 0; i < count; ++i) result.push_back(dest(0, i));
         pos += count;
     }
-    assert(poly.parameter_value(0) == 0.5 && poly.parameter_value(1) == 0.5);
+    GRAFITE_CHECK(poly.parameter_value(0) == 0.5 && poly.parameter_value(1) == 0.5);
     engine.reset();
     ingress.reset();
-    assert(poly.parameter_value(0) == 1 && poly.parameter_value(1) == 1);
+    GRAFITE_CHECK(poly.parameter_value(0) == 1 && poly.parameter_value(1) == 1);
     note(0, 0x90, 60, 127);
     adapter.process({}, outputs, 1);
-    assert(dest(0, 0) == 0.5F);
+    GRAFITE_CHECK(dest(0, 0) == 0.5F);
     return result;
 }
 
@@ -121,9 +122,9 @@ void test_exact()
         0, 0.25F, 0.5F, 1, 0.875F, 0.375F,
         0.25F, 0.25F, 0.25F, 0, 0.125F, 0.125F
     };
-    assert(render(16) == expected);
-    assert(render(5) == expected);
-    assert(render(1) == expected);
+    GRAFITE_CHECK(render(16) == expected);
+    GRAFITE_CHECK(render(5) == expected);
+    GRAFITE_CHECK(render(1) == expected);
 }
 
 void test_schema()
@@ -131,7 +132,7 @@ void test_schema()
     const auto rejects = [](auto&& f) {
         bool rejected = false;
         try { f(); } catch (const std::invalid_argument&) { rejected = true; }
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     };
     rejects([] {
         auto b = buses();
@@ -160,9 +161,9 @@ void test_example()
         0.1, {}, Waveform::saw, SvfSpec{}, examples::Modulation::all, 2,
         control);
     const auto schema = node.parameter_descriptors(PolyphonicVoiceNode::parameter_input);
-    assert(schema.size() == 13);
+    GRAFITE_CHECK(schema.size() == 13);
     Engine engine(std::move(graph).compile({48000, 64, 16}));
-    assert(engine.graph().parameters().size() == 13);
+    GRAFITE_CHECK(engine.graph().parameters().size() == 13);
     auto events = engine.event_input_buffer(control);
     const auto put = [&](ParameterId id, double value) {
         if (!events.push(ParameterEvent::make(0, id, value))) {
@@ -183,17 +184,17 @@ void test_example()
     put(examples::wah_depth_id, 500);
     auto notes = engine.event_input_buffer(midi);
     const bool ok = notes.push(MidiEvent::make(0, 0x90, 60, 127));
-    assert(ok); (void)ok;
+    GRAFITE_CHECK(ok); (void)ok;
     engine.process(64);
-    assert(node.parameter_value(1) == 600 && node.parameter_value(2) == 2);
-    assert(node.parameter_value(3) == 3 && node.parameter_value(4) == 5 &&
+    GRAFITE_CHECK(node.parameter_value(1) == 600 && node.parameter_value(2) == 2);
+    GRAFITE_CHECK(node.parameter_value(3) == 3 && node.parameter_value(4) == 5 &&
            node.parameter_value(5) == 1);
-    assert(node.parameter_value(6) == 0.02 && node.parameter_value(7) == 0.2);
-    assert(node.parameter_value(8) == 0.8 && node.parameter_value(9) == 0.3);
-    assert(node.parameter_value(10) == 0.03 && node.parameter_value(11) == 0.2);
-    assert(node.parameter_value(12) == 500);
+    GRAFITE_CHECK(node.parameter_value(6) == 0.02 && node.parameter_value(7) == 0.2);
+    GRAFITE_CHECK(node.parameter_value(8) == 0.8 && node.parameter_value(9) == 0.3);
+    GRAFITE_CHECK(node.parameter_value(10) == 0.03 && node.parameter_value(11) == 0.2);
+    GRAFITE_CHECK(node.parameter_value(12) == 500);
     const auto audio = engine.audio_output_buffer(out);
-    for (FrameCount i = 0; i < 64; ++i) assert(std::isfinite(audio(0, i)));
+    for (FrameCount i = 0; i < 64; ++i) GRAFITE_CHECK(std::isfinite(audio(0, i)));
 }
 
 }  // namespace

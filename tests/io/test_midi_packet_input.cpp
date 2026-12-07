@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <limits>
 #include <thread>
 
@@ -26,28 +27,28 @@ using namespace grafite::event;
 
 int main()
 {
-    assert(map_midi_packet_time(104, 100, 1000, 125, 3).time == 1167);
-    assert(map_midi_packet_time(96, 100, 1000, 125, 3).time == 833);
-    assert(map_midi_packet_time(0, 100, 1000, 125, 3).fallback);
-    assert(map_midi_packet_time(100, 100, 1000, 1, 0).fallback);
-    assert(map_midi_packet_time(
+    GRAFITE_CHECK(map_midi_packet_time(104, 100, 1000, 125, 3).time == 1167);
+    GRAFITE_CHECK(map_midi_packet_time(96, 100, 1000, 125, 3).time == 833);
+    GRAFITE_CHECK(map_midi_packet_time(0, 100, 1000, 125, 3).fallback);
+    GRAFITE_CHECK(map_midi_packet_time(100, 100, 1000, 1, 0).fallback);
+    GRAFITE_CHECK(map_midi_packet_time(
         std::numeric_limits<std::uint64_t>::max(), 1, 0, 2, 1).fallback);
 
     MidiCallbackGate gate;
     using A = MidiCallbackGate::Admission;
-    assert(gate.enter() == A::entered);
-    std::thread contender([&] { assert(gate.enter() == A::busy); });
+    GRAFITE_CHECK(gate.enter() == A::entered);
+    std::thread contender([&] { GRAFITE_CHECK(gate.enter() == A::busy); });
     contender.join();
     gate.close();
-    assert(gate.active());
-    assert(gate.enter() == A::closed);
+    GRAFITE_CHECK(gate.active());
+    GRAFITE_CHECK(gate.enter() == A::closed);
     gate.leave();
-    assert(!gate.active());
-    assert(gate.enter() == A::closed);
+    GRAFITE_CHECK(!gate.active());
+    GRAFITE_CHECK(gate.enter() == A::closed);
     MidiCallbackGate reusable;
-    assert(reusable.enter() == A::entered);
+    GRAFITE_CHECK(reusable.enter() == A::entered);
     reusable.leave();
-    assert(reusable.enter() == A::entered);
+    GRAFITE_CHECK(reusable.enter() == A::entered);
     reusable.leave();
 
     ProcessingClock clock(48000);
@@ -56,42 +57,42 @@ int main()
     MidiPacketInput decoder(midi);
     const std::array<std::uint8_t, 3> note{0x90, 60, 100};
     decoder.receive({0, false}, note);
-    assert(decoder.stats().clock_unavailable == 1);
+    GRAFITE_CHECK(decoder.stats().clock_unavailable == 1);
     clock.publish(1000000000, 100);
     const std::array<std::uint8_t, 10> multiple{
         0x90, 60, 100, 0xc1, 7, 0x80, 60, 0xf8, 0, 0xf6};
     decoder.receive({1000000000, true}, multiple);
-    assert(decoder.stats().accepted == 5);
-    assert(decoder.stats().fallback_packets == 1);
+    GRAFITE_CHECK(decoder.stats().accepted == 5);
+    GRAFITE_CHECK(decoder.stats().fallback_packets == 1);
     decoder.receive({1000000000, false}, note);
-    assert(decoder.stats().full == 1);
+    GRAFITE_CHECK(decoder.stats().full == 1);
     decoder.receive({999000000, false}, note);
-    assert(decoder.stats().out_of_order == 1);
+    GRAFITE_CHECK(decoder.stats().out_of_order == 1);
     decoder.receive({3000000000, false}, note);
-    assert(decoder.stats().timestamp_out_of_range == 1);
+    GRAFITE_CHECK(decoder.stats().timestamp_out_of_range == 1);
 
     EventBuffer buffer(8);
     queue.drain(148, 1, buffer.view());
-    assert(buffer.size() == 5);
+    GRAFITE_CHECK(buffer.size() == 5);
     const std::array<std::uint8_t, 5> status{0x90, 0xc1, 0xf8, 0x80, 0xf6};
     for (std::size_t i = 0; i < status.size(); ++i) {
-        assert(MidiEvent::byte(buffer[i], 0) == status[i]);
-        assert(buffer[i].frame_offset() == 0);
+        GRAFITE_CHECK(MidiEvent::byte(buffer[i], 0) == status[i]);
+        GRAFITE_CHECK(buffer[i].frame_offset() == 0);
     }
     const std::array<std::uint8_t, 11> malformed{
         0x90, 60, 0xf4, 1, 0xf0, 2, 3, 0xf7, 4, 0x90, 60};
     decoder.receive({1000000000, false}, malformed);
-    assert(decoder.stats().malformed == 3);
-    assert(decoder.stats().skipped_sysex_bytes == 4);
-    assert(decoder.stats().orphan_data_bytes == 2);
+    GRAFITE_CHECK(decoder.stats().malformed == 3);
+    GRAFITE_CHECK(decoder.stats().skipped_sysex_bytes == 4);
+    GRAFITE_CHECK(decoder.stats().orphan_data_bytes == 2);
     const std::array<std::uint8_t, 4> fragment{1, 2, 0xf7, 0xf8};
     decoder.receive({1000000000, false}, fragment);
-    assert(decoder.stats().orphan_data_bytes == 4);
+    GRAFITE_CHECK(decoder.stats().orphan_data_bytes == 4);
     decoder.receive({1001000000, false}, note);
     queue.drain(149, 48, buffer.view());
-    assert(buffer.size() == 2);
-    assert(buffer[0].frame_offset() == 0);
-    assert(buffer[1].frame_offset() == 47);
-    assert(queue.stats().late == 1);
-    assert(queue.stats().delivered == 7);
+    GRAFITE_CHECK(buffer.size() == 2);
+    GRAFITE_CHECK(buffer[0].frame_offset() == 0);
+    GRAFITE_CHECK(buffer[1].frame_offset() == 47);
+    GRAFITE_CHECK(queue.stats().late == 1);
+    GRAFITE_CHECK(queue.stats().delivered == 7);
 }

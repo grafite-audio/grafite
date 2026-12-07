@@ -13,6 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
 #include <memory>
 #include <stdexcept>
@@ -29,17 +31,12 @@ using namespace grafite::runtime;
 
 namespace {
 
-void require(bool ok)
-{
-    if (!ok) throw std::runtime_error("Runtime host regression");
-}
-
 template <typename Exception, typename F>
 void reject(F f)
 {
     bool rejected = false;
     try { f(); } catch (const Exception&) { rejected = true; }
-    require(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 struct GainGraph {
@@ -103,7 +100,7 @@ public:
 
     void render(FrameCount frames)
     {
-        require(status_.active);
+        GRAFITE_CHECK(status_.active);
         const std::array<ConstAudioBufferView, 2> inputs{
             mono.view(), stereo.view()
         };
@@ -136,8 +133,8 @@ void test_host()
                                      std::move(additional), routes),
                      {{{1}, a.input}, {{2}, b.input}},
                      {{{2}, b.output}, {{3}, c.output}});
-    require(host.graph_count() == 3 && host.spec().sample_rate == 48000);
-    require(!host.clock().snapshot() && host.stopped_frame_position() == 0);
+    GRAFITE_CHECK(host.graph_count() == 3 && host.spec().sample_rate == 48000);
+    GRAFITE_CHECK(!host.clock().snapshot() && host.stopped_frame_position() == 0);
     auto& queue_a = host.add_event_input({{1}, a.control}, 8);
     auto& queue_b = host.add_event_input({{2}, b.control}, 8);
     const auto diagnostic = host.diagnostic_audio({{3}, c.output});
@@ -145,9 +142,9 @@ void test_host()
     reject<std::invalid_argument>([&] {
         (void)host.add_event_input({{1}, a.control}, 8);
     });
-    require(queue_a.submit(2, event::ParameterEvent::make(
+    GRAFITE_CHECK(queue_a.submit(2, event::ParameterEvent::make(
         0, dsp::GainNode::gain_id, 0.25)) == event::SubmitResult::accepted);
-    require(queue_b.submit(1, event::ParameterEvent::make(
+    GRAFITE_CHECK(queue_b.submit(1, event::ParameterEvent::make(
         0, dsp::GainNode::gain_id, 0.5)) == event::SubmitResult::accepted);
 
     DriverStatus status, other;
@@ -156,9 +153,9 @@ void test_host()
             std::make_unique<Driver>(host.processor(), status));
         RuntimeSession<Driver> competing(host,
             std::make_unique<Driver>(host.processor(), other));
-        require(session.state() == SessionState::prepared);
+        GRAFITE_CHECK(session.state() == SessionState::prepared);
         session.start();
-        require(host.running() && status.active &&
+        GRAFITE_CHECK(host.running() && status.active &&
                 session.state() == SessionState::running);
         reject<std::logic_error>([&] { competing.start(); });
         reject<std::logic_error>([&] { host.reset(); });
@@ -173,42 +170,42 @@ void test_host()
             driver.stereo(1, i) = -0.5F;
         }
         driver.render(0);
-        require(!host.clock().snapshot());
+        GRAFITE_CHECK(!host.clock().snapshot());
         driver.render(4);
         const auto first = host.clock().snapshot();
-        require(first && first->frame == 0);
-        require(driver.mono_out(0, 0) == 0.5F &&
+        GRAFITE_CHECK(first && first->frame == 0);
+        GRAFITE_CHECK(driver.mono_out(0, 0) == 0.5F &&
                 driver.mono_out(0, 1) == 0.5F &&
                 driver.mono_out(0, 2) == 0.25F &&
                 driver.mono_out(0, 3) == 0.25F);
-        require(driver.stereo_out(0, 0) == 0.25F &&
+        GRAFITE_CHECK(driver.stereo_out(0, 0) == 0.25F &&
                 driver.stereo_out(0, 1) == 0.5F &&
                 driver.stereo_out(1, 1) == -0.25F);
         // Diagnostics belong to the same serial owner in this fake driver.
-        require(diagnostic(0, 2) == 0.25F);
-        require(diagnostic_events.size() == 1 &&
+        GRAFITE_CHECK(diagnostic(0, 2) == 0.25F);
+        GRAFITE_CHECK(diagnostic_events.size() == 1 &&
                 diagnostic_events[0].frame_offset() == 2);
         driver.render(2);
-        require(host.clock().snapshot()->frame == 4);
-        require(driver.mono_out(0, 0) == 0.25F);
+        GRAFITE_CHECK(host.clock().snapshot()->frame == 4);
+        GRAFITE_CHECK(driver.mono_out(0, 0) == 0.25F);
         session.wait();
         session.stop(); // idempotent after success
-        require(status.waits == 1 && status.stops == 0 &&
+        GRAFITE_CHECK(status.waits == 1 && status.stops == 0 &&
                 !host.running() && !status.active);
-        require(session.state() == SessionState::stopped &&
+        GRAFITE_CHECK(session.state() == SessionState::stopped &&
                 host.stopped_frame_position() == 6);
-        require(queue_a.stats().delivered == 1 &&
+        GRAFITE_CHECK(queue_a.stats().delivered == 1 &&
                 queue_b.stats().delivered == 1);
         reject<std::logic_error>([&] { session.start(); });
         reject<std::logic_error>([&] { competing.start(); });
     }
-    require(status.destroyed == 1 && other.destroyed == 1);
-    require(queue_a.submit(100, event::ParameterEvent::make(
+    GRAFITE_CHECK(status.destroyed == 1 && other.destroyed == 1);
+    GRAFITE_CHECK(queue_a.submit(100, event::ParameterEvent::make(
         0, dsp::GainNode::gain_id, 0)) == event::SubmitResult::accepted);
     host.reset();
-    require(host.stopped_frame_position() == 0 && !host.clock().snapshot());
-    require(!queue_a.stats().delivered && diagnostic_events.empty());
-    require(queue_a.submit(1, event::ParameterEvent::make(
+    GRAFITE_CHECK(host.stopped_frame_position() == 0 && !host.clock().snapshot());
+    GRAFITE_CHECK(!queue_a.stats().delivered && diagnostic_events.empty());
+    GRAFITE_CHECK(queue_a.submit(1, event::ParameterEvent::make(
         0, dsp::GainNode::gain_id, 0.5)) == event::SubmitResult::accepted);
     DriverStatus restarted;
     {
@@ -218,12 +215,12 @@ void test_host()
         session.driver().mono(0, 0) = 0.5F;
         session.driver().stereo(0, 0) = 1;
         session.driver().render(1);
-        require(session.driver().mono_out(0, 0) == 0.5F &&
+        GRAFITE_CHECK(session.driver().mono_out(0, 0) == 0.5F &&
                 session.driver().stereo_out(0, 0) == 0.25F);
         // Scope exit must destroy the active driver before unlocking host.
     }
-    require(!host.running() && !restarted.active && restarted.destroyed == 1);
-    require(host.stopped_frame_position() == 1);
+    GRAFITE_CHECK(!host.running() && !restarted.active && restarted.destroyed == 1);
+    GRAFITE_CHECK(host.stopped_frame_position() == 1);
 }
 
 void test_failure()
@@ -236,7 +233,7 @@ void test_failure()
         RuntimeSession<Driver> session(host,
             std::make_unique<Driver>(host.processor(), bad_start, true));
         reject<std::runtime_error>([&] { session.start(); });
-        require(!host.running() && !bad_start.active &&
+        GRAFITE_CHECK(!host.running() && !bad_start.active &&
                 bad_start.destroyed == 1 && session.state() == SessionState::failed);
         reject<std::logic_error>([&] { (void)session.driver(); });
     }
@@ -246,7 +243,7 @@ void test_failure()
             std::make_unique<Driver>(host.processor(), bad_stop, false, true));
         session.start();
         reject<std::runtime_error>([&] { session.stop(); });
-        require(!host.running() && !bad_stop.active &&
+        GRAFITE_CHECK(!host.running() && !bad_stop.active &&
                 bad_stop.destroyed == 1 && session.state() == SessionState::failed);
     }
     host.reset();
@@ -255,8 +252,8 @@ void test_failure()
             std::make_unique<Driver>(host.processor(), good));
         session.start();
         session.stop();
-        require(!host.running() && session.state() == SessionState::stopped);
-        require(good.stops == 1 && !good.active);
+        GRAFITE_CHECK(!host.running() && session.state() == SessionState::stopped);
+        GRAFITE_CHECK(good.stops == 1 && !good.active);
     }
 }
 

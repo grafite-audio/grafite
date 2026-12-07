@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -402,9 +403,9 @@ void test_empty_graph()
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 0);
-    assert(compiled.spec().sample_rate == 48000.0);
-    assert(compiled.spec().max_block_size == 512);
+    GRAFITE_CHECK(compiled.node_count() == 0);
+    GRAFITE_CHECK(compiled.spec().sample_rate == 48000.0);
+    GRAFITE_CHECK(compiled.spec().max_block_size == 512);
 }
 
 
@@ -420,8 +421,8 @@ void test_single_node()
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 1);
-    assert(compiled.node(0).id() == node_id);
+    GRAFITE_CHECK(compiled.node_count() == 1);
+    GRAFITE_CHECK(compiled.node(0).id() == node_id);
 }
 
 
@@ -459,11 +460,11 @@ void test_linear_order()
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 3);
+    GRAFITE_CHECK(compiled.node_count() == 3);
 
-    assert(compiled.node(0).id() == first_id);
-    assert(compiled.node(1).id() == second_id);
-    assert(compiled.node(2).id() == third_id);
+    GRAFITE_CHECK(compiled.node(0).id() == first_id);
+    GRAFITE_CHECK(compiled.node(1).id() == second_id);
+    GRAFITE_CHECK(compiled.node(2).id() == third_id);
 }
 
 
@@ -506,11 +507,11 @@ void test_reorders_nodes()
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 3);
+    GRAFITE_CHECK(compiled.node_count() == 3);
 
-    assert(compiled.node(0).id() == source_id);
-    assert(compiled.node(1).id() == middle_id);
-    assert(compiled.node(2).id() == destination_id);
+    GRAFITE_CHECK(compiled.node(0).id() == source_id);
+    GRAFITE_CHECK(compiled.node(1).id() == middle_id);
+    GRAFITE_CHECK(compiled.node(2).id() == destination_id);
 }
 
 
@@ -576,12 +577,12 @@ void test_branching_graph()
         rejected_second_source = true;
     }
 
-    assert(rejected_second_source);
+    GRAFITE_CHECK(rejected_second_source);
 
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 4);
+    GRAFITE_CHECK(compiled.node_count() == 4);
 
     const std::size_t not_found =
         compiled.node_count();
@@ -607,14 +608,14 @@ void test_branching_graph()
         }
     }
 
-    assert(source_position != not_found);
-    assert(branch_a_position != not_found);
-    assert(branch_b_position != not_found);
-    assert(destination_position != not_found);
+    GRAFITE_CHECK(source_position != not_found);
+    GRAFITE_CHECK(branch_a_position != not_found);
+    GRAFITE_CHECK(branch_b_position != not_found);
+    GRAFITE_CHECK(destination_position != not_found);
 
-    assert(source_position < branch_a_position);
-    assert(source_position < branch_b_position);
-    assert(branch_a_position < destination_position);
+    GRAFITE_CHECK(source_position < branch_a_position);
+    GRAFITE_CHECK(source_position < branch_b_position);
+    GRAFITE_CHECK(branch_a_position < destination_position);
 }
 
 
@@ -663,7 +664,7 @@ void test_cycle_rejected()
         rejected = true;
     }
 
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 
@@ -683,10 +684,10 @@ void test_disconnected_nodes()
     auto compiled =
         std::move(graph).compile(make_spec());
 
-    assert(compiled.node_count() == 2);
+    GRAFITE_CHECK(compiled.node_count() == 2);
 
-    assert(compiled.node(0).id() == first_id);
-    assert(compiled.node(1).id() == second_id);
+    GRAFITE_CHECK(compiled.node(0).id() == first_id);
+    GRAFITE_CHECK(compiled.node(1).id() == second_id);
 }
 
 void test_audio_runtime_binding()
@@ -711,16 +712,16 @@ void test_audio_runtime_binding()
 
     compiled.process(128, 1024);
 
-    assert(compiled.node_count() == 2);
+    GRAFITE_CHECK(compiled.node_count() == 2);
 
     const auto& compiled_sink =
         static_cast<const AudioSinkNode&>(
             compiled.node(1)
         );
 
-    assert(compiled_sink.first_sample() == 0.25F);
-    assert(compiled_sink.processed_frames() == 128);
-    assert(compiled_sink.frame_position() == 1024);
+    GRAFITE_CHECK(compiled_sink.first_sample() == 0.25F);
+    GRAFITE_CHECK(compiled_sink.processed_frames() == 128);
+    GRAFITE_CHECK(compiled_sink.frame_position() == 1024);
 }
 
 
@@ -740,8 +741,8 @@ void test_unconnected_audio_input_is_silent()
             compiled.node(0)
         );
 
-    assert(sink.first_sample() == 0.0F);
-    assert(sink.processed_frames() == 64);
+    GRAFITE_CHECK(sink.first_sample() == 0.0F);
+    GRAFITE_CHECK(sink.processed_frames() == 64);
 }
 
 
@@ -772,11 +773,11 @@ void test_event_runtime_binding()
             compiled.node(1)
         );
 
-    assert(compiled_sink.event_count() == 1);
-    assert(compiled_sink.frame_offset() == 3);
-    assert(compiled_sink.status() == 0x90);
-    assert(compiled_sink.note() == 60);
-    assert(compiled_sink.velocity() == 100);
+    GRAFITE_CHECK(compiled_sink.event_count() == 1);
+    GRAFITE_CHECK(compiled_sink.frame_offset() == 3);
+    GRAFITE_CHECK(compiled_sink.status() == 0x90);
+    GRAFITE_CHECK(compiled_sink.note() == 60);
+    GRAFITE_CHECK(compiled_sink.velocity() == 100);
 }
 
 void test_unconnected_event_input_is_empty()
@@ -795,7 +796,7 @@ void test_unconnected_event_input_is_empty()
             compiled.node(0)
         );
 
-    assert(sink.event_count() == 0);
+    GRAFITE_CHECK(sink.event_count() == 0);
 }
 
 void test_audio_fan_out_runtime_binding()
@@ -840,8 +841,8 @@ void test_audio_fan_out_runtime_binding()
             compiled.node(2)
         );
 
-    assert(compiled_sink_a.first_sample() == 0.25F);
-    assert(compiled_sink_b.first_sample() == 0.25F);
+    GRAFITE_CHECK(compiled_sink_a.first_sample() == 0.25F);
+    GRAFITE_CHECK(compiled_sink_b.first_sample() == 0.25F);
 }
 
 void test_consecutive_blocks()
@@ -871,15 +872,15 @@ void test_consecutive_blocks()
             compiled.node(1)
         );
 
-    assert(compiled_sink.first_sample() == 0.25F);
-    assert(compiled_sink.processed_frames() == 128);
-    assert(compiled_sink.frame_position() == 0);
+    GRAFITE_CHECK(compiled_sink.first_sample() == 0.25F);
+    GRAFITE_CHECK(compiled_sink.processed_frames() == 128);
+    GRAFITE_CHECK(compiled_sink.frame_position() == 0);
 
     compiled.process(64, 128);
 
-    assert(compiled_sink.first_sample() == 0.25F);
-    assert(compiled_sink.processed_frames() == 64);
-    assert(compiled_sink.frame_position() == 128);
+    GRAFITE_CHECK(compiled_sink.first_sample() == 0.25F);
+    GRAFITE_CHECK(compiled_sink.processed_frames() == 64);
+    GRAFITE_CHECK(compiled_sink.frame_position() == 128);
 }
 
 void test_audio_output_cleared_between_blocks()
@@ -909,11 +910,11 @@ void test_audio_output_cleared_between_blocks()
             compiled.node(1)
         );
 
-    assert(compiled_sink.first_sample() == 0.5F);
+    GRAFITE_CHECK(compiled_sink.first_sample() == 0.5F);
 
     compiled.process(128, 128);
 
-    assert(compiled_sink.first_sample() == 0.0F);
+    GRAFITE_CHECK(compiled_sink.first_sample() == 0.0F);
 }
 
 void test_event_output_cleared_between_blocks()
@@ -943,11 +944,11 @@ void test_event_output_cleared_between_blocks()
             compiled.node(1)
         );
 
-    assert(compiled_sink.event_count() == 1);
+    GRAFITE_CHECK(compiled_sink.event_count() == 1);
 
     compiled.process(128, 128);
 
-    assert(compiled_sink.event_count() == 0);
+    GRAFITE_CHECK(compiled_sink.event_count() == 0);
 }
 
 void test_node_prepare()
@@ -967,19 +968,19 @@ void test_node_prepare()
             compiled.node(0)
         );
 
-    assert(node.prepare_count() == 1);
+    GRAFITE_CHECK(node.prepare_count() == 1);
 
-    assert(
+    GRAFITE_CHECK(
         node.prepared_spec().sample_rate ==
         spec.sample_rate
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.prepared_spec().max_block_size ==
         spec.max_block_size
     );
 
-    assert(
+    GRAFITE_CHECK(
         node.prepared_spec().max_events_per_port ==
         spec.max_events_per_port
     );
@@ -1010,16 +1011,16 @@ void test_compiled_graph_move()
 
     moved.process(128, 256);
 
-    assert(moved.node_count() == 2);
+    GRAFITE_CHECK(moved.node_count() == 2);
 
     const auto& moved_sink =
         static_cast<const AudioSinkNode&>(
             moved.node(1)
         );
 
-    assert(moved_sink.first_sample() == 0.25F);
-    assert(moved_sink.processed_frames() == 128);
-    assert(moved_sink.frame_position() == 256);
+    GRAFITE_CHECK(moved_sink.first_sample() == 0.25F);
+    GRAFITE_CHECK(moved_sink.processed_frames() == 128);
+    GRAFITE_CHECK(moved_sink.frame_position() == 256);
 }
 
 void test_invalid_process_spec_rejected()
@@ -1041,7 +1042,7 @@ void test_invalid_process_spec_rejected()
             rejected = true;
         }
 
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     }
 
     {
@@ -1061,7 +1062,7 @@ void test_invalid_process_spec_rejected()
             rejected = true;
         }
 
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     }
 
     {
@@ -1082,7 +1083,7 @@ void test_invalid_process_spec_rejected()
             rejected = true;
         }
 
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     }
 
     {
@@ -1103,7 +1104,7 @@ void test_invalid_process_spec_rejected()
             rejected = true;
         }
 
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     }
 
     {
@@ -1123,7 +1124,7 @@ void test_invalid_process_spec_rejected()
             rejected = true;
         }
 
-        assert(rejected);
+        GRAFITE_CHECK(rejected);
     }
 }
 

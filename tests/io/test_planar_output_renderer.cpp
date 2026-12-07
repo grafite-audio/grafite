@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cstddef>
 
 #include "grafite/core/audio_buffer.hpp"
@@ -30,8 +31,8 @@ public:
         grafite::FrameCount frames
     ) noexcept override
     {
-        assert(outputs.size() == 1);
-        assert(outputs[0].channels() == 3);
+        GRAFITE_CHECK(outputs.size() == 1);
+        GRAFITE_CHECK(outputs[0].channels() == 3);
         for (grafite::ChannelCount ch = 0; ch < 3; ++ch) {
             for (grafite::FrameCount i = 0; i < frames; ++i) {
                 outputs[0](ch, i) = static_cast<float>(
@@ -52,10 +53,10 @@ public:
         grafite::FrameCount frames
     ) noexcept override
     {
-        assert(inputs.empty());
-        assert(outputs.size() == 1);
-        assert(outputs[0].channels() == 2);
-        assert(frames <= 3);
+        GRAFITE_CHECK(inputs.empty());
+        GRAFITE_CHECK(outputs.size() == 1);
+        GRAFITE_CHECK(outputs[0].channels() == 2);
+        GRAFITE_CHECK(frames <= 3);
         ++calls;
         for (grafite::FrameCount i = 0; i < frames; ++i) {
             outputs[0](0, i) = static_cast<float>(position + i);
@@ -78,28 +79,28 @@ int main()
 
     std::array<float, 9> left{};
     std::array<float, 9> right{};
-    assert(renderer.render(left.data(), right.data(), 8));
-    assert(processor.calls == 3);
-    assert(processor.position == 8);
+    GRAFITE_CHECK(renderer.render(left.data(), right.data(), 8));
+    GRAFITE_CHECK(processor.calls == 3);
+    GRAFITE_CHECK(processor.position == 8);
     for (std::size_t i = 0; i < 8; ++i) {
-        assert(left[i] == static_cast<float>(i));
-        assert(right[i] == -static_cast<float>(i));
+        GRAFITE_CHECK(left[i] == static_cast<float>(i));
+        GRAFITE_CHECK(right[i] == -static_cast<float>(i));
     }
-    assert(left[8] == 0.0F);
-    assert(right[8] == 0.0F);
+    GRAFITE_CHECK(left[8] == 0.0F);
+    GRAFITE_CHECK(right[8] == 0.0F);
 
-    assert(renderer.render(left.data(), right.data(), 0));
-    assert(processor.calls == 3);
-    assert(!renderer.render(nullptr, right.data(), 3));
-    assert(!renderer.render(left.data(), left.data(), 3));
-    assert(processor.calls == 3);
+    GRAFITE_CHECK(renderer.render(left.data(), right.data(), 0));
+    GRAFITE_CHECK(processor.calls == 3);
+    GRAFITE_CHECK(!renderer.render(nullptr, right.data(), 3));
+    GRAFITE_CHECK(!renderer.render(left.data(), left.data(), 3));
+    GRAFITE_CHECK(processor.calls == 3);
 
     grafite::AudioBuffer invalid_scratch(1, 3);
     grafite::io::PlanarOutputRenderer invalid(
         processor, invalid_scratch
     );
-    assert(!invalid.render(left.data(), right.data(), 3));
-    assert(processor.calls == 3);
+    GRAFITE_CHECK(!invalid.render(left.data(), right.data(), 3));
+    GRAFITE_CHECK(processor.calls == 3);
 
     MultichannelProcessor multichannel;
     grafite::AudioBuffer multi_scratch(3, 2);
@@ -110,16 +111,16 @@ int main()
     std::array<float, 5> b{};
     std::array<float, 5> c{};
     std::array<float*, 3> channels{a.data(), b.data(), c.data()};
-    assert(multi_renderer.render(channels, 5));
-    assert(multichannel.position == 5);
+    GRAFITE_CHECK(multi_renderer.render(channels, 5));
+    GRAFITE_CHECK(multichannel.position == 5);
     for (std::size_t i = 0; i < 5; ++i) {
-        assert(a[i] == static_cast<float>(i));
-        assert(b[i] == static_cast<float>(100 + i));
-        assert(c[i] == static_cast<float>(200 + i));
+        GRAFITE_CHECK(a[i] == static_cast<float>(i));
+        GRAFITE_CHECK(b[i] == static_cast<float>(100 + i));
+        GRAFITE_CHECK(c[i] == static_cast<float>(200 + i));
     }
     std::array<float*, 2> wrong_count{a.data(), b.data()};
-    assert(!multi_renderer.render(wrong_count, 5));
+    GRAFITE_CHECK(!multi_renderer.render(wrong_count, 5));
     std::array<float*, 3> duplicate{a.data(), b.data(), a.data()};
-    assert(!multi_renderer.render(duplicate, 5));
-    assert(multichannel.position == 5);
+    GRAFITE_CHECK(!multi_renderer.render(duplicate, 5));
+    GRAFITE_CHECK(multichannel.position == 5);
 }

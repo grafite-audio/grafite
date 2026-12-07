@@ -13,6 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -31,14 +33,9 @@ using event::MidiEvent;
 
 namespace {
 
-void check(bool value)
-{
-    if (!value) throw std::runtime_error("Parameter smoothing regression");
-}
-
 void near(double actual, double expected)
 {
-    check(std::abs(actual - expected) < 1e-6);
+    GRAFITE_CHECK(std::abs(actual - expected) < 1e-6);
 }
 
 void test_ramp()
@@ -68,7 +65,7 @@ void fill(Engine& engine, GraphEventInputId port,
 {
     for (const auto& e : score)
         if (e.frame_offset() >= pos && e.frame_offset() < pos + n)
-            check(engine.event_input_buffer(port).push(
+            GRAFITE_CHECK(engine.event_input_buffer(port).push(
                 e.with_frame_offset(e.frame_offset() - pos)));
 }
 
@@ -120,10 +117,10 @@ void test_velocity()
     g.connect(node, AudioOutputIndex{2}, out);
     Engine engine(std::move(g).compile({1000, 16, 16}));
     auto events = engine.event_input_buffer(midi);
-    check(events.push(MidiEvent::make(0, 0x90, 60, 127)));
-    check(events.push(MidiEvent::make(1, 0x90, 64, 63)));
-    check(events.push(MidiEvent::make(5, 0x80, 64, 0)));
-    check(events.push(MidiEvent::make(9, 0xb0, 120, 0)));
+    GRAFITE_CHECK(events.push(MidiEvent::make(0, 0x90, 60, 127)));
+    GRAFITE_CHECK(events.push(MidiEvent::make(1, 0x90, 64, 63)));
+    GRAFITE_CHECK(events.push(MidiEvent::make(5, 0x80, 64, 0)));
+    GRAFITE_CHECK(events.push(MidiEvent::make(9, 0xb0, 120, 0)));
     engine.process(10);
     auto a = engine.audio_output_buffer(out);
     const double v = 63.0 / 127;
@@ -183,7 +180,7 @@ std::vector<Sample> poly_render(FrameCount block)
         for (FrameCount j = 0; j < n; ++j) result.push_back(o(0,j));
         pos += n;
     }
-    check(poly.allocator().stats().steals == 1);
+    GRAFITE_CHECK(poly.allocator().stats().steals == 1);
     return result;
 }
 
@@ -194,19 +191,19 @@ int main()
     test_ramp();
     const std::vector<Sample> expected{0, .25F, .5F, .75F, 1,
                                        .75F, .5F, .5F, .5F, .5F};
-    check(gain_render(16) == expected);
-    check(gain_render(3) == expected);
-    check(gain_render(1) == expected);
+    GRAFITE_CHECK(gain_render(16) == expected);
+    GRAFITE_CHECK(gain_render(3) == expected);
+    GRAFITE_CHECK(gain_render(1) == expected);
     test_velocity();
     const std::vector<Sample> poly_expected{0, .25F, .3125F, .375F,
         .9375F, 1, .875F, .75F, .625F, 0, .25F, .25F};
-    check(poly_render(16) == poly_expected);
-    check(poly_render(3) == poly_expected);
-    check(poly_render(1) == poly_expected);
+    GRAFITE_CHECK(poly_render(16) == poly_expected);
+    GRAFITE_CHECK(poly_render(3) == poly_expected);
+    GRAFITE_CHECK(poly_render(1) == poly_expected);
     near(voice_mix_divisor(VoiceMix::capacity, 16), 16);
     near(voice_mix_divisor(VoiceMix::root_capacity, 16), 4);
     near(voice_mix_divisor(VoiceMix::unity, 16), 1);
     const auto e = ParameterEvent::make_initial(2, GainNode::gain_id, .5);
     const auto decoded = ParameterEvent::decode(e.with_frame_offset(0));
-    check(decoded && decoded->initialize && decoded->value == .5);
+    GRAFITE_CHECK(decoded && decoded->initialize && decoded->value == .5);
 }

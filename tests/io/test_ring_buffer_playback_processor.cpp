@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <stdexcept>
 
@@ -28,7 +29,7 @@ int main()
     for (std::size_t i = 0; i < 8; ++i) {
         source(0, i) = static_cast<float>(i);
     }
-    assert(ring.write(source.view(), 8) == 8);
+    GRAFITE_CHECK(ring.write(source.view(), 8) == 8);
     grafite::io::RingBufferPlaybackProcessor processor(
         ring, 48000.0, 24000.0, 4, 0.5F
     );
@@ -37,29 +38,29 @@ int main()
     processor.process({}, outputs, 4);
     // 2:1 decimation: source samples 0, 2, 4, 6.
     for (std::size_t i = 0; i < 4; ++i) {
-        assert(std::abs(output(0, i) - static_cast<float>(i)) < 1e-6F);
-        assert(output(0, i) == output(1, i));
+        GRAFITE_CHECK(std::abs(output(0, i) - static_cast<float>(i)) < 1e-6F);
+        GRAFITE_CHECK(output(0, i) == output(1, i));
     }
 
-    assert(processor.peak_occupancy() == 8);
-    assert(processor.underflow_events() == 0);
-    assert(processor.underflow_frames() == 0);
+    GRAFITE_CHECK(processor.peak_occupancy() == 8);
+    GRAFITE_CHECK(processor.underflow_events() == 0);
+    GRAFITE_CHECK(processor.underflow_frames() == 0);
 
     // Exhausted FIFO eventually produces silence without blocking.
     processor.process({}, outputs, 4);
-    assert(output(0, 3) == 0.0F);
-    assert(processor.underflow_events() == 1);
-    assert(processor.underflow_frames() > 0);
-    assert(processor.recovery_events() == 0);
+    GRAFITE_CHECK(output(0, 3) == 0.0F);
+    GRAFITE_CHECK(processor.underflow_events() == 1);
+    GRAFITE_CHECK(processor.underflow_frames() > 0);
+    GRAFITE_CHECK(processor.recovery_events() == 0);
 
     // Refill enough data to recover after a real underflow.
-    assert(ring.write(source.view(), 8) == 8);
+    GRAFITE_CHECK(ring.write(source.view(), 8) == 8);
     processor.process({}, outputs, 4);
-    assert(processor.recovery_events() == 1);
+    GRAFITE_CHECK(processor.recovery_events() == 1);
 
     // Explicit routing can produce mono or multiple duplicate channels.
     grafite::io::AudioRingBuffer mono_ring(1, 16);
-    assert(mono_ring.write(source.view(), 8) == 8);
+    GRAFITE_CHECK(mono_ring.write(source.view(), 8) == 8);
     grafite::io::RingBufferPlaybackProcessor mono_processor(
         mono_ring, 48000.0, 48000.0, 2, 1.0F,
         grafite::io::ChannelRouting({0})
@@ -70,11 +71,11 @@ int main()
     };
     mono_processor.process({}, mono_views, 4);
     for (std::size_t i = 0; i < 4; ++i) {
-        assert(mono_output(0, i) == static_cast<float>(i));
+        GRAFITE_CHECK(mono_output(0, i) == static_cast<float>(i));
     }
 
     grafite::io::AudioRingBuffer multi_ring(1, 16);
-    assert(multi_ring.write(source.view(), 8) == 8);
+    GRAFITE_CHECK(multi_ring.write(source.view(), 8) == 8);
     grafite::io::RingBufferPlaybackProcessor multi_processor(
         multi_ring, 48000.0, 48000.0, 2, 1.0F,
         grafite::io::ChannelRouting({0, 0, 0})
@@ -86,7 +87,7 @@ int main()
     multi_processor.process({}, multi_views, 4);
     for (std::size_t i = 0; i < 4; ++i) {
         for (std::size_t ch = 0; ch < 3; ++ch) {
-            assert(multi_output(ch, i) == static_cast<float>(i));
+            GRAFITE_CHECK(multi_output(ch, i) == static_cast<float>(i));
         }
     }
 
@@ -97,7 +98,7 @@ int main()
         stereo_source(0, i) = static_cast<float>(i);
         stereo_source(1, i) = 100.0F + static_cast<float>(i);
     }
-    assert(stereo_ring.write(stereo_source.view(), 8) == 8);
+    GRAFITE_CHECK(stereo_ring.write(stereo_source.view(), 8) == 8);
     grafite::io::RingBufferPlaybackProcessor stereo_processor(
         stereo_ring, 48000.0, 24000.0, 4, 1.0F,
         grafite::io::ChannelRouting({1, 0})
@@ -108,33 +109,33 @@ int main()
     };
     stereo_processor.process({}, stereo_views, 2);
     for (std::size_t i = 0; i < 2; ++i) {
-        assert(stereo_output(0, i) == 100.0F + 2.0F * i);
-        assert(stereo_output(1, i) == 2.0F * i);
+        GRAFITE_CHECK(stereo_output(0, i) == 100.0F + 2.0F * i);
+        GRAFITE_CHECK(stereo_output(1, i) == 2.0F * i);
     }
     // The shared SRC phase continues across variable-sized callbacks.
     stereo_processor.process({}, stereo_views, 1);
-    assert(stereo_output(0, 0) == 104.0F);
-    assert(stereo_output(1, 0) == 4.0F);
-    assert(stereo_processor.underflow_events() == 0);
+    GRAFITE_CHECK(stereo_output(0, 0) == 104.0F);
+    GRAFITE_CHECK(stereo_output(1, 0) == 4.0F);
+    GRAFITE_CHECK(stereo_processor.underflow_events() == 0);
 
     // A zero-frame callback must not alter playback diagnostics.
     const auto peak_before = stereo_processor.peak_occupancy();
     const auto missing_before = stereo_processor.underflow_frames();
     stereo_processor.process({}, stereo_views, 0);
-    assert(stereo_processor.peak_occupancy() == peak_before);
-    assert(stereo_processor.underflow_frames() == missing_before);
+    GRAFITE_CHECK(stereo_processor.peak_occupancy() == peak_before);
+    GRAFITE_CHECK(stereo_processor.underflow_frames() == missing_before);
 
     // Stereo underflow and recovery must affect both channels together.
     stereo_processor.process({}, stereo_views, 2);
-    assert(stereo_processor.underflow_events() == 1);
-    assert(stereo_processor.underflow_frames() > 0);
-    assert(stereo_ring.write(stereo_source.view(), 8) == 8);
+    GRAFITE_CHECK(stereo_processor.underflow_events() == 1);
+    GRAFITE_CHECK(stereo_processor.underflow_frames() > 0);
+    GRAFITE_CHECK(stereo_ring.write(stereo_source.view(), 8) == 8);
     stereo_processor.process({}, stereo_views, 2);
-    assert(stereo_processor.recovery_events() == 1);
-    assert(stereo_output(0, 0) == 100.0F);
-    assert(stereo_output(1, 0) == 0.0F);
-    assert(stereo_output(0, 1) == 102.0F);
-    assert(stereo_output(1, 1) == 2.0F);
+    GRAFITE_CHECK(stereo_processor.recovery_events() == 1);
+    GRAFITE_CHECK(stereo_output(0, 0) == 100.0F);
+    GRAFITE_CHECK(stereo_output(1, 0) == 0.0F);
+    GRAFITE_CHECK(stereo_output(0, 1) == 102.0F);
+    GRAFITE_CHECK(stereo_output(1, 1) == 2.0F);
 
     // Optional feedback is inactive by default and updates per callback.
     grafite::io::AudioRingBuffer drift_ring(1, 64);
@@ -142,21 +143,21 @@ int main()
     for (std::size_t i = 0; i < 32; ++i) {
         drift_source(0, i) = static_cast<float>(i);
     }
-    assert(drift_ring.write(drift_source.view(), 32) == 32);
+    GRAFITE_CHECK(drift_ring.write(drift_source.view(), 32) == 32);
     grafite::io::RingBufferPlaybackProcessor drift_processor(
         drift_ring, 48000.0, 48000.0, 4, 1.0F,
         grafite::io::ChannelRouting({0}),
         grafite::io::FifoDriftController(1.0, 8, 200.0, 10.0)
     );
-    assert(drift_processor.drift_correction_ppm() == 0.0);
+    GRAFITE_CHECK(drift_processor.drift_correction_ppm() == 0.0);
     drift_processor.process({}, mono_views, 1);
-    assert(drift_processor.drift_correction_ppm() == 0.0);
-    assert(mono_output(0, 0) == 0.0F);
+    GRAFITE_CHECK(drift_processor.drift_correction_ppm() == 0.0);
+    GRAFITE_CHECK(mono_output(0, 0) == 0.0F);
     drift_processor.process({}, mono_views, 1);
-    assert(drift_processor.drift_correction_ppm() == 200.0);
-    assert(mono_output(0, 0) == 1.0F);
-    assert(drift_processor.underflow_events() == 0);
-    assert(processor.drift_correction_ppm() == 0.0);
+    GRAFITE_CHECK(drift_processor.drift_correction_ppm() == 200.0);
+    GRAFITE_CHECK(mono_output(0, 0) == 1.0F);
+    GRAFITE_CHECK(drift_processor.underflow_events() == 0);
+    GRAFITE_CHECK(processor.drift_correction_ppm() == 0.0);
 
     bool mismatch_rejected = false;
     try {
@@ -168,7 +169,7 @@ int main()
     } catch (const std::invalid_argument&) {
         mismatch_rejected = true;
     }
-    assert(mismatch_rejected);
+    GRAFITE_CHECK(mismatch_rejected);
 
     // Below startup threshold, output remains silent.
     grafite::io::AudioRingBuffer empty(1, 16);
@@ -177,11 +178,11 @@ int main()
     );
     output.clear();
     waiting.process({}, outputs, 4);
-    assert(waiting.underflow_events() == 0);
-    assert(waiting.underflow_frames() == 0);
-    assert(waiting.recovery_events() == 0);
+    GRAFITE_CHECK(waiting.underflow_events() == 0);
+    GRAFITE_CHECK(waiting.underflow_frames() == 0);
+    GRAFITE_CHECK(waiting.recovery_events() == 0);
     for (std::size_t i = 0; i < 4; ++i) {
-        assert(output(0, i) == 0.0F);
-        assert(output(1, i) == 0.0F);
+        GRAFITE_CHECK(output(0, i) == 0.0F);
+        GRAFITE_CHECK(output(1, i) == 0.0F);
     }
 }

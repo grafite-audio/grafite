@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 
 #include "grafite/io/detail/input_block_dispatch.hpp"
 
@@ -33,14 +34,14 @@ public:
     void process_input(ConstAudioBufferView input, FrameCount frames)
         noexcept override
     {
-        assert(input.channels() == channels_);
-        assert(input.frames() == frames);
-        assert(input.channel_stride() == stride_);
-        assert(frames > 0 && frames <= cap_);
-        assert(calls < sizes.size());
+        GRAFITE_CHECK(input.channels() == channels_);
+        GRAFITE_CHECK(input.frames() == frames);
+        GRAFITE_CHECK(input.channel_stride() == stride_);
+        GRAFITE_CHECK(frames > 0 && frames <= cap_);
+        GRAFITE_CHECK(calls < sizes.size());
         for (ChannelCount ch = 0; ch < channels_; ++ch) {
             for (FrameCount i = 0; i < frames; ++i) {
-                assert(input(ch, i) == static_cast<Sample>(
+                GRAFITE_CHECK(input(ch, i) == static_cast<Sample>(
                     ch * 10000 + total + i
                 ));
             }
@@ -75,9 +76,9 @@ void test_dispatch(ChannelCount channels, FrameCount frames,
         sink, ConstAudioBufferView(storage.channel(0), channels, frames,
                                    stride), cap
     );
-    assert(sink.calls == expected_calls && sink.total == frames);
+    GRAFITE_CHECK(sink.calls == expected_calls && sink.total == frames);
     if (expected_calls > 0) {
-        assert(sink.sizes[expected_calls - 1] == expected_last);
+        GRAFITE_CHECK(sink.sizes[expected_calls - 1] == expected_last);
     }
 }
 

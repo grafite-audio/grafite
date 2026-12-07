@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+
+#include "../support/check.hpp"
 
 #include "grafite/core/audio_buffer.hpp"
 
@@ -23,9 +24,9 @@ void test_construction()
 {
     grafite::AudioBuffer buffer(2, 256);
 
-    assert(buffer.channels() == 2);
-    assert(buffer.frames() == 256);
-    assert(!buffer.empty());
+    GRAFITE_CHECK(buffer.channels() == 2);
+    GRAFITE_CHECK(buffer.frames() == 256);
+    GRAFITE_CHECK(!buffer.empty());
 }
 
 void test_sample_access()
@@ -35,8 +36,8 @@ void test_sample_access()
     buffer(0, 42) = 0.5f;
     buffer(1, 100) = -0.25f;
 
-    assert(buffer(0, 42) == 0.5f);
-    assert(buffer(1, 100) == -0.25f);
+    GRAFITE_CHECK(buffer(0, 42) == 0.5f);
+    GRAFITE_CHECK(buffer(1, 100) == -0.25f);
 }
 
 void test_channel_access()
@@ -49,8 +50,8 @@ void test_channel_access()
     left[10] = 0.25f;
     right[10] = -0.25f;
 
-    assert(buffer(0, 10) == 0.25f);
-    assert(buffer(1, 10) == -0.25f);
+    GRAFITE_CHECK(buffer(0, 10) == 0.25f);
+    GRAFITE_CHECK(buffer(1, 10) == -0.25f);
 }
 
 void test_mutable_view()
@@ -58,12 +59,12 @@ void test_mutable_view()
     grafite::AudioBuffer buffer(2, 256);
     auto view = buffer.view();
 
-    assert(view.channels() == 2);
-    assert(view.frames() == 256);
+    GRAFITE_CHECK(view.channels() == 2);
+    GRAFITE_CHECK(view.frames() == 256);
 
     view(0, 42) = 0.75f;
 
-    assert(buffer(0, 42) == 0.75f);
+    GRAFITE_CHECK(buffer(0, 42) == 0.75f);
 }
 
 void test_const_view()
@@ -74,9 +75,9 @@ void test_const_view()
     const auto& const_buffer = buffer;
     auto view = const_buffer.view();
 
-    assert(view.channels() == 2);
-    assert(view.frames() == 256);
-    assert(view(1, 42) == 0.75f);
+    GRAFITE_CHECK(view.channels() == 2);
+    GRAFITE_CHECK(view.frames() == 256);
+    GRAFITE_CHECK(view(1, 42) == 0.75f);
 }
 
 void test_clear()
@@ -88,8 +89,8 @@ void test_clear()
 
     buffer.clear();
 
-    assert(buffer(0, 10) == 0.0f);
-    assert(buffer(1, 20) == 0.0f);
+    GRAFITE_CHECK(buffer(0, 10) == 0.0f);
+    GRAFITE_CHECK(buffer(1, 20) == 0.0f);
 }
 
 void test_view_clear()
@@ -102,8 +103,8 @@ void test_view_clear()
     auto view = buffer.view();
     view.clear();
 
-    assert(buffer(0, 10) == 0.0f);
-    assert(buffer(1, 20) == 0.0f);
+    GRAFITE_CHECK(buffer(0, 10) == 0.0f);
+    GRAFITE_CHECK(buffer(1, 20) == 0.0f);
 }
 
 void test_resize()
@@ -114,18 +115,18 @@ void test_resize()
 
     buffer.resize(4, 512);
 
-    assert(buffer.channels() == 4);
-    assert(buffer.frames() == 512);
-    assert(buffer(0, 10) == 0.0f);
+    GRAFITE_CHECK(buffer.channels() == 4);
+    GRAFITE_CHECK(buffer.frames() == 512);
+    GRAFITE_CHECK(buffer(0, 10) == 0.0f);
 }
 
 void test_empty_buffer()
 {
     grafite::AudioBuffer buffer;
 
-    assert(buffer.channels() == 0);
-    assert(buffer.frames() == 0);
-    assert(buffer.empty());
+    GRAFITE_CHECK(buffer.channels() == 0);
+    GRAFITE_CHECK(buffer.frames() == 0);
+    GRAFITE_CHECK(buffer.empty());
 }
 
 }  // namespace

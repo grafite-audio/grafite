@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+
+#include "../support/check.hpp"
 
 #include "grafite/event/event_buffer.hpp"
 #include "grafite/event/midi_event.hpp"
@@ -45,9 +46,9 @@ void test_empty_buffer()
 {
     grafite::event::EventBuffer buffer(8);
 
-    assert(buffer.empty());
-    assert(buffer.size() == 0);
-    assert(buffer.capacity() == 8);
+    GRAFITE_CHECK(buffer.empty());
+    GRAFITE_CHECK(buffer.size() == 0);
+    GRAFITE_CHECK(buffer.capacity() == 8);
 }
 
 void test_push()
@@ -61,35 +62,35 @@ void test_push()
         100
     );
 
-    assert(buffer.push(event));
-    assert(buffer.size() == 1);
-    assert(buffer[0].frame_offset() == 10);
+    GRAFITE_CHECK(buffer.push(event));
+    GRAFITE_CHECK(buffer.size() == 1);
+    GRAFITE_CHECK(buffer[0].frame_offset() == 10);
 }
 
 void test_capacity()
 {
     grafite::event::EventBuffer buffer(2);
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(0, 0x90, 60, 100)
     ));
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(10, 0x80, 60, 0)
     ));
 
-    assert(!buffer.push(
+    GRAFITE_CHECK(!buffer.push(
         grafite::event::MidiEvent::make(20, 0x90, 64, 100)
     ));
 
-    assert(buffer.size() == 2);
+    GRAFITE_CHECK(buffer.size() == 2);
 }
 
 void test_clear_preserves_capacity()
 {
     grafite::event::EventBuffer buffer(8);
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(0, 0x90, 60, 100)
     ));
 
@@ -97,8 +98,8 @@ void test_clear_preserves_capacity()
 
     buffer.clear();
 
-    assert(buffer.empty());
-    assert(buffer.capacity() == capacity);
+    GRAFITE_CHECK(buffer.empty());
+    GRAFITE_CHECK(buffer.capacity() == capacity);
 }
 
 void test_mutable_view()
@@ -106,46 +107,46 @@ void test_mutable_view()
     grafite::event::EventBuffer buffer(4);
     auto view = buffer.view();
 
-    assert(view.push(
+    GRAFITE_CHECK(view.push(
         grafite::event::MidiEvent::make(10, 0x90, 60, 100)
     ));
 
-    assert(buffer.size() == 1);
-    assert(view.size() == 1);
-    assert(buffer[0].frame_offset() == 10);
+    GRAFITE_CHECK(buffer.size() == 1);
+    GRAFITE_CHECK(view.size() == 1);
+    GRAFITE_CHECK(buffer[0].frame_offset() == 10);
 }
 
 void test_const_view()
 {
     grafite::event::EventBuffer buffer(4);
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(10, 0x90, 60, 100)
     ));
 
     const auto& const_buffer = buffer;
     const auto view = const_buffer.view();
 
-    assert(view.size() == 1);
-    assert(view[0].frame_offset() == 10);
+    GRAFITE_CHECK(view.size() == 1);
+    GRAFITE_CHECK(view[0].frame_offset() == 10);
 }
 
 void test_iteration()
 {
     grafite::event::EventBuffer buffer(4);
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(10, 0x90, 60, 100)
     ));
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(20, 0x80, 60, 0)
     ));
 
     grafite::FrameCount expected_offset = 10;
 
     for (const auto& event : buffer.view()) {
-        assert(event.frame_offset() == expected_offset);
+        GRAFITE_CHECK(event.frame_offset() == expected_offset);
         expected_offset += 10;
     }
 }
@@ -154,15 +155,15 @@ void test_resize()
 {
     grafite::event::EventBuffer buffer(2);
 
-    assert(buffer.push(
+    GRAFITE_CHECK(buffer.push(
         grafite::event::MidiEvent::make(10, 0x90, 60, 100)
     ));
 
     buffer.resize(8);
 
-    assert(buffer.empty());
-    assert(buffer.size() == 0);
-    assert(buffer.capacity() == 8);
+    GRAFITE_CHECK(buffer.empty());
+    GRAFITE_CHECK(buffer.size() == 0);
+    GRAFITE_CHECK(buffer.capacity() == 8);
 }
 
 }  // namespace

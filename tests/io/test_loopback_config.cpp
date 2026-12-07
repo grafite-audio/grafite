@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <stdexcept>
 
 #include "loopback_config.hpp"
@@ -29,7 +30,7 @@ void rejects(F action)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 int main()
@@ -37,9 +38,9 @@ int main()
     LoopbackConfig config;
     config.validate(false);
     config.validate(true);
-    assert(config.input_rate == 48000 && config.output_rate == 48000);
-    assert(config.block_size == 512 && config.fifo_target == 9600);
-    assert(config.fifo_capacity == 48000);
+    GRAFITE_CHECK(config.input_rate == 48000 && config.output_rate == 48000);
+    GRAFITE_CHECK(config.block_size == 512 && config.fifo_target == 9600);
+    GRAFITE_CHECK(config.fifo_capacity == 48000);
 
     // Check parsing without hiding side effects inside assert().
     const bool output = config.set_option("--output-rate", "44100");
@@ -47,9 +48,9 @@ int main()
     const bool target = config.set_option("--fifo-target", "2400");
     const bool capacity = config.set_option("--fifo-capacity", "12000");
     const bool unknown = config.set_option("--duration", "30");
-    assert(output && block && target && capacity && !unknown);
-    assert(config.output_rate == 44100 && config.block_size == 256);
-    assert(config.fifo_target == 2400 && config.fifo_capacity == 12000);
+    GRAFITE_CHECK(output && block && target && capacity && !unknown);
+    GRAFITE_CHECK(config.output_rate == 44100 && config.block_size == 256);
+    GRAFITE_CHECK(config.fifo_target == 2400 && config.fifo_capacity == 12000);
     config.validate(true);
 
     rejects([&] { config.set_option("--input-rate", "-1"); });

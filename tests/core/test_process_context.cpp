@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 
 #include "grafite/core/process_context.hpp"
 #include "grafite/event/midi_event.hpp"
@@ -25,14 +26,14 @@ void test_empty_context()
 {
     const grafite::ProcessContext context;
 
-    assert(context.frames() == 0);
-    assert(context.frame_position() == 0);
+    GRAFITE_CHECK(context.frames() == 0);
+    GRAFITE_CHECK(context.frame_position() == 0);
 
-    assert(context.audio_input_count() == 0);
-    assert(context.audio_output_count() == 0);
+    GRAFITE_CHECK(context.audio_input_count() == 0);
+    GRAFITE_CHECK(context.audio_output_count() == 0);
 
-    assert(context.event_input_count() == 0);
-    assert(context.event_output_count() == 0);
+    GRAFITE_CHECK(context.event_input_count() == 0);
+    GRAFITE_CHECK(context.event_output_count() == 0);
 }
 
 
@@ -47,8 +48,8 @@ void test_block_information()
         {}
     };
 
-    assert(context.frames() == 256);
-    assert(context.frame_position() == 4096);
+    GRAFITE_CHECK(context.frames() == 256);
+    GRAFITE_CHECK(context.frame_position() == 4096);
 }
 
 
@@ -74,17 +75,17 @@ void test_audio_input()
         {}
     };
 
-    assert(context.audio_input_count() == 1);
+    GRAFITE_CHECK(context.audio_input_count() == 1);
 
     const auto view = context.audio_input(
         grafite::AudioInputIndex{0}
     );
 
-    assert(view.channels() == 2);
-    assert(view.frames() == 256);
+    GRAFITE_CHECK(view.channels() == 2);
+    GRAFITE_CHECK(view.frames() == 256);
 
-    assert(view(0, 42) == 0.5f);
-    assert(view(1, 42) == -0.5f);
+    GRAFITE_CHECK(view(0, 42) == 0.5f);
+    GRAFITE_CHECK(view(1, 42) == -0.5f);
 }
 
 
@@ -105,7 +106,7 @@ void test_audio_output()
         {}
     };
 
-    assert(context.audio_output_count() == 1);
+    GRAFITE_CHECK(context.audio_output_count() == 1);
 
     auto view = context.audio_output(
         grafite::AudioOutputIndex{0}
@@ -114,8 +115,8 @@ void test_audio_output()
     view(0, 42) = 0.75f;
     view(1, 42) = -0.75f;
 
-    assert(output(0, 42) == 0.75f);
-    assert(output(1, 42) == -0.75f);
+    GRAFITE_CHECK(output(0, 42) == 0.75f);
+    GRAFITE_CHECK(output(1, 42) == -0.75f);
 }
 
 
@@ -146,22 +147,22 @@ void test_multiple_audio_ports()
         {}
     };
 
-    assert(context.audio_input_count() == 2);
-    assert(context.audio_output_count() == 1);
+    GRAFITE_CHECK(context.audio_input_count() == 2);
+    GRAFITE_CHECK(context.audio_output_count() == 1);
 
-    assert(
+    GRAFITE_CHECK(
         context.audio_input(
             grafite::AudioInputIndex{0}
         ).channels() == 1
     );
 
-    assert(
+    GRAFITE_CHECK(
         context.audio_input(
             grafite::AudioInputIndex{1}
         ).channels() == 2
     );
 
-    assert(
+    GRAFITE_CHECK(
         context.audio_output(
             grafite::AudioOutputIndex{0}
         ).channels() == 2
@@ -173,7 +174,7 @@ void test_event_input()
 {
     grafite::event::EventBuffer input(8);
 
-    assert(
+    GRAFITE_CHECK(
         input.push(
             grafite::event::MidiEvent::make(
                 42,
@@ -199,30 +200,30 @@ void test_event_input()
         {}
     };
 
-    assert(context.event_input_count() == 1);
+    GRAFITE_CHECK(context.event_input_count() == 1);
 
     const auto view = context.event_input(
         grafite::EventInputIndex{0}
     );
 
-    assert(view.size() == 1);
-    assert(view[0].frame_offset() == 42);
+    GRAFITE_CHECK(view.size() == 1);
+    GRAFITE_CHECK(view[0].frame_offset() == 42);
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::is_midi(view[0])
     );
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::byte(view[0], 0)
         == 0x90
     );
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::byte(view[0], 1)
         == 60
     );
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::byte(view[0], 2)
         == 100
     );
@@ -246,13 +247,13 @@ void test_event_output()
         outputs
     };
 
-    assert(context.event_output_count() == 1);
+    GRAFITE_CHECK(context.event_output_count() == 1);
 
     auto view = context.event_output(
         grafite::EventOutputIndex{0}
     );
 
-    assert(
+    GRAFITE_CHECK(
         view.push(
             grafite::event::MidiEvent::make(
                 128,
@@ -263,14 +264,14 @@ void test_event_output()
         )
     );
 
-    assert(output.size() == 1);
-    assert(output[0].frame_offset() == 128);
+    GRAFITE_CHECK(output.size() == 1);
+    GRAFITE_CHECK(output[0].frame_offset() == 128);
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::is_midi(output[0])
     );
 
-    assert(
+    GRAFITE_CHECK(
         grafite::event::MidiEvent::byte(output[0], 1)
         == 64
     );
@@ -304,22 +305,22 @@ void test_multiple_event_ports()
         outputs
     };
 
-    assert(context.event_input_count() == 2);
-    assert(context.event_output_count() == 1);
+    GRAFITE_CHECK(context.event_input_count() == 2);
+    GRAFITE_CHECK(context.event_output_count() == 1);
 
-    assert(
+    GRAFITE_CHECK(
         context.event_input(
             grafite::EventInputIndex{0}
         ).empty()
     );
 
-    assert(
+    GRAFITE_CHECK(
         context.event_input(
             grafite::EventInputIndex{1}
         ).empty()
     );
 
-    assert(
+    GRAFITE_CHECK(
         context.event_output(
             grafite::EventOutputIndex{0}
         ).empty()
@@ -337,7 +338,7 @@ void test_mixed_resources()
 
     audio_input(0, 32) = 0.25f;
 
-    assert(
+    GRAFITE_CHECK(
         event_input.push(
             grafite::event::MidiEvent::make(
                 32,
@@ -376,13 +377,13 @@ void test_mixed_resources()
         event_outputs
     };
 
-    assert(context.frames() == 128);
-    assert(context.frame_position() == 16384);
+    GRAFITE_CHECK(context.frames() == 128);
+    GRAFITE_CHECK(context.frame_position() == 16384);
 
-    assert(context.audio_input_count() == 1);
-    assert(context.audio_output_count() == 1);
-    assert(context.event_input_count() == 1);
-    assert(context.event_output_count() == 1);
+    GRAFITE_CHECK(context.audio_input_count() == 1);
+    GRAFITE_CHECK(context.audio_output_count() == 1);
+    GRAFITE_CHECK(context.event_input_count() == 1);
+    GRAFITE_CHECK(context.event_output_count() == 1);
 
     const auto input = context.audio_input(
         grafite::AudioInputIndex{0}
@@ -400,18 +401,18 @@ void test_mixed_resources()
         grafite::EventOutputIndex{0}
     );
 
-    assert(input(0, 32) == 0.25f);
-    assert(events.size() == 1);
-    assert(events[0].frame_offset() == 32);
+    GRAFITE_CHECK(input(0, 32) == 0.25f);
+    GRAFITE_CHECK(events.size() == 1);
+    GRAFITE_CHECK(events[0].frame_offset() == 32);
 
     output(0, 32) = input(0, 32);
 
-    assert(audio_output(0, 32) == 0.25f);
+    GRAFITE_CHECK(audio_output(0, 32) == 0.25f);
 
-    assert(event_output_view.push(events[0]));
+    GRAFITE_CHECK(event_output_view.push(events[0]));
 
-    assert(event_output.size() == 1);
-    assert(event_output[0].frame_offset() == 32);
+    GRAFITE_CHECK(event_output.size() == 1);
+    GRAFITE_CHECK(event_output[0].frame_offset() == 32);
 }
 
 }  // namespace

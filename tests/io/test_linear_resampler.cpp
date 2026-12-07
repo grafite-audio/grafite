@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <cmath>
 #include <stdexcept>
 
@@ -26,7 +27,7 @@ int main()
 
     // Interpolation is independent of a ring buffer or audio backend.
     LinearResampler resampler(48000.0, 96000.0);
-    assert(std::abs(resampler.ratio() - 0.5) < 1e-12);
+    GRAFITE_CHECK(std::abs(resampler.ratio() - 0.5) < 1e-12);
     resampler.reset(0.0F, 2.0F);
 
     Sample next = 4.0F;
@@ -37,22 +38,22 @@ int main()
     };
 
     Sample output = -1.0F;
-    assert(resampler.render(pull, output) && output == 0.0F);
-    assert(resampler.render(pull, output) && output == 1.0F);
+    GRAFITE_CHECK(resampler.render(pull, output) && output == 0.0F);
+    GRAFITE_CHECK(resampler.render(pull, output) && output == 1.0F);
     // Crossing a block boundary must preserve interpolation phase.
-    assert(resampler.render(pull, output) && output == 2.0F);
-    assert(resampler.render(pull, output) && output == 3.0F);
+    GRAFITE_CHECK(resampler.render(pull, output) && output == 2.0F);
+    GRAFITE_CHECK(resampler.render(pull, output) && output == 3.0F);
 
     // Source exhaustion is signalled without allocating or blocking.
     LinearResampler exhausted(48000.0, 24000.0);
     exhausted.reset(1.0F, 2.0F);
     auto no_input = [](Sample&) noexcept { return false; };
-    assert(exhausted.render(no_input, output) && output == 1.0F);
-    assert(!exhausted.render(no_input, output));
+    GRAFITE_CHECK(exhausted.render(no_input, output) && output == 1.0F);
+    GRAFITE_CHECK(!exhausted.render(no_input, output));
 
     // A new timeline can be established after an input gap.
     exhausted.reset(5.0F, 6.0F);
-    assert(exhausted.render(no_input, output) && output == 5.0F);
+    GRAFITE_CHECK(exhausted.render(no_input, output) && output == 5.0F);
 
     bool rejected = false;
     try {
@@ -60,5 +61,5 @@ int main()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }

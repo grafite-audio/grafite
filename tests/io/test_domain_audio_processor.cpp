@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <stdexcept>
 #include <utility>
@@ -40,14 +41,14 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_connected_adapter()
 {
     auto fixture = examples::make_multigraph_loopback({48000.0, 8, 128});
     auto& domain = fixture.domain;
-    assert(domain.graph_count() == 4);
+    GRAFITE_CHECK(domain.graph_count() == 4);
     io::DomainAudioProcessor adapter(
         domain, {fixture.input}, {fixture.output}
     );
@@ -61,23 +62,23 @@ void test_connected_adapter()
     std::array<AudioBufferView, 1> outputs{destination.view()};
 
     adapter.process(inputs, outputs, 3);
-    assert(std::abs(destination(0, 0) - 0.015F) < 1e-7F);
-    assert(std::abs(destination(1, 2) + 0.01F) < 1e-7F);
-    assert(destination(0, 7) == 0.875F);
-    assert(domain.frame_position() == 3);
+    GRAFITE_CHECK(std::abs(destination(0, 0) - 0.015F) < 1e-7F);
+    GRAFITE_CHECK(std::abs(destination(1, 2) + 0.01F) < 1e-7F);
+    GRAFITE_CHECK(destination(0, 7) == 0.875F);
+    GRAFITE_CHECK(domain.frame_position() == 3);
 
     source.clear();
     source(1, 0) = 0.25F;
     adapter.process(inputs, outputs, 1);
-    assert(destination(0, 0) == 0.0F);
-    assert(std::abs(destination(1, 0) - 0.005F) < 1e-7F);
+    GRAFITE_CHECK(destination(0, 0) == 0.0F);
+    GRAFITE_CHECK(std::abs(destination(1, 0) - 0.005F) < 1e-7F);
     adapter.process(inputs, outputs, 0);
-    assert(domain.frame_position() == 4);
-    assert(std::abs(destination(1, 0) - 0.005F) < 1e-7F);
+    GRAFITE_CHECK(domain.frame_position() == 4);
+    GRAFITE_CHECK(std::abs(destination(1, 0) - 0.005F) < 1e-7F);
 
     domain.reset();
     adapter.process(inputs, outputs, 1);
-    assert(domain.frame_position() == 1);
+    GRAFITE_CHECK(domain.frame_position() == 1);
 
     // Every stage has the same local input ID; the master's is routed.
     expect_invalid([&] {
@@ -103,8 +104,8 @@ void test_connected_adapter()
 
     io::DomainAudioProcessor silent(domain, {}, {fixture.output});
     silent.process({}, outputs, 1);
-    assert(destination(0, 0) == 0.0F);
-    assert(destination(1, 0) == 0.0F);
+    GRAFITE_CHECK(destination(0, 0) == 0.0F);
+    GRAFITE_CHECK(destination(1, 0) == 0.0F);
 }
 
 void test_configured_gain_and_output_level()
@@ -125,24 +126,24 @@ void test_configured_gain_and_output_level()
     std::array<AudioBufferView, 1> outputs{destination.view()};
 
     measured.process(inputs, outputs, 1);
-    assert(destination(0, 0) == 0.25F);
-    assert(destination(1, 0) == -0.25F);
-    assert(destination(0, 3) == 9.0F);
-    assert(measured.samples() == 2);
-    assert(measured.rms() == 0.25);
-    assert(measured.peak() == 0.25);
-    assert(measured.nonfinite() == 0);
+    GRAFITE_CHECK(destination(0, 0) == 0.25F);
+    GRAFITE_CHECK(destination(1, 0) == -0.25F);
+    GRAFITE_CHECK(destination(0, 3) == 9.0F);
+    GRAFITE_CHECK(measured.samples() == 2);
+    GRAFITE_CHECK(measured.rms() == 0.25);
+    GRAFITE_CHECK(measured.peak() == 0.25);
+    GRAFITE_CHECK(measured.nonfinite() == 0);
 
     measured.process(inputs, outputs, 0);
-    assert(measured.samples() == 2);
-    assert(fixture.domain.frame_position() == 1);
+    GRAFITE_CHECK(measured.samples() == 2);
+    GRAFITE_CHECK(fixture.domain.frame_position() == 1);
 
     source.clear();
     measured.process(inputs, outputs, 2);
-    assert(measured.samples() == 6);
-    assert(std::abs(measured.rms() - std::sqrt(0.125 / 6.0)) < 1e-12);
-    assert(measured.peak() == 0.25);
-    assert(fixture.domain.frame_position() == 3);
+    GRAFITE_CHECK(measured.samples() == 6);
+    GRAFITE_CHECK(std::abs(measured.rms() - std::sqrt(0.125 / 6.0)) < 1e-12);
+    GRAFITE_CHECK(measured.peak() == 0.25);
+    GRAFITE_CHECK(fixture.domain.frame_position() == 3);
 }
 
 void test_qualified_bus_order()
@@ -185,10 +186,10 @@ void test_qualified_bus_order()
         output_a.view(), output_b.view(), repeated.view()
     };
     adapter.process(inputs, outputs, 1);
-    assert(output_a(0, 0) == 0.375F);
-    assert(output_b(0, 0) == 0.5F);
-    assert(repeated(0, 0) == 0.375F);
-    assert(domain.frame_position() == 1);
+    GRAFITE_CHECK(output_a(0, 0) == 0.375F);
+    GRAFITE_CHECK(output_b(0, 0) == 0.5F);
+    GRAFITE_CHECK(repeated(0, 0) == 0.375F);
+    GRAFITE_CHECK(domain.frame_position() == 1);
 }
 
 void test_fifo_to_connected_domain()
@@ -198,7 +199,7 @@ void test_fifo_to_connected_domain()
     for (FrameCount i = 0; i < 8; ++i) {
         samples(0, i) = static_cast<Sample>(i + 1);
     }
-    assert(ring.write(samples.view(), 8) == 8);
+    GRAFITE_CHECK(ring.write(samples.view(), 8) == 8);
     io::RingBufferPlaybackProcessor source(
         ring, 48000.0, 48000.0, 2, 1.0F
     );
@@ -212,11 +213,11 @@ void test_fifo_to_connected_domain()
     processor.process({}, outputs, 4);
     for (FrameCount i = 0; i < 4; ++i) {
         const auto expected = 0.02F * static_cast<Sample>(i + 1);
-        assert(std::abs(output(0, i) - expected) < 1e-6F);
-        assert(std::abs(output(1, i) - expected) < 1e-6F);
+        GRAFITE_CHECK(std::abs(output(0, i) - expected) < 1e-6F);
+        GRAFITE_CHECK(std::abs(output(1, i) - expected) < 1e-6F);
     }
-    assert(fixture.domain.frame_position() == 4);
-    assert(source.underflow_events() == 0);
+    GRAFITE_CHECK(fixture.domain.frame_position() == 4);
+    GRAFITE_CHECK(source.underflow_events() == 0);
 }
 
 }  // namespace

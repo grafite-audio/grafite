@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -58,8 +59,8 @@ public:
         auto output = context.audio_output(AudioOutputIndex{0});
         const auto events = context.event_input(EventInputIndex{0});
         auto out_events = context.event_output(EventOutputIndex{0});
-        assert(context.frames() <= spec_.max_block_size);
-        assert(out_events.capacity() == spec_.max_events_per_port);
+        GRAFITE_CHECK(context.frames() <= spec_.max_block_size);
+        GRAFITE_CHECK(out_events.capacity() == spec_.max_events_per_port);
         std::size_t index = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
             while (index < events.size() &&
@@ -68,7 +69,7 @@ public:
                     event::MidiEvent::byte(events[index], 2)
                 );
                 const bool pushed = out_events.push(events[index++]);
-                assert(pushed);
+                GRAFITE_CHECK(pushed);
                 (void)pushed;
             }
             for (ChannelCount ch = 0; ch < 2; ++ch) {
@@ -136,7 +137,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void push_event(event::EventBufferView buffer, FrameCount offset, unsigned gain)
@@ -144,7 +145,7 @@ void push_event(event::EventBufferView buffer, FrameCount offset, unsigned gain)
     const bool pushed = buffer.push(event::MidiEvent::make(
         offset, 0x90, 60, static_cast<std::uint8_t>(gain)
     ));
-    assert(pushed);
+    GRAFITE_CHECK(pushed);
     (void)pushed;
 }
 
@@ -167,7 +168,7 @@ void test_equivalence_and_independent_instances()
     };
     auto& nested = parent.add_node<CompositeNode>(nested_graph);
     auto& second = parent.add_node<CompositeNode>(voice_graph);
-    assert(nested.ports().size() == 4);
+    GRAFITE_CHECK(nested.ports().size() == 4);
     connect_boundary(parent, ports, nested);
     connect_boundary(parent, second_ports, second);
     auto compiled = std::move(parent).compile(spec);
@@ -203,45 +204,45 @@ void test_equivalence_and_independent_instances()
     reference.process(8, 100);
     moved.process(8, 100);
 
-    assert(event_out->size() == 2 && second_event_out->size() == 1);
-    assert(output(0, 0) == 102.0F);
-    assert(output(1, 2) == 115.0F);
-    assert(second_out(0, 0) == 103.0F);
+    GRAFITE_CHECK(event_out->size() == 2 && second_event_out->size() == 1);
+    GRAFITE_CHECK(output(0, 0) == 102.0F);
+    GRAFITE_CHECK(output(1, 2) == 115.0F);
+    GRAFITE_CHECK(second_out(0, 0) == 103.0F);
     for (std::size_t i = 0; i < 2; ++i) {
-        assert(event_out->view()[i].frame_offset() ==
+        GRAFITE_CHECK(event_out->view()[i].frame_offset() ==
                ref_event_out->view()[i].frame_offset());
         for (std::size_t b = 0; b < 3; ++b) {
-            assert(event::MidiEvent::byte(event_out->view()[i], b) ==
+            GRAFITE_CHECK(event::MidiEvent::byte(event_out->view()[i], b) ==
                    event::MidiEvent::byte(ref_event_out->view()[i], b));
         }
     }
     for (ChannelCount ch = 0; ch < 2; ++ch) {
         for (FrameCount i = 0; i < 8; ++i) {
-            assert(output(ch, i) == ref_out(ch, i));
+            GRAFITE_CHECK(output(ch, i) == ref_out(ch, i));
         }
     }
 
     reference.clear_event_inputs();
     moved.clear_event_inputs();
     moved.process(0, 108);
-    assert(event_out->size() == 2 && output(0, 0) == 102.0F);
+    GRAFITE_CHECK(event_out->size() == 2 && output(0, 0) == 102.0F);
     reference.process(3, 108);
     moved.process(3, 108);
-    assert(event_out->size() == 0 && second_event_out->size() == 0);
+    GRAFITE_CHECK(event_out->size() == 0 && second_event_out->size() == 0);
     for (ChannelCount ch = 0; ch < 2; ++ch) {
         for (FrameCount i = 0; i < 3; ++i) {
-            assert(output(ch, i) == ref_out(ch, i));
+            GRAFITE_CHECK(output(ch, i) == ref_out(ch, i));
         }
     }
-    assert(output(0, 0) == 113.0F);
-    assert(second_out(0, 0) == 111.0F);
+    GRAFITE_CHECK(output(0, 0) == 113.0F);
+    GRAFITE_CHECK(second_out(0, 0) == 111.0F);
 
     moved.reset();
     reference.reset();
     reference.process(1, 0);
     moved.process(1, 0);
-    assert(output(0, 0) == ref_out(0, 0));
-    assert(output(0, 0) == 2.0F && second_out(0, 0) == 2.0F);
+    GRAFITE_CHECK(output(0, 0) == ref_out(0, 0));
+    GRAFITE_CHECK(output(0, 0) == 2.0F && second_out(0, 0) == 2.0F);
 }
 
 void test_reprepare_and_schema()
@@ -298,7 +299,7 @@ void test_reprepare_and_schema()
     node.prepare({48000, 8, 2});
     push_event(event_in.view(), 0, 3);
     process(1, 5);
-    assert(out.view()(0, 0) == 12.0F && event_out.size() == 1);
+    GRAFITE_CHECK(out.view()(0, 0) == 12.0F && event_out.size() == 1);
     event_in.clear();
 
     for (const auto failure : {Mode::wrong_schema, Mode::null_graph,
@@ -306,19 +307,19 @@ void test_reprepare_and_schema()
         mode = failure;
         expect_invalid([&] { node.prepare({96000, 4, 2}); });
         process(1, 6);
-        assert(out.view()(0, 0) == 13.0F && event_out.empty());
+        GRAFITE_CHECK(out.view()(0, 0) == 13.0F && event_out.empty());
     }
 
     mode = Mode::reordered;
     expect_invalid([&] { node.prepare({0, 4, 2}); });
     process(1, 6);
-    assert(out.view()(0, 0) == 13.0F);
+    GRAFITE_CHECK(out.view()(0, 0) == 13.0F);
     node.prepare({96000, 4, 2});
     process(1, 6);
-    assert(out.view()(0, 0) == 10.0F); // fresh state, new sample rate
+    GRAFITE_CHECK(out.view()(0, 0) == 10.0F); // fresh state, new sample rate
     node.reset();
     process(1, 0);
-    assert(out.view()(0, 0) == 4.0F);
+    GRAFITE_CHECK(out.view()(0, 0) == 4.0F);
 }
 
 void test_unconnected_and_multiple_buses()
@@ -342,10 +343,10 @@ void test_unconnected_and_multiple_buses()
     parent.connect(node, EventOutputIndex{1}, empty_out);
     auto compiled = std::move(parent).compile({48000, 8, 0});
     compiled.process(3, 10);
-    assert(compiled.audio_output_buffer(audio_out)(1, 2) == 13.0F);
-    assert(compiled.audio_output_buffer(silent_out)(0, 2) == 0.0F);
-    assert(compiled.event_output_buffer(event_out).empty());
-    assert(compiled.event_output_buffer(empty_out).empty());
+    GRAFITE_CHECK(compiled.audio_output_buffer(audio_out)(1, 2) == 13.0F);
+    GRAFITE_CHECK(compiled.audio_output_buffer(silent_out)(0, 2) == 0.0F);
+    GRAFITE_CHECK(compiled.event_output_buffer(event_out).empty());
+    GRAFITE_CHECK(compiled.event_output_buffer(empty_out).empty());
 }
 
 void test_engine_and_domain()
@@ -363,11 +364,11 @@ void test_engine_and_domain()
     engine.clear_audio_inputs(3);
     input(1, 2) = 4;
     engine.process(3);
-    assert(engine.frame_position() == 3 && output(1, 2) == 7.0F);
+    GRAFITE_CHECK(engine.frame_position() == 3 && output(1, 2) == 7.0F);
     engine.process(0);
-    assert(engine.frame_position() == 3);
+    GRAFITE_CHECK(engine.frame_position() == 3);
     engine.reset();
-    assert(engine.frame_position() == 0);
+    GRAFITE_CHECK(engine.frame_position() == 0);
 
     Graph first;
     const auto first_in = first.add_audio_input("in", 2);
@@ -394,12 +395,12 @@ void test_engine_and_domain()
     domain.clear_audio_inputs(3);
     domain_in(1, 2) = 4;
     domain.process(3);
-    assert(domain.frame_position() == 3 && domain_out(1, 2) == 10.0F);
+    GRAFITE_CHECK(domain.frame_position() == 3 && domain_out(1, 2) == 10.0F);
     domain.clear_audio_inputs(1);
     domain.process(1);
-    assert(domain_out(0, 0) == 8.0F && domain.frame_position() == 4);
+    GRAFITE_CHECK(domain_out(0, 0) == 8.0F && domain.frame_position() == 4);
     domain.reset();
-    assert(domain.frame_position() == 0);
+    GRAFITE_CHECK(domain.frame_position() == 0);
 }
 
 }  // namespace

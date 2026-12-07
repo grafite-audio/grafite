@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -88,7 +89,7 @@ void expect_exception(Function&& function)
         caught = true;
     }
 
-    assert(caught);
+    GRAFITE_CHECK(caught);
 }
 
 void test_port_declarations()
@@ -105,21 +106,21 @@ void test_port_declarations()
     const auto input = graph.add_audio_input("Guitar", 1);
     const auto output = graph.add_audio_output("Main", 2);
 
-    assert(input.value != grafite::invalid_graph_port_id);
-    assert(output.value != grafite::invalid_graph_port_id);
-    assert(input.value != output.value);
+    GRAFITE_CHECK(input.value != grafite::invalid_graph_port_id);
+    GRAFITE_CHECK(output.value != grafite::invalid_graph_port_id);
+    GRAFITE_CHECK(input.value != output.value);
 
-    assert(graph.audio_ports().size() == 2);
-    assert(graph.audio_ports()[0].name == "Guitar");
-    assert(graph.audio_ports()[0].channels == 1);
-    assert(
+    GRAFITE_CHECK(graph.audio_ports().size() == 2);
+    GRAFITE_CHECK(graph.audio_ports()[0].name == "Guitar");
+    GRAFITE_CHECK(graph.audio_ports()[0].channels == 1);
+    GRAFITE_CHECK(
         graph.audio_ports()[0].direction ==
         grafite::GraphPortDirection::input
     );
 
-    assert(graph.audio_ports()[1].name == "Main");
-    assert(graph.audio_ports()[1].channels == 2);
-    assert(
+    GRAFITE_CHECK(graph.audio_ports()[1].name == "Main");
+    GRAFITE_CHECK(graph.audio_ports()[1].channels == 2);
+    GRAFITE_CHECK(
         graph.audio_ports()[1].direction ==
         grafite::GraphPortDirection::output
     );
@@ -168,15 +169,15 @@ void test_external_connections()
         output
     );
 
-    assert(graph.audio_input_connections().size() == 2);
-    assert(graph.audio_output_connections().size() == 1);
+    GRAFITE_CHECK(graph.audio_input_connections().size() == 2);
+    GRAFITE_CHECK(graph.audio_output_connections().size() == 1);
 
     const auto& first_connection =
         graph.audio_input_connections()[0];
 
-    assert(first_connection.source.value == input.value);
-    assert(first_connection.destination.node_id == first.id());
-    assert(
+    GRAFITE_CHECK(first_connection.source.value == input.value);
+    GRAFITE_CHECK(first_connection.destination.node_id == first.id());
+    GRAFITE_CHECK(
         first_connection.destination.port_id ==
         first.port_id(grafite::AudioInputIndex{0})
     );
@@ -184,9 +185,9 @@ void test_external_connections()
     const auto& output_connection =
         graph.audio_output_connections()[0];
 
-    assert(output_connection.destination.value == output.value);
-    assert(output_connection.source.node_id == first.id());
-    assert(
+    GRAFITE_CHECK(output_connection.destination.value == output.value);
+    GRAFITE_CHECK(output_connection.source.node_id == first.id());
+    GRAFITE_CHECK(
         output_connection.source.port_id ==
         first.port_id(grafite::AudioOutputIndex{0})
     );
@@ -310,8 +311,8 @@ void test_input_connection_exclusivity()
             );
         });
 
-        assert(graph.audio_input_connections().size() == 1);
-        assert(graph.connections().empty());
+        GRAFITE_CHECK(graph.audio_input_connections().size() == 1);
+        GRAFITE_CHECK(graph.connections().empty());
     }
 
     // Internal connection first, external connection second.
@@ -338,8 +339,8 @@ void test_input_connection_exclusivity()
             );
         });
 
-        assert(graph.connections().size() == 1);
-        assert(graph.audio_input_connections().empty());
+        GRAFITE_CHECK(graph.connections().size() == 1);
+        GRAFITE_CHECK(graph.audio_input_connections().empty());
     }
 
     // Duplicate external connections are rejected.
@@ -378,8 +379,8 @@ void test_external_input_processing()
 
     auto compiled = std::move(graph).compile(spec);
     auto input = compiled.audio_input_buffer(input_id);
-    assert(input.channels() == 1);
-    assert(input.frames() == 256);
+    GRAFITE_CHECK(input.channels() == 1);
+    GRAFITE_CHECK(input.frames() == 256);
 
     compiled.clear_audio_inputs(128);
     input(0, 0) = 0.25F;
@@ -388,18 +389,18 @@ void test_external_input_processing()
 
     const auto& captured =
         static_cast<const CaptureAudioNode&>(compiled.node(0));
-    assert(captured.frames() == 128);
-    assert(captured.sample(0) == 0.25F);
-    assert(captured.sample(1) == 0.0F);
-    assert(captured.sample(127) == 0.75F);
+    GRAFITE_CHECK(captured.frames() == 128);
+    GRAFITE_CHECK(captured.sample(0) == 0.25F);
+    GRAFITE_CHECK(captured.sample(1) == 0.0F);
+    GRAFITE_CHECK(captured.sample(127) == 0.75F);
 
     compiled.clear_audio_inputs(64);
     input(0, 1) = 0.5F;
     compiled.process(64, 128);
-    assert(captured.frames() == 64);
-    assert(captured.sample(0) == 0.0F);
-    assert(captured.sample(1) == 0.5F);
-    assert(captured.sample(63) == 0.0F);
+    GRAFITE_CHECK(captured.frames() == 64);
+    GRAFITE_CHECK(captured.sample(0) == 0.0F);
+    GRAFITE_CHECK(captured.sample(1) == 0.5F);
+    GRAFITE_CHECK(captured.sample(63) == 0.0F);
 
     expect_exception<std::invalid_argument>([&] {
         (void)compiled.audio_input_buffer(
@@ -444,20 +445,20 @@ void test_external_output_processing()
     auto compiled = std::move(graph).compile(spec);
     auto output = compiled.audio_output_buffer(output_id);
     auto silent = compiled.audio_output_buffer(silent_id);
-    assert(output.channels() == 1);
-    assert(output.frames() == 256);
-    assert(silent.channels() == 2);
+    GRAFITE_CHECK(output.channels() == 1);
+    GRAFITE_CHECK(output.frames() == 256);
+    GRAFITE_CHECK(silent.channels() == 2);
 
     compiled.process(128, 0);
-    assert(output(0, 0) == 0.625F);
-    assert(output(0, 127) == 0.625F);
-    assert(silent(0, 0) == 0.0F);
-    assert(silent(1, 127) == 0.0F);
+    GRAFITE_CHECK(output(0, 0) == 0.625F);
+    GRAFITE_CHECK(output(0, 127) == 0.625F);
+    GRAFITE_CHECK(silent(0, 0) == 0.0F);
+    GRAFITE_CHECK(silent(1, 127) == 0.0F);
 
     compiled.process(64, 128);
-    assert(output(0, 0) == 0.625F);
-    assert(output(0, 63) == 0.625F);
-    assert(silent(0, 63) == 0.0F);
+    GRAFITE_CHECK(output(0, 0) == 0.625F);
+    GRAFITE_CHECK(output(0, 63) == 0.625F);
+    GRAFITE_CHECK(silent(0, 63) == 0.0F);
 
     expect_exception<std::invalid_argument>([&] {
         (void)compiled.audio_output_buffer(
@@ -525,10 +526,10 @@ void test_external_audio_end_to_end()
     const auto output = compiled.audio_output_buffer(output_id);
     const auto silent = compiled.audio_output_buffer(silent_id);
 
-    assert(input.channels() == 2);
-    assert(output.channels() == 2);
-    assert(input.channel_stride() == 256);
-    assert(output.channel_stride() == 256);
+    GRAFITE_CHECK(input.channels() == 2);
+    GRAFITE_CHECK(output.channels() == 2);
+    GRAFITE_CHECK(input.channel_stride() == 256);
+    GRAFITE_CHECK(output.channel_stride() == 256);
 
     // Process two variable-size blocks through both DSP nodes.
     const grafite::FrameCount block_sizes[] = {128, 64};
@@ -549,9 +550,9 @@ void test_external_audio_end_to_end()
         for (grafite::FrameCount frame = 0;
              frame < frames; ++frame) {
             const bool written = frame < frames / 2;
-            assert(output(0, frame) == (written ? 0.1F : 0.0F));
-            assert(output(1, frame) == (written ? -0.05F : 0.0F));
-            assert(silent(0, frame) == 0.0F);
+            GRAFITE_CHECK(output(0, frame) == (written ? 0.1F : 0.0F));
+            GRAFITE_CHECK(output(1, frame) == (written ? -0.05F : 0.0F));
+            GRAFITE_CHECK(silent(0, frame) == 0.0F);
         }
 
         position += frames;
@@ -581,12 +582,12 @@ void test_external_output_fan_out()
     const auto monitor = compiled.audio_output_buffer(monitor_id);
     const auto recorder = compiled.audio_output_buffer(recorder_id);
 
-    assert(main.channels() == 1);
-    assert(main.frames() == 256);
-    assert(main.channel(0) == monitor.channel(0));
-    assert(main.channel(0) == recorder.channel(0));
-    assert(main.channel_stride() == monitor.channel_stride());
-    assert(main.channel_stride() == recorder.channel_stride());
+    GRAFITE_CHECK(main.channels() == 1);
+    GRAFITE_CHECK(main.frames() == 256);
+    GRAFITE_CHECK(main.channel(0) == monitor.channel(0));
+    GRAFITE_CHECK(main.channel(0) == recorder.channel(0));
+    GRAFITE_CHECK(main.channel_stride() == monitor.channel_stride());
+    GRAFITE_CHECK(main.channel_stride() == recorder.channel_stride());
 
     // Reuse the cached views across consecutive variable-size blocks.
     const grafite::FrameCount block_sizes[] = {128, 64, 256};
@@ -597,13 +598,13 @@ void test_external_output_fan_out()
 
         for (grafite::FrameCount frame = 0;
              frame < frames; ++frame) {
-            assert(main(0, frame) == 0.625F);
-            assert(monitor(0, frame) == 0.625F);
-            assert(recorder(0, frame) == 0.625F);
+            GRAFITE_CHECK(main(0, frame) == 0.625F);
+            GRAFITE_CHECK(monitor(0, frame) == 0.625F);
+            GRAFITE_CHECK(recorder(0, frame) == 0.625F);
         }
 
-        assert(main.channel(0) == monitor.channel(0));
-        assert(main.channel(0) == recorder.channel(0));
+        GRAFITE_CHECK(main.channel(0) == monitor.channel(0));
+        GRAFITE_CHECK(main.channel(0) == recorder.channel(0));
         position += frames;
     }
 }

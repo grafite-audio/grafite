@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <stdexcept>
 #include <vector>
 
@@ -38,7 +39,7 @@ int main()
     }
     for (grafite::ChannelCount ch = 0; ch < 4; ++ch) {
         for (grafite::FrameCount frame = 0; frame < 2; ++frame) {
-            assert(copied(ch, frame) == source(ch, frame));
+            GRAFITE_CHECK(copied(ch, frame) == source(ch, frame));
         }
     }
 
@@ -46,15 +47,15 @@ int main()
     swap.validate(4);
     grafite::AudioBuffer stereo(2, 2);
     swap.route(source.view(), stereo.view(), 1, 0);
-    assert(stereo(0, 0) == 11.0F);
-    assert(stereo(1, 0) == 1.0F);
+    GRAFITE_CHECK(stereo(0, 0) == 11.0F);
+    GRAFITE_CHECK(stereo(1, 0) == 1.0F);
 
     ChannelRouting duplicate({2, 2, 2});
     duplicate.validate(4);
     grafite::AudioBuffer triplicate(3, 2);
     duplicate.route(source.view(), triplicate.view(), 0, 1);
     for (grafite::ChannelCount ch = 0; ch < 3; ++ch) {
-        assert(triplicate(ch, 1) == 20.0F);
+        GRAFITE_CHECK(triplicate(ch, 1) == 20.0F);
     }
 
     bool rejected = false;
@@ -63,7 +64,7 @@ int main()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 
     rejected = false;
     try {
@@ -72,5 +73,5 @@ int main()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }

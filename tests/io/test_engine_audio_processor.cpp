@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <utility>
 #include <vector>
 
@@ -85,22 +86,22 @@ void test_backend_independent_processing()
     };
 
     processor.process(inputs, outputs, 3);
-    assert(destination(0, 0) == 0.375F);
-    assert(destination(1, 0) == -0.25F);
-    assert(destination(0, 2) == 0.5F);
-    assert(destination(0, 7) == 0.875F);
-    assert(engine.frame_position() == 3);
+    GRAFITE_CHECK(destination(0, 0) == 0.375F);
+    GRAFITE_CHECK(destination(1, 0) == -0.25F);
+    GRAFITE_CHECK(destination(0, 2) == 0.5F);
+    GRAFITE_CHECK(destination(0, 7) == 0.875F);
+    GRAFITE_CHECK(engine.frame_position() == 3);
 
     source.clear();
     source(1, 0) = 0.25F;
     processor.process(inputs, outputs, 1);
-    assert(destination(0, 0) == 0.0F);
-    assert(destination(1, 0) == 0.125F);
-    assert(engine.frame_position() == 4);
+    GRAFITE_CHECK(destination(0, 0) == 0.0F);
+    GRAFITE_CHECK(destination(1, 0) == 0.125F);
+    GRAFITE_CHECK(engine.frame_position() == 4);
 
     processor.process(inputs, outputs, 0);
-    assert(engine.frame_position() == 4);
-    assert(destination(1, 0) == 0.125F);
+    GRAFITE_CHECK(engine.frame_position() == 4);
+    GRAFITE_CHECK(destination(1, 0) == 0.125F);
 }
 
 void test_unconnected_output_is_silent()
@@ -125,8 +126,8 @@ void test_unconnected_output_is_silent()
     };
 
     adapter.process({}, outputs, 4);
-    assert(destination(0, 0) == 0.0F);
-    assert(engine.frame_position() == 4);
+    GRAFITE_CHECK(destination(0, 0) == 0.0F);
+    GRAFITE_CHECK(engine.frame_position() == 4);
 }
 
 }  // namespace

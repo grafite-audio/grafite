@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -83,7 +84,7 @@ std::vector<Sample> envelope(FrameCount block)
         engine.process(n);
         for (FrameCount i = 0; i < n; ++i) {
             result.push_back(o(0, i));
-            assert(done(0, i) == (pos + i == 9 ? 1 : 0));
+            GRAFITE_CHECK(done(0, i) == (pos + i == 9 ? 1 : 0));
         }
         pos += n;
     }
@@ -92,7 +93,7 @@ std::vector<Sample> envelope(FrameCount block)
     a(0, 0) = 1;
     k(0, 0) = 0;
     engine.process(1);
-    assert(o(0, 0) == 0.25F);
+    GRAFITE_CHECK(o(0, 0) == 0.25F);
     return result;
 }
 
@@ -102,9 +103,9 @@ void test_envelope()
         0.25F, 0.5F, 0.75F, 1, 0.875F, 0.75F, 0.25F, 0.25F,
         0.125F, 0, 0.5F, 1, 0.5F, 1, 0.625F
     };
-    assert(envelope(32) == expected);
-    assert(envelope(5) == expected);
-    assert(envelope(1) == expected);
+    GRAFITE_CHECK(envelope(32) == expected);
+    GRAFITE_CHECK(envelope(5) == expected);
+    GRAFITE_CHECK(envelope(1) == expected);
 }
 
 void test_depth()
@@ -134,13 +135,13 @@ void test_depth()
             return shape == ModulationShape::ratio ? 1-d :
                 shape == ModulationShape::attenuation ? 1-2*d : -d;
         };
-        assert(o(0, 0) == expected(0.25) && o(0, 1) == expected(0.5));
-        assert(o(0, 2) == expected(0.5) && o(0, 3) == expected(0));
-        assert(o(0, 4) == expected(0));
+        GRAFITE_CHECK(o(0, 0) == expected(0.25) && o(0, 1) == expected(0.5));
+        GRAFITE_CHECK(o(0, 2) == expected(0.5) && o(0, 3) == expected(0));
+        GRAFITE_CHECK(o(0, 4) == expected(0));
         engine.clear_event_inputs();
         engine.reset();
         engine.process(1);
-        assert(o(0, 0) == expected(0.25));
+        GRAFITE_CHECK(o(0, 0) == expected(0.25));
     }
 }
 
@@ -190,15 +191,15 @@ std::vector<Sample> synth(FrameCount block, bool change,
         if (change) fill(control, patch);
         engine.process(n);
         for (FrameCount i = 0; i < n; ++i) {
-            assert(std::isfinite(out(0,i)) && out(0,i) == out(1,i));
+            GRAFITE_CHECK(std::isfinite(out(0,i)) && out(0,i) == out(1,i));
             samples.push_back(out(0,i));
         }
         pos += n;
     }
-    assert(poly.allocator().voice(0).phase == VoicePhase::idle);
-    assert(poly.allocator().voice(1).phase == VoicePhase::idle);
-    assert(poly.allocator().stats().steals == 1);
-    assert(samples.back() == 0);
+    GRAFITE_CHECK(poly.allocator().voice(0).phase == VoicePhase::idle);
+    GRAFITE_CHECK(poly.allocator().voice(1).phase == VoicePhase::idle);
+    GRAFITE_CHECK(poly.allocator().stats().steals == 1);
+    GRAFITE_CHECK(samples.back() == 0);
     if (poly.pending_transitions()) throw std::runtime_error("Pending voice tails");
     if (overlap.reserve_voices && poly.overlap_transitions() != 1)
         throw std::runtime_error("Expected a waveform overlap");
@@ -212,9 +213,9 @@ int main()
     test_envelope();
     test_depth();
     const auto a = synth(64, true);
-    assert(a == synth(17, true));
-    assert(a == synth(1, true));
-    assert(a != synth(64, false));
+    GRAFITE_CHECK(a == synth(17, true));
+    GRAFITE_CHECK(a == synth(1, true));
+    GRAFITE_CHECK(a != synth(64, false));
     const auto b = synth(64, true, {1, 0.005});
     if (b != synth(17, true, {1, 0.005}) || b != synth(1, true, {1, 0.005}))
         throw std::runtime_error("Overlap patch partition regression");

@@ -12,6 +12,8 @@
 // This file is part of GRAFITE and is distributed under the terms of the
 // GNU Lesser General Public License. See the LICENSE file for details.
 
+#include "../support/check.hpp"
+
 #include <array>
 #include <cmath>
 #include <iostream>
@@ -26,11 +28,6 @@ using namespace grafite;
 using namespace grafite::runtime;
 
 constexpr ProcessSpec spec{48000, 8, 8};
-
-void check(bool condition, const char* message)
-{
-    if (!condition) throw std::runtime_error(message);
-}
 
 template <typename F>
 void rejects(F&& operation)
@@ -94,7 +91,7 @@ public:
 
     void render(FrameCount frames)
     {
-        check(active_, "Driver not running");
+        GRAFITE_CHECK_MSG(active_, "Driver not running");
         const std::array<ConstAudioBufferView, 1> in{input.view()};
         std::array<AudioBufferView, 2> out{monitor.view(), mix.view()};
         processor_.process(in, out, frames);
@@ -112,7 +109,7 @@ void test_domain(const ModuleRegistry& registry)
     const DomainBuilder builder(registry);
     const auto recipe = definition();
     auto built = builder.build(recipe.domain, spec);
-    check(built.domain.graph_count() == 4 &&
+    GRAFITE_CHECK_MSG(built.domain.graph_count() == 4 &&
           built.bindings.graph("mix").id.value == 1 &&
           built.bindings.graph("generator").id.value == 3,
           "Graph IDs follow registration order");
@@ -123,7 +120,7 @@ void test_domain(const ModuleRegistry& registry)
     built.domain.process(8);
     const auto out = built.domain.qualified_audio_output_buffer(mix);
     for (FrameCount i = 0; i < 8; ++i) {
-        check(out(0, i) == 0.375F, "Same-block domain fan-in");
+        GRAFITE_CHECK_MSG(out(0, i) == 0.375F, "Same-block domain fan-in");
     }
     rejects([&] { (void)built.bindings.audio_output({"mix", "in"}); });
     rejects([&] { (void)built.bindings.event_output({"mix", "control"}); });
@@ -138,12 +135,12 @@ void test_runtime(const ModuleRegistry& registry)
     auto a = builder.build(recipe, spec);
     auto b = builder.build(recipe, spec);
     auto* queue = a.event_queues.at("input_gain");
-    check(queue != b.event_queues.at("input_gain") &&
+    GRAFITE_CHECK_MSG(queue != b.event_queues.at("input_gain") &&
           queue->capacity() == 8 && a.host->graph_count() == 4,
           "Independent hosts and queues");
-    check(queue->submit(3, event::ParameterEvent::make(0, {1}, 1.0)) ==
+    GRAFITE_CHECK_MSG(queue->submit(3, event::ParameterEvent::make(0, {1}, 1.0)) ==
           event::SubmitResult::accepted, "Input gain event");
-    check(a.event_queues.at("mix_gain")->submit(
+    GRAFITE_CHECK_MSG(a.event_queues.at("mix_gain")->submit(
           5, event::ParameterEvent::make(0, {1}, 0.25)) ==
           event::SubmitResult::accepted, "Mixer gain event");
 
@@ -158,28 +155,28 @@ void test_runtime(const ModuleRegistry& registry)
         sb.driver().input(0, i) = 1;
     }
     sa.driver().render(0);
-    check(!a.host->clock().snapshot(), "Zero block leaves clock untouched");
+    GRAFITE_CHECK_MSG(!a.host->clock().snapshot(), "Zero block leaves clock untouched");
     sa.driver().render(8);
     sb.driver().render(8);
     for (FrameCount i = 0; i < 8; ++i) {
         const float source = i < 3 ? 0.5F : 1.0F;
         const float mixer = i < 5 ? 0.5F : 0.25F;
-        check(sa.driver().monitor(0, i) == source &&
+        GRAFITE_CHECK_MSG(sa.driver().monitor(0, i) == source &&
               sa.driver().mix(0, i) == (source + 0.25F) * mixer,
               "Bus order, fan-out/fan-in and qualified event timing");
-        check(sb.driver().monitor(0, i) == 0.5F &&
+        GRAFITE_CHECK_MSG(sb.driver().monitor(0, i) == 0.5F &&
               sb.driver().mix(0, i) == 0.375F,
               "Independent runtime state");
     }
     sa.stop();
     sb.stop();
-    check(a.host->stopped_frame_position() == 8 &&
+    GRAFITE_CHECK_MSG(a.host->stopped_frame_position() == 8 &&
           queue->stats().delivered == 1 &&
           a.event_queues.at("mix_gain")->stats().delivered == 1 &&
           b.event_queues.at("input_gain")->stats().delivered == 0,
           "Independent event delivery and timeline");
     a.host->reset();
-    check(a.host->stopped_frame_position() == 0 &&
+    GRAFITE_CHECK_MSG(a.host->stopped_frame_position() == 0 &&
           queue->stats().delivered == 0, "Runtime reset");
 
     // A one-graph domain, no physical input and no ingress bindings.
@@ -190,7 +187,7 @@ void test_runtime(const ModuleRegistry& registry)
     AudioBuffer output(1, 8);
     std::array<AudioBufferView, 1> outputs{output.view()};
     mono.host->processor().process({}, outputs, 8);
-    check(output(0, 0) == 0.25F && output(0, 7) == 0.25F,
+    GRAFITE_CHECK_MSG(output(0, 0) == 0.25F && output(0, 7) == 0.25F,
           "Single graph generator");
 }
 
@@ -253,7 +250,7 @@ void test_invalid(const ModuleRegistry& registry)
     d = good;
     d.audio_outputs.push_back(d.audio_outputs.front());
     auto valid = builder.build(d, spec);
-    check(valid.host->graph_count() == 4, "Build after errors");
+    GRAFITE_CHECK_MSG(valid.host->graph_count() == 4, "Build after errors");
 }
 
 }  // namespace

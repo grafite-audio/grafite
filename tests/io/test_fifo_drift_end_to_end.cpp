@@ -13,10 +13,11 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <optional>
@@ -51,7 +52,7 @@ Result simulate(double clock_ppm, bool adaptive)
     FrameCount remaining = target;
     while (remaining != 0) {
         const auto n = std::min<FrameCount>(remaining, 512);
-        assert(ring.write(source.view(), n) == n);
+        GRAFITE_CHECK(ring.write(source.view(), n) == n);
         remaining -= n;
     }
 
@@ -82,12 +83,12 @@ Result simulate(double clock_ppm, bool adaptive)
         producer_fraction -= static_cast<double>(produced);
         while (produced != 0) {
             const auto n = std::min<FrameCount>(produced, 512);
-            assert(ring.write(source.view(), n) == n);
+            GRAFITE_CHECK(ring.write(source.view(), n) == n);
             produced -= n;
         }
         for (FrameCount j = 0; j < frames; ++j) {
-            assert(std::abs(output(0, j) - 0.5F) < 1e-6F);
-            assert(std::abs(output(1, j) - 0.25F) < 1e-6F);
+            GRAFITE_CHECK(std::abs(output(0, j) - 0.5F) < 1e-6F);
+            GRAFITE_CHECK(std::abs(output(1, j) - 0.25F) < 1e-6F);
         }
     }
     return {
@@ -112,13 +113,13 @@ void verify(double clock_ppm)
         static_cast<unsigned long long>(fixed.underflows),
         static_cast<unsigned long long>(adaptive.underflows)
     );
-    assert(fixed.underflows == 0);
-    assert(adaptive.underflows == 0);
-    assert(std::abs(fixed.final_error) > 250.0);
-    assert(std::abs(adaptive.final_error) < 90.0);
-    assert(std::abs(adaptive.final_error) <
+    GRAFITE_CHECK(fixed.underflows == 0);
+    GRAFITE_CHECK(adaptive.underflows == 0);
+    GRAFITE_CHECK(std::abs(fixed.final_error) > 250.0);
+    GRAFITE_CHECK(std::abs(adaptive.final_error) < 90.0);
+    GRAFITE_CHECK(std::abs(adaptive.final_error) <
            std::abs(fixed.final_error) * 0.35);
-    assert(std::abs(adaptive.correction_ppm - clock_ppm) < 30.0);
+    GRAFITE_CHECK(std::abs(adaptive.correction_ppm - clock_ppm) < 30.0);
 }
 
 }  // namespace

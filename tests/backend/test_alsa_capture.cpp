@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include "alsa_capture.hpp"
 
-#include <cassert>
 #include <cmath>
 #include <stdexcept>
 
@@ -41,13 +42,13 @@ public:
         ConstAudioBufferView input, FrameCount frames
     ) noexcept override
     {
-        assert(input.channels() == 2);
-        assert(input.frames() == frames);
-        assert(frames > 0 && frames <= 64);
-        assert(input.channel_stride() == 64);
+        GRAFITE_CHECK(input.channels() == 2);
+        GRAFITE_CHECK(input.frames() == frames);
+        GRAFITE_CHECK(frames > 0 && frames <= 64);
+        GRAFITE_CHECK(input.channel_stride() == 64);
         for (ChannelCount ch = 0; ch < input.channels(); ++ch) {
             for (FrameCount i = 0; i < frames; ++i) {
-                assert(std::isfinite(input(ch, i)));
+                GRAFITE_CHECK(std::isfinite(input(ch, i)));
             }
         }
         ++calls;
@@ -64,24 +65,24 @@ void test_complete()
     constexpr std::uint64_t frames = 1003;
     AlsaCapture capture(null_config(), sink, 64, frames);
     const auto spec = capture.stream_spec();
-    assert(spec.valid() && spec.sample_rate == 48000.0);
-    assert(spec.channels == 2 && spec.max_block_size == 64);
+    GRAFITE_CHECK(spec.valid() && spec.sample_rate == 48000.0);
+    GRAFITE_CHECK(spec.channels == 2 && spec.max_block_size == 64);
     capture.start();
     capture.wait();
     const auto d = capture.diagnostics();
-    assert(d.requested_frames == frames);
-    assert(d.captured_frames == frames && d.delivered_frames == frames);
-    assert(sink.total == frames && sink.calls >= 16);
-    assert(d.read_calls >= sink.calls);
-    assert(d.error == 0 && d.cleanup_error == 0);
-    assert(d.xruns == 0 && d.recoveries == 0 && !d.cancelled);
+    GRAFITE_CHECK(d.requested_frames == frames);
+    GRAFITE_CHECK(d.captured_frames == frames && d.delivered_frames == frames);
+    GRAFITE_CHECK(sink.total == frames && sink.calls >= 16);
+    GRAFITE_CHECK(d.read_calls >= sink.calls);
+    GRAFITE_CHECK(d.error == 0 && d.cleanup_error == 0);
+    GRAFITE_CHECK(d.xruns == 0 && d.recoveries == 0 && !d.cancelled);
     bool rejected = false;
     try {
         capture.start();
     } catch (const std::logic_error&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
     capture.stop();
 }
 
@@ -93,11 +94,11 @@ void test_cancel()
     capture.stop();
     capture.stop();
     const auto d = capture.diagnostics();
-    assert(d.error == 0 && d.cleanup_error == 0);
-    assert(d.captured_frames == d.delivered_frames);
-    assert(d.delivered_frames == sink.total);
-    assert(d.captured_frames <= d.requested_frames);
-    assert(d.cancelled || d.captured_frames == d.requested_frames);
+    GRAFITE_CHECK(d.error == 0 && d.cleanup_error == 0);
+    GRAFITE_CHECK(d.captured_frames == d.delivered_frames);
+    GRAFITE_CHECK(d.delivered_frames == sink.total);
+    GRAFITE_CHECK(d.captured_frames <= d.requested_frames);
+    GRAFITE_CHECK(d.cancelled || d.captured_frames == d.requested_frames);
 }
 
 void test_invalid_config()
@@ -111,14 +112,14 @@ void test_invalid_config()
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
     rejected = false;
     try {
         AlsaCapture capture(null_config(), sink, 0, 1003);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 }  // namespace

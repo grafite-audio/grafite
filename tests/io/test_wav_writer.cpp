@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -57,8 +58,8 @@ void test_stereo_round_trip()
     TemporaryPath path;
     {
         grafite::io::WavWriter writer(path.string(), 2, 48000);
-        assert(writer.channels() == 2);
-        assert(writer.sample_rate() == 48000);
+        GRAFITE_CHECK(writer.channels() == 2);
+        GRAFITE_CHECK(writer.sample_rate() == 48000);
 
         grafite::AudioBuffer buffer(2, 4);
         buffer(0, 0) = -1.0F;
@@ -78,7 +79,7 @@ void test_stereo_round_trip()
         );
         writer.write_frames(final_frame, 1);
 
-        assert(writer.frames_written() == 3);
+        GRAFITE_CHECK(writer.frames_written() == 3);
         writer.close();
         writer.close();
 
@@ -88,22 +89,22 @@ void test_stereo_round_trip()
         } catch (const std::logic_error&) {
             failed = true;
         }
-        assert(failed);
+        GRAFITE_CHECK(failed);
     }
 
     grafite::io::WavReader reader(path.string());
-    assert(reader.channels() == 2);
-    assert(reader.sample_rate() == 48000);
-    assert(reader.total_frames() == 3);
+    GRAFITE_CHECK(reader.channels() == 2);
+    GRAFITE_CHECK(reader.sample_rate() == 48000);
+    GRAFITE_CHECK(reader.total_frames() == 3);
 
     grafite::AudioBuffer result(2, 3);
-    assert(reader.read_frames(result.view(), 3) == 3);
-    assert(result(0, 0) == -1.0F);
-    assert(result(1, 0) == 32767.0F / 32768.0F);
-    assert(result(0, 1) == 0.5F);
-    assert(result(1, 1) == -0.5F);
-    assert(result(0, 2) == 0.25F);
-    assert(result(1, 2) == -0.25F);
+    GRAFITE_CHECK(reader.read_frames(result.view(), 3) == 3);
+    GRAFITE_CHECK(result(0, 0) == -1.0F);
+    GRAFITE_CHECK(result(1, 0) == 32767.0F / 32768.0F);
+    GRAFITE_CHECK(result(0, 1) == 0.5F);
+    GRAFITE_CHECK(result(1, 1) == -0.5F);
+    GRAFITE_CHECK(result(0, 2) == 0.25F);
+    GRAFITE_CHECK(result(1, 2) == -0.25F);
 }
 
 
@@ -124,12 +125,12 @@ void test_clipping_and_non_finite_samples()
 
     grafite::io::WavReader reader(path.string());
     grafite::AudioBuffer result(1, 5);
-    assert(reader.read_frames(result.view(), 5) == 5);
-    assert(result(0, 0) == 32767.0F / 32768.0F);
-    assert(result(0, 1) == -1.0F);
-    assert(result(0, 2) == 0.0F);
-    assert(result(0, 3) == 0.0F);
-    assert(result(0, 4) == 0.0F);
+    GRAFITE_CHECK(reader.read_frames(result.view(), 5) == 5);
+    GRAFITE_CHECK(result(0, 0) == 32767.0F / 32768.0F);
+    GRAFITE_CHECK(result(0, 1) == -1.0F);
+    GRAFITE_CHECK(result(0, 2) == 0.0F);
+    GRAFITE_CHECK(result(0, 3) == 0.0F);
+    GRAFITE_CHECK(result(0, 4) == 0.0F);
 }
 
 
@@ -138,13 +139,13 @@ void test_empty_file_and_destructor_finalization()
     TemporaryPath path;
     {
         grafite::io::WavWriter writer(path.string(), 1, 48000);
-        assert(writer.frames_written() == 0);
+        GRAFITE_CHECK(writer.frames_written() == 0);
     }
 
     grafite::io::WavReader reader(path.string());
-    assert(reader.total_frames() == 0);
+    GRAFITE_CHECK(reader.total_frames() == 0);
     grafite::AudioBuffer buffer(1, 1);
-    assert(reader.read_frames(buffer.view(), 1) == 0);
+    GRAFITE_CHECK(reader.read_frames(buffer.view(), 1) == 0);
 }
 
 
@@ -157,7 +158,7 @@ void test_invalid_configuration_and_source()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
+    GRAFITE_CHECK(failed);
 
     failed = false;
     try {
@@ -165,7 +166,7 @@ void test_invalid_configuration_and_source()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
+    GRAFITE_CHECK(failed);
 
     failed = false;
     try {
@@ -173,7 +174,7 @@ void test_invalid_configuration_and_source()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
+    GRAFITE_CHECK(failed);
 
     grafite::io::WavWriter writer(path.string(), 2, 48000);
     grafite::AudioBuffer mono(1, 4);
@@ -184,8 +185,8 @@ void test_invalid_configuration_and_source()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
-    assert(writer.frames_written() == 0);
+    GRAFITE_CHECK(failed);
+    GRAFITE_CHECK(writer.frames_written() == 0);
     writer.close();
 }
 

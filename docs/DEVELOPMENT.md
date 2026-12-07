@@ -54,6 +54,27 @@ compatibility; feature-detect optional compiler-specific instrumentation.
 ASan/UBSan, TSan and RTSan require separate appropriate configurations.
 Sanitizer success is not a guarantee of deadline compliance.
 
+### Always-active C++ test checks
+
+Use tests/support/check.hpp in C++ test translation units.
+GRAFITE_CHECK evaluates its expression once in Debug and Release.
+GRAFITE_CHECK_MSG supplies contextual diagnostics.
+GRAFITE_CHECK_NEAR(actual, expected, tolerance) uses a finite,
+nonnegative absolute tolerance and rejects NaN and infinity.
+Each argument is evaluated once; argument evaluation order is not
+specified. Keep existing comparison semantics when migrating legacy
+tests (for example strict inequalities and exact equality). Prefer
+explicit setup and mutation statements when they improve readability.
+Checks exit with failure rather than throwing catchable exceptions;
+they are test-only and must not be used in production processing.
+Do not globally undefine NDEBUG.
+
+CTest check_support and check_support_negative validate the facility,
+including subprocess exit status and diagnostics. The Release
+configuration verifies that NDEBUG is defined. Run CTest in both
+Debug and Release. CI covers Linux GCC/Clang and Apple Clang in both
+configurations, with Python and Node.js regression steps.
+
 Maintain deterministic offline numerical and event regressions; use
 tolerance-based cross-platform DSP checks and exact comparisons only
 where justified. Reproduce external findings with focused tests before

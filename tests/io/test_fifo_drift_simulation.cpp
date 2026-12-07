@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 
 #include "grafite/io/fifo_drift_controller.hpp"
@@ -46,16 +47,16 @@ void simulate(double source_clock_ppm)
         );
         uncorrected += callback_frames * source_clock_ppm * 1e-6;
         largest_error = std::max(largest_error, std::abs(occupancy - target));
-        assert(occupancy > 0.0 && occupancy < 9600.0);
-        assert(std::abs(controller.correction_ppm()) <= 300.0);
+        GRAFITE_CHECK(occupancy > 0.0 && occupancy < 9600.0);
+        GRAFITE_CHECK(std::abs(controller.correction_ppm()) <= 300.0);
     }
     // The proportional controller has a nonzero steady-state error.
     // Compare bounded residual against uncorrected clock divergence.
-    assert(std::abs(occupancy - target) < 80.0);
-    assert(std::abs(uncorrected - target) > 700.0);
-    assert(largest_error < 250.0);
+    GRAFITE_CHECK(std::abs(occupancy - target) < 80.0);
+    GRAFITE_CHECK(std::abs(uncorrected - target) > 700.0);
+    GRAFITE_CHECK(largest_error < 250.0);
     const double expected_ppm = source_clock_ppm;
-    assert(std::abs(controller.correction_ppm() - expected_ppm) < 10.0);
+    GRAFITE_CHECK(std::abs(controller.correction_ppm() - expected_ppm) < 10.0);
 }
 
 }  // namespace

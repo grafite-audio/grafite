@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
@@ -97,7 +98,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_independent_graphs()
@@ -105,8 +106,8 @@ void test_independent_graphs()
     Fixture a(0.5F);
     Fixture b(2.0F);
     Fixture c(-1.0F);
-    assert(a.input.value == b.input.value);
-    assert(a.output.value == b.output.value);
+    GRAFITE_CHECK(a.input.value == b.input.value);
+    GRAFITE_CHECK(a.output.value == b.output.value);
     auto other_spec = spec();
     other_spec.max_events_per_port = 32;
 
@@ -117,13 +118,13 @@ void test_independent_graphs()
         std::move(a.graph).compile(spec()), std::move(additional)
     );
 
-    assert(domain.graph_count() == 3);
-    assert(domain.frame_position() == 0);
-    assert(&domain.graph() == &domain.graph(primary_domain_graph_id));
-    assert(&domain.graph({2}).node(0) == b.node);
-    assert(&domain.graph({3}).node(0) == c.node);
-    assert(domain.spec().max_events_per_port == 128);
-    assert(domain.graph({2}).spec().max_events_per_port == 32);
+    GRAFITE_CHECK(domain.graph_count() == 3);
+    GRAFITE_CHECK(domain.frame_position() == 0);
+    GRAFITE_CHECK(&domain.graph() == &domain.graph(primary_domain_graph_id));
+    GRAFITE_CHECK(&domain.graph({2}).node(0) == b.node);
+    GRAFITE_CHECK(&domain.graph({3}).node(0) == c.node);
+    GRAFITE_CHECK(domain.spec().max_events_per_port == 128);
+    GRAFITE_CHECK(domain.graph({2}).spec().max_events_per_port == 32);
 
     const DomainAudioInputAddress in_a{{1}, a.input};
     const DomainAudioInputAddress in_b{{2}, b.input};
@@ -137,11 +138,11 @@ void test_independent_graphs()
     const auto oa = domain.qualified_audio_output_buffer(out_a);
     const auto ob = domain.qualified_audio_output_buffer(out_b);
     const auto oc = domain.qualified_audio_output_buffer(out_c);
-    assert(ia.channel(0) != ib.channel(0));
-    assert(ib.channel(0) != ic.channel(0));
-    assert(domain.audio_input_buffer(a.input).channel(0) ==
+    GRAFITE_CHECK(ia.channel(0) != ib.channel(0));
+    GRAFITE_CHECK(ib.channel(0) != ic.channel(0));
+    GRAFITE_CHECK(domain.audio_input_buffer(a.input).channel(0) ==
            ia.channel(0));
-    assert(domain.audio_output_buffer(a.output).channel(0) ==
+    GRAFITE_CHECK(domain.audio_output_buffer(a.output).channel(0) ==
            oa.channel(0));
 
     domain.clear_audio_inputs(64);
@@ -149,28 +150,28 @@ void test_independent_graphs()
     ib(0, 0) = 1.0F;
     ic(0, 0) = 0.5F;
     domain.process(64);
-    assert(domain.frame_position() == 64);
-    assert(oa(0, 0) == 0.5F);
-    assert(ob(0, 0) == 2.0F);
-    assert(oc(0, 0) == -0.5F);
+    GRAFITE_CHECK(domain.frame_position() == 64);
+    GRAFITE_CHECK(oa(0, 0) == 0.5F);
+    GRAFITE_CHECK(ob(0, 0) == 2.0F);
+    GRAFITE_CHECK(oc(0, 0) == -0.5F);
 
     domain.clear_audio_inputs(16);
-    assert(ia(0, 0) == 0.0F);
-    assert(ib(0, 0) == 0.0F);
-    assert(ic(0, 0) == 0.0F);
+    GRAFITE_CHECK(ia(0, 0) == 0.0F);
+    GRAFITE_CHECK(ib(0, 0) == 0.0F);
+    GRAFITE_CHECK(ic(0, 0) == 0.0F);
     ib(0, 15) = 0.25F;
     domain.process(16);
     domain.clear_audio_inputs(0);
     domain.process(0);
-    assert(domain.frame_position() == 80);
-    assert(ib(0, 15) == 0.25F);
-    assert(ob(0, 15) == 0.5F);
-    assert(oa(0, 0) == 0.0F);
-    assert(oc(0, 0) == 0.0F);
+    GRAFITE_CHECK(domain.frame_position() == 80);
+    GRAFITE_CHECK(ib(0, 15) == 0.25F);
+    GRAFITE_CHECK(ob(0, 15) == 0.5F);
+    GRAFITE_CHECK(oa(0, 0) == 0.0F);
+    GRAFITE_CHECK(oc(0, 0) == 0.0F);
     for (const auto* n : {a.node, b.node, c.node}) {
-        assert(n->calls == 2);
-        assert(n->last_position == 64);
-        assert(n->last_frames == 16);
+        GRAFITE_CHECK(n->calls == 2);
+        GRAFITE_CHECK(n->last_position == 64);
+        GRAFITE_CHECK(n->last_frames == 16);
     }
 
     expect_invalid([&] { (void)domain.graph({0}); });
@@ -192,42 +193,42 @@ void test_independent_graphs()
     });
 
     ExecutionDomain moved(std::move(domain));
-    assert(moved.frame_position() == 80);
-    assert(moved.graph_count() == 3);
-    assert(moved.qualified_audio_input_buffer(in_b).channel(0) ==
+    GRAFITE_CHECK(moved.frame_position() == 80);
+    GRAFITE_CHECK(moved.graph_count() == 3);
+    GRAFITE_CHECK(moved.qualified_audio_input_buffer(in_b).channel(0) ==
            ib.channel(0));
-    assert(moved.qualified_audio_output_buffer(out_c).channel(0) ==
+    GRAFITE_CHECK(moved.qualified_audio_output_buffer(out_c).channel(0) ==
            oc.channel(0));
 
     Graph empty;
     ExecutionDomain destination(std::move(empty).compile(spec()));
     destination = std::move(moved);
-    assert(destination.graph_count() == 3);
-    assert(destination.frame_position() == 80);
+    GRAFITE_CHECK(destination.graph_count() == 3);
+    GRAFITE_CHECK(destination.frame_position() == 80);
     destination.reset();
-    assert(destination.frame_position() == 0);
+    GRAFITE_CHECK(destination.frame_position() == 0);
     for (const auto* n : {a.node, b.node, c.node}) {
-        assert(n->resets == 1);
+        GRAFITE_CHECK(n->resets == 1);
     }
-    assert(destination.qualified_audio_input_buffer(in_a).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_input_buffer(in_a).channel(0) ==
            ia.channel(0));
-    assert(destination.qualified_audio_input_buffer(in_b).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_input_buffer(in_b).channel(0) ==
            ib.channel(0));
-    assert(destination.qualified_audio_input_buffer(in_c).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_input_buffer(in_c).channel(0) ==
            ic.channel(0));
-    assert(destination.qualified_audio_output_buffer(out_a).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_output_buffer(out_a).channel(0) ==
            oa.channel(0));
-    assert(destination.qualified_audio_output_buffer(out_b).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_output_buffer(out_b).channel(0) ==
            ob.channel(0));
-    assert(destination.qualified_audio_output_buffer(out_c).channel(0) ==
+    GRAFITE_CHECK(destination.qualified_audio_output_buffer(out_c).channel(0) ==
            oc.channel(0));
-    assert(ib(0, 15) == 0.25F);
+    GRAFITE_CHECK(ib(0, 15) == 0.25F);
     destination.clear_audio_inputs(1);
     ic(0, 0) = 0.75F;
     destination.process(1);
-    assert(oc(0, 0) == -0.75F);
-    assert(destination.frame_position() == 1);
-    assert(c.node->last_position == 0);
+    GRAFITE_CHECK(oc(0, 0) == -0.75F);
+    GRAFITE_CHECK(destination.frame_position() == 1);
+    GRAFITE_CHECK(c.node->last_position == 0);
 }
 
 void test_incompatible_specs()
@@ -255,11 +256,11 @@ void test_primary_only()
 {
     Graph a;
     ExecutionDomain domain(std::move(a).compile(spec()), {});
-    assert(domain.graph_count() == 1);
-    assert(&domain.graph({1}) == &domain.graph());
+    GRAFITE_CHECK(domain.graph_count() == 1);
+    GRAFITE_CHECK(&domain.graph({1}) == &domain.graph());
     expect_invalid([&] { (void)domain.graph({2}); });
     domain.process(1);
-    assert(domain.frame_position() == 1);
+    GRAFITE_CHECK(domain.frame_position() == 1);
 }
 
 }  // namespace

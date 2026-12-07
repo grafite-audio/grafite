@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
 #include <atomic>
-#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -41,7 +42,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_mapping()
@@ -51,27 +52,27 @@ void test_mapping()
         ProcessingClock bad(std::numeric_limits<double>::infinity());
     });
     ProcessingClock clock(48000);
-    assert(!clock.snapshot());
+    GRAFITE_CHECK(!clock.snapshot());
     clock.publish(1000000000, 48000);
     const auto anchor = clock.snapshot();
-    assert(anchor && anchor->frame == 48000);
-    assert(anchor->host_time == 1000000000);
-    assert(clock.map(*anchor, 1001000000, 128) == 48176);
-    assert(clock.map(*anchor, 999000000, 128) == 48080);
-    assert(clock.map(*anchor, 999000000, 0) == 47952);
-    assert(clock.map(*anchor, 1000010000, 0) == 48000);
-    assert(clock.map(*anchor, 1000011000, 0) == 48001);
-    assert(!clock.map(*anchor, 1001000000, 0, 999999));
-    assert(!clock.map({0, 0}, -1000000, 0));
-    assert(clock.map({0, 0}, -1000000, 48) == 0);
+    GRAFITE_CHECK(anchor && anchor->frame == 48000);
+    GRAFITE_CHECK(anchor->host_time == 1000000000);
+    GRAFITE_CHECK(clock.map(*anchor, 1001000000, 128) == 48176);
+    GRAFITE_CHECK(clock.map(*anchor, 999000000, 128) == 48080);
+    GRAFITE_CHECK(clock.map(*anchor, 999000000, 0) == 47952);
+    GRAFITE_CHECK(clock.map(*anchor, 1000010000, 0) == 48000);
+    GRAFITE_CHECK(clock.map(*anchor, 1000011000, 0) == 48001);
+    GRAFITE_CHECK(!clock.map(*anchor, 1001000000, 0, 999999));
+    GRAFITE_CHECK(!clock.map({0, 0}, -1000000, 0));
+    GRAFITE_CHECK(clock.map({0, 0}, -1000000, 48) == 0);
     constexpr auto max = std::numeric_limits<FrameIndex>::max();
-    assert(clock.map({0, max}, 0, 0) == max);
-    assert(!clock.map({0, max}, 0, 1));
-    assert(!clock.map({0, max}, 1000000, 0));
-    assert(!clock.map({std::numeric_limits<HostTime>::min(), 0},
+    GRAFITE_CHECK(clock.map({0, max}, 0, 0) == max);
+    GRAFITE_CHECK(!clock.map({0, max}, 0, 1));
+    GRAFITE_CHECK(!clock.map({0, max}, 1000000, 0));
+    GRAFITE_CHECK(!clock.map({std::numeric_limits<HostTime>::min(), 0},
                       std::numeric_limits<HostTime>::max(), 0));
     clock.reset();
-    assert(!clock.snapshot());
+    GRAFITE_CHECK(!clock.snapshot());
 }
 
 void test_concurrent_snapshots()
@@ -88,15 +89,15 @@ void test_concurrent_snapshots()
     FrameIndex previous = 0;
     while (!done.load(std::memory_order_acquire)) {
         if (const auto anchor = clock.snapshot()) {
-            assert(anchor->host_time == static_cast<HostTime>(anchor->frame * 3));
-            assert(anchor->frame >= previous);
+            GRAFITE_CHECK(anchor->host_time == static_cast<HostTime>(anchor->frame * 3));
+            GRAFITE_CHECK(anchor->frame >= previous);
             previous = anchor->frame;
         }
     }
     writer.join();
     const auto final = clock.snapshot();
-    assert(final && final->frame == count);
-    assert(final->host_time == static_cast<HostTime>(count * 3));
+    GRAFITE_CHECK(final && final->frame == count);
+    GRAFITE_CHECK(final->host_time == static_cast<HostTime>(count * 3));
 }
 
 void test_midi()
@@ -112,7 +113,7 @@ void test_midi()
     const std::array<std::uint8_t, 1> sysex{0xf0};
     const auto check = [&](HostTime t, auto bytes, MidiSubmitResult expected) {
         const auto result = midi.submit(t, bytes);
-        assert(result == expected);
+        GRAFITE_CHECK(result == expected);
         (void)result;
     };
     check(0, note, MidiSubmitResult::clock_unavailable);
@@ -128,13 +129,13 @@ void test_midi()
     check(0, note, MidiSubmitResult::out_of_order);
     EventBuffer buffer(3);
     queue.drain(148, 48, buffer.view());
-    assert(buffer.size() == 2);
-    assert(buffer[0].frame_offset() == 0 && buffer[1].frame_offset() == 0);
-    assert(MidiEvent::size(buffer[0]) == 3 && MidiEvent::byte(buffer[0], 0) == 0x91);
-    assert(MidiEvent::size(buffer[1]) == 2 && MidiEvent::byte(buffer[1], 1) == 7);
+    GRAFITE_CHECK(buffer.size() == 2);
+    GRAFITE_CHECK(buffer[0].frame_offset() == 0 && buffer[1].frame_offset() == 0);
+    GRAFITE_CHECK(MidiEvent::size(buffer[0]) == 3 && MidiEvent::byte(buffer[0], 0) == 0x91);
+    GRAFITE_CHECK(MidiEvent::size(buffer[1]) == 2 && MidiEvent::byte(buffer[1], 1) == 7);
     queue.drain(196, 1, buffer.view());
-    assert(buffer.size() == 1 && MidiEvent::byte(buffer[0], 0) == 0xf8);
-    assert(buffer[0].frame_offset() == 0);
+    GRAFITE_CHECK(buffer.size() == 1 && MidiEvent::byte(buffer[0], 0) == 0xf8);
+    GRAFITE_CHECK(buffer[0].frame_offset() == 0);
 }
 
 // The ALSA PCM worker can publish a new anchor after a scheduling
@@ -190,7 +191,7 @@ public:
         auto output = context.event_output(EventOutputIndex{0});
         for (std::size_t i = 0; i < input.size(); ++i) {
             const bool pushed = output.push(input[i]);
-            assert(pushed);
+            GRAFITE_CHECK(pushed);
             (void)pushed;
         }
     }
@@ -214,31 +215,31 @@ void test_ingress()
     TimedMidiInput midi(clock, queue, 4);
     const auto& events = engine.event_output_buffer(output);
     ingress.prepare_block(0, 1000000000);
-    assert(!clock.snapshot());
+    GRAFITE_CHECK(!clock.snapshot());
     ingress.prepare_block(4, 1000000000);
     engine.process(4);
-    assert(clock.snapshot()->frame == 0);
+    GRAFITE_CHECK(clock.snapshot()->frame == 0);
     const std::array<std::uint8_t, 3> note{0x90, 60, 100};
     // 41667 ns -> two samples, plus four frames of lead -> frame 6.
     const auto result = midi.submit(1000041667, note);
-    assert(result == MidiSubmitResult::accepted);
+    GRAFITE_CHECK(result == MidiSubmitResult::accepted);
     ingress.prepare_block(3, 1000083333);
     engine.process(3);
-    assert(events.size() == 1 && events[0].frame_offset() == 2);
-    assert(MidiEvent::byte(events[0], 1) == 60);
-    assert(clock.snapshot()->frame == 4);
+    GRAFITE_CHECK(events.size() == 1 && events[0].frame_offset() == 2);
+    GRAFITE_CHECK(MidiEvent::byte(events[0], 1) == 60);
+    GRAFITE_CHECK(clock.snapshot()->frame == 4);
     ingress.prepare_block(0, 2000000000);
-    assert(clock.snapshot()->host_time == 1000083333);
+    GRAFITE_CHECK(clock.snapshot()->host_time == 1000083333);
     ingress.reset();
     engine.reset();
-    assert(!clock.snapshot());
+    GRAFITE_CHECK(!clock.snapshot());
     // Existing adapter automatically publishes an opt-in steady-clock
     // observation, without changing its audio/backend signature.
     EngineAudioProcessor adapter(engine, {}, {}, &ingress);
     adapter.process({}, {}, 3);
-    assert(clock.snapshot() && clock.snapshot()->frame == 0);
+    GRAFITE_CHECK(clock.snapshot() && clock.snapshot()->frame == 0);
     adapter.process({}, {}, 2);
-    assert(clock.snapshot()->frame == 3 && engine.frame_position() == 5);
+    GRAFITE_CHECK(clock.snapshot()->frame == 3 && engine.frame_position() == 5);
 }
 
 }  // namespace

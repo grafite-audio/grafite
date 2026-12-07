@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include <cassert>
+#include "../support/check.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -114,7 +115,7 @@ void expect_failure(Function&& function)
     } catch (const std::runtime_error&) {
         failed = true;
     }
-    assert(failed);
+    GRAFITE_CHECK(failed);
 }
 
 void test_stereo_blocks_and_end_of_file()
@@ -124,28 +125,28 @@ void test_stereo_blocks_and_end_of_file()
     }));
     grafite::io::WavReader reader(file.path());
 
-    assert(reader.channels() == 2);
-    assert(reader.sample_rate() == 48000);
-    assert(reader.total_frames() == 3);
-    assert(reader.frame_position() == 0);
+    GRAFITE_CHECK(reader.channels() == 2);
+    GRAFITE_CHECK(reader.sample_rate() == 48000);
+    GRAFITE_CHECK(reader.total_frames() == 3);
+    GRAFITE_CHECK(reader.frame_position() == 0);
 
     grafite::AudioBuffer buffer(2, 4);
     buffer(0, 3) = 0.75F;
     auto view = buffer.view();
 
-    assert(reader.read_frames(view, 2) == 2);
-    assert(view(0, 0) == 0.0F);
-    assert(view(1, 0) == 32767.0F / 32768.0F);
-    assert(view(0, 1) == -1.0F);
-    assert(view(1, 1) == 0.5F);
-    assert(reader.frame_position() == 2);
+    GRAFITE_CHECK(reader.read_frames(view, 2) == 2);
+    GRAFITE_CHECK(view(0, 0) == 0.0F);
+    GRAFITE_CHECK(view(1, 0) == 32767.0F / 32768.0F);
+    GRAFITE_CHECK(view(0, 1) == -1.0F);
+    GRAFITE_CHECK(view(1, 1) == 0.5F);
+    GRAFITE_CHECK(reader.frame_position() == 2);
 
-    assert(reader.read_frames(view, 4) == 1);
-    assert(view(0, 0) == 0.25F);
-    assert(view(1, 0) == -0.25F);
-    assert(view(0, 3) == 0.75F);
-    assert(reader.read_frames(view, 4) == 0);
-    assert(reader.frame_position() == 3);
+    GRAFITE_CHECK(reader.read_frames(view, 4) == 1);
+    GRAFITE_CHECK(view(0, 0) == 0.25F);
+    GRAFITE_CHECK(view(1, 0) == -0.25F);
+    GRAFITE_CHECK(view(0, 3) == 0.75F);
+    GRAFITE_CHECK(reader.read_frames(view, 4) == 0);
+    GRAFITE_CHECK(reader.frame_position() == 3);
 }
 
 void test_zero_frames_and_invalid_view()
@@ -154,8 +155,8 @@ void test_zero_frames_and_invalid_view()
     grafite::io::WavReader reader(file.path());
     grafite::AudioBuffer buffer(2, 1);
 
-    assert(reader.read_frames(buffer.view(), 0) == 0);
-    assert(reader.frame_position() == 0);
+    GRAFITE_CHECK(reader.read_frames(buffer.view(), 0) == 0);
+    GRAFITE_CHECK(reader.frame_position() == 0);
 
     bool failed = false;
     try {
@@ -164,8 +165,8 @@ void test_zero_frames_and_invalid_view()
     } catch (const std::invalid_argument&) {
         failed = true;
     }
-    assert(failed);
-    assert(reader.frame_position() == 0);
+    GRAFITE_CHECK(failed);
+    GRAFITE_CHECK(reader.frame_position() == 0);
 }
 
 void test_invalid_files()

@@ -13,9 +13,10 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
 #include <atomic>
-#include <cassert>
 #include <thread>
 
 #include "grafite/io/audio_ring_buffer.hpp"
@@ -34,36 +35,36 @@ int main()
     }
     destination.clear();
 
-    assert(ring.available_read() == 0);
-    assert(ring.available_write() == 5);
-    assert(ring.write(source.view(), 0) == 0);
-    assert(ring.read(destination.view(), 0) == 0);
-    assert(ring.write(source.view(), 9) == 0);
-    assert(ring.read(destination.view(), 9) == 0);
-    assert(ring.write(source.view(), 8) == 5);
-    assert(ring.available_write() == 0);
-    assert(ring.read(destination.view(), 3) == 3);
+    GRAFITE_CHECK(ring.available_read() == 0);
+    GRAFITE_CHECK(ring.available_write() == 5);
+    GRAFITE_CHECK(ring.write(source.view(), 0) == 0);
+    GRAFITE_CHECK(ring.read(destination.view(), 0) == 0);
+    GRAFITE_CHECK(ring.write(source.view(), 9) == 0);
+    GRAFITE_CHECK(ring.read(destination.view(), 9) == 0);
+    GRAFITE_CHECK(ring.write(source.view(), 8) == 5);
+    GRAFITE_CHECK(ring.available_write() == 0);
+    GRAFITE_CHECK(ring.read(destination.view(), 3) == 3);
     for (std::size_t i = 0; i < 3; ++i) {
-        assert(destination(0, i) == source(0, i));
-        assert(destination(1, i) == source(1, i));
+        GRAFITE_CHECK(destination(0, i) == source(0, i));
+        GRAFITE_CHECK(destination(1, i) == source(1, i));
     }
 
     // A second transfer crosses the circular boundary.
-    assert(ring.write(source.view(), 4) == 3);
-    assert(ring.read(destination.view(), 5) == 5);
+    GRAFITE_CHECK(ring.write(source.view(), 4) == 3);
+    GRAFITE_CHECK(ring.read(destination.view(), 5) == 5);
     const std::array<float, 5> expected0{4, 5, 1, 2, 3};
     const std::array<float, 5> expected1{104, 105, 101, 102, 103};
     for (std::size_t i = 0; i < 5; ++i) {
-        assert(destination(0, i) == expected0[i]);
-        assert(destination(1, i) == expected1[i]);
+        GRAFITE_CHECK(destination(0, i) == expected0[i]);
+        GRAFITE_CHECK(destination(1, i) == expected1[i]);
     }
-    assert(ring.read(destination.view(), 1) == 0);
+    GRAFITE_CHECK(ring.read(destination.view(), 1) == 0);
 
     // Invalid views are rejected without changing FIFO state.
     AudioBuffer wrong(1, 8);
-    assert(ring.write(wrong.view(), 2) == 0);
-    assert(ring.read(wrong.view(), 2) == 0);
-    assert(ring.available_read() == 0);
+    GRAFITE_CHECK(ring.write(wrong.view(), 2) == 0);
+    GRAFITE_CHECK(ring.read(wrong.view(), 2) == 0);
+    GRAFITE_CHECK(ring.available_read() == 0);
 
     // Concurrent producer/consumer: verify ordering and channel alignment.
     AudioRingBuffer concurrent(2, 17);
@@ -83,12 +84,12 @@ int main()
         while (concurrent.read(block.view(), 1) == 0) {
             std::this_thread::yield();
         }
-        assert(block(0, 0) == static_cast<float>(i));
-        assert(block(1, 0) == static_cast<float>(i + 100000));
+        GRAFITE_CHECK(block(0, 0) == static_cast<float>(i));
+        GRAFITE_CHECK(block(1, 0) == static_cast<float>(i + 100000));
     }
     producer.join();
-    assert(concurrent.available_read() == 0);
-    assert(concurrent.available_write() == concurrent.capacity());
+    GRAFITE_CHECK(concurrent.available_read() == 0);
+    GRAFITE_CHECK(concurrent.available_write() == concurrent.capacity());
 
     // Advisory occupancy queries must remain within bounds even while
     // another thread advances its cursor between atomic loads.
@@ -108,13 +109,13 @@ int main()
         std::size_t received = 0;
         while (received < 50000) {
             received += observed.read(one.view(), 1);
-            assert(observed.available_read() <= observed.capacity());
-            assert(observed.available_write() <= observed.capacity());
+            GRAFITE_CHECK(observed.available_read() <= observed.capacity());
+            GRAFITE_CHECK(observed.available_write() <= observed.capacity());
         }
     });
     while (!done.load(std::memory_order_acquire)) {
-        assert(observed.available_read() <= observed.capacity());
-        assert(observed.available_write() <= observed.capacity());
+        GRAFITE_CHECK(observed.available_read() <= observed.capacity());
+        GRAFITE_CHECK(observed.available_write() <= observed.capacity());
         std::this_thread::yield();
     }
     writer.join();

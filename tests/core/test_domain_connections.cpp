@@ -13,8 +13,9 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
+#include "../support/check.hpp"
+
 #include <array>
-#include <cassert>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -51,7 +52,7 @@ void expect_invalid(F&& operation)
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
-    assert(rejected);
+    GRAFITE_CHECK(rejected);
 }
 
 void test_connection_validation()
@@ -71,10 +72,10 @@ void test_connection_validation()
     );
     const auto& inspected = domain;
 
-    assert(a.input.value == b.input.value);
-    assert(a.output.value == b.output.value);
-    assert(a.input.value != a.output.value);
-    assert(inspected.graph({1}).audio_ports().size() == 4);
+    GRAFITE_CHECK(a.input.value == b.input.value);
+    GRAFITE_CHECK(a.output.value == b.output.value);
+    GRAFITE_CHECK(a.input.value != a.output.value);
+    GRAFITE_CHECK(inspected.graph({1}).audio_ports().size() == 4);
 
     const DomainAudioConnection ab{{{1}, a.output}, {{2}, b.input}};
     const DomainAudioConnection ac{{{1}, a.output}, {{3}, c.input}};
@@ -96,12 +97,12 @@ void test_connection_validation()
     auto input = domain.qualified_audio_input_buffer(ab.destination);
     input(0, 0) = 0.75F;
     domain.process(1);
-    assert(domain.frame_position() == 1);
+    GRAFITE_CHECK(domain.frame_position() == 1);
     validate_domain_audio_connections(inspected, std::array{ab, ac});
-    assert(domain.frame_position() == 1);
-    assert(input(0, 0) == 0.75F);
+    GRAFITE_CHECK(domain.frame_position() == 1);
+    GRAFITE_CHECK(input(0, 0) == 0.75F);
     domain.process(1);
-    assert(input(0, 0) == 0.75F); // No transfer was activated.
+    GRAFITE_CHECK(input(0, 0) == 0.75F); // No transfer was activated.
 
     const auto reject = [&](DomainAudioConnection connection) {
         expect_invalid([&] {
@@ -158,8 +159,8 @@ void test_connection_validation()
 
     // Rejection does not store a partial set or affect later validation.
     validate_domain_audio_connections(inspected, std::array{ab, ac, bc});
-    assert(domain.frame_position() == 2);
-    assert(input(0, 0) == 0.75F);
+    GRAFITE_CHECK(domain.frame_position() == 2);
+    GRAFITE_CHECK(input(0, 0) == 0.75F);
 }
 
 }  // namespace

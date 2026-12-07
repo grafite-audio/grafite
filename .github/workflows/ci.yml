@@ -12,28 +12,36 @@ permissions:
 
 jobs:
   build-and-test:
-    name: ${{ matrix.os }} / ${{ matrix.compiler }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.toolchain.os }} / ${{ matrix.toolchain.compiler }} / ${{ matrix.build_type }}
+    runs-on: ${{ matrix.toolchain.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        build_type: [Debug, Release]
+        toolchain:
           - os: ubuntu-latest
             compiler: gcc
             cxx: g++
-            cc: gcc
           - os: ubuntu-latest
             compiler: clang
             cxx: clang++
-            cc: clang
           - os: macos-latest
             compiler: apple-clang
             cxx: clang++
-            cc: clang
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Install ALSA development headers
         if: runner.os == 'Linux'
@@ -41,17 +49,25 @@ jobs:
 
       - name: Configure CMake
         env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: >
+          CXX: ${{ matrix.toolchain.cxx }}
+        run: >-
           cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DGRAFITE_BUILD_TESTS=ON
           -DGRAFITE_BUILD_EXAMPLES=ON
+          -DGRAFITE_BUILD_DAEMON=ON
           -DGRAFITE_BUILD_ALSA=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          -DGRAFITE_BUILD_COREAUDIO=${{ runner.os == 'macOS' && 'ON' || 'OFF' }}
+          -DGRAFITE_BUILD_COREMIDI=${{ runner.os == 'macOS' && 'ON' || 'OFF' }}
 
       - name: Build core, tests, and examples
         run: cmake --build build --parallel 2
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
+
+      - name: Run Python development tests
+        run: python3 -m unittest discover -s develop/tests
+
+      - name: Run frontend controller tests
+        run: node tests/runtime/grafited_web.cjs
