@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import select
 import socket
 import subprocess
 import sys
@@ -187,15 +188,40 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                     v["phase"] == "idle"
                     for v in request(base + "/state")["voices"]))
 
-                # Slow/incomplete peer is closed by the absolute deadline;
-                # DSP must continue while the control connection is held.
+                # Incomplete requests must not monopolize the control owner.
+                # A successful fast request while the slow sockets are still
+                # open distinguishes this from the old single-slot policy.
                 frame = request(base + "/state")["frame_end"]
-                with socket.create_connection(("127.0.0.1", port), 2) as slow:
+                with socket.create_connection(("127.0.0.1", port), 2) as slow, \
+                        socket.create_connection(("127.0.0.1", port), 2) as other:
                     slow.sendall(b"GET /v1/status HTTP/1.1\r\n")
+                    other.sendall(b"GET /v1/status HTTP/1.1\r\n")
+                    require(request("/v1/status")["running"],
+                            "Fast peer blocked by incomplete requests")
+                    readable, _, _ = select.select([slow, other], [], [], 0)
+                    require(not readable, "Fast peer waited for slow expiry")
+                    # Complete the second request in a later poll.
+                    other.sendall(("Host: {}\r\nAuthorization: Bearer {}\r\n\r\n"
+                                   .format(host, token)).encode("ascii"))
+                    response = http.client.HTTPResponse(other)
+                    response.begin()
+                    require(response.status == 200 and
+                            json.loads(response.read())["running"],
+                            "Fragmented request not delivered")
+                    response.close()
                     slow.settimeout(3)
                     require(slow.recv(1) == b"", "Slow peer not closed")
                 require(request(base + "/state")["frame_end"] > frame,
                         "DSP did not progress")
+                # Oversized headers are rejected before the route handler.
+                with socket.create_connection(("127.0.0.1", port), 2) as raw:
+                    raw.sendall(b"GET /v1/status HTTP/1.1\r\nX-Large: " +
+                                b"x" * 8300)
+                    response = http.client.HTTPResponse(raw)
+                    response.begin()
+                    require(response.status == 413, "Header limit not enforced")
+                    response.read()
+                    response.close()
                 with socket.create_connection(("127.0.0.1", port), 2) as raw:
                     raw.sendall(("GET /v1/status HTTP/1.1\r\n"
                                  "Host: {}\r\nHost: {}\r\n"
@@ -240,8 +266,14 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                         "Second instrument not idle")
                 wait_until(isolated_targets)
 
-            request("/v1/shutdown", "POST", 202)
-            require(proc.wait(timeout=5) == 0, "Service failed at shutdown")
+            # A partial peer cannot delay shutdown or dispatch a mutation
+            # after an authenticated shutdown request has been accepted.
+            with socket.create_connection(("127.0.0.1", port), 2) as slow:
+                slow.sendall(b"POST /v1/instruments/1/panic HTTP/1.1\r\n")
+                request("/v1/shutdown", "POST", 202)
+                require(proc.wait(timeout=5) == 0, "Service failed at shutdown")
+                slow.settimeout(2)
+                require(slow.recv(1) == b"", "Incomplete peer not closed")
             output = os.pread(log.fileno(), 65536, 0).decode(errors="replace")
             require("healthy=1" in output and "nonfinite=0" in output and
                     "midi_dropped=0" in output and
@@ -276,4 +308,4 @@ if __name__ == "__main__":
     port = exercise(binary)
     exercise(binary, demo=True, requested_port=port)
     exercise(binary, requested_port=port, count=2)
-    print("grafited local HTTP PASS (restart, exclusive bind, isolated instruments)")
+    print("grafited local HTTP PASS (restart, fair slots, isolated instruments)")

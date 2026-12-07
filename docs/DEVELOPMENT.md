@@ -723,7 +723,12 @@ python3 tests/runtime/grafited_http.py ./build-release/grafited
 CTest grafited_local_http is registered when Python3 is available.
 Checks separate connections, auth, Host/Origin, schema, state,
 parameter validation, note lifecycle, panic, ownership conflicts,
-slow-peer deadline and shutdown. See ARCHITECTURE.md 6.6.
+slow-peer isolation across slots, fragmented request completion, header
+limit, absolute deadline and shutdown with incomplete peers. See
+ARCHITECTURE.md 6.6 and 6.19.
+The daemon builds without the examples include directory; shared internal
+recipes are in apps/common/synthesis. For a daemon-only build configure
+with GRAFITE_BUILD_EXAMPLES=OFF and GRAFITE_BUILD_DAEMON=ON.
 
 ## First web frontend
 

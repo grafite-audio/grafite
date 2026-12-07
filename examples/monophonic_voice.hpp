@@ -16,45 +16,13 @@
 #ifndef GRAFITE_EXAMPLE_MONOPHONIC_VOICE_HPP
 #define GRAFITE_EXAMPLE_MONOPHONIC_VOICE_HPP
 
-#include "grafite/dsp/gain.hpp"
-#include "grafite/dsp/midi_note_controller.hpp"
 #include "synthesis_voice.hpp"
+#include "../apps/common/synthesis/monophonic_voice.hpp"
 
+// Compatibility forwarding for the existing standalone examples.
 namespace grafite::examples {
-
-/// Application wiring, not a mandatory core instrument abstraction.
-struct MonophonicVoice {
-    dsp::MidiNoteController& notes;
-    dsp::AdsrNode& envelope;
-};
-
-inline MonophonicVoice connect_monophonic_voice(Graph& graph, GraphEventInputId midi,
-    GraphAudioOutputId output, unsigned channel = 0, double gain = 0.1,
-    dsp::AdsrSpec adsr = {}, dsp::Waveform waveform = dsp::Waveform::sine,
-    std::optional<dsp::SvfSpec> filter = std::nullopt,
-    Modulation modulation = Modulation::off, double bend_range = 2,
-    double smoothing_seconds = 0)
-{
-    auto& notes = graph.add_node<dsp::MidiNoteController>(channel, bend_range, smoothing_seconds);
-    graph.connect(midi, notes, EventInputIndex{0});
-    const auto voice = connect_synthesis_voice(graph,
-        [&](VoiceControl control, Node& destination, AudioInputIndex input) {
-            AudioOutputIndex source;
-            switch (control) {
-            case VoiceControl::frequency: source = AudioOutputIndex{0}; break;
-            case VoiceControl::gate: source = AudioOutputIndex{1}; break;
-            case VoiceControl::velocity: source = AudioOutputIndex{2}; break;
-            case VoiceControl::wheel: source = AudioOutputIndex{3}; break;
-            case VoiceControl::kill: source = AudioOutputIndex{6}; break;
-            }
-            graph.connect(notes, source, destination, input);
-        }, true, adsr, waveform, filter, modulation, smoothing_seconds);
-    auto& level = graph.add_node<dsp::GainNode>(2, gain, smoothing_seconds);
-    graph.connect(voice.audio, AudioOutputIndex{0}, level, AudioInputIndex{0});
-    graph.connect(level, AudioOutputIndex{0}, output);
-    return {notes, voice.envelope};
+using app::synthesis::MonophonicVoice;
+using app::synthesis::connect_monophonic_voice;
 }
-
-}  // namespace grafite::examples
 
 #endif  // GRAFITE_EXAMPLE_MONOPHONIC_VOICE_HPP

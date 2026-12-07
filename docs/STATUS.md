@@ -8,15 +8,16 @@ Updated: 2026-12-07.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | aff194a17921a27b6302dfa7dc2c4c8dc3218714 |
-| Latest validated CI | 47881447721, success |
+| Latest locally validated software checkpoint | 3f0f66b64d306ca8d850bd401dee16d48b7c7740 |
+| Latest validated CI | 47903001969, success (C2) |
 | main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
 | 5.10.C1b | Local macOS and eight-configuration CI passed |
-| 5.10.C2 | Local tests, checks and physical MIDI passed; CI not yet verified |
-| 5.10.C3 | Implementation candidate; local and CI validation pending |
-| Next after C3 acceptance | 5.10.C4 — Application and control refactoring |
+| 5.10.C2 | Local tests, physical MIDI and CI passed |
+| 5.10.C3 | Local tests passed after namespace correction; corrected CI pending |
+| 5.10.C4 | Implementation candidate; local and CI validation pending |
+| Next after C4 acceptance | 5.10.C5 — Repository and packaging consolidation |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -51,8 +52,7 @@ CoreAudio host timestamps remain diagnostic presentation/render times,
 not processing-entry anchors. Deterministic regression tests extend
 existing MIDI and clock targets. The maintainer confirmed the requested
 local tests/checks and physical MIDI trial passed. Full counters and
-transcript were not supplied; CI for aff194a was not visible at the
-last check. Physical latency measurements and Linux acceptance remain open.
+transcript were not supplied; CI 47903001969 completed successfully. Physical latency measurements and Linux acceptance remain open.
 
 C3 checks public graph/FIFO adapter bus counts, frame bounds, pointer
 metadata, channel counts and stride before processing, rejecting invalid
@@ -67,8 +67,25 @@ exit condition. --output-protection=off bypasses sample modification.
 New regressions cover graph/FIFO boundaries, active-prefix preservation,
 invalid event timing, and protection. Expected normal CTest counts:
 70 macOS / 76 ALSA Linux with optional dependencies available. No actual
-memory extent validation is possible for caller-owned views. C3 has not
-been compiled or accepted by the maintainer yet.
+memory extent validation is possible for caller-owned views. The initial
+C3 build failed in test_input_block_dispatch due to the new generic
+namespace detail; 3f0f66b isolates the helper in audio_buffer_detail.
+The maintainer confirmed the corrected local tests passed. CI 47906863537
+for the fix was queued at verification; original C3 CI failed during build.
+
+C4 separates daemon CLI options, runtime hosting, control routing, JSON
+helpers, transport, and deterministic self-tests. Shared synthesis graph
+recipes and application metering/control helpers reside in apps/common/
+synthesis; existing examples forward to them. grafited has no examples
+include dependency. The internal transport uses eight bounded nonblocking
+slots, rotating service order, at most four admissions and one bounded
+read/write per slot per poll. All route handlers still execute on the
+single service owner. On accepted shutdown, stop admission and discard
+incomplete requests; drain prepared responses within existing deadlines.
+HTTP API v1 and browser assets remain unchanged. Extended Python test
+covers slow-peer isolation, fragmented requests, request limit and
+shutdown with partial peers. Native compilation and full integration
+validation remain pending. No new CTest entry; expected counts unchanged.
 
 The developer confirmed local software tests for 5.10.5b–e and
 successful browser audio with CoreAudio after 5.10.5f. The full local
@@ -76,7 +93,7 @@ successful browser audio with CoreAudio after 5.10.5f. The full local
 pre-C1 Release assert-based results had incomplete coverage.
 
 See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture section 6.15. C2 CI verification and C3–C5 acceptance
+[roadmap](ROADMAP.md) and architecture section 6.15. C3 corrected CI and C4–C5 acceptance
 remain open; the original review documents and experimental probes
 are not committed. Multicore DSP is an explicit later milestone.
 

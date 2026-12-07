@@ -896,9 +896,13 @@ option(GRAFITE_BUILD_DAEMON "Build grafited headless host" ON)
 
 if(GRAFITE_BUILD_DAEMON)
     find_package(Threads REQUIRED)
-    add_executable(grafited apps/grafited/main.cpp)
-    target_include_directories(grafited PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    add_executable(grafited
+        apps/grafited/main.cpp
+        apps/grafited/options.cpp
+        apps/grafited/service.cpp
+        apps/grafited/control.cpp
+        apps/grafited/self_test.cpp
+    )
     target_link_libraries(grafited PRIVATE grafite_core Threads::Threads)
 
     if(UNIX)

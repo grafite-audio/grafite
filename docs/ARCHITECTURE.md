@@ -1647,13 +1647,14 @@ No CORS, cookies, or credentials in URLs. This is a local development
 interface, not TLS, multi-user authentication or production HTTP.
 Do not expose through a proxy or port forwarding.
 
-The control owner polls one nonblocking transaction at a time:
+At 5.10.3 the control owner polled one nonblocking transaction at a time
+(superseded by the C4 slot policy in section 6.19):
 backlog 8, 8192-byte header, 512-byte target, 65536-byte response,
 one-second absolute peer deadline. GET/POST only, empty request body,
 no transfer encoding, keepalive, pipelining, percent encoding or
 duplicate headers. Numeric query arguments are parsed strictly.
-JSON responses use no-store and Connection: close. A slow peer may
-delay other control clients, not DSP. No socket thread or network
+JSON responses use no-store and Connection: close. Under the original
+single-slot policy a slow peer could delay other control clients, not DSP. No socket thread or network
 dependency in libgrafite. Same-origin browser serving is future work.
 
 Resource ID 1 identifies the predefined instrument within a run.
@@ -2159,6 +2160,52 @@ unhealthy even if replaced. Offline/self-test graph values remain
 unmodified; users may explicitly wrap other processors. The core
 GainNode and graph mixing do not clip. No new DSP algorithm or
 hardware latency guarantee is introduced.
+
+### 6.19 Application boundaries and local transport (5.10.C4)
+
+grafited is an application, not a mandatory dependency of the DSP core.
+main.cpp is the entry point; options.hpp/.cpp owns CLI parsing;
+synth_runtime.hpp owns the current prepared instrument registry and
+binding/control adapters; service.hpp/.cpp owns lifecycle, backend and
+MIDI sessions; control.hpp/.cpp owns v1 routes and serialized mutations;
+json.hpp owns formatting/numeric parsing; http_response.hpp defines the
+transport-neutral response value. local_http.hpp owns framing,
+authentication and sockets; self_test.cpp owns offline test recipes.
+The current instrument runtime is still subtractive-synth-specific;
+future persistent resource definitions and generalized hosting are
+separate milestones. No new public core API or network dependency.
+
+Shared synthesis recipes and application-side helpers live under
+apps/common/synthesis, in grafite::app::synthesis. Example headers
+forward existing names to the shared implementation; example CLI and
+demo loop remain example-specific. grafited no longer includes examples/
+or uses its include directory. Shared headers are internal application
+support, not a separately installed library or stable public API.
+
+The C4 transport supersedes the single-slot polling policy in 6.6.
+Eight fixed connection slots and backlog eight; at most four accepts
+per poll, then visit each slot once from a rotating starting index.
+At most one nonblocking receive (4096 bytes) and one bounded send
+(8192 bytes) per slot per visit. Absolute one-second deadline begins
+at acceptance, not extended by activity. Reclaim expired slots before
+admission. Header limit 8192, target 512, encoded response limit 65536.
+Excess peers wait in the OS backlog; there is no guarantee of progress
+if all slots are occupied until a slot closes/expires. No keepalive,
+pipelining or request body support. Response generation is control-side,
+bounded by the existing resource limits, not a real-time operation.
+
+All handlers run synchronously on the same service owner, so parameter
+and virtual MIDI queues retain single-producer ownership and snapshot
+reads retain single-consumer ownership. Requests are dispatched in
+poll/service order, not a global network-arrival order; each connection
+has one transaction. Host, Origin, token, static asset exemptions and
+API v1 route/status/schema contracts are unchanged. Once shutdown is
+accepted, stop admission, close incomplete requests without invoking
+their handlers, and drain already prepared responses (including the
+shutdown acknowledgement) within their existing deadlines. No further
+mutations are dispatched. Signal/timeout shutdown keeps existing
+immediate-stop semantics. This is bounded local control, not an
+Internet-facing service or a guarantee of hard real-time latency.
 
 ## 7. Open decisions
 

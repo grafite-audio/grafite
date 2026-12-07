@@ -16,7 +16,10 @@
 #ifndef GRAFITED_LOCAL_HTTP_HPP
 #define GRAFITED_LOCAL_HTTP_HPP
 
+#include "http_response.hpp"
+
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cctype>
@@ -35,18 +38,6 @@
 #include <unistd.h>
 
 namespace grafite::daemon {
-
-struct HttpResponse {
-    unsigned code;
-    std::string body;
-    std::string content_type = "application/json";
-};
-
-inline HttpResponse http_error(unsigned code, const char* message)
-{
-    // All callers supply fixed ASCII error identifiers, not user input.
-    return {code, std::string("{\"error\":\"") + message + "\"}"};
-}
 
 inline const char* reason(unsigned code) noexcept
 {
@@ -161,8 +152,10 @@ inline bool valid_token(const std::string& token)
 }
 
 /// Single control-owner nonblocking loopback listener. No worker thread.
-/// One bounded in-flight request, absolute deadline, no keepalive. The
-/// caller polls it alongside lifecycle checks; socket I/O never runs in DSP.
+/// Fixed connection slots, absolute deadlines, no keepalive or pipelining.
+/// At most one read and one bounded write per slot per poll, with rotating
+/// service order. Handlers execute serially on the caller's control thread.
+/// Socket I/O never runs in DSP.
 class LocalHttp final {
 public:
     LocalHttp(unsigned port, std::string token) : token_(std::move(token))
@@ -192,7 +185,7 @@ public:
                     message += "; stop the existing listener or choose --listen=PORT (0 for automatic)";
                 throw std::runtime_error(message);
             }
-            if (::listen(listener_, 8) < 0) fail("listen");
+            if (::listen(listener_, static_cast<int>(slot_count)) < 0) fail("listen");
             socklen_t size = sizeof(address);
             if (::getsockname(listener_, reinterpret_cast<sockaddr*>(&address),
                               &size) < 0) fail("getsockname");
@@ -204,70 +197,135 @@ public:
         }
     }
 
-    ~LocalHttp() { close_client(); ::close(listener_); }
+    ~LocalHttp()
+    {
+        for (auto& client : clients_) close_client(client);
+        close_listener();
+    }
+
     LocalHttp(const LocalHttp&) = delete;
     LocalHttp& operator=(const LocalHttp&) = delete;
     unsigned port() const noexcept { return port_; }
-    bool busy() const noexcept { return client_ >= 0; }
-
-    template <typename Handler>
-    void poll(Handler&& handler)
+    bool busy() const noexcept
     {
-        if (client_ < 0) {
-            client_ = ::accept(listener_, nullptr, nullptr);
-            if (client_ < 0) {
+        return std::any_of(clients_.begin(), clients_.end(),
+            [](const auto& client) { return client.fd >= 0; });
+    }
+
+    // shutdown is owned by the caller and may be set by the handler.
+    // Once set, do not admit or dispatch further requests; drain only
+    // responses already prepared, bounded by their original deadlines.
+    template <typename Handler>
+    void poll(Handler&& handler, const bool& shutdown)
+    {
+        for (auto& client : clients_) {
+            if (client.fd >= 0 && Clock::now() >= client.deadline)
+                close_client(client);
+        }
+        if (!shutdown) admit();
+        for (std::size_t offset = 0; offset < slot_count; ++offset) {
+            auto& client = clients_[(next_ + offset) % slot_count];
+            if (client.fd < 0) continue;
+            if (shutdown && client.response.empty()) {
+                close_client(client);
+                continue;
+            }
+            service(client, handler);
+        }
+        next_ = (next_ + 1) % slot_count;
+        if (shutdown) close_listener();
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+    static constexpr std::size_t slot_count = 8;
+    static constexpr std::size_t accept_budget = 4;
+    static constexpr std::size_t max_request = 8192;
+    static constexpr std::size_t max_response = 65536;
+    static constexpr std::size_t write_budget = 8192;
+
+    struct Client {
+        int fd = -1;
+        std::string request, response;
+        std::size_t sent = 0;
+        Clock::time_point deadline{};
+    };
+
+    void admit()
+    {
+        // Leave excess peers in the bounded kernel backlog. Expired
+        // slots have already been reclaimed before accepting.
+        std::size_t count = 0;
+        for (std::size_t offset = 0;
+             offset < slot_count && count < accept_budget; ++offset) {
+            auto& client = clients_[(next_ + offset) % slot_count];
+            if (client.fd >= 0) continue;
+            client.fd = ::accept(listener_, nullptr, nullptr);
+            if (client.fd < 0) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
                     return;
                 fail("accept");
             }
             try {
-                configure(client_);
+                configure(client.fd);
             } catch (...) {
-                close_client();
+                close_client(client);
                 throw;
             }
-            deadline_ = Clock::now() + std::chrono::seconds(1);
+            client.deadline = Clock::now() + std::chrono::seconds(1);
+            ++count;
         }
-        if (Clock::now() >= deadline_) { close_client(); return; }
-        if (response_.empty()) {
+    }
+
+    template <typename Handler>
+    void service(Client& client, Handler& handler)
+    {
+        if (Clock::now() >= client.deadline) {
+            close_client(client);
+            return;
+        }
+        if (client.response.empty()) {
             char bytes[4096];
-            const auto n = ::recv(client_, bytes, sizeof(bytes), 0);
-            if (n == 0) { close_client(); return; }
+            const auto n = ::recv(client.fd, bytes, sizeof(bytes), 0);
+            if (n == 0) { close_client(client); return; }
             if (n < 0) {
                 if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-                    close_client();
+                    close_client(client);
                 return;
             }
-            request_.append(bytes, static_cast<std::size_t>(n));
-            if (request_.size() > 8192) {
-                response_ = encode_response(http_error(413, "header_too_large"));
-            } else if (request_.find("\r\n\r\n") != std::string::npos) {
-                response_ = encode_response(dispatch_http(
-                    request_, host_, token_, std::forward<Handler>(handler)));
-                if (response_.size() > 65536)
-                    response_ = encode_response(http_error(500, "response_too_large"));
+            const auto received = static_cast<std::size_t>(n);
+            if (received > max_request - client.request.size()) {
+                client.response = encode_response(
+                    http_error(413, "header_too_large"));
             } else {
-                return;
+                client.request.append(bytes, received);
+                if (client.request.find("\r\n\r\n") == std::string::npos)
+                    return;
+                client.response = encode_response(dispatch_http(
+                    client.request, host_, token_, handler));
+                if (client.response.size() > max_response)
+                    client.response = encode_response(
+                        http_error(500, "response_too_large"));
             }
+            client.request.clear();
         }
 #ifdef MSG_NOSIGNAL
         constexpr int flags = MSG_NOSIGNAL;
 #else
         constexpr int flags = 0;
 #endif
-        const auto n = ::send(client_, response_.data() + sent_,
-                              response_.size() - sent_, flags);
+        const auto count = std::min(write_budget,
+                                    client.response.size() - client.sent);
+        const auto n = ::send(client.fd,
+            client.response.data() + client.sent, count, flags);
         if (n > 0) {
-            sent_ += static_cast<std::size_t>(n);
-            if (sent_ == response_.size()) close_client();
+            client.sent += static_cast<std::size_t>(n);
+            if (client.sent == client.response.size()) close_client(client);
         } else if (n == 0 ||
                    (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
-            close_client();
+            close_client(client);
         }
     }
-
-private:
-    using Clock = std::chrono::steady_clock;
 
     static void fail(const char* operation)
     {
@@ -288,20 +346,26 @@ private:
 #endif
     }
 
-    void close_client() noexcept
+    static void close_client(Client& client) noexcept
     {
-        if (client_ >= 0) ::close(client_);
-        client_ = -1;
-        request_.clear();
-        response_.clear();
-        sent_ = 0;
+        if (client.fd >= 0) ::close(client.fd);
+        client.fd = -1;
+        client.request.clear();
+        client.response.clear();
+        client.sent = 0;
     }
 
-    int listener_ = -1, client_ = -1;
+    void close_listener() noexcept
+    {
+        if (listener_ >= 0) ::close(listener_);
+        listener_ = -1;
+    }
+
+    int listener_ = -1;
     unsigned port_ = 0;
-    std::string token_, host_, request_, response_;
-    std::size_t sent_ = 0;
-    Clock::time_point deadline_;
+    std::string token_, host_;
+    std::array<Client, slot_count> clients_{};
+    std::size_t next_ = 0;
 };
 
 }  // namespace grafite::daemon

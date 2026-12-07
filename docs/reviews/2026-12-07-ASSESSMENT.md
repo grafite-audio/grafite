@@ -34,9 +34,10 @@ do not establish real-time or production safety certification.
 Use the C1–C5 gates in ROADMAP.md; priorities are project decisions,
 not a verbatim adoption of the reviewer plan. Dispositions below record the original review. C1a–b passed local
 macOS and CI validation; optional RTSan remains unverified. C2 passed
-local software and physical MIDI validation; CI remains unverified.
-C3 is an implementation candidate; C4–C5 remain open.
-See STATUS and architecture sections 6.17–6.18 for current evidence.
+local software, physical MIDI and CI validation. C3 passed corrected
+local tests; corrected CI remains pending. C4 is an implementation
+candidate; C5 remains open.
+See STATUS and architecture sections 6.17–6.19 for current evidence.
 
 | Item | Disposition | Scope / gate |
 | --- | --- | --- |
