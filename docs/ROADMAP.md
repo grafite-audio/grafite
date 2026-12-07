@@ -190,8 +190,56 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            No live graph replacement or arbitrary recipe loading yet.
         Completed at the current software/functional acceptance scope;
         outstanding native hardware validation remains tracked.
-5.10.6. Graph/session configuration, transport/presets and persistence
-        (next; initial scope and sequencing to be agreed).
+5.10.6. Graph/session configuration and persistence (after 5.10.C;
+        initial scope and sequencing to be agreed). Musical transport
+        is a distinct later concern, not required for initial persistence.
+
+## Next milestone 5.10.C: technical consolidation
+
+Agreed after independent review on 2026-12-07. This is a bounded
+cross-cutting consolidation phase between completed 5.10.5 and 5.10.6,
+not a reopening of validated milestones. See the [review assessment](reviews/2026-12-07-ASSESSMENT.md) for evidence, dispositions and scope.
+Use the normal per-increment local acceptance gates.
+
+- C1 — Test and validation infrastructure: always-active test checks
+  (including Release), migrate existing tests, add Release CI and
+  optional sanitizer/warning configurations. Establish sound regression
+  and real-time instrumentation foundations; stage optional RTSan and
+  fuzzing according to toolchain support.
+- C2 — MIDI and processing clock correctness: reproduce mapped-frame
+  regressions, preserve native timestamp meaning and ordered producer
+  semantics, define a coherent callback/subblock timebase, add
+  correction/drop diagnostics and deterministic regression tests.
+- C3 — Audio robustness and efficiency: validate public adapter sizes
+  and layouts in Release, define invalid-block behavior, clear only
+  processed frames, verify event-order contracts, add application-level
+  output protection and numerical DSP regression coverage.
+- C4 — Application and control refactoring: separate grafited options,
+  hosting, control semantics, JSON helpers and transport; move shared
+  product recipes out of examples; bounded fair multi-slot loopback
+  HTTP with serialized mutation and existing API v1 compatibility.
+- C5 — Repository and packaging consolidation: rename develop/ to
+  tools/ with all references updated, remove verified unused artifacts,
+  install/export the core with a namespaced CMake target and external
+  consumer test; reorganize working docs without losing history.
+
+C1 is the immediate next increment. Agree on each concrete scope and
+acceptance criteria before editing. C1–C5 may be split only where
+independent validation or a risky contract requires it. Do not mix in
+unrelated DSP features, new backends, graph replacement or session
+implementation. Complete required software gates before 5.10.6;
+record deferred hardware checks and any explicit exceptions.
+
+## 5.10.6: session configuration and persistence
+
+After consolidation, design persistent resource/module identities
+distinct from build-local IDs, versioned schema and explicit migration,
+configuration validation, loading/saving, preset semantics and daemon
+integration. Initial topology replacement can occur with the runtime
+stopped. Parameter updates, compatible preset recall and session
+replacement are different operations. No parser dependency has been
+selected; evaluate an isolated configuration-layer dependency against
+a minimal internal parser without making it part of the DSP core.
 
 Avoid a separate synth-only server or mandatory daemon dependency.
 Keep the in-tree HTTP subset and minimize dependencies. Future native
@@ -220,6 +268,36 @@ arbitrary hardware channels, multiple clocks or a DAW.
   Define third-party module loading and ABI only when needed.
 - More advanced DSP, clock-domain bridges, latency reporting, quality
   resampling, performance measurement and production hardening.
+- Explicit multicore DSP execution milestone: retain serial reference
+  execution and introduce a shared bounded executor incrementally
+  (independent domain graphs, voice groups, then graph branches).
+  SIMD is a distinct optimization. Design for future parallel execution
+  now; implementation and default policy depend on profiling and
+  real-time validation, not merely the number of available cores.
+
+### Indicative post-5.10 sequence
+
+The following sequence is planning guidance, not a frozen numbering or
+release commitment. Revisit at milestone boundaries:
+
+1. Native audio duplex, configurable block/lead/device buffering,
+   physical latency measurement, multichannel buses and independent
+   clocks; complete deferred ALSA acceptance and evaluate RT priority.
+2. Multicore DSP executor as an explicit milestone (see architecture
+   section 6.15), with serial fallback and deterministic reduction.
+   Coordinate with buffer liveness and performance measurement.
+3. Reusable DSP modules and regression tests; an effects rack shared by
+   guitar and voice applications, a small software mixer, and
+   measurement/analysis tools as an application and validation aid.
+4. Transport, in-memory looper, asynchronous file I/O, sampler and a
+   bounded multitrack recorder; full DAW/editor not an initial goal.
+5. Optional CLAP adapter and offline Python/NumPy bindings, other
+   control transports and platform adapters as justified by use cases.
+6. Stable public API, comprehensive manuals, packaging and releases.
+
+Application priorities can overlap where shared modules suffice.
+No immediate repository extraction, platform-specific plugin ABI,
+mandatory GUI, or single flagship product is required.
 
 These items describe goals, not available APIs or release promises.
 Control APIs, DSP nodes and bindings may develop in parallel after the

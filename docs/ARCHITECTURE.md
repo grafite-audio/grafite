@@ -1962,11 +1962,11 @@ independent state. The offline regression uses a heterogeneous domain,
 same-block fan-in/fan-out, sample-accurate independent event queues,
 ordered external buses, reset and invalid definitions.
 
-This is the generic C++ hosting layer. grafited still uses its existing
-specialized instrument construction and fixed startup options; exposing
-arbitrary recipes through the daemon requires an application-level
-integration and resource identity/control contract. No file format,
-runtime graph replacement, intergraph event routing or plugin ABI.
+This is the generic C++ hosting layer. The subsequent 5.10.5f
+integration (section 6.14) uses it for the fixed grafited startup
+topology; arbitrary recipe loading still needs a resource identity
+and control contract. No file format, runtime graph replacement,
+intergraph event routing or plugin ABI.
 
 ### 6.14 Declarative hosting of the existing synth application (5.10.5f)
 
@@ -1999,6 +1999,61 @@ self-tests and HTTP regression exercise the new hosting path.
 No arbitrary user graph loading, new HTTP resource kinds, new backend
 or persistent identity is introduced here.
 
+### 6.15 Future multicore DSP execution (agreed 2026-12-07)
+
+Scalability across embedded single-core and multicore workstation
+systems is a project objective. The present processing plan remains
+serial and is the reference path. This decision does not add a
+thread pool, API, scheduler or real-time guarantee today. Control,
+MIDI and I/O concurrency is distinct from parallel DSP processing;
+SIMD is also a separate optimization.
+
+Preserve explicit dependency graphs and state ownership so compilation
+can later produce bounded parallel schedules. Independent domain
+graphs are the first candidate, then groups of independent voice
+graphs, then sufficiently coarse independent graph branches. Do not
+assume that every node can be safely run concurrently. Shared event
+state, snapshots, voice allocation, reset and routing need explicit
+ownership and dependency contracts.
+
+Future execution policies must retain a configurable serial path.
+Worker resources, task storage and routing plans are prepared outside
+the callback. No thread creation, allocation, I/O, unbounded waits,
+or destruction on the audio thread. Avoid nested independent pools;
+coordinate a bounded runtime-owned executor and worker budget.
+An OS-specific real-time scheduling and synchronization design must
+be validated before claiming real-time safety. Offline execution may
+use different scheduling policies without changing DSP semantics.
+
+Preserve same-block dependencies, sample timeline, event ordering and
+deterministic fan-in reduction (canonical contributor order), rather
+than accumulating into shared destinations concurrently. Establish
+numerical equivalence with the serial reference. Buffer reuse and
+aliasing optimizations must respect concurrent lifetimes, not merely
+a serial topological order. Profile under realistic load, across
+block sizes (32/64/128/256/512), report tails/deadline misses/XRUNs,
+and measure speedup against coordination overhead and serial baseline.
+A multi-core machine alone is not evidence that a specific parallel
+schedule meets its deadline. Default parallel execution is not yet
+selected.
+
+### 6.16 Consolidation constraints before session persistence
+
+The review assessment and 5.10.C roadmap guide bounded work without
+changing the fundamental Graph/CompiledGraph/ExecutionDomain/
+RuntimeHost separation. Preserve setup-only factories, typed bindings,
+real-time processing ownership and existing CLI/HTTP behavior. Harden
+public adapter input validation and event/clock contracts explicitly.
+Keep application output protection outside generic DSP algorithms.
+Decouple transport from control semantics without introducing multiple
+concurrent producers to a SPSC queue. Keep loopback-only HTTP until a
+separate remote-control security contract is agreed.
+
+Persistent identities will be separate from current numeric runtime
+IDs. Configuration, preset values and transient DSP state are separate
+concerns. Start with stopped-runtime topology replacement and do not
+make live graph replacement or musical transport prerequisites.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
@@ -2006,5 +2061,7 @@ registration, external domain bus addressing, common block configuration,
 mixing and event semantics, scheduling of graph-level cycles, runtime plan
 replacement, and control-side lifetime/reclamation. Decide backend
 generalization (including ALSA), device selection, multichannel I/O and
-cross-domain bridges when requirements justify them. No thread pool,
-mandatory daemon, plugin ABI, or GUI toolkit is selected here.
+cross-domain bridges when requirements justify them. Multicore DSP
+execution is an explicit future objective (section 6.15), but no
+executor implementation, mandatory daemon, plugin ABI, or GUI toolkit
+is selected here.

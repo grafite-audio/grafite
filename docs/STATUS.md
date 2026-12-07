@@ -1,6 +1,44 @@
 # Development checkpoint
 
-Updated: 2026-12-05.
+Updated: 2026-12-07.
+
+## Current checkpoint — start here
+
+| Item | Value |
+| --- | --- |
+| Repository | grafite-audio/grafite |
+| Active branch | develop |
+| Latest software checkpoint | 64c798610955e367ff2325d2d936fb7dd060101c |
+| Documentation baseline before review assessment | 360b7ddac1d01375f5031fceffa535e5545dfc86 |
+| main (unchanged) | d4666f441a8c235465ce928daa8dfb5cb454f3be |
+| Latest verified CI before this docs update | 47868030267, success |
+| 5.10.5a–f | Complete at recorded software/functional scope |
+| Next | 5.10.C1 — Test and validation infrastructure |
+
+The developer confirmed local software tests for 5.10.5b–e and
+successful browser audio with CoreAudio after 5.10.5f. CI for the last
+software increment and subsequent documentation checkpoints passed.
+The full local 5.10.5f regression transcript was not separately
+supplied. CTest baseline with Node.js: expected 63 macOS / 69 ALSA
+Linux. Legacy assert-based Release tests have incomplete coverage;
+C1 addresses this before interpreting Release results as acceptance.
+
+The independent review was assessed and the developer agreed to
+technical consolidation C1–C5 before 5.10.6, and an explicit later
+multicore DSP milestone. See [assessment](reviews/2026-12-07-ASSESSMENT.md),
+[roadmap](ROADMAP.md) and architecture section 6.15. No review fix has
+been implemented yet. Only the assessment is retained in the repo;
+original review documents and experimental probes are not committed.
+Read the actual remote HEAD before implementing C1.
+
+Current native limitations remain: physical MIDI regression for the
+latest hosting increment, final Linux MIDI/daemon acceptance, direct
+PCM and independent hardware clock tests, measured latency and tuning.
+Software-only work can proceed; explicitly record hardware deferrals.
+
+The sections below preserve historical evidence. For the next
+increment and current priorities, this checkpoint and ROADMAP.md
+take precedence over older entries.
 
 ## Last validated runtime baseline (5.5.7)
 
@@ -1805,11 +1843,11 @@ and remaining native Linux acceptance are still open. No arbitrary
 recipe loading yet.
 
 5.10.5 is complete at the current software/functional acceptance
-scope. Next milestone 5.10.6: design session/resource identity,
-versioned graph/runtime configuration and persistence, with explicit
-validation and clear separation of configuration, presets, and
-transient DSP state. Establish the initial scope before implementation.
-No live graph replacement or DAW transport assumed in the first step.
+scope. Independent review follow-up agreed on 2026-12-07: perform
+5.10.C1–C5 before 5.10.6. Then design session/resource identity,
+versioned configuration and persistence, separating configuration,
+presets and transient DSP state. No live graph replacement or musical
+transport assumed in the first step. See the current checkpoint above.
 
 Developer requested comprehensive library and tool documentation once
 interfaces mature. Roadmap now records library guides, API and DSP
@@ -1832,5 +1870,9 @@ technical docs incrementally; full manual milestone remains planned.
   include/grafite/backend. develop/WRITE_TEST.md is a cleanup candidate.
   Neither affects the next code increment.
 
-No source defect requiring a change of direction was established by the
-static review. This is not a comprehensive real-time safety certification.
+The independent review identifies actionable correctness and validation
+risks in the existing design. Several were verified statically on
+360b7dd; experimental reproductions have not been independently rerun.
+These justify consolidation, not a change of architectural direction.
+See the assessment for evidence and prioritization. This is not a
+comprehensive real-time safety certification.

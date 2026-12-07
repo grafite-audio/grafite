@@ -1,6 +1,6 @@
 # Development workflow and conventions
 
-Updated: 2026-12-02.
+Updated: 2026-12-07.
 
 ## Branch and change policy
 
@@ -40,6 +40,28 @@ unvalidated code increment merely to shorten the workflow.
 For a local patch fallback, use unique contextual anchors or a unified diff
 against an explicitly verified base commit. Do not rely on line numbers
 alone. A custom runner is not required for the current GitHub workflow.
+
+## Review-driven consolidation (5.10.C)
+
+Follow ROADMAP.md and the dated review assessment for C1–C5. For C1,
+inventory assert-based tests, introduce always-active checks that
+evaluate each operand once, and migrate side-effecting assertions.
+Do not globally undefine NDEBUG in Release: library Release semantics
+must be tested as shipped. Keep test tooling internal; configure
+sanitizers and warnings on project-owned targets, not imposed on
+external consumers. Keep CMake 3.16, C++20 and existing GCC 10
+compatibility; feature-detect optional compiler-specific instrumentation.
+ASan/UBSan, TSan and RTSan require separate appropriate configurations.
+Sanitizer success is not a guarantee of deadline compliance.
+
+Maintain deterministic offline numerical and event regressions; use
+tolerance-based cross-platform DSP checks and exact comparisons only
+where justified. Reproduce external findings with focused tests before
+claiming resolution. Record source inspection, reviewer-reported
+experiments, CI, local software and native hardware validation as
+distinct evidence. Do not publish original third-party review texts
+or unverified probe sources; the dated assessment is sufficient for
+working context. No claim of independent reproduction until performed.
 
 ## Multi-instrument frontend regression
 
