@@ -1797,8 +1797,19 @@ the existing graph helper, kept all voice configuration and control
 semantics, added whole-bus descriptor exposure with validation.
 Existing offline synth and multigraph self-tests and HTTP integration
 exercise the new path. CTest counts unchanged (63 macOS / 69 ALSA
-Linux with Node.js). Local tests and CI pending. Native audio/MIDI
-verification still deferred. No arbitrary recipe loading yet.
+Linux with Node.js). CI 47844582449 (64c7986) and 47844761410
+(3351026) succeeded. Developer confirmed the browser synth works
+with native CoreAudio output on 2026-12-07. The full local test
+transcript was not separately supplied for 5.10.5f; physical MIDI
+and remaining native Linux acceptance are still open. No arbitrary
+recipe loading yet.
+
+5.10.5 is complete at the current software/functional acceptance
+scope. Next milestone 5.10.6: design session/resource identity,
+versioned graph/runtime configuration and persistence, with explicit
+validation and clear separation of configuration, presets, and
+transient DSP state. Establish the initial scope before implementation.
+No live graph replacement or DAW transport assumed in the first step.
 
 Developer requested comprehensive library and tool documentation once
 interfaces mature. Roadmap now records library guides, API and DSP

@@ -1,6 +1,6 @@
 # Development roadmap
 
-Updated: 2026-12-06. This document orders work; architectural contracts
+Updated: 2026-12-07. This document orders work; architectural contracts
 belong in [ARCHITECTURE.md](ARCHITECTURE.md). Evidence and the immediate
 next step belong in [STATUS.md](STATUS.md).
 
@@ -186,9 +186,12 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
            (generic C++ builders locally validated, 2026-12-07).
         f. Migrate existing grafited startup topology to generic builders
            and reusable app-local synth factory
-           (implemented, software validation pending).
+           (CI and native browser audio validated, 2026-12-07).
            No live graph replacement or arbitrary recipe loading yet.
-5.10.6. Graph/session configuration, transport/presets and persistence.
+        Completed at the current software/functional acceptance scope;
+        outstanding native hardware validation remains tracked.
+5.10.6. Graph/session configuration, transport/presets and persistence
+        (next; initial scope and sequencing to be agreed).
 
 Avoid a separate synth-only server or mandatory daemon dependency.
 Keep the in-tree HTTP subset and minimize dependencies. Future native
