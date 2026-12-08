@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 55f8bcf78b83ed972cc9d5b4e2d1fa1caa77a317 (5.10.6e2b2; maintainer confirmed ALL CHECKS PASSED on macOS) |
-| Latest complete successful software CI | 48101986508, 5.10.6e2b1 (all eight jobs successful) |
+| Latest locally validated software checkpoint | 34d851cdbf5fbbf81d389e80a6c0e58a7bfc3854 (5.10.6e2b closing review; maintainer confirmed ALL CHECKS PASSED on macOS) |
+| Latest complete successful software CI | 48105093114, 5.10.6e2b closing review (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -28,9 +28,9 @@ Updated: 2026-12-08.
 | 5.10.6e1 | Standalone synth extraction accepted; maintainer checks and all eight CI jobs passed |
 | 5.10.6e2a | Local checks passed; CI 48096192763 7/8 successful, macOS Release cancelled |
 | 5.10.6e2b1 | Local macOS checks passed; CI 48101986508 all eight jobs successful |
-| 5.10.6e2b2 | Local macOS checks passed on 55f8bcf; CI pending |
-| E2b closing review | Implemented on develop: unused-template validation and daemon polyphonic integration regressions; acceptance pending |
-| Next | Validate closing review and CI before E2c |
+| 5.10.6e2b2 | Local macOS checks passed on 55f8bcf; included in accepted closing review |
+| E2b closing review | Local macOS checks and all eight CI jobs passed on 34d851c |
+| Next | E2c1: explicit event and control capabilities; then E2c2 source binding and E2c3 emergency control / applied state |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -336,10 +336,21 @@ expanded voice/reserve accounting. Expected 83 macOS / 89 ALSA Linux
 CTest entries. Maintainer confirmed ALL CHECKS PASSED for 55f8bcf.
 Closing review adds unused-template candidate compilation, public
 polyphonic JSON example and daemon null/HTTP regression tests. Expected
-85 macOS / 91 ALSA Linux CTest entries after review, validation pending.
+85 macOS / 91 ALSA Linux CTest entries after review. Maintainer
+confirmed ALL CHECKS PASSED on macOS Debug/Release, Python and Node
+validation sequence; detailed transcript not supplied. All eight jobs
+in CI 48105093114 passed on 34d851c, verified 2026-12-08. E2b accepted.
 Linux local/native tests deferred; Linux CI required.
 E2c: explicit event capabilities, source binding, emergency control
-and applied-state publication not started. Main unchanged.
+and applied-state publication not started. Begin E2c1 by inspecting
+ModuleContract, session event routing, generic service queue discovery,
+and existing node/control APIs. Preserve explicit typed capability
+semantics across composite boundaries; do not infer MIDI or Panic from
+port names, missing parameters, reset or CC120. E2c2 handles physical
+and virtual source ownership and bounded arbitration. E2c3 handles
+scoped advertised emergency operations and coherent applied snapshots.
+Main unchanged. Resume on develop; no new native hardware tests required
+unless specifically available.
 Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox
 fast-forward until its contents are independently audited; do not pop.
 
