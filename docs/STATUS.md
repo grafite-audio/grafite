@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-07.
+Updated: 2026-12-08.
 
 ## Current checkpoint — start here
 
@@ -9,15 +9,15 @@ Updated: 2026-12-07.
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
 | Latest locally validated software checkpoint | d7325b40477499d6eadb0de5246b434774d5aa3c |
-| Latest complete successful software CI | 47908842628, C4 |
-| main synchronization | Authorized 2026-12-07; pending successful C5 CI; verify actual branch HEAD |
+| Latest complete successful software CI | 47911163699, C5 (all eight jobs successful) |
+| main synchronization | Authorized 2026-12-07; C5 gate passed; verify actual remote branch HEAD |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
 | 5.10.C1b | Local macOS and eight-configuration CI passed |
 | 5.10.C2 | Local tests, physical MIDI and CI passed |
 | 5.10.C3 | Corrected local tests and CI passed |
 | 5.10.C4 | Local checks and all eight CI jobs passed |
-| 5.10.C5 | Local checks and static audit passed; seven CI jobs passed; macOS Release rerun pending |
+| 5.10.C5 | Local checks, static audit and all eight CI jobs passed |
 | Next after C5 acceptance | 5.10.6 — Session configuration and persistence |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
@@ -114,7 +114,9 @@ paths in the checked documents/scripts. The diff whitespace check covers
 available patches, not an independent full build. CI 47911163699 passed
 seven jobs; macOS Release was cancelled with no executed steps and no
 available log. The specific job 146948692086 was resubmitted (attempt 2).
-Final CI acceptance remains pending; do not advance code or main until success.
+On 2026-12-08, remote job results confirmed all eight configurations
+completed successfully, including macOS Release (job 146961796597).
+C5 software acceptance is complete.
 The maintainer authorized a fast-forward of main after validation; no
 release/tag or history rewrite authorized. Historical checkpoint text is
 archived verbatim.
@@ -125,7 +127,7 @@ successful browser audio with CoreAudio after 5.10.5f. The full local
 pre-C1 Release assert-based results had incomplete coverage.
 
 See [assessment](reviews/2026-12-07-ASSESSMENT.md),
-[roadmap](ROADMAP.md) and architecture sections 6.15–6.20. Only final C5 CI acceptance remains open; the original review documents and experimental probes
+[roadmap](ROADMAP.md) and architecture sections 6.15–6.20. C5 CI acceptance is complete; the original review documents and experimental probes
 are not committed. Multicore DSP is an explicit later milestone.
 
 Current native limitations remain: final Linux MIDI/daemon acceptance, direct
@@ -134,8 +136,9 @@ Software-only work can proceed; explicitly record hardware deferrals.
 
 ## Next work: 5.10.6
 
-Read the current remote branch heads and check the C5 run before any
-new code. The agreed roadmap calls for persistent identities, versioned
+Verify remote branch heads before any new code. The C5 CI gate passed.
+A third independent review was received on 2026-12-08; assess its
+findings separately before starting session implementation. The agreed roadmap calls for persistent identities, versioned
 session configuration, serialization and preset semantics using the
 existing declarative builders and reusable RuntimeHost. Proposed
 increments a–d are in ROADMAP.md; parser choice, schema, parameter-state
