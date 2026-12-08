@@ -36,8 +36,8 @@ not a verbatim adoption of the reviewer plan. Dispositions below record the orig
 macOS and CI validation; optional RTSan remains unverified. C2 passed
 local software, physical MIDI and CI validation. C3 passed corrected
 local tests and CI. C4 passed local checks and all CI jobs. C5 passed
-local tests and a read-only final audit; seven CI jobs passed; the cancelled
-macOS Release job was resubmitted and final acceptance remains pending.
+local tests and a read-only final audit; all eight CI jobs passed on
+2026-12-08, including the resubmitted macOS Release job (47911163699).
 See STATUS and architecture sections 6.17–6.20 for current evidence.
 
 | Item | Disposition | Scope / gate |
