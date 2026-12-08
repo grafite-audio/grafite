@@ -15,10 +15,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "grafite/dsp/builtin_modules.hpp"
 #include "grafite/io/parameter_input.hpp"
 #include "grafite/io/timed_midi_input.hpp"
-#include "grafite/session/builtin_contracts.hpp"
+#include "grafite/session/builtin_catalog.hpp"
 #include "grafite/session/preset.hpp"
 #include "grafite/session/session_file.hpp"
 
@@ -71,17 +70,15 @@ inline void check_session_budget(const session::SessionDefinition& d)
 /// Application-independent session resource owner. Exactly one service
 /// owner submits to every queue; there are no native MIDI producers here.
 class SessionRuntime {
-    ModuleRegistry registry_;
-    session::ModuleContracts contracts_;
+    session::ModuleCatalog catalog_;
 
 public:
     explicit SessionRuntime(const std::string& path)
     {
-        dsp::register_builtin_modules(registry_);
-        session::register_builtin_contracts(contracts_);
-        definition = session::load_session(path, registry_);
+        session::register_builtin_provider(catalog_);
+        definition = session::load_session(path, catalog_.registry());
         check_session_budget(definition);
-        built = session::SessionBuilder(registry_, contracts_).build(definition);
+        built = session::SessionBuilder(catalog_.registry(), catalog_.contracts()).build(definition);
         const auto lead = FrameIndex{3} * definition.processing.max_block_size;
         for (const auto& [address, descriptor] : built.resolved.parameters)
             requested.emplace(address, descriptor.default_value);
@@ -133,7 +130,7 @@ public:
     {
         auto copy = definition;
         copy.parameter_state = session::capture_applied_state(built);
-        (void)session::SessionBuilder(registry_, contracts_).resolve(copy);
+        (void)session::SessionBuilder(catalog_.registry(), catalog_.contracts()).resolve(copy);
         session::save_session(path, copy);
     }
 

@@ -132,7 +132,21 @@ atomic validation/commit of factory, descriptor, contract and provider
 lifetime. Preserve the existing low-level C++ registration use cases.
 Do not make every Node dynamically loaded, or merge classes merely
 to reduce their count. Built-ins and source-linked contrib providers
-should use the same registration path as dynamically loaded providers.
+use the coordinated session::ModuleCatalog path (E2a). A provider
+batch pairs each descriptor, factory and versioned contract, owns its
+factory closures by value, and validates default instances before
+publication. Provider IDs own qualified module keys (provider.id plus
+a dot and suffix); provider revision is independent of contract
+version. Duplicate providers and types are rejected. Candidate state
+is copied and swapped only after every registration validates. This
+setup-side operation is not concurrent and invalidates borrowed catalog
+references on success; register providers before creating builders.
+Configured instances still undergo full contract resolution.
+Source-linked provider code remains resident; factories must own their
+dependencies and nodes must not borrow temporary registration state.
+There is no dynamic-library lifetime guarantee yet: the future plugin
+host must pin code for factories and all created/retired instances,
+including those that outlive the catalog. No unload or replacement.
 
 Explicit event capabilities are needed: a queue without exposed scalar
 parameters is not necessarily a MIDI receiver. Define event kinds,

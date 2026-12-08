@@ -52,11 +52,10 @@ inline ChannelCount channels(const ModuleConfig& c)
     return static_cast<ChannelCount>(n);
 }
 
-}  // namespace detail
-
-/// Explicitly register the first set of reusable native DSP node types.
-/// Keys identify constructor recipes, not instances or a plugin ABI.
-inline void register_builtin_modules(ModuleRegistry& registry)
+// Single source of constructor recipes for the low-level registry and
+// the coordinated session catalog.
+template<class Registry>
+inline void register_builtin_module_recipes(Registry& registry)
 {
     using detail::number;
     using detail::choice;
@@ -153,6 +152,14 @@ inline void register_builtin_modules(ModuleRegistry& registry)
                 static_cast<unsigned>(channel), number(c, "bend_range"),
                 number(c, "velocity_smoothing_seconds"));
         });
+}
+
+}  // namespace detail
+
+/// Explicit low-level registration, independent of the session layer.
+inline void register_builtin_modules(ModuleRegistry& registry)
+{
+    detail::register_builtin_module_recipes(registry);
 }
 
 }  // namespace grafite::dsp

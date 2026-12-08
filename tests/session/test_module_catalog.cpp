@@ -1,0 +1,130 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#include "../support/check.hpp"
+
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+#include "grafite/session/builtin_catalog.hpp"
+
+using namespace grafite;
+using namespace grafite::session;
+
+namespace {
+
+ModuleRegistration recipe(std::string type)
+{
+    return {{type, "External gain", {{"gain", 0.5, {}}}},
+            [](const ModuleConfig& c) {
+                return std::make_unique<dsp::GainNode>(
+                    1, std::get<double>(c.at("gain")));
+            },
+            {type, 1, {"input"}, {"output"}, {"control"}, {}}};
+}
+
+template<class F>
+void reject(F f)
+{
+    bool rejected = false;
+    try {
+        f();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    GRAFITE_CHECK(rejected);
+}
+
+void test_catalog()
+{
+    ModuleCatalog catalog;
+    register_builtin_provider(catalog);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 9);
+    GRAFITE_CHECK(catalog.contracts().size() == 9);
+    for (const auto& descriptor : catalog.registry().descriptors()) {
+        const auto* provider = catalog.provider_for(descriptor.type);
+        GRAFITE_CHECK(provider && provider->id == "grafite");
+        (void)catalog.contracts().resolve(catalog.registry(), descriptor.type,
+                                          1, {});
+    }
+    reject([&] { register_builtin_provider(catalog); });
+
+    const auto* original = catalog.registry().find("grafite.gain");
+    const auto* owner = catalog.find_provider("grafite");
+    auto bad = recipe("example.bad");
+    bad.contract.audio_outputs.clear();
+    reject([&] {
+        catalog.register_provider({"example", 2},
+            {recipe("example.good"), bad});
+    });
+    GRAFITE_CHECK(catalog.registry().find("grafite.gain") == original);
+    GRAFITE_CHECK(catalog.find_provider("grafite") == owner);
+    GRAFITE_CHECK(!catalog.registry().find("example.good"));
+    GRAFITE_CHECK(!catalog.find_provider("example"));
+    GRAFITE_CHECK(!catalog.provider_for("example.good"));
+    reject([&] { (void)catalog.contracts().require("example.good", 1); });
+
+    reject([&] { catalog.register_provider({"example", 0},
+                                           {recipe("example.good")}); });
+    reject([&] { catalog.register_provider({"example", 1}, {}); });
+    reject([&] { catalog.register_provider({"example", 1},
+                                           {recipe("grafite.gain")}); });
+    reject([&] { catalog.register_provider({"example", 1},
+        {recipe("example.good"), recipe("example.good")}); });
+    bad = recipe("example.bad");
+    bad.contract.type = "example.other";
+    reject([&] { catalog.register_provider({"example", 1}, {bad}); });
+    bad = recipe("example.bad");
+    bad.factory = [](const ModuleConfig&) -> std::unique_ptr<Node> {
+        return nullptr;
+    };
+    reject([&] { catalog.register_provider({"example", 1}, {bad}); });
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 9);
+    GRAFITE_CHECK(catalog.contracts().size() == 9);
+
+    auto external = recipe("example.good");
+    auto value = std::make_shared<double>(0.5);
+    std::weak_ptr<double> weak = value;
+    external.factory = [value](const ModuleConfig&) {
+        return std::make_unique<dsp::GainNode>(1, *value);
+    };
+    catalog.register_provider({"example", 2}, {std::move(external)});
+    value.reset();
+    GRAFITE_CHECK(!weak.expired());
+    GRAFITE_CHECK(catalog.provider_for("example.good")->version == 2);
+    const auto resolved = catalog.contracts().resolve(
+        catalog.registry(), "example.good", 1, {});
+    GRAFITE_CHECK(resolved.parameter("control", "gain").default_value == 0.5);
+    auto first = catalog.registry().create("example.good");
+    auto second = catalog.registry().create("example.good");
+    GRAFITE_CHECK(first.get() != second.get());
+
+    reject([&] { catalog.register_provider({"example", 3},
+                                           {recipe("example.other")}); });
+    GRAFITE_CHECK(!catalog.registry().find("example.other"));
+
+    // Configured instances must still satisfy the registered contract.
+    auto variant = recipe("other.variable");
+    variant.factory = [](const ModuleConfig& c) -> std::unique_ptr<Node> {
+        if (std::get<double>(c.at("gain")) == 0.5)
+            return std::make_unique<dsp::GainNode>(1, 0.5);
+        return std::make_unique<dsp::OscillatorNode>(1, dsp::Waveform::sine);
+    };
+    catalog.register_provider({"other", 1}, {variant});
+    reject([&] { (void)catalog.contracts().resolve(
+        catalog.registry(), "other.variable", 1, {{"gain", 0.25}}); });
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 11);
+    GRAFITE_CHECK(catalog.contracts().size() == 11);
+}
+
+}  // namespace
+
+int main()
+{
+    test_catalog();
+    return 0;
+}

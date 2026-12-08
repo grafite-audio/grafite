@@ -968,3 +968,14 @@ Avoid duplicated detailed architecture; link to the authoritative file.
 Use ordinary English Markdown with relative repository links.
 Preserve older validation evidence in docs/history; STATUS.md is the
 current handover. Historical commands may refer to pre-C5 paths.
+
+## Coordinated provider registration (E2a)
+
+Use session::ModuleCatalog in session-aware hosts. Register the built-in
+provider through session::register_builtin_provider; source-linked
+providers submit a batch of ModuleRegistration values. Keep registry
+and contracts available as const setup-side references; do not retain
+builders across successful catalog mutations. Low-level independent
+registry/contract APIs remain supported. Run module_catalog, existing
+session tests and both external consumer tests in Debug and Release.
+No device or acoustic verification is required for this increment.

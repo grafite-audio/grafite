@@ -113,6 +113,8 @@ struct ResolvedModule {
 /// consistent fresh instances for identical configurations.
 class ModuleContracts {
 public:
+    std::size_t size() const noexcept { return entries_.size(); }
+
     void add(ModuleContract contract)
     {
         require_key(contract.type, "module type");

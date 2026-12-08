@@ -320,7 +320,8 @@ before editing):
   typed graph/voice templates, bounded expansion and explicit event,
   native MIDI, emergency and state capabilities. Reuse existing
   CompositeNode and PolyphonicVoiceNode; no synth-specific daemon factory.
-  E2a: coordinated registration and provider lifetime.
+  E2a: coordinated source-linked registration implemented; acceptance
+  pending. Dynamic provider pinning remains a plugin-host milestone.
   E2b: typed hierarchical composition and declarative polyphony.
   E2c: explicit event/control capabilities and bindings.
 - 5.10.6e3 — Client SDK and independent orchestrated examples: reusable

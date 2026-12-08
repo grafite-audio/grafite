@@ -26,7 +26,8 @@ Updated: 2026-12-08.
 | 5.10.6c | Local full suite and all eight CI jobs passed |
 | 5.10.6d | Local software/native validation and all eight CI jobs passed |
 | 5.10.6e1 | Standalone synth extraction accepted; maintainer checks and all eight CI jobs passed |
-| Next | 5.10.6e2a — coordinated module/provider registration; no implementation started |
+| 5.10.6e2a | Implemented; local checks and CI pending |
+| Next | Validate E2a before E2b |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -315,14 +316,15 @@ with wrappers, evaluate CLAP/LV2 adapters before freezing it. Keep
 core portable, plugin host optional, control and DSP ownership
 separate. No plugin code, live graph replacement, or new API introduced
 by this review. Keep native I/O and multicore milestones explicit.
-6e1 acceptance complete. Next E2a: design and implement coordinated
-provider registration with validation/rollback, built-in integration
-and independent-consumer tests; preserve low-level registry APIs.
+6e1 acceptance complete. E2a implemented: setup-side ModuleCatalog,
+transactional provider batches, default contract validation, ownership
+metadata, built-in daemon integration and external consumer recipe.
+Existing low-level registration remains supported. Local/CI acceptance
+pending; expected counts 81 macOS / 87 ALSA Linux.
 E2b: typed hierarchical graph/voice composition and expansion budgets.
 E2c: explicit event capabilities, source binding, emergency control
-and applied-state publication. No E2 implementation yet. Main unchanged.
-Use a new chat at this checkpoint; verify remote state and outstanding
-CI before starting. Keep local safety stash from interrupted Dropbox
+and applied-state publication. E2b/E2c not started. Main unchanged.
+Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox
 fast-forward until its contents are independently audited; do not pop.
 
 ## Historical evidence

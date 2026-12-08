@@ -8,8 +8,7 @@
 #include <grafite/event/parameter_event.hpp>
 #include <grafite/runtime/runtime_definition.hpp>
 #include <grafite/io/file_audio_backend.hpp>
-#include <grafite/dsp/builtin_modules.hpp>
-#include <grafite/session/builtin_contracts.hpp>
+#include <grafite/session/builtin_catalog.hpp>
 #include <grafite/session/session_definition.hpp>
 #include <grafite/session/session_json.hpp>
 #include <grafite/session/preset_json.hpp>
@@ -40,17 +39,26 @@ int main()
     if (engine.frame_position() != 4 ||
         out(0, 0) != 1 || out(0, 1) != 1 ||
         out(0, 2) != 0.5F || out(0, 3) != 0.5F) return 1;
-    ModuleRegistry registry;
-    dsp::register_builtin_modules(registry);
-    session::ModuleContracts contracts;
-    session::register_builtin_contracts(contracts);
+    session::ModuleCatalog catalog;
+    session::register_builtin_provider(catalog);
+    catalog.register_provider({"consumer", 1}, {
+        {{"consumer.gain", "External gain", {{"initial_gain", 0.5, {}}}},
+         [](const ModuleConfig& config) {
+             return std::make_unique<dsp::GainNode>(
+                 1, std::get<double>(config.at("initial_gain")));
+         },
+         {"consumer.gain", 1, {"audio"}, {"audio"}, {"parameters"}, {}}}
+    });
+    const auto& registry = catalog.registry();
+    const auto& contracts = catalog.contracts();
+    if (!catalog.provider_for("consumer.gain")) return 1;
     session::SessionDefinition definition;
     definition.identity = {"portable_session", "Portable session"};
     definition.processing = {48000, 8, 8};
     session::GraphDefinition persistent;
     persistent.identity = {"gain_graph", ""};
     persistent.modules = {
-        {{"gain", ""}, "grafite.gain", 1, {{"initial_gain", 0.5}}}
+        {{"gain", ""}, "consumer.gain", 1, {{"initial_gain", 0.5}}}
     };
     persistent.audio_inputs = {{{"in", ""}, 1}};
     persistent.audio_outputs = {{{"out", ""}, 1}};
