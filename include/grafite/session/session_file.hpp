@@ -79,9 +79,10 @@ private:
 
 }  // namespace detail
 
-/// Read at most the document limit, even if a file grows after opening.
-/// No semantic graph validation or construction is performed.
-[[nodiscard]] inline SessionDefinition load_session(const std::filesystem::path& path)
+namespace detail {
+
+inline SessionDefinition load_session_impl(const std::filesystem::path& path,
+                                           const ModuleRegistry* registry)
 {
     try {
         detail::check_file_target(path, false);
@@ -97,12 +98,29 @@ private:
             text.append(chunk.data(), size);
         }
         if (input.bad() || !input.eof()) throw SessionFileError("cannot read file");
-        return deserialize_session(text);
+        return registry ? deserialize_session(text, *registry)
+                        : deserialize_session(text);
     } catch (const SessionFormatError& e) {
         throw SessionFormatError(path.string() + ": " + e.what());
     } catch (const std::exception& e) {
         throw SessionFileError(path.string() + ": " + e.what());
     }
+}
+
+}  // namespace detail
+
+/// Read at most the document limit, even if a file grows after opening.
+/// Registry-independent structural decoding; no graph construction.
+[[nodiscard]] inline SessionDefinition load_session(const std::filesystem::path& path)
+{
+    return detail::load_session_impl(path, nullptr);
+}
+
+/// Preferred for user-edited files. Normalize options using descriptors.
+[[nodiscard]] inline SessionDefinition load_session(const std::filesystem::path& path,
+                                                     const ModuleRegistry& registry)
+{
+    return detail::load_session_impl(path, &registry);
 }
 
 /// Serialize first; then write and close a sibling staging file before

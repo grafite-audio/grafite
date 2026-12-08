@@ -7,6 +7,7 @@
 #ifndef GRAFITE_SESSION_SESSION_JSON_HPP
 #define GRAFITE_SESSION_SESSION_JSON_HPP
 
+#include <algorithm>
 #include <set>
 #include <type_traits>
 
@@ -19,7 +20,8 @@ namespace detail {
 
 template<class T> struct Codec;
 template<class T> Json encode(const T& value);
-template<class T> T decode(const Json& value);
+template<class T> T decode(const Json& value,
+                           const ModuleRegistry* registry = nullptr);
 
 inline const Json& member(const Json::Object& object, const std::string& key)
 {
@@ -33,31 +35,129 @@ inline Json encode_config(const ModuleConfig& config)
     Json::Object out;
     for (const auto& entry : config) {
         const auto& value = entry.second;
-        if (const auto* p = std::get_if<std::int64_t>(&value))
-            out.emplace(entry.first, Json::Object{{"integer", integer(*p)}});
-        else if (const auto* p = std::get_if<double>(&value))
-            out.emplace(entry.first, Json::Object{{"real", real(*p)}});
-        else
-            out.emplace(entry.first, Json::Object{{"string", std::get<std::string>(value)}});
+        if (const auto* p = std::get_if<std::int64_t>(&value)) {
+            out.emplace(entry.first, integer(*p));
+        } else if (const auto* p = std::get_if<double>(&value)) {
+            auto number = real(*p);
+            auto& text = std::get<Number>(number.data).text;
+            // Preserve a real variant without a registry, even for
+            // integral-valued doubles and negative zero.
+            if (text.find_first_of(".eE") == std::string::npos) text += ".0";
+            out.emplace(entry.first, std::move(number));
+        } else {
+            out.emplace(entry.first, std::get<std::string>(value));
+        }
     }
     return out;
 }
 
-inline ModuleConfig decode_config(const Json& json)
+inline bool real_token(const Number& number) noexcept
+{
+    return number.text.find_first_of(".eE") != std::string::npos;
+}
+
+/// The parser has already checked JSON number grammar and token size.
+/// Resolve an integer from the exact decimal token, without rounding it
+/// through binary64. Exponents are saturated outside a useful range.
+inline std::int64_t exact_integer(const Json& value)
+{
+    const auto& number = as<Number>(value, "number");
+    if (!real_token(number)) return integral<std::int64_t>(value);
+    const auto& text = number.text;
+    const bool negative = text.front() == '-';
+    const auto exponent_pos = text.find_first_of("eE");
+    const auto mantissa_end = exponent_pos == std::string::npos
+        ? text.size() : exponent_pos;
+    std::string digits;
+    int fraction = 0;
+    bool after_point = false;
+    for (std::size_t i = negative ? 1 : 0; i < mantissa_end; ++i) {
+        if (text[i] == '.') { after_point = true; continue; }
+        digits += text[i];
+        if (after_point) ++fraction;
+    }
+    const auto first = digits.find_first_not_of('0');
+    if (first == std::string::npos) return 0;
+    digits.erase(0, first);
+    int exponent = 0;
+    if (exponent_pos != std::string::npos) {
+        auto i = exponent_pos + 1;
+        const bool minus = text[i] == '-';
+        if (minus || text[i] == '+') ++i;
+        for (; i < text.size(); ++i) {
+            if (exponent < 1000)
+                exponent = std::min(1000, exponent * 10 + text[i] - '0');
+        }
+        if (minus) exponent = -exponent;
+    }
+    const int shift = exponent - fraction;
+    if (shift < 0) {
+        const auto remove = static_cast<std::size_t>(-shift);
+        if (remove >= digits.size() ||
+            digits.find_first_not_of('0', digits.size() - remove) !=
+                std::string::npos)
+            throw SessionFormatError("integer option is not mathematically integral");
+        digits.resize(digits.size() - remove);
+    } else {
+        if (digits.size() + static_cast<std::size_t>(shift) > 19)
+            throw SessionFormatError("integer option out of range");
+        digits.append(static_cast<std::size_t>(shift), '0');
+    }
+    if (digits.size() > 19) throw SessionFormatError("integer option out of range");
+    if (negative) digits.insert(digits.begin(), '-');
+    return integral<std::int64_t>(Json(Number{std::move(digits)}));
+}
+
+/// An integer spelling must fit the int64 variant and convert to double
+/// without losing integer precision. The upper bound is exclusive:
+/// INT64_MAX rounds to 2^63, where a cast back would be undefined.
+inline double exact_real(const Json& value)
+{
+    const auto& number = as<Number>(value, "number");
+    if (real_token(number)) return floating(value);
+    const auto n = integral<std::int64_t>(value);
+    const auto x = static_cast<double>(n);
+    constexpr double limit = 0x1p63;
+    if (x >= limit || x < -limit || static_cast<std::int64_t>(x) != n)
+        throw SessionFormatError("integer option not exactly representable as real");
+    // Preserve the negative sign of the spelling -0 as well.
+    return n == 0 ? floating(value) : x;
+}
+
+inline ModuleValue decode_option(const Json& value, const ModuleValue* expected)
+{
+    if (expected) {
+        if (std::holds_alternative<std::int64_t>(*expected))
+            return exact_integer(value);
+        if (std::holds_alternative<double>(*expected))
+            return exact_real(value);
+        return as<std::string>(value, "string option");
+    }
+    if (const auto* s = std::get_if<std::string>(&value.data)) return *s;
+    if (const auto* n = std::get_if<Number>(&value.data)) {
+        if (real_token(*n)) return floating(value);
+        return integral<std::int64_t>(value);
+    }
+    throw SessionFormatError("expected numeric or string option");
+}
+
+inline ModuleConfig decode_config(const Json& json,
+                                  const ModuleDescriptor* descriptor = nullptr)
 {
     ModuleConfig out;
     for (const auto& entry : as<Json::Object>(json, "configuration object")) {
         try {
-            const auto& tagged = as<Json::Object>(entry.second, "typed option");
-            if (tagged.size() != 1) throw SessionFormatError("expected one type tag");
-            const auto& item = *tagged.begin();
-            if (item.first == "integer")
-                out.emplace(entry.first, integral<std::int64_t>(item.second));
-            else if (item.first == "real")
-                out.emplace(entry.first, floating(item.second));
-            else if (item.first == "string")
-                out.emplace(entry.first, as<std::string>(item.second, "string"));
-            else throw SessionFormatError("unknown option type: " + item.first);
+            const ModuleValue* expected = nullptr;
+            if (descriptor) {
+                for (const auto& option : descriptor->options) {
+                    if (option.key == entry.first) {
+                        expected = &option.default_value;
+                        break;
+                    }
+                }
+                if (!expected) throw SessionFormatError("unknown module option");
+            }
+            out.emplace(entry.first, decode_option(entry.second, expected));
         } catch (const SessionFormatError& e) {
             throw SessionFormatError(entry.first + ": " + e.what());
         }
@@ -87,17 +187,22 @@ struct ObjectWriter {
     }
 
     void literal(const char* key, const char* value) { (*this)(key, std::string(value)); }
+
+    void config(const char* key, const std::string&, const ModuleConfig& value)
+    {
+        optional(key, value);
+    }
 };
 
 struct ObjectReader {
-    explicit ObjectReader(const Json& value)
-        : object(as<Json::Object>(value, "object")) {}
+    explicit ObjectReader(const Json& value, const ModuleRegistry* modules)
+        : object(as<Json::Object>(value, "object")), registry(modules) {}
 
     template<class T>
     void operator()(const char* key, T& value)
     {
         try {
-            value = decode<T>(member(object, key));
+            value = decode<T>(member(object, key), registry);
             consumed.insert(key);
         } catch (const SessionFormatError& e) {
             throw SessionFormatError(std::string(key) + ": " + e.what());
@@ -125,7 +230,29 @@ struct ObjectReader {
                 throw SessionFormatError("unknown field: " + item.first);
     }
 
+    // Resolve raw configuration numbers against the registered descriptor
+    // before decoding the lexical variant. No factory is called here.
+    void config(const char* key, const std::string& type, ModuleConfig& value)
+    {
+        const auto* descriptor = registry ? registry->find(type) : nullptr;
+        if (registry && !descriptor)
+            throw SessionFormatError("unknown module type: " + type);
+        if (!object.count(key)) return;
+        try {
+            value = decode_config(member(object, key), descriptor);
+            // Validate enumerated choices and other registry constraints,
+            // but retain omitted options rather than materializing defaults.
+            if (registry) (void)registry->resolve(type, value);
+            consumed.insert(key);
+        } catch (const std::invalid_argument& e) {
+            throw SessionFormatError(std::string(key) + ": " + e.what());
+        } catch (const SessionFormatError& e) {
+            throw SessionFormatError(std::string(key) + ": " + e.what());
+        }
+    }
+
     const Json::Object& object;
+    const ModuleRegistry* registry;
     std::set<std::string> consumed;
 };
 
@@ -160,7 +287,7 @@ Json encode(const T& value)
 }
 
 template<class T>
-T decode(const Json& value)
+T decode(const Json& value, const ModuleRegistry* registry)
 {
     if constexpr (std::is_same_v<T, std::string>)
         return as<std::string>(value, "string");
@@ -174,7 +301,7 @@ T decode(const Json& value)
         out.reserve(array.size());
         for (std::size_t i = 0; i < array.size(); ++i) {
             try {
-                out.push_back(decode<typename T::value_type>(array[i]));
+                out.push_back(decode<typename T::value_type>(array[i], registry));
             } catch (const SessionFormatError& e) {
                 throw SessionFormatError("[" + std::to_string(i) + "]: " + e.what());
             }
@@ -182,7 +309,7 @@ T decode(const Json& value)
         return out;
     } else {
         T out{};
-        ObjectReader reader(value);
+        ObjectReader reader(value, registry);
         Codec<T>::fields(reader, out);
         reader.finish();
         return out;
@@ -205,7 +332,7 @@ template<> struct Codec<ModuleDefinition> {
         a("identity", v.identity);
         a("type", v.type);
         a("contract_version", v.contract_version);
-        a.optional("config", v.config);
+        a.config("config", v.type, v.config);
     }
 };
 
@@ -352,10 +479,10 @@ enum class JsonStyle { readable, compact };
         detail::encode(definition));
 }
 
-/// Syntax and schema validation without factories, I/O or runtime creation.
-/// Only schema 1 is supported. Unknown fields/versions reject, never
-/// silently disappear. Semantic validation is a separate build operation.
-[[nodiscard]] inline SessionDefinition deserialize_session(std::string_view text)
+namespace detail {
+
+inline SessionDefinition decode_session(std::string_view text,
+                                        const ModuleRegistry* registry)
 {
     const auto json = detail::Parser(text).parse();
     const auto& object = detail::as<detail::Json::Object>(json, "session object");
@@ -363,7 +490,27 @@ enum class JsonStyle { readable, compact };
         "grafite.session") throw SessionFormatError("unexpected session format");
     detail::check_schema(detail::integral<std::uint32_t>(
         detail::member(object, "schema_version")));
-    return detail::decode<SessionDefinition>(json);
+    return detail::decode<SessionDefinition>(json, registry);
+}
+
+}  // namespace detail
+
+/// Registry-independent structural decoding. Integer spelling maps to
+/// int64, decimal/exponent spelling to double, and strings to strings.
+/// No factory or runtime creation. Unknown fields/versions reject.
+[[nodiscard]] inline SessionDefinition deserialize_session(std::string_view text)
+{
+    return detail::decode_session(text, nullptr);
+}
+
+/// Preferred for editable session files. Resolve constructor option types
+/// from the registry, including exact numeric cross-type conversion.
+/// Unknown modules/options reject; graph semantics and contract versions
+/// still require SessionBuilder. The C++ ModuleRegistry API remains strict.
+[[nodiscard]] inline SessionDefinition deserialize_session(
+    std::string_view text, const ModuleRegistry& registry)
+{
+    return detail::decode_session(text, &registry);
 }
 
 }  // namespace grafite::session

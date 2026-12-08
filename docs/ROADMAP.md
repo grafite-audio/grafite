@@ -292,7 +292,8 @@ before editing):
   Implemented in grafite::session; local and all-eight-job CI passed
   (48031881995). See architecture section 6.23.
 - 5.10.6b — Serialization and File I/O: bounded UTF-8 JSON, explicit
-  schema/format, deterministic round trip, typed constructor options,
+  schema/format, deterministic round trip, untagged scalar options with
+  registry-aware type resolution,
   staged file replacement and contextual errors. Implemented; local
   and CI acceptance pending. See architecture section 6.24. Migrations
   are explicit future work; incompatible versions reject.

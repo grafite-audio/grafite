@@ -906,6 +906,9 @@ Private token-file support is a later control-plane usability task.
 See SESSION_FORMAT.md for format conventions and the sample session.
 Use session::serialize_session / deserialize_session for in-memory
 configuration and session::save_session / load_session for files.
+Prefer deserialize_session(text, registry) and load_session(path,
+registry) for user-edited input; registry-free decoding preserves
+the lexical variant and direct C++ APIs retain exact type checking.
 Run ctest -R '^session_(definition|serialization)$' in Debug and
 Release, plus both portable consumer tests. JSON parsing is bounded;
 semantic validation remains an explicit SessionBuilder operation.

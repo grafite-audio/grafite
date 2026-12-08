@@ -289,7 +289,8 @@ int main()
     contracts_test(registry, contracts);
     session_test(registry, contracts);
     event_routes(registry, contracts);
-    const auto example = sess::load_session("examples/session/gain.session.json");
+    const auto example = sess::load_session("examples/session/gain.session.json",
+                                            registry);
     const auto built = sess::SessionBuilder(registry, contracts).build(example);
     GRAFITE_CHECK(built.runtime.host->graph_count() == 1);
     GRAFITE_CHECK(built.resolved.parameter({"processor", "parameters", "gain"})

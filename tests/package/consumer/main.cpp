@@ -63,7 +63,7 @@ int main()
     definition.audio_outputs = {{{"output", ""}, {"gain_graph", "out"}}};
     definition.event_inputs = {{{"control", ""}, {"gain_graph", "params"}, 8}};
     const auto restored = session::deserialize_session(
-        session::serialize_session(definition));
+        session::serialize_session(definition), registry);
     const auto built = session::SessionBuilder(registry, contracts).build(restored);
     if (built.runtime.host->graph_count() != 1 ||
         built.resolved.audio_outputs.at("output") != 0 ||

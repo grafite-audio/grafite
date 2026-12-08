@@ -18,6 +18,7 @@
 #include <string_view>
 
 #include "grafite/session/session_file.hpp"
+#include "grafite/dsp/builtin_modules.hpp"
 
 namespace sess = grafite::session;
 namespace fs = std::filesystem;
@@ -184,12 +185,13 @@ void malformed()
         "\\b\\f\\r\\/")).identity.label == "\b\f\r/");
 
     const auto complete = sess::serialize_session(definition(), sess::JsonStyle::compact);
-    parse_bad(replace_one(complete, "\"integer\":9007199254740993",
-                          "\"integer\":9223372036854775808"), "integer");
-    parse_bad(replace_one(complete, "\"real\":1}", "\"integer\":1.5}"), "integer");
-    parse_bad(replace_one(complete, "\"real\":1}", "\"float\":1}"), "type");
-    parse_bad(replace_one(complete, "\"real\":1}", "\"real\":1,\"integer\":1}"),
-              "one type tag");
+    parse_bad(replace_one(complete, "\"count\":9007199254740993",
+                          "\"count\":9223372036854775808"), "integer");
+    parse_bad(replace_one(complete, "\"level\":1.0", "\"level\":true"), "option");
+    parse_bad(replace_one(complete, "\"level\":1.0", "\"level\":null"), "option");
+    parse_bad(replace_one(complete, "\"level\":1.0", "\"level\":[]"), "option");
+    parse_bad(replace_one(complete, "\"level\":1.0",
+                          "\"level\":{\"real\":1}"), "option");
 
     // Exhaustion bounds are enforced before schema decoding.
     parse_bad(std::string(49, '[') + "0" + std::string(49, ']'), "structure limit");
@@ -253,6 +255,99 @@ void mutation_regression()
             // Invalid input is the expected result for most mutations.
         }
     }
+}
+
+// A custom descriptor allows testing both numerical boundaries without
+// allocating audio buffers for extreme channel counts.
+void registered_options()
+{
+    using namespace grafite;
+    ModuleRegistry registry;
+    dsp::register_builtin_modules(registry);
+    registry.register_module({"test.numeric", "Numeric", {
+        {"count", std::int64_t{0}, {}}, {"level", 0.0, {}},
+        {"name", std::string("a"), {"a", "b"}}}},
+        [](const ModuleConfig&) { return std::make_unique<dsp::GainNode>(1); });
+
+    sess::SessionDefinition d;
+    d.identity = {"typed", ""};
+    sess::GraphDefinition g;
+    g.identity = {"graph", ""};
+    g.modules = {{{"m", ""}, "test.numeric", 1,
+                  {{"count", std::int64_t{2}}, {"level", 1.0},
+                   {"name", std::string("a")}}}};
+    d.graphs.push_back(g);
+    const auto original = sess::serialize_session(d, sess::JsonStyle::compact);
+    const auto input = [&](const std::string& count, const std::string& level) {
+        return replace_one(replace_one(original, "\"count\":2",
+                                       "\"count\":" + count),
+                           "\"level\":1.0", "\"level\":" + level);
+    };
+    const auto normalize = [&](const std::string& count, const std::string& level) {
+        const auto parsed = sess::deserialize_session(input(count, level), registry);
+        return parsed.graphs[0].modules[0].config;
+    };
+    auto config = normalize("2.0", "1");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) == 2);
+    GRAFITE_CHECK(std::get<double>(config.at("level")) == 1.0);
+    config = normalize("2e2", "9007199254740992");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) == 200);
+    GRAFITE_CHECK(std::get<double>(config.at("level")) == 9007199254740992.0);
+    config = normalize("9007199254740993.0", "-9223372036854775808");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) == 9007199254740993LL);
+    GRAFITE_CHECK(std::get<double>(config.at("level")) == -0x1p63);
+    config = normalize("9223372036854775807.0", "-0");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) ==
+                  std::numeric_limits<std::int64_t>::max());
+    GRAFITE_CHECK(std::signbit(std::get<double>(config.at("level"))));
+    config = normalize("-92233720368547758080e-1", "1e-3");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) ==
+                  std::numeric_limits<std::int64_t>::min());
+    GRAFITE_CHECK(std::get<double>(config.at("level")) == 0.001);
+    config = normalize("0.000e999999", "1");
+    GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) == 0);
+
+    const auto bad = [&](const std::string& count, const std::string& level) {
+        reject<sess::SessionFormatError>([&] { (void)normalize(count, level); });
+    };
+    bad("2.0000000000000001", "1");
+    bad("2.5", "1");
+    bad("2e-999999", "1");
+    bad("2e999999", "1");
+    bad("9223372036854775808.0", "1");
+    bad("-9223372036854775809.0", "1");
+    bad("\"2\"", "1");
+    bad("true", "1");
+    bad("2", "9007199254740993");
+    bad("2", "9223372036854775807");
+    bad("2", "9223372036854775808");
+    bad("2", "\"1\"");
+    bad("2", "null");
+
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::deserialize_session(replace_one(original,
+            "\"name\":\"a\"", "\"name\":\"c\""), registry);
+    }, "option");
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::deserialize_session(replace_one(original,
+            "\"count\":2", "\"other\":2"), registry);
+    }, "unknown module option");
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::deserialize_session(replace_one(original,
+            "test.numeric", "test.unknown"), registry);
+    }, "unknown module type");
+
+    // Registry-independent decoding and strict C++ registry behavior.
+    const auto raw = sess::deserialize_session(input("2.0", "1"));
+    const auto& raw_config = raw.graphs[0].modules[0].config;
+    GRAFITE_CHECK(std::holds_alternative<double>(raw_config.at("count")));
+    GRAFITE_CHECK(std::holds_alternative<std::int64_t>(raw_config.at("level")));
+    reject<std::invalid_argument>([&] {
+        (void)registry.resolve("test.numeric", raw_config);
+    });
+    const auto normalized = sess::deserialize_session(input("2.0", "1"), registry);
+    const auto canonical = sess::serialize_session(normalized, sess::JsonStyle::compact);
+    GRAFITE_CHECK(canonical == original);
 }
 
 struct TestDirectory {
@@ -331,5 +426,6 @@ int main()
     malformed();
     numeric_regression();
     mutation_regression();
+    registered_options();
     file_round_trip();
 }

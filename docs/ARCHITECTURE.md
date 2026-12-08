@@ -2381,12 +2381,22 @@ and example. session_json.hpp exposes deterministic serialization
 The private parser/writer has no dependency outside C++20 and is not
 a public general-purpose JSON API. Object keys are sorted; declaration
 arrays preserve order. Empty optional arrays/config/labels are omitted.
-ModuleConfig values carry one explicit integer/real/string tag; this
-preserves the variant even for integral-valued doubles. Finite real
-values use classic-locale max_digits10 output and locale-independent
-parsing (from_chars or classic-locale fallback); integers use exact
-decimal conversion. JSON readers in languages with binary64-only
-numbers need lossless integer handling outside the safe integer range.
+ModuleConfig values are untagged JSON numbers or strings. The writer
+preserves the lexical real variant by emitting a decimal point or
+exponent for doubles. Registry-independent decoding infers int64 or
+double from spelling. Registry-aware decoding takes the expected
+type from ModuleDescriptor: exact decimal-to-int64 conversion before
+binary rounding, and exact int64-to-double conversion for integer
+spellings. Decimal/exponent real spellings use normal finite binary64
+conversion. String/numeric coercion is not supported. Registry-aware
+reading validates option names and enum choices without constructing
+nodes or materializing omitted defaults. SessionBuilder checks contract
+versions and graph semantics; direct C++ registry/builder typing stays
+strict. Finite real values use classic-locale max_digits10 output and
+locale-independent parsing (from_chars or classic-locale fallback).
+JSON readers in languages with binary64-only numbers need lossless
+integer handling outside the safe integer range. No compatibility
+reader for the unreleased experimental tagged schema is provided.
 
 Only format grafite.session, schema version 1 is accepted. Duplicate
 members, unknown fields, missing required fields, malformed UTF-8 or

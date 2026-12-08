@@ -44,25 +44,41 @@ connections have source and destination boundary endpoints. Root audio
 bindings have identity and endpoint. Event queues have identity, input
 (boundary endpoint) and capacity (unsigned integer).
 
-Configuration options are keyed by the registered constructor option
-name and contain exactly one type tag. For instance:
+Configuration options are ordinary JSON numbers or strings, keyed by
+the registered constructor option name. For instance:
 
 ```json
 {
-  "channels": { "integer": 2 },
-  "initial_gain": { "real": 0.5 },
-  "mode": { "string": "lowpass" }
+  "channels": 2,
+  "initial_gain": 0.5,
+  "smoothing_seconds": 0.02
 }
 ```
 
-The tags preserve the exact C++ variant, including a real whose JSON
-number is written as 1 instead of 1.0. Integers are signed 64-bit;
-JSON tooling limited to binary64 must use lossless integer conversion
-for values outside ±(2^53−1). Ordinary configuration values are much
-smaller. Real values are finite doubles, written using the classic
-locale and max_digits10 precision; no NaN or infinity. Omitted
-constructor options resolve to the contract's defaults at build time.
-Incompatible changes to those defaults require a new module contract.
+No type tags are required. The preferred registry-aware reader uses
+the registered ModuleDescriptor to resolve the expected C++ type.
+Integer options accept decimal/exponent notation only if the original
+decimal value is mathematically integral and fits signed int64.
+Integer-spelled tokens supplied for real options must fit signed int64
+and be exactly representable as binary64; decimal/exponent spellings
+use ordinary finite double conversion. Strings are never interpreted
+as numbers; booleans, null, arrays and objects are not constructor
+values. JSON tools limited to binary64 need lossless integer handling
+outside ±(2^53−1). Unknown modules, options and invalid enum choices
+reject in registry-aware decoding; module contract versions and
+semantic constructor constraints still require SessionBuilder.
+
+The registry-independent reader infers int64 from integer spellings
+and double from decimal/exponent spellings, and accepts strings.
+The writer always emits a decimal point or exponent for double
+constructor values, including integral-valued doubles and negative
+zero. Finite doubles use classic-locale max_digits10 precision.
+Round trips without a registry preserve variant types. Omitted options
+remain omitted and resolve to contract defaults at build time.
+Incompatible changes to defaults require a new module contract.
+The direct C++ ModuleRegistry/SessionBuilder API retains exact type
+checking. Schema version 1 was simplified before its first accepted
+release; the earlier experimental tagged representation is not read.
 
 ## API and validation
 
@@ -70,13 +86,15 @@ Incompatible changes to those defaults require a new module contract.
 #include <grafite/session/session_file.hpp>
 
 // All calls occur during setup/control, not audio processing.
-auto definition = grafite::session::load_session("gain.session.json");
+auto definition = grafite::session::load_session("gain.session.json", registry);
 auto built = builder.build(definition); // existing SessionBuilder
 grafite::session::save_session("copy.session.json", definition);
 ```
 
 The memory API is serialize_session(definition, JsonStyle) and
-deserialize_session(text); file helpers use std::filesystem::path.
+deserialize_session(text, registry) (preferred for user-edited files)
+or deserialize_session(text) (lexical types); file helpers use
+std::filesystem::path and offer the same two loading modes.
 The parser rejects unknown and duplicate members, unsupported versions,
 incorrect types, missing required fields, invalid UTF-8, invalid number
 syntax and excess resource limits. Format errors have byte position

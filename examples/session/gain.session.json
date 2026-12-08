@@ -25,12 +25,8 @@
           "type": "grafite.gain",
           "contract_version": 1,
           "config": {
-            "channels": {
-              "integer": 1
-            },
-            "initial_gain": {
-              "real": 0.5
-            }
+            "channels": 1,
+            "initial_gain": 0.5
           }
         }
       ],

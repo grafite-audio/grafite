@@ -217,7 +217,7 @@ suite passed; CI 48031881995 passed all eight jobs. 6a accepted.
 
 5.10.6b introduces setup-only session_json.hpp and session_file.hpp
 with a private bounded UTF-8 JSON parser/writer, explicit schema/format
-and tagged constructor option variants, deterministic readable/compact
+and untagged constructor option scalars, deterministic readable/compact
 output and staged same-filesystem replacement. No new dependency,
 credential or DSP-path change. Structural decoding is separate from
 semantic SessionBuilder validation; only schema 1 is supported.
@@ -229,7 +229,14 @@ numeric precision, deterministic mutations, file replacement and
 failure preservation. Existing session_definition and external
 consumers now test JSON round trips; the checked-in gain example
 is loaded and built by session_definition.
-Expected normal counts 76 macOS / 82 ALSA Linux. Local and CI acceptance
+Initial tagged codec CI 48039851031 passed; local validation had not
+started. The maintainer approved simplifying schema 1 before acceptance.
+The registry-aware reader resolves option types without lossy integer
+coercion; the lexical reader preserves typed writer round trips. The
+direct C++ registry/builder remains strict. Numeric boundary and
+invalid-type tests extended; example and format documentation updated.
+No compatibility reader for the unreleased tagged draft. Expected
+normal counts 76 macOS / 82 ALSA Linux. Revised local and CI acceptance
 pending. Next agree preset parameter capture/recall contract for 6c.
 No live graph replacement, new DSP or protocol, or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
