@@ -17,7 +17,8 @@ CoreAudio/ALSA playback requires no input and one stereo output bus.
 See [generic daemon guide and API](../GRAFITED_SESSION.md) for options,
 limits, source discovery and routes. Requested scalar targets are not
 applied snapshots; healthy quiescent save captures applied values.
-No generic emergency endpoint or live topology replacement yet.
+Explicit module and queue emergency operations are available; generic
+live applied state and live topology replacement are not yet supported.
 
 Standalone grafite_synth owns the former prototype: local C++ instrument
 factory, polyphonic state/CC mapping, native MIDI, demo, emergency control

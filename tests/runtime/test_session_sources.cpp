@@ -8,6 +8,9 @@
 #include "../../apps/common/service/output_mute.hpp"
 
 #include <array>
+#include <atomic>
+#include <limits>
+#include <thread>
 #include <stdexcept>
 #include <string>
 
@@ -222,6 +225,65 @@ int main(int argc, char** argv)
                 found = true;
             }
         GRAFITE_CHECK(found);
+    }
+    {
+        // Independent producers can publish while the consumer discards
+        // captured prefixes. Far-future frames make every accepted event
+        // accountable as cancelled after the final request.
+        SessionRuntime s(path, {}, {{"keyboard", 2}});
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        grafite::daemon::SessionEmergency emergency(s);
+        grafite::app::service::OutputMute gate(
+            emergency, frames, frames, s.inputs, s.outputs);
+        auto& cancel = *emergency.queues.at("keyboard");
+        auto& panic = *emergency.modules.at("voice").at("synth");
+        auto& primary = *s.built.runtime.event_queues.at("keyboard");
+        auto& native = *s.merged_queues.at(2);
+        const auto note = grafite::event::MidiEvent::make(0, 0x90, 69, 100);
+        constexpr auto future = std::numeric_limits<grafite::FrameIndex>::max() / 2;
+        std::atomic<bool> stop{false};
+        unsigned primary_accepted = 0, native_accepted = 0;
+        std::thread processing([&] {
+            while (!stop.load(std::memory_order_acquire))
+                gate.process({}, outputs, frames);
+            gate.process({}, outputs, frames);
+        });
+        std::thread source([&] {
+            for (unsigned i = 0; i < 1000; ++i) {
+                const auto result = native.submit(future, note);
+                GRAFITE_CHECK(result == grafite::event::SubmitResult::accepted ||
+                              result == grafite::event::SubmitResult::full);
+                if (result == grafite::event::SubmitResult::accepted) ++native_accepted;
+            }
+        });
+        unsigned previous = 0;
+        for (unsigned i = 0; i < 1000; ++i) {
+            const auto result = primary.submit(future, note);
+            GRAFITE_CHECK(result == grafite::event::SubmitResult::accepted ||
+                          result == grafite::event::SubmitResult::full);
+            if (result == grafite::event::SubmitResult::accepted) ++primary_accepted;
+            const auto id = emergency.request(cancel);
+            GRAFITE_CHECK(id && *id == i + 1);
+            const auto state = cancel.state();
+            GRAFITE_CHECK(state.completion.completed_id >= previous &&
+                          state.completion.completed_id <= state.request_id);
+            previous = state.completion.completed_id;
+            GRAFITE_CHECK(emergency.request(panic));
+        }
+        source.join();
+        const auto final_cancel = emergency.request(cancel);
+        const auto final_panic = emergency.request(panic);
+        stop.store(true, std::memory_order_release);
+        processing.join();
+        const auto state = cancel.state();
+        GRAFITE_CHECK(final_cancel && state.completion.completed_id == *final_cancel);
+        GRAFITE_CHECK(final_panic && panic.state().completion.completed_id == *final_panic);
+        GRAFITE_CHECK(!state.pending() && !panic.state().pending());
+        GRAFITE_CHECK(state.completion.discarded_events == primary_accepted + native_accepted);
+        GRAFITE_CHECK(primary.stats().delivered == 0 && native.stats().delivered == 0);
+        GRAFITE_CHECK(primary.stats().dropped == 0 && native.stats().dropped == 0);
     }
     reject([&] { SessionRuntime s(path, {{"keyboard", 0}}, {{"keyboard", 1}}); },
            "Conflicting exclusive and merged MIDI binding");

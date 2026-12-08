@@ -19,8 +19,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
-#include <span>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 #include <utility>

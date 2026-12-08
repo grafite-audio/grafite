@@ -509,7 +509,9 @@ of service and native future events, preserved producer watermark
 and applied parameter targets, and actual silence of the addressed
 instrument. Generic mono/poly HTTP tests cover capability discovery,
 authentication, unsupported/unknown resources and acknowledgement.
-No native hardware required. Scoped operations do not certify
+A concurrent producer/consumer regression checks total accepted versus
+cancelled events after a final cancellation, with session_sources now
+included in targeted TSan. No native hardware required. Scoped operations do not certify
 global audio silence or atomic multi-source cancellation.
 
 ## Documentation maintenance

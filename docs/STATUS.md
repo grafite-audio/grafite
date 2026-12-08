@@ -61,7 +61,8 @@ fast-forward to trigger CI. CI pending. No native test claim.
 
 Explicit prepared Node emergency capability and narrow runtime handle,
 scoped module Panic and MIDI-only logical queue cancellation. The
-session_sources and HTTP tests are extended; counts unchanged
+session_sources and HTTP tests are extended; targeted TSan includes
+session_sources (concurrent cancellation accounting); counts unchanged
 87 macOS / 93 ALSA Linux. Candidate not compiled or run yet. Do not
 integrate until the preceding CI gate and candidate local checks pass.
 
