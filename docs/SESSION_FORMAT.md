@@ -221,3 +221,9 @@ existing voice allocator, stealing, overlap and mixing remain authoritative.
 The expansion budget multiplies the recursively expanded child cost by
 voices + reserve before creating factories. No new plugin ABI, CC mapping,
 external MIDI producer arbitration or generic Panic semantics are implied.
+
+See [polyphonic.session.json](../examples/session/polyphonic.session.json)
+for a complete runnable stereo instrument with eight voices and two
+reserve slots. Run grafited --backend=null --seconds=1 --session=<path>
+for a silent startup smoke check, or use the existing generic HTTP MIDI
+and parameter endpoints to play notes. No native device is required.

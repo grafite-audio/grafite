@@ -33,6 +33,10 @@ def exercise(binary, example, directory):
     source = directory / "session.json"
     saved = directory / "saved.json"
     definition = json.loads(example.read_text(encoding="utf-8"))
+    polyphonic = bool(definition.get("composites"))
+    control_input = "parameters" if polyphonic else "level"
+    control_key = "master_gain" if polyphonic else "gain"
+    control_queue = "parameter_control" if polyphonic else "level_control"
     # Add a different graph with a different bus width and a zero-filled
     # input, proving that the server does not assume a synth topology.
     definition["graphs"].append({
@@ -91,22 +95,24 @@ def exercise(binary, example, directory):
                     status["graph_count"] == 2 and not status["global_panic"] and
                     status["target_kind"] == "requested", "Incorrect session status")
             info = request("/v1/session")
-            require(info["id"] == "mono_voice" and
+            require(info["id"] == definition["identity"]["id"] and
                     [x["channels"] for x in info["audio_outputs"]] == [2, 1] and
                     [x["channels"] for x in info["audio_inputs"]] == [1],
                     "Incorrect logical bus discovery")
             require([g["id"] for g in request("/v1/graphs")["graphs"]] ==
                     ["voice", "monitor"], "Incorrect graph discovery")
             queues = {q["id"]: q["kind"] for q in request("/v1/queues")["queues"]}
-            require(queues == {"keyboard": "raw_midi", "level_control": "parameter",
-                               "envelope_control": "parameter"}, "Incorrect queues")
+            expected_queues = {"keyboard": "raw_midi", control_queue: "parameter"}
+            if not polyphonic:
+                expected_queues["envelope_control"] = "parameter"
+            require(queues == expected_queues, "Incorrect queues")
             base = "/v1/graphs/voice/parameters"
-            route = base + "/level/gain"
+            route = base + "/" + control_input + "/" + control_key
             def gain():
                 data = request(base)
                 require(data["target_kind"] == "requested", "Wrong target semantics")
                 return next(x for x in data["parameters"]
-                            if x["input"] == "level" and x["key"] == "gain")
+                            if x["input"] == control_input and x["key"] == control_key)
             require(gain()["requested"] == 0.04 and gain()["writable"],
                     "Initial requested value missing")
             require(request("/v1/graphs/monitor/parameters")["parameters"] == [],
@@ -114,7 +120,7 @@ def exercise(binary, example, directory):
             client = example.with_name("sessionctl.py")
             result = subprocess.run(
                 [sys.executable, str(client), "--port", str(port),
-                 "set", "voice", "level", "gain", "0.125"],
+                 "set", "voice", control_input, control_key, "0.125"],
                 env=env, capture_output=True, timeout=5)
             require(result.returncode == 0 and
                     json.loads(result.stdout)["queued"],
@@ -122,19 +128,24 @@ def exercise(binary, example, directory):
             require(gain()["requested"] == 0.125, "Requested target missing")
             request(route + "?value=5", "POST", 422)
             request(route + "?value=nan", "POST", 400)
-            request(base + "/level/unknown?value=1", "POST", 404)
+            request(base + "/" + control_input + "/unknown?value=1", "POST", 404)
             request(route + "?value=0.25", "POST", 401, auth=False)
             require(gain()["requested"] == 0.125, "Rejected command changed target")
             midi = "/v1/queues/keyboard/midi?bytes="
             request(midi + "144,69,100", "POST", 202)
+            if polyphonic:
+                request(midi + "144,72,100", "POST", 202)
             # Give the attack time to produce nonzero audio before release.
             note_frame = wait_until(lambda: request("/v1/status")["frame"])
             wait_until(lambda: (request("/v1/status")["frame"] or 0) >=
                        note_frame + 8 * status["max_block"])
             request(midi + "144,69,128", "POST", 422)
             request(midi + "144,69", "POST", 422)
-            request("/v1/queues/level_control/midi?bytes=144,69,100", "POST", 404)
+            request("/v1/queues/" + control_queue + "/midi?bytes=144,69,100",
+                    "POST", 404)
             request(midi + "128,69,0", "POST", 202)
+            if polyphonic:
+                request(midi + "128,72,0", "POST", 202)
 
             # Wait for the DSP timeline, not a guessed sleep. The lead is
             # three blocks; a substantially larger margin covers arrival.
@@ -152,14 +163,24 @@ def exercise(binary, example, directory):
                     "No valid rendered audio: " + output)
             state = json.loads(saved.read_text(encoding="utf-8"))
             gain_state = [p for p in state["parameter_state"]
-                          if p["graph"] == "voice" and p["input"] == "level" and
-                          p["parameter"] == "gain"]
+                          if p["graph"] == "voice" and p["input"] == control_input and
+                          p["parameter"] == control_key]
             require(len(gain_state) == 1 and gain_state[0]["value"] == 0.125,
                     "Saved state did not capture applied target")
             def buses(document):
                 return [(b["identity"]["id"], b["endpoint"])
                         for b in document["audio_outputs"]]
             require(buses(state) == buses(definition), "Bus order changed on save")
+            if polyphonic:
+                # The writer may omit empty labels/arrays; compare the
+                # typed identity and voice topology rather than raw bytes.
+                require(len(state["composites"]) == 1 and
+                        state["composites"][0]["type"] == "local.poly_synth" and
+                        state["composites"][0]["polyphony"] ==
+                        definition["composites"][0]["polyphony"] and
+                        state["composites"][0]["graph"]["modules"] ==
+                        definition["composites"][0]["graph"]["modules"],
+                        "Voice template changed on save")
         finally:
             if proc.poll() is None:
                 proc.terminate()

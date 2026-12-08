@@ -443,6 +443,9 @@ private:
                 contract.audio_outputs = {"audio"};
                 contract.event_inputs = {"midi", "parameters"};
             } else {
+                // Validate unused templates too, including graph cycles,
+                // channel compatibility and prepare-time constraints.
+                (void)GraphBuilder(*dependencies).compile(recipe, d.processing);
                 factory = [dependencies, recipe = std::move(recipe)](
                     const ModuleConfig&) {
                     return std::make_unique<CompositeNode>(

@@ -292,3 +292,25 @@ child IDs by the existing voice bus mechanism. The candidate voice graph
 is compiled and checked for RT reset before publication; actual pool
 preparation revalidates every slot. The completion signal is the voice
 author's semantic responsibility, not inferable from a zero audio sample.
+
+### E2b closing review (2026-12-08)
+
+The portable GraphBuilder remains the single topology adapter. Local
+registries own immutable dependency snapshots, not active DSP state.
+Ordinary templates, including unused ones, now undergo candidate
+compilation with the session spec, like voice templates. Resolution can
+therefore prepare temporary DSP nodes; this is a stopped/setup operation,
+not an interactive or real-time inspection API. Repeated resolution and
+registry snapshots can cost setup time; measure before introducing a
+cache. Structural units include declared boundaries, links and expanded
+physical voice slots, not internal provider allocations or worst-case DSP
+cost. Parameter keys and contract versions remain author-maintained;
+incompatible changes require a version bump. Direct-only target forwarding
+intentionally refuses ambiguous exposures. No implicit general event
+capability is inferred from composite port names or from RT reset.
+
+The public polyphonic.session.json example and generic daemon HTTP test
+exercise the same JSON loader, MIDI queue, parameter discovery, applied
+state save and reload as the monophonic session. E2c must replace the
+current parameter-versus-raw-MIDI queue heuristic with explicit capability
+and binding contracts, not hard-code this example into grafited.

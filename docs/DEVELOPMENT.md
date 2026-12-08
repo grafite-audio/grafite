@@ -997,3 +997,15 @@ shared parameter schema, sample-timed MIDI and parameter events,
 silence outside note lifetimes, stopped target capture and catalog
 lifetime. No native hardware required. Local validation is macOS only
 until the maintainer regains access to Linux; Linux CI remains required.
+
+## E2b closing checks
+
+The public examples/session/polyphonic.session.json fixture is exercised
+by grafited_polyphonic_session_smoke and grafited_polyphonic_session_http.
+The generic HTTP test runs both mono and poly examples with an independent
+monitor graph, sends notes, changes a symbolic parameter, checks rendered
+peak and applied-state persistence, and reloads the saved session. The
+ordinary composition regression also rejects unused cyclic templates.
+Expected CTest counts after this review: 85 macOS / 91 ALSA Linux
+(with daemon, synth, Python and Node enabled). Native hardware is not
+required for these checks.

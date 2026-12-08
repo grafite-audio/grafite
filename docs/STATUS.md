@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | e41884a036bd3199f571464d0ef7782a48278165 (5.10.6e2b1; maintainer confirmed ALL CHECKS PASSED on macOS) |
-| Latest complete successful software CI | 48081853294, 5.10.6e1 (all eight jobs successful after retry) |
+| Latest locally validated software checkpoint | 55f8bcf78b83ed972cc9d5b4e2d1fa1caa77a317 (5.10.6e2b2; maintainer confirmed ALL CHECKS PASSED on macOS) |
+| Latest complete successful software CI | 48101986508, 5.10.6e2b1 (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -27,9 +27,10 @@ Updated: 2026-12-08.
 | 5.10.6d | Local software/native validation and all eight CI jobs passed |
 | 5.10.6e1 | Standalone synth extraction accepted; maintainer checks and all eight CI jobs passed |
 | 5.10.6e2a | Local checks passed; CI 48096192763 7/8 successful, macOS Release cancelled |
-| 5.10.6e2b1 | Local macOS checks passed after test-name correction; develop fast-forwarded, CI pending |
-| 5.10.6e2b2 | Implemented candidate; validation pending |
-| Next | Validate E2b2 and CI before E2c |
+| 5.10.6e2b1 | Local macOS checks passed; CI 48101986508 all eight jobs successful |
+| 5.10.6e2b2 | Local macOS checks passed on 55f8bcf; CI pending |
+| E2b closing review | Implemented on develop: unused-template validation and daemon polyphonic integration regressions; acceptance pending |
+| Next | Validate closing review and CI before E2c |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -326,12 +327,17 @@ ALL CHECKS PASSED; CI 48096192763 last observed 7/8 successful.
 E2b1 implements session-local nested composite recipes, dependency and
 structural expansion limits, owned registry snapshots, JSON and direct
 applied target forwarding. Expected counts 82 macOS / 88 ALSA Linux.
-E2b1 local macOS checks passed after e41884a test-name correction.
+E2b1 local macOS checks passed after e41884a test-name correction;
+CI 48101986508 all eight jobs passed.
 E2a macOS Release CI cancelled, not failed; local Release passed.
-E2b2 candidate adds declarative polyphony on local graph templates,
+E2b2 adds declarative polyphony on local graph templates,
 shared parameter translation, direct voice graph population and
 expanded voice/reserve accounting. Expected 83 macOS / 89 ALSA Linux
-CTest entries. Linux local/native tests deferred; Linux CI required.
+CTest entries. Maintainer confirmed ALL CHECKS PASSED for 55f8bcf.
+Closing review adds unused-template candidate compilation, public
+polyphonic JSON example and daemon null/HTTP regression tests. Expected
+85 macOS / 91 ALSA Linux CTest entries after review, validation pending.
+Linux local/native tests deferred; Linux CI required.
 E2c: explicit event capabilities, source binding, emergency control
 and applied-state publication not started. Main unchanged.
 Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox

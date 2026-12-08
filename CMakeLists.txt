@@ -561,6 +561,10 @@ if(GRAFITE_BUILD_DAEMON)
             --backend=null --seconds=1
             --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
         set_tests_properties(grafited_session_smoke PROPERTIES TIMEOUT 20)
+        add_test(NAME grafited_polyphonic_session_smoke COMMAND grafited
+            --backend=null --seconds=1
+            --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+        set_tests_properties(grafited_polyphonic_session_smoke PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_requires_session COMMAND grafited --backend=null --seconds=1)
         set_tests_properties(grafited_requires_session PROPERTIES WILL_FAIL TRUE TIMEOUT 20)
         if(UNIX)
@@ -572,6 +576,12 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
                 set_tests_properties(grafited_session_http PROPERTIES TIMEOUT 40)
+                add_test(NAME grafited_polyphonic_session_http
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_session.py
+                    $<TARGET_FILE:grafited>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+                set_tests_properties(grafited_polyphonic_session_http PROPERTIES TIMEOUT 40)
             endif()
         endif()
     endif()

@@ -112,6 +112,15 @@ void test_nested_composition()
         const sess::SessionBuilder tiny(catalog.registry(),
                                         catalog.contracts(), {64, 8, 5});
         reject([&] { (void)tiny.resolve(d); });
+        // Unused definitions are validated as well as instantiated ones.
+        bad = d;
+        auto unused = graph("unused", "grafite.gain");
+        unused.modules.push_back({{"second", ""}, "grafite.gain", 1, {}});
+        unused.audio_input_connections.clear();
+        unused.audio_connections = {{{"unit", "audio"}, {"second", "audio"}},
+                                    {{"second", "audio"}, {"unit", "audio"}}};
+        bad.composites.push_back({"local.unused", 1, std::move(unused)});
+        reject([&] { (void)builder.resolve(bad); });
         auto result = builder.build(d);
         GRAFITE_CHECK(!catalog.registry().find("local.inner"));
         return result;
