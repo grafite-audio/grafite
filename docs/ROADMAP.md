@@ -194,7 +194,7 @@ host/daemon vertical slice. See current checkpoint in STATUS.md.
         initial scope and sequencing to be agreed). Musical transport
         is a distinct later concern, not required for initial persistence.
 
-## Next milestone 5.10.C: technical consolidation
+## Completed milestone 5.10.C: technical consolidation
 
 Agreed after independent review on 2026-12-07. This is a bounded
 cross-cutting consolidation phase between completed 5.10.5 and 5.10.6,
@@ -227,8 +227,8 @@ C1a–b passed local macOS and CI validation on 2026-12-07 (see STATUS).
 C2 passed local software, physical MIDI and CI validation. C3 passed
 local tests and corrected CI after the namespace fix. C4 passed local
 checks and all CI configurations. C5 passed local verification and
-static audit; seven CI jobs passed and the cancelled macOS Release job
-was resubmitted. Complete the CI gate before starting 5.10.6.
+static audit; all eight CI jobs passed on 2026-12-08, including the
+resubmitted macOS Release job (run 47911163699).
 Agree on each concrete scope and
 acceptance criteria before editing. C1–C5 may be split only where
 independent validation or a risky contract requires it. Do not mix in
