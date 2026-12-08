@@ -149,8 +149,8 @@ jobs:
           cmake --build build --parallel 2 --target
           test_event_ingress test_timed_midi_input test_midi_packet_input
           test_state_publication test_shared_voice_parameters
-          test_runtime_host test_grafited_panic
+          test_runtime_host test_grafited_panic test_output_mute
       - name: Run concurrency regression tests
         run: >-
           ctest --test-dir build --output-on-failure --timeout 120
-          -R '^(event_ingress|timed_midi_input|midi_packet_input|state_publication|shared_voice_parameters|runtime_host|grafited_panic)$'
+          -R '^(event_ingress|timed_midi_input|midi_packet_input|state_publication|shared_voice_parameters|runtime_host|grafited_panic|output_mute)$'

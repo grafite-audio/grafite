@@ -488,6 +488,19 @@ exercises shared native and virtual adapters offline; generic HTTP tests
 reject incompatible source plans before opening devices. Native multi-source tests and performance
 measurements are separate; bounded operation is not a deadline claim.
 
+## Generic host output mute regression
+
+Run output_mute (including targeted TSan) and session_sources in Debug
+and Release. Check exact ramp samples across heterogeneous buses,
+variable/zero/invalid blocks, nonfinite containment, reversal,
+idempotence, supersession, completion and concurrent control. The
+session_sources regression verifies a full future service queue
+cannot block mute and an independent native queue still delivers
+while silent, followed by audible unmute. The mono/poly HTTP
+integration exercises authenticated mute/unmute and discovery,
+including parameter/MIDI operations during mute. No native device
+or physical latency claim.
+
 ## Documentation maintenance
 
 Read [index](INDEX.md). Each information type has one authoritative

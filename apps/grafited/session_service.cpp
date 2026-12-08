@@ -10,10 +10,12 @@
 #include "session_null_driver.hpp"
 #include "../common/audio_meter.hpp"
 #include "../common/service/lifecycle.hpp"
+#include "../common/service/output_mute.hpp"
 #include "grafite/io/output_protection_processor.hpp"
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -77,13 +79,20 @@ std::vector<std::string_view> split(std::string_view text, char delimiter)
     return parts;
 }
 
-HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
+HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
+                     const LocalHttp& http,
                      std::string_view method, std::string_view target, bool& shutdown)
 {
     if (shutdown) return http_error(503, "shutting_down");
     if (method == "POST" && target == "/v1/shutdown") {
         shutdown = true;
         return {202, "{\"stopping\":true}"};
+    }
+    if (method == "POST" && (target == "/v1/mute" || target == "/v1/unmute")) {
+        const auto id = mute.request(target == "/v1/mute");
+        if (!id) return http_error(503, "mute_request_id_exhausted");
+        return {202, "{\"queued\":true,\"request_id\":" +
+                     std::to_string(*id) + "}"};
     }
     auto out = json_stream();
     if (method == "GET" && target == "/v1/status") {
@@ -93,6 +102,13 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
             << ",\"max_block\":" << s.definition.processing.max_block_size
             << ",\"graph_count\":" << s.host().graph_count()
             << ",\"target_kind\":\"requested\",\"global_panic\":false";
+        const auto gate = mute.state();
+        out << ",\"host_mute\":{\"supported\":true,\"requested_muted\":"
+            << (gate.requested_muted ? "true" : "false")
+            << ",\"completed_muted\":" << (gate.completed_muted ? "true" : "false")
+            << ",\"pending\":" << (gate.pending() ? "true" : "false")
+            << ",\"request_id\":" << gate.request_id
+            << ",\"completed_id\":" << gate.completed_id << '}';
         if (const auto anchor = s.host().clock().snapshot())
             out << ",\"frame\":" << anchor->frame;
         else out << ",\"frame\":null";
@@ -262,7 +278,7 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
 
 template<class Driver, class Finished, class Report>
 int run(const Options& o, SessionRuntime& s, app::Meter& meter,
-        io::OutputProtectionProcessor& protection,
+        io::OutputProtectionProcessor& protection, OutputMute& mute,
         std::unique_ptr<Driver> driver, Finished finished, Report report
 #ifdef GRAFITED_LOCAL_HTTP
         , LocalHttp* http
@@ -287,7 +303,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         }
 #ifdef GRAFITED_LOCAL_HTTP
         , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
-            return request(o, s, transport, method, target, shutdown);
+            return request(o, s, mute, transport, method, target, shutdown);
         }
 #endif
         );
@@ -295,7 +311,8 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
     session.stop();
     const auto stats = protection.stats();
     healthy = report(session.driver()) && healthy &&
-              !stats.invalid_blocks && !stats.nonfinite && !meter.nonfinite &&
+              !stats.invalid_blocks && !mute.invalid_blocks() &&
+              !stats.nonfinite && !meter.nonfinite &&
               s.host().stopped_frame_position() != 0;
     event::EventDrainStats events{};
     const auto accumulate = [&](const auto& queues) {
@@ -316,6 +333,8 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               << " nonfinite=" << meter.nonfinite << " peak=" << meter.peak
               << " output_clipped=" << stats.clipped
               << " output_nonfinite_replaced=" << stats.nonfinite
+              << " mute_invalid_blocks=" << mute.invalid_blocks()
+              << " mute_pending=" << mute.state().pending()
               << " output_invalid_blocks=" << stats.invalid_blocks
               << " healthy=" << healthy << '\n';
     healthy = healthy && !loop.http_degraded;
@@ -339,9 +358,12 @@ int launch_session(const Options& o
     const auto spec = s.definition.processing;
     app::Meter meter(s.host().processor());
     io::OutputProtectionProcessor protection(meter, o.protect_output);
+    OutputMute mute(protection, spec.max_block_size,
+        static_cast<FrameCount>(std::ceil(0.005 * spec.sample_rate)),
+        s.inputs, s.outputs);
     if (o.backend == "null") {
-        return run(o, s, meter, protection,
-            std::make_unique<SessionNullDriver>(protection, s.inputs, s.outputs, spec),
+        return run(o, s, meter, protection, mute,
+            std::make_unique<SessionNullDriver>(mute, s.inputs, s.outputs, spec),
             [](const auto&) { return false; }, [](const auto&) { return true; }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
@@ -352,8 +374,8 @@ int launch_session(const Options& o
         throw std::invalid_argument("Native session playback requires no input buses and one stereo output");
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
-        return run(o, s, meter, protection,
-            std::make_unique<io::CoreAudioOutputBackend>(protection,
+        return run(o, s, meter, protection, mute,
+            std::make_unique<io::CoreAudioOutputBackend>(mute,
                 spec.sample_rate, spec.max_block_size),
             [](const auto&) { return false; },
             [](const auto& d) { return !d.diagnostics().invalid_output_callbacks; }
@@ -373,8 +395,8 @@ int launch_session(const Options& o
         config.sample_rate = static_cast<unsigned>(spec.sample_rate);
         config.period_frames = spec.max_block_size;
         config.buffer_frames = 4 * spec.max_block_size;
-        return run(o, s, meter, protection,
-            std::make_unique<io::alsa::AlsaPlayback>(config, protection,
+        return run(o, s, meter, protection, mute,
+            std::make_unique<io::alsa::AlsaPlayback>(config, mute,
                 spec.max_block_size, std::nullopt),
             [](const auto& d) { return d.transfer_finished(); },
             [](const auto& d) {

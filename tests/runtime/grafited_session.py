@@ -139,6 +139,22 @@ def exercise(binary, example, directory):
             require(status["mode"] == "session" and status["running"] and
                     status["graph_count"] == 2 and not status["global_panic"] and
                     status["target_kind"] == "requested", "Incorrect session status")
+            require(status["host_mute"] == {
+                "supported": True, "requested_muted": False,
+                "completed_muted": False, "pending": False,
+                "request_id": 0, "completed_id": 0}, "Initial mute state")
+            request("/v1/mute", "POST", 401, auth=False)
+            def gate():
+                return request("/v1/status")["host_mute"]
+            def completed(command, muted):
+                state = gate()
+                return (state["completed_id"] == command and
+                        state["completed_muted"] == muted and
+                        not state["pending"])
+            command = request("/v1/mute", "POST", 202)["request_id"]
+            wait_until(lambda: completed(command, True))
+            require(request("/v1/mute", "POST", 202)["request_id"] == command,
+                    "Repeated mute not idempotent")
             info = request("/v1/session")
             require(info["id"] == definition["identity"]["id"] and
                     [x["channels"] for x in info["audio_outputs"]] == [2, 1] and
@@ -202,6 +218,9 @@ def exercise(binary, example, directory):
             note_frame = wait_until(lambda: request("/v1/status")["frame"])
             wait_until(lambda: (request("/v1/status")["frame"] or 0) >=
                        note_frame + 8 * status["max_block"])
+            require(completed(command, True), "MIDI changed host mute")
+            command = request("/v1/unmute", "POST", 202)["request_id"]
+            wait_until(lambda: completed(command, False))
             request(midi + "144,69,128", "POST", 422)
             request(midi + "144,69", "POST", 422)
             request("/v1/queues/" + control_queue + "/midi?bytes=144,69,100",

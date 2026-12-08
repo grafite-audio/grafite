@@ -103,6 +103,8 @@ request body and response limits as the existing transport.
 | GET | /v1/graphs/GRAPH/parameters | Exposed descriptor metadata, requested values, writable flag |
 | POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
 | POST | /v1/queues/QUEUE/midi?bytes=144,69,100 | Queue raw MIDI short message |
+| POST | /v1/mute | Request latched host output mute |
+| POST | /v1/unmute | Request explicit host output restoration |
 | POST | /v1/shutdown | Stop and save if requested |
 
 Keys are the existing case-sensitive ASCII symbolic IDs. 202 indicates
@@ -183,3 +185,30 @@ plays. Additional distinct native indices may bind to the same ingress.
 No per-source note ownership or automatic lost-message recovery. Keep
 volume low. No automatic discovery/token generation yet; see the
 [roadmap](ROADMAP.md) for the planned credential workflow.
+
+## Host output mute
+
+Authenticated POST /v1/mute and /v1/unmute return 202 with queued and
+request_id. GET /v1/status includes host_mute: supported, requested_muted,
+completed_muted, pending, request_id, completed_id. A matching completed_id
+with pending=false acknowledges the latest target at the end of a
+software processing block, not device playback. completed_muted is
+the last completed target, not instantaneous transition gain. Repeat
+requests for the same target reuse the request ID; a newer opposing
+request supersedes the earlier one. IDs are local to the service run.
+
+Mute attenuates every logical output bus to exact zero over 5 ms
+(rounded up to a sample), then remains latched; unmute ramps back.
+The DSP, processing clock, note/control events, parameter state and
+upstream raw metering continue. Unmute can restore already sounding
+notes. It is not Panic, reset, event cancellation or an acoustic
+safety guarantee. The mute is always active as a capability, even
+with --output-protection=off. No generic Panic endpoint is added.
+Existing audio in device buffers is not cancelled. A new service
+instance starts unmuted; mute is not persisted in session JSON.
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/mute"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/status"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/unmute"
+```

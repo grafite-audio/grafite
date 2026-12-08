@@ -7,13 +7,14 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software branch | develop, `76b2a01` |
+| Software baseline | E2c2b `76b2a01`; documentation integrated at `9e0df30` |
 | main | `5e432fe`, unchanged |
 | Latest maintainer-validated software | E2c2b `76b2a01`: compilation and tests passed on macOS |
 | Latest complete successful software CI | E2c2a `3ec5751`, [48118767161](https://github.com/grafite-audio/grafite/actions/runs/48118767161), all eight jobs successful after retry |
-| E2c2b CI | [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), six Linux jobs successful; both macOS jobs cancelled, retry requested successfully |
-| Documentation candidate | docs/architecture-consolidation, based on `76b2a01` |
-| Next gate | Complete software CI and review documentation-only candidate; then emergency control and applied state |
+| E2c2b CI | [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), seven jobs successful including macOS Debug; macOS Release retry in progress at last inspection |
+| Documentation consolidation | Accepted by maintainer and integrated into develop |
+| E2c3a candidate | feature/e2c3a-host-mute; awaiting local/CI validation |
+| Next gate | Close E2c2b CI; validate E2c3a candidate before integration |
 
 ## Current acceptance evidence
 
@@ -37,6 +38,18 @@ for current contracts.
   and formal control before SDK. Full review text archived; disposition
   in [review assessment](reviews/2026-12-08-REVIEW-4-ASSESSMENT.md).
 
+## E2c3a candidate
+
+Final host-wide mute decorator in generic grafited, independent of
+event queues, graph capabilities and optional output protection.
+Five-ms sample-domain ramp, latched silence, explicit unmute and
+generation-based completion. Upstream graph and raw meter continue.
+Added output_mute test and extended session_sources and HTTP
+integration; targeted TSan includes output_mute. Expected counts
+87 macOS / 93 ALSA Linux. No local or CI acceptance yet.
+The candidate must not advance develop until preceding and current
+software gates are satisfied. No native test claim.
+
 ## Outstanding checks and constraints
 
 - No physical multi-source merge acceptance or benchmark yet; no
@@ -46,7 +59,8 @@ for current contracts.
   Linux software CI remains required. Hardware is not covered by CI.
 - Optional RTSan/fuzzing and broader numerical/allocation coverage
   remain separate tasks; do not infer deadline certification from sanitizers.
-- Do not claim generic host emergency or generic live applied state yet.
+- Candidate host mute is not generic module Panic, cancellation or live
+  applied parameter state; those capabilities are not implemented yet.
 - Keep the local safety stash from the interrupted Dropbox fast-forward
   until independently audited; do not pop, delete or apply it.
 - Do not synchronize main, publish releases/tags or rewrite history
@@ -64,7 +78,7 @@ for current contracts.
 - Selected source contracts cross-checked (build options, session limits,
   event-source ownership and capacity); no software source changes.
   This is not a proof of semantic equivalence for every sentence. Review
-  current reference prose before accepting the branch; whole-tree inbound
+  current reference prose during future maintenance; whole-tree inbound
   links and rendered Mermaid diagrams have not been independently audited.
 - No separate build or native trial for the documentation-only candidate;
   software acceptance remains tied to the shared-ingress baseline above.

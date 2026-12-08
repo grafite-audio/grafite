@@ -4,6 +4,7 @@
 
 #include "../support/check.hpp"
 #include "../../apps/grafited/session_runtime.hpp"
+#include "../../apps/common/service/output_mute.hpp"
 
 #include <array>
 #include <stdexcept>
@@ -112,6 +113,47 @@ int main(int argc, char** argv)
             GRAFITE_CHECK(queue->stats().dropped == 0);
         }
         GRAFITE_CHECK(primary->stats().dropped == 0);
+    }
+    {
+        // A full producer queue cannot prevent host output mute. DSP and
+        // merged source delivery continue with no physical device opened.
+        SessionRuntime s(path, {}, {{"keyboard", 2}});
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        grafite::app::service::OutputMute gate(
+            s.host().processor(), frames, frames, s.inputs, s.outputs);
+        gate.begin_render_batch(grafite::io::HostTime{1000000000});
+        gate.process({}, outputs, frames);
+        gate.end_render_batch();
+        auto& queue = *s.built.runtime.event_queues.at("keyboard");
+        const auto note = grafite::event::MidiEvent::make(0, 0x90, 69, 100);
+        // Keep the full primary queue in the future, beyond this test.
+        while (queue.submit(1000 * frames, note) ==
+               grafite::event::SubmitResult::accepted) {}
+        GRAFITE_CHECK(gate.request(true) == 1);
+        gate.process({}, outputs, frames);
+        GRAFITE_CHECK(!gate.state().pending() && gate.state().completed_muted);
+        const auto anchor = s.host().clock().snapshot();
+        GRAFITE_CHECK(anchor);
+        const std::array<std::uint8_t, 3> bytes{0x90, 72, 100};
+        GRAFITE_CHECK(s.native_midi.at(2)->submit(anchor->host_time, bytes) ==
+            grafite::io::MidiSubmitResult::accepted);
+        for (unsigned block = 0; block < 8; ++block) {
+            gate.process({}, outputs, frames);
+            for (grafite::FrameCount i = 0; i < frames; ++i)
+                GRAFITE_CHECK(audio(0, i) == 0 && audio(1, i) == 0);
+        }
+        GRAFITE_CHECK(s.merged_queues.at(2)->stats().delivered == 1);
+        GRAFITE_CHECK(queue.stats().delivered == 0);
+        GRAFITE_CHECK(queue.submit(1000 * frames, note) ==
+                      grafite::event::SubmitResult::full);
+        GRAFITE_CHECK(gate.request(false) == 2);
+        gate.process({}, outputs, frames);
+        bool audible = false;
+        for (grafite::FrameCount i = 0; i < frames; ++i)
+            audible = audible || audio(0, i) != 0;
+        GRAFITE_CHECK(audible && !gate.state().pending());
     }
     reject([&] { SessionRuntime s(path, {{"keyboard", 0}}, {{"keyboard", 1}}); },
            "Conflicting exclusive and merged MIDI binding");

@@ -111,6 +111,37 @@ stale/unmatched Note Offs, steals and peaks of active/occupied slots. Counters
 reset with allocator reset, not CC120/123; final state inspected after stop.
 No note allocation policy change.
 
+## Generic host output gate
+
+grafited applies a final OutputMute decorator after raw metering and
+optional OutputProtectionProcessor. It validates configured bus counts,
+widths, layouts and maximum block before forwarding; invalid requests
+silence available output prefixes, do not advance DSP or acknowledge
+a mute, and count separately as unhealthy. Render hooks forward.
+No additional buffering, allocation, locks or clock calls.
+
+One serialized control writer publishes a packed lock-free uint32
+generation/target word. The processing owner samples it once per
+valid nonzero block; transitions from the current gain, use one gain
+per sample across all buses and reach the target after ceil(5 ms *
+sample rate) frames. A reversal restarts the fixed-duration ramp
+from current gain. Stable unity is transparent; stable mute writes
+exact zero including nonfinite samples. During attenuation nonfinite
+values are zeroed even if optional protection is off; upstream raw
+meter still reports them. DSP runs regardless of mute, including
+zero-output event-only sessions. A separate atomic completion word
+is published after the full software block completes the captured
+target. Intermediate requests may be superseded; repeated target is
+idempotent, IDs never wrap (exhaustion rejects). Control state reads
+are serialized. No output acknowledgement on zero or invalid blocks.
+See [daemon API](../GRAFITED_SESSION.md) for wire fields.
+
+This is host output gating, not module Panic or cancellation, and
+does not affect queues, targets, clocks or DSP state. No hardware
+buffer flush, persistent mute state or DAC silence deadline. Standalone
+synth behavior is unchanged; shared helper is internal application
+support, not a frozen public core interface.
+
 ## Standalone instruments and browser
 
 The standalone synth has a fixed startup registry, not a general graph loader. --instruments=1..4

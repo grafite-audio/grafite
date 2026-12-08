@@ -15,10 +15,10 @@ split only when independent risky contracts require distinct validation.
 
 ### Host emergency control and applied state (E2c3)
 
-- Generic host-wide output mute independent of graph/module/MIDI
-  capability; short bounded ramp, latched silence, explicit unmute.
-  Define request vs applied acknowledgement, all output buses,
-  reset behavior, nonfinite output and driver buffering boundaries.
+- E2c3a: generic host-wide output mute with bounded ramp, latched
+  silence and explicit unmute. Contract and acceptance recorded in
+  [services](architecture/services-and-applications.md) and STATUS.
+- E2c3b/c: emergency capability and applied-state contracts below.
 - Keep module/graph Panic, reset and host mute semantically separate.
   Advertise supported operations explicitly. No generic inference from
   CC120, noexcept or RT reset; reject unsupported operations.

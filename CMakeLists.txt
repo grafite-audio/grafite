@@ -60,6 +60,8 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(audio_robustness tests/io/test_audio_robustness.cpp)
 
     grafite_add_core_test(output_protection tests/io/test_output_protection.cpp)
+    grafite_add_core_test(output_mute tests/runtime/test_output_mute.cpp)
+    target_link_libraries(test_output_mute PRIVATE Threads::Threads)
 
     grafite_add_core_test(signal_metrics tests/support/test_signal_metrics.cpp)
 
