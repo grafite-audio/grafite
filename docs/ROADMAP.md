@@ -325,8 +325,9 @@ before editing):
   E2b1: declarative composite templates and expanded structural limits.
   E2b2: declarative polyphony and voice/reserve expansion accounting.
   E2c1: explicit input capabilities, composition propagation and HTTP
-  discovery; implementation awaiting local and CI validation.
-  E2c2: physical/virtual event source binding and producer ownership.
+  discovery; accepted after maintainer checks and eight-job CI.
+  E2c2a: exclusive startup native/virtual source binding; validation pending.
+  E2c2b: bounded shared-ingress arbitration and multi-source ordering.
   E2c3: explicit emergency control and coherent applied-state publication.
 - 5.10.6e3 — Client SDK and independent orchestrated examples: reusable
   typed client API, discovery and control of two connected graphs in

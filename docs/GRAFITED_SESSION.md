@@ -19,10 +19,35 @@ buses, including multiple buses and different channel widths. CoreAudio
 and ALSA playback require no input buses and exactly one stereo output
 bus. The sample rate and maximum block come from the session; ALSA
 requires an integer sample rate. Device selection is local CLI policy,
-not persistent session data. Physical MIDI in generic mode is not
-implemented yet. Synth-specific --midi, --demo, --voices, --reserve,
+not persistent session data. Native MIDI source selection is also local
+startup policy. Synth-specific --midi, --demo, --voices, --reserve,
 --gain, --instruments, --channel and --cc-map belong to grafite_synth
 and are not accepted by grafited.
+
+### Event source binding
+
+List compiled native MIDI sources, then bind a source index to a named
+MIDI-only queue (the index is ephemeral and must be checked each launch):
+
+```sh
+./build-release/grafited --list-midi
+./build-release/grafited --backend=coreaudio \
+    --session=examples/session/polyphonic.session.json \
+    --midi-source=keyboard:0 --listen=8765
+```
+
+Use ALSA on Linux, or null for silent processing with native MIDI. Repeat
+--midi-source=QUEUE:INDEX for distinct queues and distinct source indices.
+The binding is exclusive: HTTP MIDI to that queue returns 409. Other
+queues remain under the serialized service owner. Unknown, unclassified,
+parameter-only and mixed queues cannot be bound to native MIDI in E2c2a.
+Mixed queues remain usable by the virtual service. There is no implicit
+fan-out, shared-ingress arbitration, live rebinding or hotplug reconnect.
+CoreMIDI preserves the native timestamp mapping; ALSA uses monotonic
+receipt time, as in the existing native adapters. Both share the audio
+clock and bounded SPSC queue. Native input starts after clock publication
+and stops before audio; pending events at shutdown need not be delivered.
+Native timing/overflow and cleanup diagnostics are reported after stop.
 
 Add --save-session=FILE to save a new definition with applied scalar
 targets after clean stop. The source is not modified unless explicitly
@@ -71,7 +96,8 @@ queued, not applied. Timing uses the shared processing clock with
 three-block lead and explicit arrival-order correction. Rejected
 commands do not change requested targets. Requested values start from
 constructor defaults/initial overrides, and never claim to be a live
-DSP snapshot. Only the service owner submits into these SPSC queues.
+DSP snapshot. The service owner submits only into service-owned queues;
+native bindings have their own exclusive producer.
 Queue discovery includes capabilities (midi and parameter booleans)
 resolved from the actual receiver contracts and graph boundaries.
 The retained kind values parameter and raw_midi describe exclusive
@@ -79,9 +105,11 @@ support; mixed means both, and unclassified means neither. A queue
 without exposed parameters is not automatically MIDI-capable.
 Only advertised operations are accepted; unknown or non-MIDI queues
 return 404 for MIDI writes. MIDI indicates short MIDI 1.0 family
-support, not support for every message. No SysEx, running status or
-native MIDI source ownership in session mode. No generic Panic
-endpoint yet; for the
+support, not support for every message. Discovery also includes source
+(kind service, native_midi with index, or none) and midi_writable. A
+native-owned queue retains MIDI capability but rejects HTTP MIDI with
+409. HTTP accepts complete short messages, not SysEx or running status.
+No generic Panic endpoint yet; for the
 example, CC120 reaches the MIDI controller's kill output and ADSR.
 A generic client must know its receiver semantics. There is no HTTP
 file load/save, live graph replacement, public remote access or dynamic

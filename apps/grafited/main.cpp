@@ -14,6 +14,7 @@
 // =============================================================================
 
 #include "session_service.hpp"
+#include "native_midi_sources.hpp"
 #include "../common/service/lifecycle.hpp"
 
 #include <exception>
@@ -24,6 +25,10 @@ int main(int argc, char** argv)
 try {
     using namespace grafite::daemon;
     if (argc == 2 && std::string(argv[1]) == "--help") { usage(); return 0; }
+    if (argc == 2 && std::string(argv[1]) == "--list-midi") {
+        NativeMidiSources::list();
+        return 0;
+    }
     const auto options = parse(argc, argv);
     grafite::app::service::install_handlers();
 #ifdef GRAFITED_LOCAL_HTTP

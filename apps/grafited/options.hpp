@@ -16,12 +16,15 @@
 #ifndef GRAFITED_OPTIONS_HPP
 #define GRAFITED_OPTIONS_HPP
 
+#include <map>
+
 #include "../common/service/options.hpp"
 
 namespace grafite::daemon {
 
 struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file;
+    std::map<std::string, unsigned> midi_sources;
 };
 
 using app::service::number;

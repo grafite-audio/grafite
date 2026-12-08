@@ -12,7 +12,9 @@
 #include <map>
 #include <memory>
 #include <span>
+#include <set>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "grafite/io/parameter_input.hpp"
@@ -73,18 +75,36 @@ inline void check_session_budget(const session::SessionDefinition& d)
         throw std::invalid_argument("Session exceeds daemon topology limits");
 }
 
-/// Application-independent session resource owner. Exactly one service
-/// owner submits to every queue; there are no native MIDI producers here.
+/// Application-independent session resource owner. Each queue is assigned
+/// either the serialized service owner or one exclusive native MIDI owner.
 class SessionRuntime {
     session::ModuleCatalog catalog_;
 
 public:
-    explicit SessionRuntime(const std::string& path)
+    explicit SessionRuntime(const std::string& path,
+                            std::map<std::string, unsigned> bindings = {})
+        : native_bindings(std::move(bindings))
     {
         session::register_builtin_provider(catalog_);
         definition = session::load_session(path, catalog_.registry());
         check_session_budget(definition);
         built = session::SessionBuilder(catalog_.registry(), catalog_.contracts()).build(definition);
+        // Validate the entire ownership plan before creating any adapters
+        // or opening devices. A mixed queue cannot have separate owners.
+        std::set<unsigned> selected;
+        for (const auto& [id, index] : native_bindings) {
+            const auto q = std::find_if(definition.event_inputs.begin(),
+                definition.event_inputs.end(), [&](const auto& item) {
+                    return item.identity.id == id;
+                });
+            if (q == definition.event_inputs.end())
+                throw std::invalid_argument("Unknown MIDI source queue: " + id);
+            const auto caps = built.resolved.event_input_capabilities(q->input);
+            if (!caps.midi || caps.parameter)
+                throw std::invalid_argument("Native MIDI requires a MIDI-only queue: " + id);
+            if (!selected.insert(index).second)
+                throw std::invalid_argument("Duplicate native MIDI source index");
+        }
         const auto lead = FrameIndex{3} * definition.processing.max_block_size;
         for (const auto& [address, descriptor] : built.resolved.parameters)
             requested.emplace(address, descriptor.default_value);
@@ -106,12 +126,14 @@ public:
                         host().clock(), target, lead));
             }
             if (capabilities.midi) {
-                midi.emplace(queue.identity.id,
+                auto& adapters = native_bindings.count(queue.identity.id)
+                    ? native_midi : midi;
+                adapters.emplace(queue.identity.id,
                     std::make_unique<io::TimedMidiInput>(host().clock(),
                         target, lead));
             }
-            // Both adapters, if present, share the same serialized
-            // control owner. Unclassified queues have no HTTP producer.
+            // Mixed adapters share the serialized service owner. Native
+            // bindings are exclusive; unclassified queues have no producer.
         }
         inputs = widths(definition.audio_inputs, true);
         outputs = widths(definition.audio_outputs, false);
@@ -149,6 +171,8 @@ public:
     std::map<session::ParameterAddress, double> requested;
     std::map<std::string, std::unique_ptr<io::ParameterInput>> parameters;
     std::map<std::string, std::unique_ptr<io::TimedMidiInput>> midi;
+    const std::map<std::string, unsigned> native_bindings;
+    std::map<std::string, std::unique_ptr<io::TimedMidiInput>> native_midi;
 
 private:
     std::vector<ChannelCount> widths(const std::vector<session::AudioBinding>& bindings,

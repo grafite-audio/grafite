@@ -2575,6 +2575,18 @@ No event filtering, event-output contract, graph routing change, new
 real-time lookup, physical producer binding, generic Panic or live
 applied-state publication is introduced. Session schema 1 is unchanged.
 
+### 6.30 Exclusive startup event source binding (E2c2a)
+
+The generic daemon associates a local startup source index with an
+existing MIDI-only session queue. It validates the complete binding plan
+before adapter construction. Native and service adapters are separated;
+a native-owned queue is not exposed as HTTP-writable. The platform MIDI
+source borrows only its dedicated TimedMidiInput, connects after clock
+publication, and stops before the audio driver. The existing session JSON,
+SPSC runtime and processing path are unchanged. Mixed MIDI/parameter
+queues remain service-owned. Multi-source arbitration, dynamic binding
+and native device acceptance are separate work.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

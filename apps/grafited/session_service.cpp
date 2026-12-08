@@ -6,6 +6,7 @@
 
 #include "session_service.hpp"
 #include "session_runtime.hpp"
+#include "native_midi_sources.hpp"
 #include "session_null_driver.hpp"
 #include "../common/audio_meter.hpp"
 #include "../common/service/lifecycle.hpp"
@@ -156,7 +157,18 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
                 << ",\"capabilities\":{\"midi\":"
                 << (capabilities.midi ? "true" : "false")
                 << ",\"parameter\":"
-                << (capabilities.parameter ? "true" : "false") << "}}";
+                << (capabilities.parameter ? "true" : "false") << "}";
+            const auto native = s.native_bindings.find(q.identity.id);
+            out << ",\"source\":{\"kind\":";
+            if (native != s.native_bindings.end()) {
+                json_string(out, "native_midi");
+                out << ",\"index\":" << native->second;
+            } else {
+                json_string(out, (capabilities.midi || capabilities.parameter)
+                    ? "service" : "none");
+            }
+            out << "},\"midi_writable\":"
+                << (s.midi.count(q.identity.id) ? "true" : "false") << '}';
         }
         out << "]}";
         return {200, out.str()};
@@ -209,6 +221,8 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
     if (method == "POST" && parts.size() == 5 && parts[1] == "v1" &&
         parts[2] == "queues" && parts[4] == "midi") {
         const std::string id(parts[3]);
+        if (s.native_bindings.count(id))
+            return http_error(409, "native_midi_queue_owned");
         const auto found = s.midi.find(id);
         if (found == s.midi.end())
             return http_error(404, "unknown_or_non_midi_queue");
@@ -248,6 +262,8 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
     runtime::RuntimeSession<Driver> session(s.host(), std::move(driver));
     session.start();
     wait_for_clock(s.host(), [&] { return finished(session.driver()); });
+    if (stopping()) { session.stop(); return 0; }
+    NativeMidiSources native(s.native_bindings, s.native_midi);
     std::cout << "grafited ready mode=session backend=" << o.backend
               << " graphs=" << s.host().graph_count()
               << " rate=" << s.definition.processing.sample_rate
@@ -265,7 +281,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         }
 #endif
         );
-    bool healthy = loop.healthy;
+    bool healthy = native.stop() && loop.healthy;
     session.stop();
     const auto stats = protection.stats();
     healthy = report(session.driver()) && healthy &&
@@ -305,7 +321,7 @@ int launch_session(const Options& o
 #endif
                    )
 {
-    SessionRuntime s(*o.session_file);
+    SessionRuntime s(*o.session_file, o.midi_sources);
     const auto spec = s.definition.processing;
     app::Meter meter(s.host().processor());
     io::OutputProtectionProcessor protection(meter, o.protect_output);

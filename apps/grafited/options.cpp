@@ -16,6 +16,7 @@
 #include "options.hpp"
 
 #include <iostream>
+#include <limits>
 
 namespace grafite::daemon {
 
@@ -28,6 +29,16 @@ Options parse(int argc, char** argv)
         const auto eq = arg.find('=');
         const auto key = arg.substr(0, eq);
         const auto value = eq == std::string::npos ? std::string{} : arg.substr(eq + 1);
+        if (key == "--midi-source") {
+            const auto colon = value.find(':');
+            if (colon == std::string::npos || colon == 0)
+                throw std::invalid_argument("Expected --midi-source=QUEUE:INDEX");
+            const auto index = number(value.substr(colon + 1), 0,
+                                      std::numeric_limits<unsigned>::max());
+            if (!o.midi_sources.emplace(value.substr(0, colon), index).second)
+                throw std::invalid_argument("Duplicate MIDI queue binding");
+            continue;
+        }
         if (!seen.insert(key).second)
             throw std::invalid_argument("Duplicate option: " + key);
         if (app::service::parse_common(o, arg, key, value)) continue;
@@ -51,6 +62,8 @@ void usage()
 #endif
               << "] [--seconds=N] [--state] [--pcm=NAME]\n"
                  "         [--output-protection=on|off] [--listen=PORT]\n"
+                 "         [--midi-source=QUEUE:INDEX] (repeat for distinct queues)\n"
+                 "         grafited --list-midi\n"
                  "Foreground session host; Ctrl-C/SIGTERM stops it.\n"
                  "HTTP is opt-in, authenticated and loopback-only (GRAFITED_TOKEN).\n";
 }

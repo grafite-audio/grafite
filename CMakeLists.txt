@@ -556,7 +556,16 @@ if(GRAFITE_BUILD_DAEMON)
         apps/grafited/options.cpp
         apps/grafited/session_service.cpp)
     grafite_configure_service(grafited)
+    if(TARGET grafite_coremidi)
+        target_compile_definitions(grafited PRIVATE GRAFITED_COREMIDI)
+        target_link_libraries(grafited PRIVATE grafite_coremidi)
+    endif()
     if(GRAFITE_BUILD_TESTS)
+        add_executable(test_session_sources tests/runtime/test_session_sources.cpp)
+        target_link_libraries(test_session_sources PRIVATE grafite_core Threads::Threads)
+        add_test(NAME session_sources COMMAND test_session_sources
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+        set_tests_properties(session_sources PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_session_smoke COMMAND grafited
             --backend=null --seconds=1
             --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)

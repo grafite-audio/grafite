@@ -510,7 +510,7 @@ Platform-specific code is isolated from the portable processing core.
   physical latency measurements are tracked separately.
 - Optional grafited foreground host for declarative sessions, with
   native or null audio output, symbolic control and explicit event input
-  capability discovery.
+  capability discovery and exclusive startup native MIDI bindings.
 - Independent grafite_synth application, with one to four polyphonic
   instruments, native MIDI, Panic, stereo mix and embedded browser UI.
 - Shared loopback-only authenticated HTTP/JSON transport. The generic

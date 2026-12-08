@@ -1023,3 +1023,15 @@ input and an orphan input, and successful existing note/control
 operations and persistence. No added CTest entries: expected 85 macOS /
 91 ALSA Linux. Local Debug and Release, Python, Node and eight-job CI
 are required before E2c2. Native hardware is not required.
+
+## E2c2a exclusive source ownership regression
+
+The session_sources test inspects native and service adapter ownership
+without opening devices, then simulates native MIDI and service parameter
+submission on distinct queues against an explicit processing clock and
+checks delivered events and nonzero DSP output. Generic daemon HTTP
+tests verify source metadata and reject invalid CLI bindings before
+native enumeration. Expected
+CTest counts: 86 macOS / 92 ALSA Linux. Native device operation and
+shutdown diagnostics require separate physical acceptance; CI is not a
+hardware test. No concurrent producer access is introduced.

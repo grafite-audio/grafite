@@ -335,3 +335,13 @@ still require a module contract version bump. E2c2 will use these
 capabilities for source binding; E2c3 must independently declare
 emergency and applied-state operations. Implementation awaiting
 validation; no new native hardware or ABI claim.
+
+### E2c2a startup ownership boundary
+
+Native binding is daemon-local startup configuration, not portable session
+structure. Each native source index and destination queue are unique in
+the startup plan; MIDI-only ingress is required. Native and virtual
+control may operate concurrently on different queues, with no change to
+SPSC ownership or timing primitives. Sharing a single ingress will require
+an explicitly bounded arbitration design (E2c2b); do not simply expose
+the native adapter to the service owner. No dynamic binding or ABI change.

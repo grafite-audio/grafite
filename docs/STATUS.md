@@ -30,8 +30,9 @@ Updated: 2026-12-08.
 | 5.10.6e2b1 | Local macOS checks passed; CI 48101986508 all eight jobs successful |
 | 5.10.6e2b2 | Local macOS checks passed on 55f8bcf; included in accepted closing review |
 | E2b closing review | Local macOS checks and all eight CI jobs passed on 34d851c |
-| E2c1 | Explicit ingress capability implementation; local macOS checks and CI pending |
-| Next | Validate E2c1; then E2c2 source binding and E2c3 emergency control / applied state |
+| E2c1 | Maintainer macOS checks passed on a3c2213; CI 48112620107 all eight jobs successful |
+| E2c2a | Exclusive startup native/virtual source ownership; implementation awaiting validation |
+| Next | Validate E2c2a, then E2c2b shared-ingress arbitration and E2c3 emergency control / applied state |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -350,10 +351,15 @@ neither capability and have no HTTP producer. Fan-out requires every
 direct receiver to support MIDI. Mixed capability is representable;
 the serialized control owner remains the only queue producer.
 No session schema change, new CTest entries, or new RT behavior.
-Expected 85 macOS / 91 ALSA Linux tests. E2c1 awaits local and CI
-validation. E2c2 handles physical and virtual source ownership and
-bounded arbitration; E2c3 handles advertised emergency operations and
-coherent applied snapshots. Neither is implemented yet.
+Expected 85 macOS / 91 ALSA Linux tests. Maintainer confirmed ALL CHECKS
+PASSED on a3c2213; CI 48112620107 all eight jobs successful after retry.
+E2c1 accepted. E2c2a adds startup CLI native MIDI binding with an exclusive
+producer per MIDI-only queue, virtual control on other queues, discovery,
+and native stop-before-audio lifetime. Expected 86 macOS / 92 ALSA Linux
+CTest entries; implementation awaits local and CI validation. No live
+binding or same-queue native/virtual merging; E2c2b will address bounded
+arbitration. E2c3 advertised emergency operations and coherent applied
+snapshots remain pending. Physical MIDI acceptance is separate.
 Main unchanged. Resume on develop; no new native hardware tests required
 unless specifically available.
 Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox

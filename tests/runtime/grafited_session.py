@@ -66,7 +66,34 @@ def exercise(binary, example, directory):
         {"identity": {"id": "unused"},
          "input": {"graph": "monitor", "port": "orphan"}, "capacity": 16}
     ])
+    # A second independent MIDI-capable ingress exercises source identity
+    # uniqueness without needing a connected physical device.
+    monitor = definition["graphs"][-1]
+    monitor["modules"].append({"identity": {"id": "notes"},
+                              "type": "grafite.midi_note_controller",
+                              "contract_version": 1})
+    monitor["event_inputs"].append({"id": "notes"})
+    monitor["event_input_connections"].append({
+        "source": "notes", "destination": {"module": "notes", "port": "midi"}})
+    definition["event_inputs"].append({
+        "identity": {"id": "other_midi"},
+        "input": {"graph": "monitor", "port": "notes"}, "capacity": 16})
     source.write_text(json.dumps(definition), encoding="utf-8")
+    # Reject bad ownership plans without opening any native devices.
+    for options, message in [
+        (["--midi-source=missing:0"], "Unknown MIDI source queue"),
+        (["--midi-source=" + control_queue + ":0"], "Native MIDI requires a MIDI-only queue"),
+        (["--midi-source=keyboard:0", "--midi-source=keyboard:1"], "Duplicate MIDI queue binding"),
+        (["--midi-source=keyboard:bad"], "Invalid integer"),
+        (["--midi-source=not_midi:0"], "Native MIDI requires a MIDI-only queue"),
+        (["--midi-source=keyboard:0", "--midi-source=other_midi:0"],
+         "Duplicate native MIDI source index"),
+    ]:
+        failed = subprocess.run([binary, "--backend=null", "--session=" + str(source),
+                                 "--seconds=1", *options], env=env,
+                                capture_output=True, text=True, timeout=5)
+        require(failed.returncode != 0 and message in failed.stderr,
+                "Invalid source binding was not rejected: " + str(options))
     command = [binary, "--backend=null", "--session=" + str(source),
                "--save-session=" + str(saved), "--listen=0"]
     with tempfile.TemporaryFile(mode="w+b") as log:
@@ -116,7 +143,8 @@ def exercise(binary, example, directory):
             discovery = request("/v1/queues")["queues"]
             queues = {q["id"]: q["kind"] for q in discovery}
             expected_queues = {"keyboard": "raw_midi", control_queue: "parameter",
-                               "not_midi": "unclassified", "unused": "unclassified"}
+                               "not_midi": "unclassified", "unused": "unclassified",
+                               "other_midi": "raw_midi"}
             if not polyphonic:
                 expected_queues["envelope_control"] = "parameter"
             require(queues == expected_queues, "Incorrect queues")
@@ -125,6 +153,11 @@ def exercise(binary, example, directory):
                 require(queue["capabilities"] == {
                     "midi": kind == "raw_midi", "parameter": kind == "parameter"},
                     "Incorrect explicit queue capabilities")
+                require(queue["source"] == {
+                    "kind": "none" if kind == "unclassified" else "service"},
+                    "Incorrect queue source ownership")
+                require(queue["midi_writable"] == (kind == "raw_midi"),
+                        "Incorrect MIDI write availability")
             for name in ("not_midi", "unused"):
                 request("/v1/queues/" + name + "/midi?bytes=144,69,100",
                         "POST", 404)
