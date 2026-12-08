@@ -8,6 +8,8 @@
 #include <array>
 #include <chrono>
 #include <iostream>
+#include <thread>
+#include <poll.h>
 
 using grafite::daemon::LocalHttp;
 using grafite::daemon::HttpResponse;
@@ -16,7 +18,8 @@ using namespace std::chrono_literals;
 namespace {
 LocalHttp::Clock::time_point clock_now{};
 int accept_error = 0, configure_error = 0;
-unsigned accept_calls = 0, dispatches = 0;
+unsigned accept_calls = 0, accepted = 0, dispatches = 0;
+int last_accepted = -1;
 
 int accept_peer(int fd)
 {
@@ -25,7 +28,12 @@ int accept_peer(int fd)
         errno = accept_error;
         return -1;
     }
-    return ::accept(fd, nullptr, nullptr);
+    const int peer = ::accept(fd, nullptr, nullptr);
+    if (peer >= 0) {
+        ++accepted;
+        last_accepted = peer;
+    }
+    return peer;
 }
 
 void configure_peer(int fd)
@@ -35,6 +43,11 @@ void configure_peer(int fd)
     const int flags = ::fcntl(fd, F_GETFL);
     GRAFITE_CHECK(flags >= 0);
     GRAFITE_CHECK(::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
+#ifdef SO_NOSIGPIPE
+    const int one = 1;
+    GRAFITE_CHECK(::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE,
+                              &one, sizeof(one)) == 0);
+#endif
 }
 
 LocalHttp::Clock::time_point now() { return clock_now; }
@@ -45,6 +58,19 @@ auto handler = [](auto, auto) {
     ++dispatches;
     return HttpResponse{200, "{}"};
 };
+
+// TCP delivery/accept readiness are asynchronous even on loopback.
+// Advance only real time here; the injected policy clock stays frozen.
+template <typename Predicate>
+void poll_until(LocalHttp& http, const bool& shutdown, Predicate done)
+{
+    const auto deadline = LocalHttp::Clock::now() + 2s;
+    while (!done()) {
+        GRAFITE_CHECK(LocalHttp::Clock::now() < deadline);
+        http.poll(handler, shutdown);
+        if (!done()) std::this_thread::sleep_for(1ms);
+    }
+}
 
 struct Peer {
     explicit Peer(unsigned port)
@@ -99,17 +125,21 @@ void faults()
     {
         Peer peer(http.port());
         configure_error = EIO;
-        http.poll(handler, shutdown);
+        poll_until(http, shutdown, [&] {
+            return http.stats().configure_errors == 1;
+        });
         GRAFITE_CHECK(http.stats().configure_errors == 1);
         GRAFITE_CHECK(!http.busy());
         configure_error = 0;
     }
     {
         Peer peer(http.port());
+        const auto previous = dispatches;
         peer.send_request(http.port());
-        http.poll(handler, shutdown);
-        http.poll(handler, shutdown);
-        GRAFITE_CHECK(dispatches == 1);
+        poll_until(http, shutdown, [&] {
+            return dispatches > previous && !http.busy();
+        });
+        GRAFITE_CHECK(dispatches == previous + 1);
         GRAFITE_CHECK(!http.busy());
     }
     accept_error = EBADF;
@@ -135,11 +165,11 @@ void saturated()
     bool shutdown = false;
     // Keep eight peers alive without sending bytes.
     const auto port = http.port();
+    const auto initial = accepted;
     Peer a(port), b(port), c(port), d(port);
-    http.poll(handler, shutdown);
+    poll_until(http, shutdown, [&] { return accepted == initial + 4; });
     Peer e(port), f(port), g(port), h(port);
-    http.poll(handler, shutdown);
-    http.poll(handler, shutdown);
+    poll_until(http, shutdown, [&] { return accepted == initial + 8; });
     GRAFITE_CHECK(http.stats().idle_evictions == 0);
     clock_now += 50ms;
     // No pending replacement: no eviction.
@@ -149,9 +179,8 @@ void saturated()
     const auto previous = dispatches;
     Peer fast(port);
     fast.send_request(port);
-    http.poll(handler, shutdown);
+    poll_until(http, shutdown, [&] { return dispatches > previous; });
     GRAFITE_CHECK(http.stats().idle_evictions == 1);
-    http.poll(handler, shutdown);
     GRAFITE_CHECK(dispatches == previous + 1);
 
     clock_now += 200ms;
@@ -164,12 +193,16 @@ void partial_deadline()
 {
     LocalHttp http(0, token, {accept_peer, configure_peer, now});
     bool shutdown = false;
+    const auto initial = accepted;
     Peer peer(http.port());
-    http.poll(handler, shutdown);
+    poll_until(http, shutdown, [&] { return accepted == initial + 1; });
     const char fragment[] = "GET /v1/status HTTP/1.1\r\n";
     clock_now += 200ms;
     GRAFITE_CHECK(::send(peer.fd, fragment, sizeof(fragment) - 1, 0) ==
                   static_cast<ssize_t>(sizeof(fragment) - 1));
+    pollfd readable{last_accepted, POLLIN, 0};
+    GRAFITE_CHECK(::poll(&readable, 1, 2000) == 1);
+    GRAFITE_CHECK(readable.revents & POLLIN);
     http.poll(handler, shutdown);
     GRAFITE_CHECK(http.busy());
     clock_now += 50ms;
