@@ -1,0 +1,170 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#ifndef GRAFITED_SESSION_RUNTIME_HPP
+#define GRAFITED_SESSION_RUNTIME_HPP
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+#include "grafite/dsp/builtin_modules.hpp"
+#include "grafite/io/parameter_input.hpp"
+#include "grafite/io/timed_midi_input.hpp"
+#include "grafite/session/builtin_contracts.hpp"
+#include "grafite/session/preset.hpp"
+#include "grafite/session/session_file.hpp"
+
+namespace grafite::daemon {
+
+/// Initial daemon operating limits, not limits of the portable library.
+/// Session files are local operator-trusted input, not remotely supplied.
+inline void check_session_budget(const session::SessionDefinition& d)
+{
+    const auto& spec = d.processing;
+    if (!std::isfinite(spec.sample_rate) || spec.sample_rate < 8000 ||
+        spec.sample_rate > 192000 || spec.max_block_size < 16 ||
+        spec.max_block_size > 4096 || spec.max_events_per_port == 0 ||
+        spec.max_events_per_port > 4096 || d.graphs.size() > 32 ||
+        d.audio_inputs.size() > 32 || d.audio_outputs.size() > 32 ||
+        d.event_inputs.size() > 128)
+        throw std::invalid_argument("Session exceeds daemon operating limits");
+    std::size_t modules = 0, ports = 0, links = 0, queue_slots = 0;
+    for (const auto& g : d.graphs) {
+        modules += g.modules.size();
+        ports += g.audio_inputs.size() + g.audio_outputs.size() +
+                 g.event_inputs.size() + g.event_outputs.size();
+        links += g.audio_connections.size() + g.event_connections.size() +
+                 g.audio_input_connections.size() + g.audio_output_connections.size() +
+                 g.event_input_connections.size() + g.event_output_connections.size() +
+                 g.parameters.size() + g.parameter_buses.size();
+        for (const auto* group : {&g.audio_inputs, &g.audio_outputs})
+            for (const auto& p : *group)
+                if (p.channels == 0 || p.channels > 32)
+                    throw std::invalid_argument("Session boundary channel limit");
+        for (const auto& m : g.modules) {
+            const auto it = m.config.find("channels");
+            if (it != m.config.end()) {
+                const auto* count = std::get_if<std::int64_t>(&it->second);
+                if (!count || *count < 1 || *count > 32)
+                    throw std::invalid_argument("Session module channel limit");
+            }
+        }
+    }
+    for (const auto& queue : d.event_inputs) {
+        if (queue.capacity == 0 || queue.capacity > 16384)
+            throw std::invalid_argument("Session event queue limit");
+        queue_slots += queue.capacity;
+    }
+    if (modules > 256 || ports > 256 || links > 2048 || queue_slots > 131072 ||
+        d.audio_connections.size() > 256 || d.parameter_state.size() > 2048)
+        throw std::invalid_argument("Session exceeds daemon topology limits");
+}
+
+/// Application-independent session resource owner. Exactly one service
+/// owner submits to every queue; there are no native MIDI producers here.
+class SessionRuntime {
+    ModuleRegistry registry_;
+    session::ModuleContracts contracts_;
+
+public:
+    explicit SessionRuntime(const std::string& path)
+    {
+        dsp::register_builtin_modules(registry_);
+        session::register_builtin_contracts(contracts_);
+        definition = session::load_session(path, registry_);
+        check_session_budget(definition);
+        built = session::SessionBuilder(registry_, contracts_).build(definition);
+        const auto lead = FrameIndex{3} * definition.processing.max_block_size;
+        for (const auto& [address, descriptor] : built.resolved.parameters)
+            requested.emplace(address, descriptor.default_value);
+        for (const auto& p : definition.parameter_state)
+            requested.at(p.address()) = p.value;
+
+        for (const auto& queue : definition.event_inputs) {
+            std::vector<ParameterDescriptor> schema;
+            for (const auto& [address, descriptor] : built.resolved.parameters)
+                if (std::get<0>(address) == queue.input.graph &&
+                    std::get<1>(address) == queue.input.port)
+                    schema.push_back(descriptor);
+            auto& target = *built.runtime.event_queues.at(queue.identity.id);
+            if (!schema.empty()) {
+                parameters.emplace(queue.identity.id,
+                    std::make_unique<io::ParameterInput>(schema,
+                        host().clock(), target, lead));
+            } else {
+                // Raw short MIDI is exposed only for untyped event queues
+                // without a parameter schema; the client owns semantics.
+                midi.emplace(queue.identity.id,
+                    std::make_unique<io::TimedMidiInput>(host().clock(),
+                        target, lead));
+            }
+        }
+        inputs = widths(definition.audio_inputs, true);
+        outputs = widths(definition.audio_outputs, false);
+    }
+
+    runtime::RuntimeHost& host() noexcept { return *built.runtime.host; }
+
+    io::ParameterSubmitResult set_parameter(const session::ParameterAddress& address,
+                                           double value, FrameIndex& adjustment)
+    {
+        const auto found = built.resolved.parameters.find(address);
+        const auto* queue = built.resolved.parameter_queue(address);
+        if (found == built.resolved.parameters.end() || !queue)
+            return io::ParameterSubmitResult::unknown_id;
+        const auto result = parameters.at(queue->name)->submit_arrival(
+            io::monotonic_now(), found->second.id, value, adjustment);
+        if (result == io::ParameterSubmitResult::accepted)
+            requested.at(address) = value;
+        return result;
+    }
+
+    /// After the driver and every producer stopped; only applied targets
+    /// are persisted. An unapplied request is never mistaken for a target.
+    void save(const std::string& path)
+    {
+        auto copy = definition;
+        copy.parameter_state = session::capture_applied_state(built);
+        (void)session::SessionBuilder(registry_, contracts_).resolve(copy);
+        session::save_session(path, copy);
+    }
+
+    session::SessionDefinition definition;
+    session::BuiltSession built;
+    std::vector<ChannelCount> inputs, outputs;
+    std::map<session::ParameterAddress, double> requested;
+    std::map<std::string, std::unique_ptr<io::ParameterInput>> parameters;
+    std::map<std::string, std::unique_ptr<io::TimedMidiInput>> midi;
+
+private:
+    std::vector<ChannelCount> widths(const std::vector<session::AudioBinding>& bindings,
+                                     bool input) const
+    {
+        std::vector<ChannelCount> result;
+        for (const auto& binding : bindings) {
+            for (const auto& graph : definition.graphs) {
+                if (graph.identity.id != binding.endpoint.graph) continue;
+                const auto& ports = input ? graph.audio_inputs : graph.audio_outputs;
+                for (const auto& port : ports)
+                    if (port.identity.id == binding.endpoint.port)
+                        result.push_back(port.channels);
+            }
+        }
+        if (result.size() != bindings.size())
+            throw std::logic_error("Unresolved session audio bus");
+        return result;
+    }
+
+};
+
+}  // namespace grafite::daemon
+
+#endif

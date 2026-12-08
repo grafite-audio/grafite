@@ -1,0 +1,104 @@
+# Generic session hosting in grafited
+
+The explicit --session=FILE path is independent of the legacy synth
+prototype. The daemon loads local trusted UTF-8 session definitions,
+registers the nine built-in module contracts, constructs a fresh runtime
+and manages the selected backend. It does not interpret instrument
+recipes or frontend layouts. The existing synth mode is retained
+during this transition (5.10.6e will extract the application).
+
+## Command line
+
+```sh
+./build-release/grafited --backend=null \
+    --session=examples/session/monophonic.session.json --seconds=1
+```
+
+Null supplies zero-filled logical input buses and discards all output
+buses, including multiple buses and different channel widths. CoreAudio
+and ALSA playback require no input buses and exactly one stereo output
+bus. The sample rate and maximum block come from the session; ALSA
+requires an integer sample rate. Device selection is local CLI policy,
+not persistent session data. Physical MIDI in generic mode is not
+implemented yet. Legacy --midi, --demo, --voices, --reserve, --gain,
+--instruments, --channel and --cc-map are rejected with --session.
+
+Add --save-session=FILE to save a new definition with applied scalar
+targets after clean stop. The source is not modified unless explicitly
+used as destination. Saving is skipped on unhealthy DSP/transport,
+and file errors fail the process without in-place truncation. Pending
+events and transient DSP state are not saved. Capture must fit the
+startup event capacity; if not, validation fails and the old file
+is preserved. --state optionally prints the processing frame.
+
+The daemon applies initial policy limits: sample rate 8–192 kHz,
+block 16–4096, max events per port 1–4096, up to 32 graphs, 256
+modules, 256 declared boundary ports, 32 input and 32 output buses,
+32 channels per module/boundary, 2048 graph links/exposures, 256
+intergraph routes, 128 queues (16384 entries each; 131072 total) and
+2048 initial targets. These are not a complete untrusted-factory
+sandbox or memory/CPU budget. Only trusted local input is supported.
+
+## Local HTTP v1
+
+```sh
+export GRAFITED_TOKEN="$(openssl rand -hex 32)"
+./build-release/grafited --backend=coreaudio \
+    --session=examples/session/monophonic.session.json \
+    --save-session=/tmp/monophonic-saved.session.json --listen=8765
+```
+
+On Linux select --backend=alsa (and optionally --pcm=NAME). For silent
+tests select null. Use the same token from another terminal or client;
+the generic service does not provide a synth WebUI. Routes use the
+same loopback-only bearer authentication, Host/Origin checks, empty
+request body and response limits as the existing transport.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /v1/status | Session mode, backend, clock frame, graph count, transport counters |
+| GET | /v1/session | Session identity and ordered logical audio buses |
+| GET | /v1/graphs | Graph identities/labels |
+| GET | /v1/queues | Bound event queues, capacity, graph/input, control kind |
+| GET | /v1/graphs/GRAPH/parameters | Exposed descriptor metadata, requested values, writable flag |
+| POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
+| POST | /v1/queues/QUEUE/midi?bytes=144,69,100 | Queue raw MIDI short message |
+| POST | /v1/shutdown | Stop and save if requested |
+
+Keys are the existing case-sensitive ASCII symbolic IDs. 202 indicates
+queued, not applied. Timing uses the shared processing clock with
+three-block lead and explicit arrival-order correction. Rejected
+commands do not change requested targets. Requested values start from
+constructor defaults/initial overrides, and never claim to be a live
+DSP snapshot. Only the service owner submits into these SPSC queues.
+Queue kind parameter means exposed scalar schema; raw_midi means an
+otherwise untyped queue accepts short MIDI messages, not that every
+receiver supports them. No SysEx, running status or native MIDI source
+ownership in session mode. No generic Panic endpoint yet; for the
+example, CC120 reaches the MIDI controller's kill output and ADSR.
+A generic client must know its receiver semantics. There is no HTTP
+file load/save, live graph replacement, public remote access or dynamic
+plugin loading. Large discovery responses remain subject to the 64 KiB
+transport limit.
+
+Example requests (keep playback gain low initially):
+
+```sh
+BASE=http://127.0.0.1:8765/v1
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs/voice/parameters"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/queues/keyboard/midi?bytes=144,69,100"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/graphs/voice/parameters/level/gain?value=0.02"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/queues/keyboard/midi?bytes=128,69,0"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/shutdown"
+```
+
+The example is intentionally monophonic and entirely declarative.
+The current full polyphonic prototype remains in the legacy mode.
+The next extraction increment must preserve its native MIDI, overlap,
+state publication, emergency control and frontend behavior rather
+than claiming that this minimal example replaces them.

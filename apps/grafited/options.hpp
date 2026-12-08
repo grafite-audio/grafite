@@ -30,6 +30,7 @@ struct Options {
     std::string backend;
 #endif
     std::string pcm = "default";
+    std::optional<std::string> session_file, save_session_file;
     std::optional<unsigned> midi, listen;
     unsigned seconds = 0, voices = 8, channel = 1, reserve = 2;
     unsigned instruments = 1;

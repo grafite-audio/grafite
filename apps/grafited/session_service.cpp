@@ -1,0 +1,405 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#include "session_service.hpp"
+#include "session_runtime.hpp"
+#include "session_null_driver.hpp"
+#include "../common/audio_meter.hpp"
+#include "grafite/io/output_protection_processor.hpp"
+
+#include <array>
+#include <chrono>
+#include <iostream>
+#include <memory>
+#include <thread>
+
+#ifdef GRAFITED_LOCAL_HTTP
+#include "local_http.hpp"
+#include "json.hpp"
+#endif
+#ifdef GRAFITED_COREAUDIO
+#include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
+#endif
+#ifdef GRAFITED_ALSA
+#include "grafite/backend/alsa/alsa_playback.hpp"
+#endif
+
+namespace grafite::daemon {
+namespace {
+using Clock = std::chrono::steady_clock;
+
+#ifdef GRAFITED_LOCAL_HTTP
+HttpResponse accepted(FrameIndex adjustment)
+{
+    return {202, "{\"queued\":true,\"adjustment_frames\":" +
+                 std::to_string(adjustment) + "}"};
+}
+
+HttpResponse parameter_result(io::ParameterSubmitResult r, FrameIndex adjustment)
+{
+    using R = io::ParameterSubmitResult;
+    switch (r) {
+    case R::accepted: return accepted(adjustment);
+    case R::unknown_id: return http_error(404, "unknown_or_unbound_parameter");
+    case R::out_of_range: return http_error(422, "parameter_out_of_range");
+    case R::full: return http_error(429, "queue_full");
+    case R::out_of_order: return http_error(409, "out_of_order");
+    default: return http_error(503, "clock_unavailable_or_out_of_range");
+    }
+}
+
+HttpResponse midi_result(io::MidiSubmitResult r, FrameIndex adjustment)
+{
+    using R = io::MidiSubmitResult;
+    switch (r) {
+    case R::accepted: return accepted(adjustment);
+    case R::invalid_message: return http_error(422, "invalid_midi");
+    case R::full: return http_error(429, "queue_full");
+    case R::out_of_order: return http_error(409, "out_of_order");
+    default: return http_error(503, "clock_unavailable_or_out_of_range");
+    }
+}
+
+std::vector<std::string_view> split(std::string_view text, char delimiter)
+{
+    std::vector<std::string_view> parts;
+    do {
+        const auto pos = text.find(delimiter);
+        parts.push_back(text.substr(0, pos));
+        if (pos == text.npos) break;
+        text.remove_prefix(pos + 1);
+    } while (true);
+    return parts;
+}
+
+HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
+                     std::string_view method, std::string_view target, bool& shutdown)
+{
+    if (shutdown) return http_error(503, "shutting_down");
+    if (method == "POST" && target == "/v1/shutdown") {
+        shutdown = true;
+        return {202, "{\"stopping\":true}"};
+    }
+    auto out = json_stream();
+    if (method == "GET" && target == "/v1/status") {
+        out << "{\"api_version\":1,\"mode\":\"session\",\"running\":true,\"backend\":";
+        json_string(out, o.backend);
+        out << ",\"rate\":" << s.definition.processing.sample_rate
+            << ",\"max_block\":" << s.definition.processing.max_block_size
+            << ",\"graph_count\":" << s.host().graph_count()
+            << ",\"target_kind\":\"requested\",\"global_panic\":false";
+        if (const auto anchor = s.host().clock().snapshot())
+            out << ",\"frame\":" << anchor->frame;
+        else out << ",\"frame\":null";
+        const auto& stats = http.stats();
+        out << ",\"http\":{\"accept_errors\":" << stats.accept_errors
+            << ",\"resource_backoffs\":" << stats.resource_backoffs
+            << ",\"configure_errors\":" << stats.configure_errors
+            << ",\"idle_evictions\":" << stats.idle_evictions
+            << ",\"header_timeouts\":" << stats.header_timeouts
+            << ",\"response_timeouts\":" << stats.response_timeouts << "}}";
+        return {200, out.str()};
+    }
+    if (method == "GET" && target == "/v1/session") {
+        out << "{\"id\":"; json_string(out, s.definition.identity.id);
+        out << ",\"label\":"; json_string(out, s.definition.identity.label);
+        out << ",\"schema_version\":" << s.definition.schema_version;
+        const auto buses = [&](const char* key, const auto& bindings, const auto& widths) {
+            out << ",\"" << key << "\":[";
+            for (std::size_t i = 0; i < bindings.size(); ++i) {
+                if (i) out << ',';
+                out << "{\"id\":"; json_string(out, bindings[i].identity.id);
+                out << ",\"graph\":"; json_string(out, bindings[i].endpoint.graph);
+                out << ",\"port\":"; json_string(out, bindings[i].endpoint.port);
+                out << ",\"channels\":" << widths[i] << '}';
+            }
+            out << ']';
+        };
+        buses("audio_inputs", s.definition.audio_inputs, s.inputs);
+        buses("audio_outputs", s.definition.audio_outputs, s.outputs);
+        out << '}';
+        return {200, out.str()};
+    }
+    if (method == "GET" && target == "/v1/graphs") {
+        out << "{\"graphs\":[";
+        bool first = true;
+        for (const auto& g : s.definition.graphs) {
+            if (!first) out << ',';
+            first = false;
+            out << "{\"id\":"; json_string(out, g.identity.id);
+            out << ",\"label\":"; json_string(out, g.identity.label);
+            out << '}';
+        }
+        out << "]}";
+        return {200, out.str()};
+    }
+    if (method == "GET" && target == "/v1/queues") {
+        out << "{\"queues\":[";
+        bool first = true;
+        for (const auto& q : s.definition.event_inputs) {
+            if (!first) out << ',';
+            first = false;
+            out << "{\"id\":"; json_string(out, q.identity.id);
+            out << ",\"graph\":"; json_string(out, q.input.graph);
+            out << ",\"input\":"; json_string(out, q.input.port);
+            out << ",\"capacity\":" << q.capacity
+                << ",\"kind\":\"" << (s.parameters.count(q.identity.id)
+                    ? "parameter" : "raw_midi") << "\"}";
+        }
+        out << "]}";
+        return {200, out.str()};
+    }
+
+    const auto qmark = target.find('?');
+    const auto path = target.substr(0, qmark);
+    const auto query = qmark == target.npos ? std::string_view{} :
+                       target.substr(qmark + 1);
+    const auto parts = split(path, '/');
+    if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "graphs" &&
+        parts[4] == "parameters" && method == "GET" && qmark == target.npos) {
+        const std::string graph(parts[3]);
+        if (!s.built.runtime.bindings.graphs.count(graph))
+            return http_error(404, "unknown_graph");
+        out << "{\"target_kind\":\"requested\",\"parameters\":[";
+        bool first = true;
+        for (const auto& [address, d] : s.built.resolved.parameters) {
+            if (std::get<0>(address) != graph) continue;
+            if (!first) out << ',';
+            first = false;
+            out << "{\"input\":"; json_string(out, std::get<1>(address));
+            out << ",\"key\":"; json_string(out, d.key);
+            out << ",\"label\":"; json_string(out, d.label);
+            out << ",\"unit\":"; json_string(out, d.unit);
+            out << ",\"minimum\":" << d.minimum << ",\"maximum\":" << d.maximum
+                << ",\"default\":" << d.default_value
+                << ",\"requested\":" << s.requested.at(address)
+                << ",\"writable\":" << (s.built.resolved.parameter_queue(address) != nullptr)
+                << '}';
+        }
+        out << "]}";
+        return {200, out.str()};
+    }
+    if (method == "POST" && parts.size() == 7 && parts[1] == "v1" &&
+        parts[2] == "graphs" && parts[4] == "parameters") {
+        if (!query.starts_with("value="))
+            return http_error(400, "missing_value");
+        try {
+            const auto value = real_number(query.substr(6));
+            FrameIndex adjustment = 0;
+            const auto r = s.set_parameter(
+                {std::string(parts[3]), std::string(parts[5]), std::string(parts[6])},
+                value, adjustment);
+            return parameter_result(r, adjustment);
+        } catch (const std::invalid_argument&) {
+            return http_error(400, "invalid_argument");
+        }
+    }
+    if (method == "POST" && parts.size() == 5 && parts[1] == "v1" &&
+        parts[2] == "queues" && parts[4] == "midi") {
+        const std::string id(parts[3]);
+        const auto found = s.midi.find(id);
+        if (found == s.midi.end())
+            return http_error(404, "unknown_or_non_midi_queue");
+        // Explicit raw short messages, 1..3 decimal bytes. TimedMidiInput
+        // validates status, length and data bytes. No SysEx or running status.
+        if (!query.starts_with("bytes=")) return http_error(400, "missing_bytes");
+        try {
+            const auto tokens = split(query.substr(6), ',');
+            if (tokens.empty() || tokens.size() > 3)
+                return http_error(400, "invalid_argument");
+            std::array<std::uint8_t, 3> bytes{};
+            for (std::size_t i = 0; i < tokens.size(); ++i)
+                bytes[i] = static_cast<std::uint8_t>(
+                    number(std::string(tokens[i]), 0, 255));
+            FrameIndex adjustment = 0;
+            const auto r = found->second->submit_arrival(io::monotonic_now(),
+                std::span<const std::uint8_t>(bytes.data(), tokens.size()),
+                adjustment);
+            return midi_result(r, adjustment);
+        } catch (const std::invalid_argument&) {
+            return http_error(400, "invalid_argument");
+        }
+    }
+    return http_error(404, "unknown_endpoint");
+}
+#endif
+
+template<class Driver, class Finished, class Report>
+int run(const Options& o, SessionRuntime& s, app::Meter& meter,
+        io::OutputProtectionProcessor& protection,
+        std::unique_ptr<Driver> driver, Finished finished, Report report,
+        bool (*stopping)() noexcept
+#ifdef GRAFITED_LOCAL_HTTP
+        , LocalHttp* http
+#endif
+        )
+{
+    runtime::RuntimeSession<Driver> session(s.host(), std::move(driver));
+    session.start();
+    const auto deadline = Clock::now() + std::chrono::seconds(2);
+    while (!s.host().clock().snapshot() && !stopping()) {
+        if (finished(session.driver()) || Clock::now() >= deadline)
+            throw std::runtime_error("No session processing clock");
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    const auto started = Clock::now();
+    auto next = started;
+    bool healthy = true;
+#ifdef GRAFITED_LOCAL_HTTP
+    bool shutdown = false, http_degraded = false;
+    auto* const transport = http;
+#endif
+    std::cout << "grafited ready mode=session backend=" << o.backend
+              << " graphs=" << s.host().graph_count()
+              << " rate=" << s.definition.processing.sample_rate
+              << " block=" << s.definition.processing.max_block_size
+              << " input_buses=" << s.inputs.size()
+              << " output_buses=" << s.outputs.size() << std::endl;
+#ifdef GRAFITED_LOCAL_HTTP
+    if (http) std::cout << "grafited http=127.0.0.1:" << http->port() << std::endl;
+#endif
+    while (!stopping() &&
+           (!o.seconds || Clock::now() - started < std::chrono::seconds(o.seconds))) {
+        if (finished(session.driver())) { healthy = false; break; }
+        const auto anchor = s.host().clock().snapshot();
+        if (anchor && io::monotonic_now() - anchor->host_time > 2000000000LL) {
+            healthy = false;
+            std::cerr << "Session processing clock stalled\n";
+            break;
+        }
+        if (o.state && Clock::now() >= next) {
+            if (anchor) std::cout << "session_frame=" << anchor->frame << std::endl;
+            next = Clock::now() + std::chrono::seconds(1);
+        }
+#ifdef GRAFITED_LOCAL_HTTP
+        if (http) {
+            try {
+                http->poll([&](auto method, auto target) {
+                    return request(o, s, *http, method, target, shutdown);
+                }, shutdown);
+            } catch (const std::exception& e) {
+                http->disable();
+                http = nullptr;
+                http_degraded = true;
+                std::cerr << "grafited HTTP disabled: " << e.what() << '\n';
+            }
+            if (shutdown && (!http || !http->busy())) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(http ? 2 : 20));
+#else
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+#endif
+    }
+    session.stop();
+    const auto stats = protection.stats();
+    healthy = report(session.driver()) && healthy &&
+              !stats.invalid_blocks && !stats.nonfinite && !meter.nonfinite &&
+              s.host().stopped_frame_position() != 0;
+    event::EventDrainStats events{};
+    for (const auto& [id, queue] : s.built.runtime.event_queues) {
+        (void)id;
+        const auto q = queue->stats();
+        events.delivered += q.delivered;
+        events.late += q.late;
+        events.dropped += q.dropped;
+    }
+    healthy = healthy && !events.dropped;
+    std::cout << "grafited stopped mode=session frames=" << s.host().stopped_frame_position()
+              << " events_delivered=" << events.delivered
+              << " events_late=" << events.late << " events_dropped=" << events.dropped
+              << " nonfinite=" << meter.nonfinite << " peak=" << meter.peak
+              << " output_clipped=" << stats.clipped
+              << " output_nonfinite_replaced=" << stats.nonfinite
+              << " output_invalid_blocks=" << stats.invalid_blocks
+              << " healthy=" << healthy << '\n';
+#ifdef GRAFITED_LOCAL_HTTP
+    if (transport) {
+        const auto& q = transport->stats();
+        std::cout << "grafited http_degraded=" << http_degraded
+                  << " accept_errors=" << q.accept_errors
+                  << " resource_backoffs=" << q.resource_backoffs
+                  << " configure_errors=" << q.configure_errors
+                  << " idle_evictions=" << q.idle_evictions
+                  << " header_timeouts=" << q.header_timeouts
+                  << " response_timeouts=" << q.response_timeouts << '\n';
+    }
+    healthy = healthy && !http_degraded;
+#endif
+    // Do not overwrite a saved project after processing/transport failure.
+    if (healthy && o.save_session_file) {
+        s.save(*o.save_session_file);
+        std::cout << "grafited session saved\n";
+    }
+    return healthy ? 0 : 1;
+}
+
+}  // namespace
+
+int launch_session(const Options& o, bool (*stopping)() noexcept
+#ifdef GRAFITED_LOCAL_HTTP
+                   , LocalHttp* listener
+#endif
+                   )
+{
+    SessionRuntime s(*o.session_file);
+    const auto spec = s.definition.processing;
+    app::Meter meter(s.host().processor());
+    io::OutputProtectionProcessor protection(meter, o.protect_output);
+    if (o.backend == "null") {
+        return run(o, s, meter, protection,
+            std::make_unique<SessionNullDriver>(protection, s.inputs, s.outputs, spec),
+            [](const auto&) { return false; }, [](const auto&) { return true; }, stopping
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
+    }
+    if (!s.inputs.empty() || s.outputs != std::vector<ChannelCount>{2})
+        throw std::invalid_argument("Native session playback requires no input buses and one stereo output");
+#ifdef GRAFITED_COREAUDIO
+    if (o.backend == "coreaudio") {
+        return run(o, s, meter, protection,
+            std::make_unique<io::CoreAudioOutputBackend>(protection,
+                spec.sample_rate, spec.max_block_size),
+            [](const auto&) { return false; },
+            [](const auto& d) { return !d.diagnostics().invalid_output_callbacks; },
+            stopping
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
+    }
+#endif
+#ifdef GRAFITED_ALSA
+    if (o.backend == "alsa") {
+        if (spec.sample_rate != static_cast<unsigned>(spec.sample_rate))
+            throw std::invalid_argument("ALSA requires an integer sample rate");
+        io::alsa::PcmConfig config;
+        config.device = o.pcm;
+        config.channels = 2;
+        config.sample_rate = static_cast<unsigned>(spec.sample_rate);
+        config.period_frames = spec.max_block_size;
+        config.buffer_frames = 4 * spec.max_block_size;
+        return run(o, s, meter, protection,
+            std::make_unique<io::alsa::AlsaPlayback>(config, protection,
+                spec.max_block_size, std::nullopt),
+            [](const auto& d) { return d.transfer_finished(); },
+            [](const auto& d) {
+                const auto a = d.diagnostics();
+                std::cout << "alsa_xruns=" << a.xruns << " alsa_error=" << a.error
+                          << " alsa_cleanup_error=" << a.cleanup_error << '\n';
+                return !a.error && !a.cleanup_error;
+            }, stopping
+#ifdef GRAFITED_LOCAL_HTTP
+            , listener
+#endif
+            );
+    }
+#endif
+    throw std::logic_error("Backend unavailable");
+}
+
+}  // namespace grafite::daemon

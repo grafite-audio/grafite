@@ -301,12 +301,15 @@ before editing):
 - 5.10.6c — Presets and Parameter State: sparse initial targets,
   compatible graph-local presets, stopped applied capture and explicit
   caller-owned requested snapshots. JSON/file helpers; implemented,
-  local and CI acceptance pending. See architecture section 6.25.
-  Generic coordinated live recall/publication is a separate extension.
+  local and all-eight-job CI passed (48076029742). See architecture
+  section 6.25. Generic coordinated live recall/publication is separate.
 - 5.10.6d — Session-aware grafited: generic session loading/hosting,
   resource discovery and symbolic control API, CLI load/save, null
-  backend end-to-end checks and native trials where needed. Keep
-  in-process standalone use available.
+  backend end-to-end checks and native trials where needed. Implemented
+  as explicit --session mode; local, CI and native acceptance pending.
+  See GRAFITED_SESSION.md. Standalone use and legacy synth path retained.
+  Generic native playback initially stereo-only; physical MIDI,
+  emergency control and coherent live publication are not generalized.
 - 5.10.6e — Independent synth application: move instrument recipes,
   resource bindings and frontend out of the daemon-specific layer.
   Demonstrate external clients/configurations using public contracts
@@ -314,6 +317,10 @@ before editing):
   modules. Separate repository distribution and dynamic third-party
   DSP loading/plugin ABI are later decisions. Keep existing synth
   behavior during the transition; logical separation before repo split.
+  Consolidate common service lifecycle and backend adapters; make native
+  MIDI source ownership and emergency control explicit generic capabilities
+  where supported. PolyphonicVoiceNode factory composition must be
+  addressed rather than hard-coding synth recipes in the generic host.
 
 Initial session replacement occurs only while stopped; build and validate
 a candidate before committing changes. Do not persist numeric runtime

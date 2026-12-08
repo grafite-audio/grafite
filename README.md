@@ -80,6 +80,8 @@ and synchronized on a common sample timeline.
   contracts, symbolic endpoints, readable/compact JSON serialization,
   initial parameter targets and reusable graph-local presets.
   See [session format](docs/SESSION_FORMAT.md).
+- Generic daemon session hosting with symbolic local control, separate
+  from the legacy synth prototype. See [session service](docs/GRAFITED_SESSION.md).
 - Optional headless host with local HTTP control and a browser synth
   controller; no daemon dependency in the portable core.
 - Installable portable CMake target (`grafite::core`).

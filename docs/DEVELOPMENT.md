@@ -925,6 +925,15 @@ runtime for recall. See SESSION_FORMAT.md and tests/session/test_preset.cpp.
 Run ctest -R '^session_(definition|serialization|preset)$' plus the
 portable consumer tests. No native device is required for 6c.
 
+## Generic daemon sessions
+
+Run grafited --backend=null --session=examples/session/monophonic.session.json
+--seconds=1 for a device-free smoke check. For interactive native
+playback and symbolic HTTP routes see GRAFITED_SESSION.md. The external
+client regression is grafited_session_http. Do not mix --session with
+legacy instrument or physical MIDI flags. Normal WebUI launches
+remain unchanged until application extraction in 6e.
+
 ## Documentation maintenance
 
 README.md is the public entry point and brief status overview.

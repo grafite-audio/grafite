@@ -14,6 +14,7 @@
 // =============================================================================
 
 #include "service.hpp"
+#include "session_service.hpp"
 #include "synth_runtime.hpp"
 #include "null_driver.hpp"
 #include "grafite/io/output_protection_processor.hpp"
@@ -198,6 +199,12 @@ int launch(const Options& o)
     }
     auto* listener = http ? &*http : nullptr;
 #endif
+    if (o.session_file)
+        return launch_session(o, stopping
+#ifdef GRAFITED_LOCAL_HTTP
+                              , listener
+#endif
+                              );
     SynthRuntime synth(o);
     if (o.demo) synth.instrument(1).schedule_demo(o.channel, o.gain);
     PanicProcessor emergency(synth);

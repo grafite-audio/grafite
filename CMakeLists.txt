@@ -533,6 +533,7 @@ if(GRAFITE_BUILD_DAEMON)
         apps/grafited/main.cpp
         apps/grafited/options.cpp
         apps/grafited/service.cpp
+        apps/grafited/session_service.cpp
         apps/grafited/control.cpp
         apps/grafited/self_test.cpp
     )
@@ -585,6 +586,12 @@ if(GRAFITE_BUILD_DAEMON)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_http.py
                     $<TARGET_FILE:grafited>)
                 set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
+                add_test(NAME grafited_session_http
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_session.py
+                    $<TARGET_FILE:grafited>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
+                set_tests_properties(grafited_session_http PROPERTIES TIMEOUT 40)
             endif()
         endif()
         # Optional development-only JS test runner; no runtime dependency.
@@ -600,6 +607,10 @@ if(GRAFITE_BUILD_DAEMON)
             --self-test-multigraph)
         add_test(NAME grafited_null_smoke COMMAND grafited
             --backend=null --seconds=1 --demo --state)
+        add_test(NAME grafited_session_smoke COMMAND grafited
+            --backend=null --seconds=1
+            --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
+        set_tests_properties(grafited_session_smoke PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_output_protection_off COMMAND grafited
             --backend=null --seconds=1 --demo --output-protection=off)
         set_tests_properties(grafited_output_protection_off PROPERTIES TIMEOUT 20)

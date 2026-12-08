@@ -1,0 +1,189 @@
+"""Independent client of the generic session service (no device needed)."""
+
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def wait_until(predicate, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.02)
+    raise RuntimeError("Timed out waiting for generic session service")
+
+
+def exercise(binary, example, directory):
+    token = secrets.token_hex(32)
+    env = dict(os.environ, GRAFITED_TOKEN=token)
+    source = directory / "session.json"
+    saved = directory / "saved.json"
+    definition = json.loads(example.read_text(encoding="utf-8"))
+    # Add a different graph with a different bus width and a zero-filled
+    # input, proving that the server does not assume a synth topology.
+    definition["graphs"].append({
+        "identity": {"id": "monitor", "label": "Mono monitor"},
+        "modules": [{"identity": {"id": "gain"}, "type": "grafite.gain",
+                     "contract_version": 1, "config": {"initial_gain": 0.5}}],
+        "audio_inputs": [{"identity": {"id": "in"}, "channels": 1}],
+        "audio_outputs": [{"identity": {"id": "out"}, "channels": 1}],
+        "audio_input_connections": [
+            {"source": "in", "destination": {"module": "gain", "port": "audio"}}],
+        "audio_output_connections": [
+            {"source": {"module": "gain", "port": "audio"}, "destination": "out"}]
+    })
+    definition["audio_inputs"] = [
+        {"identity": {"id": "capture"}, "endpoint": {"graph": "monitor", "port": "in"}}]
+    definition["audio_outputs"].append(
+        {"identity": {"id": "monitor"}, "endpoint": {"graph": "monitor", "port": "out"}})
+    source.write_text(json.dumps(definition), encoding="utf-8")
+    command = [binary, "--backend=null", "--session=" + str(source),
+               "--save-session=" + str(saved), "--listen=0"]
+    with tempfile.TemporaryFile(mode="w+b") as log:
+        proc = subprocess.Popen(command, env=env, stdout=log,
+                                stderr=subprocess.STDOUT)
+        try:
+            def ready():
+                require(proc.poll() is None, "Session exited during startup")
+                data = os.pread(log.fileno(), 65536, 0)
+                match = re.search(rb"grafited http=127\.0\.0\.1:(\d+)", data)
+                return int(match.group(1)) if match else None
+
+            port = wait_until(ready)
+
+            def request(path, method="GET", code=200, auth=True):
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                try:
+                    headers = {"Authorization": "Bearer " + token} if auth else {}
+                    connection.request(method, path, headers=headers)
+                    response = connection.getresponse()
+                    body = json.loads(response.read())
+                    require(response.status == code,
+                            "{} {}: expected {}, got {} {}".format(
+                                method, path, code, response.status, body))
+                    return body
+                finally:
+                    connection.close()
+
+            request("/v1/status", auth=False, code=401)
+            request("/", auth=False, code=404)
+            request("/v1/instruments", code=404)
+            request("/v1/panic", method="POST", code=404)
+            status = request("/v1/status")
+            require(status["mode"] == "session" and status["running"] and
+                    status["graph_count"] == 2 and not status["global_panic"] and
+                    status["target_kind"] == "requested", "Incorrect session status")
+            info = request("/v1/session")
+            require(info["id"] == "mono_voice" and
+                    [x["channels"] for x in info["audio_outputs"]] == [2, 1] and
+                    [x["channels"] for x in info["audio_inputs"]] == [1],
+                    "Incorrect logical bus discovery")
+            require([g["id"] for g in request("/v1/graphs")["graphs"]] ==
+                    ["voice", "monitor"], "Incorrect graph discovery")
+            queues = {q["id"]: q["kind"] for q in request("/v1/queues")["queues"]}
+            require(queues == {"keyboard": "raw_midi", "level_control": "parameter",
+                               "envelope_control": "parameter"}, "Incorrect queues")
+            base = "/v1/graphs/voice/parameters"
+            route = base + "/level/gain"
+            def gain():
+                data = request(base)
+                require(data["target_kind"] == "requested", "Wrong target semantics")
+                return next(x for x in data["parameters"]
+                            if x["input"] == "level" and x["key"] == "gain")
+            require(gain()["requested"] == 0.04 and gain()["writable"],
+                    "Initial requested value missing")
+            require(request("/v1/graphs/monitor/parameters")["parameters"] == [],
+                    "Unexpected monitor parameters")
+            request(route + "?value=0.125", "POST", 202)
+            require(gain()["requested"] == 0.125, "Requested target missing")
+            request(route + "?value=5", "POST", 422)
+            request(route + "?value=nan", "POST", 400)
+            request(base + "/level/unknown?value=1", "POST", 404)
+            request(route + "?value=0.25", "POST", 401, auth=False)
+            require(gain()["requested"] == 0.125, "Rejected command changed target")
+            midi = "/v1/queues/keyboard/midi?bytes="
+            request(midi + "144,69,100", "POST", 202)
+            # Give the attack time to produce nonzero audio before release.
+            note_frame = wait_until(lambda: request("/v1/status")["frame"])
+            wait_until(lambda: (request("/v1/status")["frame"] or 0) >=
+                       note_frame + 8 * status["max_block"])
+            request(midi + "144,69,128", "POST", 422)
+            request(midi + "144,69", "POST", 422)
+            request("/v1/queues/level_control/midi?bytes=144,69,100", "POST", 404)
+            request(midi + "128,69,0", "POST", 202)
+
+            # Wait for the DSP timeline, not a guessed sleep. The lead is
+            # three blocks; a substantially larger margin covers arrival.
+            def frame():
+                return request("/v1/status")["frame"]
+            start = wait_until(frame)
+            wait_until(lambda: (frame() or 0) >= start + 8 * status["max_block"])
+            request("/v1/shutdown", "POST", 202)
+            require(proc.wait(timeout=5) == 0, "Generic service failed")
+            output = os.pread(log.fileno(), 65536, 0).decode()
+            require("healthy=1" in output and "events_dropped=0" in output and
+                    "grafited session saved" in output, output)
+            peak = re.search(r"\bpeak=([^ ]+)", output)
+            require(peak and 0 < float(peak.group(1)) <= 0.1251,
+                    "No valid rendered audio: " + output)
+            state = json.loads(saved.read_text(encoding="utf-8"))
+            gain_state = [p for p in state["parameter_state"]
+                          if p["graph"] == "voice" and p["input"] == "level" and
+                          p["parameter"] == "gain"]
+            require(len(gain_state) == 1 and gain_state[0]["value"] == 0.125,
+                    "Saved state did not capture applied target")
+            def buses(document):
+                return [(b["identity"]["id"], b["endpoint"])
+                        for b in document["audio_outputs"]]
+            require(buses(state) == buses(definition), "Bus order changed on save")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+    previous = saved.read_bytes()
+    # Reload and process saved topology without HTTP or synth flags.
+    result = subprocess.run([binary, "--backend=null", "--session=" + str(saved),
+                             "--seconds=1"], capture_output=True, timeout=6)
+    require(result.returncode == 0 and b"healthy=1" in result.stdout,
+            "Saved session could not be reloaded")
+
+    def rejected(args, expected):
+        result = subprocess.run(args, capture_output=True, timeout=6, env=env)
+        require(result.returncode != 0 and expected in result.stderr,
+                "Invalid session accepted: " + repr(result.stderr))
+        require(saved.read_bytes() == previous, "Rejected session changed saved file")
+
+    rejected([binary, "--backend=null", "--session=" + str(source), "--demo"],
+             b"unavailable in session mode")
+    rejected([binary, "--backend=null", "--save-session=" + str(saved)],
+             b"requires --session")
+    definition["processing"]["max_block_size"] = 1000000000
+    source.write_text(json.dumps(definition), encoding="utf-8")
+    rejected(command, b"operating limits")
+    source.write_text("{", encoding="utf-8")
+    rejected(command, b"JSON byte")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temporary:
+        exercise(sys.argv[1], Path(sys.argv[2]), Path(temporary))
+    print("grafited generic session PASS")

@@ -64,6 +64,8 @@ Options parse(int argc, char** argv)
         else if (arg == "--list-midi") o.list_midi = true;
         else if (key == "--output-protection" && (value == "on" || value == "off"))
             o.protect_output = value == "on";
+        else if (key == "--session" && !value.empty()) o.session_file = value;
+        else if (key == "--save-session" && !value.empty()) o.save_session_file = value;
         else if (key == "--backend" && !value.empty()) o.backend = value;
         else if (key == "--pcm" && !value.empty()) o.pcm = value;
         else if (key == "--seconds") o.seconds = number(value, 1, 86400);
@@ -82,6 +84,16 @@ Options parse(int argc, char** argv)
         throw std::invalid_argument("--pcm requires ALSA");
     if (o.backend == "alsa" && o.pcm == "null")
         throw std::invalid_argument("Use --backend=null for paced silent testing; ALSA null is unpaced");
+    if (o.save_session_file && !o.session_file)
+        throw std::invalid_argument("--save-session requires --session");
+    if (o.session_file) {
+        for (const auto* key : {"--demo", "--midi", "--list-midi", "--cc-map",
+                               "--voices", "--reserve", "--channel", "--gain",
+                               "--instruments"})
+            if (seen.count(key))
+                throw std::invalid_argument(std::string(key) +
+                                            " is unavailable in session mode");
+    }
     if (o.instruments > 1 && (!o.listen || o.demo))
         throw std::invalid_argument("Multiple instruments require --listen and no --demo");
     if (o.midi && o.demo)
@@ -114,6 +126,9 @@ void usage()
                  "         [--instruments=1..4] [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
                  "         [--output-protection=on|off (default on)]\n"
                  "         [--listen=PORT (local HTTP; GRAFITED_TOKEN required)]\n"
+                 "grafited --session=FILE [--save-session=FILE] [--backend=BACKEND]\n"
+                 "         [--listen=PORT] [--seconds=N] [--state] [--pcm=NAME]\n"
+                 "         [--output-protection=on|off]\n"
                  "grafited --list-midi [--backend=BACKEND]\n"
                  "grafited --self-test | --self-test-multigraph\n"
                  "Foreground service; Ctrl-C/SIGTERM stops it. HTTP is opt-in and loopback-only.\n";

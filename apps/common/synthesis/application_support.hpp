@@ -26,51 +26,13 @@
 
 #include "grafite/io/audio_processor.hpp"
 #include "polyphonic_synth_voice.hpp"
+#include "../audio_meter.hpp"
 
 namespace grafite::app::synthesis {
 
 using io::AudioProcessor;
 
-/// Shared application metering on the audio thread; inspect after output stop.
-class Meter final : public AudioProcessor {
-public:
-    explicit Meter(AudioProcessor& inner) : inner_(inner) {}
-
-    void begin_render_batch(std::optional<io::HostTime> time) noexcept override
-    {
-        inner_.begin_render_batch(time);
-    }
-
-    void end_render_batch() noexcept override
-    {
-        inner_.end_render_batch();
-    }
-
-    void process(std::span<const ConstAudioBufferView> inputs,
-                 std::span<AudioBufferView> outputs,
-                 FrameCount frames) noexcept override
-    {
-        inner_.process(inputs, outputs, frames);
-        for (auto out : outputs) {
-            for (ChannelCount ch = 0; ch < out.channels(); ++ch) {
-                for (FrameCount i = 0; i < frames; ++i) {
-                    const double x = out(ch, i);
-                    if (std::isfinite(x)) {
-                        ++finite;
-                        sum += x * x;
-                        peak = std::max(peak, std::abs(x));
-                    } else {
-                        ++nonfinite;
-                    }
-                }
-            }
-        }
-    }
-
-    AudioProcessor& inner_;
-    std::uint64_t finite = 0, nonfinite = 0;
-    double sum = 0, peak = 0;
-};
+using grafite::app::Meter;
 
 inline double ratio(const char* value)
 {

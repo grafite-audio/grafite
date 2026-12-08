@@ -2464,6 +2464,34 @@ into an independent application. The daemon should not require
 application-specific code for clients using registered modules. Keep
 standalone library usage and defer dynamic plugin ABI/repository split.
 
+### 6.26 Generic daemon session hosting (5.10.6d)
+
+grafited --session selects a separate application-independent runtime
+path; existing synth CLI, UI and resource routes remain available only
+in legacy mode until 6e. SessionRuntime explicitly registers built-in
+modules/contracts, resolves a trusted local file, constructs the host
+and prebinds producer adapters. No graph-specific factories or
+synthesis includes in this path. SessionNullDriver supplies preallocated
+zero input buses and discards outputs; native output adapters require
+no input and one stereo output bus. Operating limits are application
+policy, not library schema limits. See GRAFITED_SESSION.md.
+
+The same opt-in authenticated loopback HTTP v1 transport exposes
+session/graph/queue discovery and graph/input/key parameter writes.
+The control owner serializes all producer operations. A queue with
+exposed parameter descriptors accepts parameter commands; another
+bound queue accepts raw short MIDI messages (not a promise that
+its receivers handle MIDI). No physical source in this mode yet.
+No public synth assets, instrument routes, generic Panic or dynamic
+file I/O via HTTP. Live target discovery explicitly reports requested
+values; 202 means queued only. No live mutable DSP reads. After
+quiescence, a healthy run can save applied targets through the existing
+staged replacement. Pending requests, transient signal data and
+credentials are excluded. Unhealthy runs skip save. Common transport
+and Meter are reused; the legacy and generic service loops will be
+consolidated during application extraction rather than replacing
+tested synth functionality in this increment.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

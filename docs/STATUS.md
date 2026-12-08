@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | d3a13ce7b9db29b09e0376baeba3789b858b1759 (5.10.6b revised) |
-| Latest complete successful software CI | 48046685515, 5.10.6b revised (all eight jobs successful) |
+| Latest locally validated software checkpoint | 0ee38d749ca08acca063c64cee0454d495ab67fb (5.10.6c) |
+| Latest complete successful software CI | 48076029742, 5.10.6c (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -23,8 +23,9 @@ Updated: 2026-12-08.
 | WebUI keyboard | Local visual and functional acceptance; all eight CI jobs passed |
 | 5.10.6a | Local full software suite and all eight CI jobs passed |
 | 5.10.6b | Revised JSON local suite and all eight CI jobs passed |
-| 5.10.6c | Persistent initial targets, compatible graph presets and stopped applied capture implemented; acceptance pending |
-| Next | 5.10.6d — generic session-aware grafited; then 6e independent synth |
+| 5.10.6c | Local full suite and all eight CI jobs passed |
+| 5.10.6d | Generic session hosting path, symbolic HTTP control, CLI save implemented; acceptance pending |
+| Next | 5.10.6e — independent synth and common service extraction |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -254,11 +255,32 @@ per-port capacity. with_preset overlays a private definition copy,
 not a live host. Reset clears queues/state; rebuild for restored startup.
 New session_preset regression covers samples, smoothing, applied vs
 pending, compatible cross-graph recall, errors and file replacement.
-Expected normal counts 77 macOS / 83 ALSA Linux; local/CI pending.
+Expected normal counts 77 macOS / 83 ALSA Linux; maintainer confirmed
+full local checks passed and CI 48076029742 passed all eight jobs. 6c accepted.
 The maintainer approved clarifying 6d generic host and 6e extraction of
 the synth application (logical separation first, no repository split).
 See ROADMAP.md and architecture 6.25.
-No live graph replacement, new DSP or protocol, or mandatory daemon
+
+6d adds --session=FILE, --save-session=FILE, generic SessionRuntime,
+session service and software-paced multi-bus null driver. Nine built-in
+module contracts, symbolic graph/queue/parameter discovery and control
+via existing authenticated loopback HTTP v1. Live parameter state is
+requested, not applied; clean shutdown captures actual targets and
+stages save, skips save on unhealthy DSP/transport. Null inputs are zero,
+outputs discarded; native CoreAudio/ALSA playback is one stereo bus
+and no audio inputs. Generic raw short MIDI queues are those without
+exposed parameter schemas, not inferred MIDI receiver capabilities.
+No physical MIDI binding, generic emergency Panic or generic live
+applied publication yet. Legacy synth mode is unchanged, with the
+Meter extracted to shared application support. New example
+monophonic.session.json uses existing nodes only. New smoke and
+external Python client integration test cover multi-graph/multi-bus,
+actual nonzero audio, authentication, symbolic updates and save/reload.
+Expected complete counts 79 macOS / 85 ALSA Linux. Local, CI and
+native acceptance pending. See GRAFITED_SESSION.md. 6e should consolidate
+shared hosting lifecycle and separate synth-specific code/UI, preserving
+physical MIDI, polyphony and emergency control capabilities.
+No live graph replacement, dynamic plugins, new DSP or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
 
 ## Historical evidence
