@@ -532,6 +532,18 @@ cancelled events after a final cancellation, with session_sources now
 included in targeted TSan. No native hardware required. Scoped operations do not certify
 global audio silence or atomic multi-source cancellation.
 
+## Applied-state publication regression
+
+runtime_host checks prepared read-only binding, invalid parameter IDs,
+sealed setup and actual post-block targets across graphs. session_sources
+checks initial unavailable state, scheduled future updates, publication
+cadence, invalid/zero blocks, continued publication while muted and
+concurrent coherent snapshot reads. Existing targeted TSan includes
+both targets. Generic mono/poly HTTP tests verify initial and later
+applied values and monotonically later snapshot frames, with rejected
+requests and stopped capture tested separately. Snapshot publication
+does not assert a physical timing or per-command acknowledgement.
+
 ## Documentation maintenance
 
 Read [index](INDEX.md). Each information type has one authoritative

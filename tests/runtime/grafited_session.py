@@ -221,6 +221,18 @@ def exercise(binary, example, directory):
                             if x["input"] == control_input and x["key"] == control_key)
             require(gain()["requested"] == 0.04 and gain()["writable"],
                     "Initial requested value missing")
+            def applied_gain(expected):
+                data = request(base)
+                value = next(x for x in data["parameters"]
+                             if x["input"] == control_input and x["key"] == control_key)
+                if data["applied_sequence"] == 0:
+                    require(data["applied_frame_end"] is None and
+                            value["applied"] is None, "Premature applied state")
+                    return None
+                require(data["applied_frame_end"] > 0, "Invalid snapshot frame")
+                return data if value["applied"] == expected else None
+            initial_applied = wait_until(lambda: applied_gain(0.04))
+            request(base, code=401, auth=False)
             require(request("/v1/graphs/monitor/parameters")["parameters"] == [],
                     "Unexpected monitor parameters")
             client = example.with_name("sessionctl.py")
@@ -232,6 +244,10 @@ def exercise(binary, example, directory):
                     json.loads(result.stdout)["queued"],
                     "Independent sessionctl failed: " + repr(result.stderr))
             require(gain()["requested"] == 0.125, "Requested target missing")
+            updated = wait_until(lambda: applied_gain(0.125))
+            require(updated["applied_sequence"] > initial_applied["applied_sequence"] and
+                    updated["applied_frame_end"] > initial_applied["applied_frame_end"],
+                    "Applied target was not a later DSP snapshot")
             request(route + "?value=5", "POST", 422)
             request(route + "?value=nan", "POST", 400)
             request(base + "/" + control_input + "/unknown?value=1", "POST", 404)

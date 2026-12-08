@@ -91,6 +91,9 @@ queue-bound exposed parameters (optionally one graph) only when
 processing and producers are quiescent. Unsupported target access
 fails; no defaults guessed. Pending events are not captured. Before
 first processing even the initial queued values are not applied.
+Generic live target snapshots use the prepared read-only handle and
+bounded publication described in [events and control](events-and-control.md).
+Snapshot availability does not change stopped capture/preset validation.
 
 A preset is a sparse graph-local list of input/key/value and semantic
 receiver (module identity, type, contract version, input port, unit).
@@ -100,7 +103,7 @@ published live targets. A preset can be recalled on a different graph
 or session with compatible symbolic receiver contracts and valid
 ranges. with_preset returns a privately validated definition overlay,
 without changing the original or active runtime. No generic atomic
-live recall, generic live snapshot publication, event rescheduling,
+live recall, event rescheduling,
 voice history or topology replacement is implied. Preset JSON uses
 format grafite.preset and its own schema version 1; shares bounded
 parser and staged file I/O with sessions.

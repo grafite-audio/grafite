@@ -5,6 +5,7 @@
 #include "../support/check.hpp"
 #include "../../apps/grafited/session_runtime.hpp"
 #include "../../apps/grafited/session_emergency.hpp"
+#include "../../apps/grafited/session_applied_state.hpp"
 #include "../../apps/common/service/output_mute.hpp"
 
 #include <array>
@@ -284,6 +285,77 @@ int main(int argc, char** argv)
         GRAFITE_CHECK(state.completion.discarded_events == primary_accepted + native_accepted);
         GRAFITE_CHECK(primary.stats().delivered == 0 && native.stats().delivered == 0);
         GRAFITE_CHECK(primary.stats().dropped == 0 && native.stats().dropped == 0);
+    }
+    {
+        // Publication reflects actual DSP targets, not queued requests
+        // or initial defaults. Use a short deterministic sample cadence.
+        SessionRuntime s(path);
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        grafite::daemon::SessionEmergency emergency(s);
+        grafite::daemon::SessionAppliedState applied(s, emergency, 2 * frames);
+        grafite::app::service::OutputMute gate(
+            applied, frames, frames, s.inputs, s.outputs);
+        const grafite::session::ParameterAddress key{
+            "voice", "parameters", "master_gain"};
+        const auto& descriptor = s.built.resolved.parameter(key);
+        const auto& initial = applied.read();
+        GRAFITE_CHECK(initial.sequence == 0 && initial.frame_end == 0);
+        GRAFITE_CHECK(!applied.value(initial, key));
+        GRAFITE_CHECK(s.parameters.at("parameter_control")->submit_frame(
+            4 * frames, descriptor.id, 0.125) ==
+            grafite::io::ParameterSubmitResult::accepted);
+        gate.process({}, outputs, 0);
+        GRAFITE_CHECK(applied.read().sequence == 0);
+        gate.process({}, outputs, frames);
+        const auto& first = applied.read();
+        GRAFITE_CHECK(first.sequence == 1 && first.frame_end == frames);
+        GRAFITE_CHECK(applied.value(first, key) == 0.04);
+        gate.process({}, outputs, frames);
+        GRAFITE_CHECK(applied.read().sequence == 1);
+        std::array<grafite::AudioBufferView, 1> bad{{{nullptr, 2, frames, frames}}};
+        gate.process({}, bad, frames);
+        GRAFITE_CHECK(applied.read().sequence == 1);
+        gate.process({}, outputs, frames);
+        const auto& second = applied.read();
+        GRAFITE_CHECK(second.sequence == 2 && second.frame_end == 3 * frames);
+        GRAFITE_CHECK(applied.value(second, key) == 0.04);
+        GRAFITE_CHECK(gate.request(true) == 1);
+        gate.process({}, outputs, frames);
+        GRAFITE_CHECK(applied.read().sequence == 2);
+        gate.process({}, outputs, frames);
+        const auto& third = applied.read();
+        GRAFITE_CHECK(third.sequence == 3 && third.frame_end == 5 * frames);
+        GRAFITE_CHECK(applied.value(third, key) == 0.125);
+        GRAFITE_CHECK(gate.state().completed_muted);
+        GRAFITE_CHECK(s.requested.at(key) == 0.04); // direct adapter, not HTTP
+
+        // Fixed-shape latest-value publication remains safe with a fast
+        // processing owner and a slower reader. No request or read of DSP
+        // internals is performed by the control side during this loop.
+        // Transfer the processing owner only while quiescent.
+        std::atomic<bool> stop{false};
+        std::thread processing([&] {
+            while (!stop.load(std::memory_order_acquire))
+                gate.process({}, outputs, frames);
+            gate.process({}, outputs, frames);
+            gate.process({}, outputs, frames);
+        });
+        std::uint64_t previous = 3;
+        for (unsigned i = 0; i < 1000; ++i) {
+            const auto& state = applied.read();
+            GRAFITE_CHECK(state.sequence >= previous);
+            GRAFITE_CHECK(state.frame_end == (2 * state.sequence - 1) * frames);
+            GRAFITE_CHECK(applied.value(state, key) == 0.125);
+            previous = state.sequence;
+        }
+        stop.store(true, std::memory_order_release);
+        processing.join();
+        const auto& last = applied.read();
+        GRAFITE_CHECK(last.sequence > previous);
+        GRAFITE_CHECK(last.frame_end <= s.host().stopped_frame_position());
+        GRAFITE_CHECK(applied.value(last, key) == 0.125);
     }
     reject([&] { SessionRuntime s(path, {{"keyboard", 0}}, {{"keyboard", 1}}); },
            "Conflicting exclusive and merged MIDI binding");

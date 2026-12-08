@@ -7,14 +7,15 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software baseline | E2c3b `55c418d`; accepted for fast-forward integration into develop |
+| Software baseline | E2c3b `55c418d`, integrated at `c4d50e1` |
 | main | `5e432fe`, unchanged |
 | Latest maintainer-validated software | E2c3b `55c418d`: all local tests and checks passed on macOS |
 | Latest complete successful software CI | E2c2b `76b2a01`, [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), all eight jobs successful after retry |
 | E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), seven successful jobs; macOS Release cancelled, not failed |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| E2c3b CI | Full matrix to be triggered by integration into develop; pending |
-| Next increment | E2c3c: generic applied state publication, directly on develop |
+| E2c3b CI | [48146061219](https://github.com/grafite-audio/grafite/actions/runs/48146061219), seven jobs successful; macOS Release queued at last inspection |
+| Current increment | E2c3c: generic applied state publication, directly on develop; local/CI validation pending |
+| Next increment | E2c4: local host configuration and discovery, after E2c3c acceptance |
 
 ## Current acceptance evidence
 
@@ -66,8 +67,21 @@ session_sources and HTTP tests are extended; targeted TSan includes
 session_sources (concurrent cancellation accounting); counts unchanged
 87 macOS / 93 ALSA Linux (expected complete configurations).
 Maintainer confirmed all local tests and checks passed on 55c418d.
-Integrate with the revised direct-develop policy, then validate the
-combined state with full CI. No native test claim.
+Integrated with the revised direct-develop policy. Seven CI jobs
+successful, including both sanitizers; macOS Release queued at last
+inspection. No native test claim.
+
+## E2c3c implementation awaiting validation
+
+Prepared read-only parameter target handles, bounded composite receiver
+binding, generic fixed-shape session applied-state snapshot (first block,
+then at least 50 ms of processing frames), additive HTTP fields and
+unchanged stopped save. Expanded exposed scalar target limit 2048.
+Extended runtime_host, session_sources (already in TSan) and mono/poly
+HTTP tests. Expected CTest counts unchanged 87 macOS / 93 ALSA Linux.
+No new tests run by assistant; local and full CI acceptance pending.
+Branch cleanup: six temporary branches confirmed reachable from develop;
+remote deletion requires maintainer Git CLI (connector lacks delete-ref).
 
 ## Branch policy clarification
 
@@ -87,8 +101,8 @@ previous validated checkpoint. See DEVELOPMENT and AGENTS.
   Linux software CI remains required. Hardware is not covered by CI.
 - Optional RTSan/fuzzing and broader numerical/allocation coverage
   remain separate tasks; do not infer deadline certification from sanitizers.
-- Generic live applied parameter state, graph/global Panic, atomic
-  cross-resource operations and source admission freeze remain pending.
+- Graph/global Panic, atomic cross-resource operations, source admission
+  freeze and per-command applied acknowledgements remain pending.
 - Keep the local safety stash from the interrupted Dropbox fast-forward
   until independently audited; do not pop, delete or apply it.
 - Do not synchronize main, publish releases/tags or rewrite history

@@ -44,6 +44,7 @@ struct GainGraph {
     GraphAudioInputId input;
     GraphAudioOutputId output;
     GraphEventInputId control;
+    NodeId gain_id;
 
     GainGraph(ChannelCount channels, double initial)
         : input(graph.add_audio_input("In", channels)),
@@ -51,6 +52,7 @@ struct GainGraph {
           control(graph.add_event_input("Gain"))
     {
         auto& gain = graph.add_node<dsp::GainNode>(channels, initial);
+        gain_id = gain.id();
         graph.connect(input, gain, AudioInputIndex{0});
         graph.connect(gain, AudioOutputIndex{0}, output);
         graph.connect(control, gain, EventInputIndex{0});
@@ -137,6 +139,15 @@ void test_host()
     GRAFITE_CHECK(!host.clock().snapshot() && host.stopped_frame_position() == 0);
     auto& queue_a = host.add_event_input({{1}, a.control}, 8);
     auto& queue_b = host.add_event_input({{2}, b.control}, 8);
+    const auto target_a = host.bind_parameter_target({1}, a.gain_id,
+        EventInputIndex{0}, dsp::GainNode::gain_id);
+    const auto target_b = host.bind_parameter_target({2}, b.gain_id,
+        EventInputIndex{0}, dsp::GainNode::gain_id);
+    GRAFITE_CHECK(target_a.read() == 0.5 && target_b.read() == 0.25);
+    reject<std::invalid_argument>([&] {
+        (void)host.bind_parameter_target({1}, a.gain_id, EventInputIndex{0},
+                                         ParameterId{0});
+    });
     const auto diagnostic = host.diagnostic_audio({{3}, c.output});
     const auto diagnostic_events = host.diagnostic_events({{1}, a.control});
     reject<std::invalid_argument>([&] {
@@ -159,6 +170,10 @@ void test_host()
                 session.state() == SessionState::running);
         reject<std::logic_error>([&] { competing.start(); });
         reject<std::logic_error>([&] { host.reset(); });
+        reject<std::logic_error>([&] {
+            (void)host.bind_parameter_target({1}, a.gain_id,
+                EventInputIndex{0}, dsp::GainNode::gain_id);
+        });
         reject<std::logic_error>([&] { (void)host.stopped_frame_position(); });
         reject<std::logic_error>([&] {
             (void)host.add_event_input({{3}, c.control}, 8);
@@ -174,6 +189,8 @@ void test_host()
         driver.render(4);
         const auto first = host.clock().snapshot();
         GRAFITE_CHECK(first && first->frame == 0);
+        GRAFITE_CHECK(host.processing_frame_position() == 4);
+        GRAFITE_CHECK(target_a.read() == 0.25 && target_b.read() == 0.5);
         GRAFITE_CHECK(driver.mono_out(0, 0) == 0.5F &&
                 driver.mono_out(0, 1) == 0.5F &&
                 driver.mono_out(0, 2) == 0.25F &&

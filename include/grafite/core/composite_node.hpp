@@ -108,12 +108,7 @@ public:
         if (!prepared_) return std::nullopt;
         for (const auto& route : prepared_->routes) {
             if (route.input.value != index.value || route.id != id) continue;
-            const auto& graph = prepared_->graph;
-            for (std::size_t n = 0; n < graph.node_count(); ++n) {
-                const auto& node = graph.node(n);
-                if (node.id() == route.node)
-                    return node.parameter_target(route.port, id);
-            }
+            return route.receiver->parameter_target(route.port, id);
         }
         return std::nullopt;
     }
@@ -202,6 +197,7 @@ private:
         ParameterId id;
         NodeId node;
         EventInputIndex port;
+        const Node* receiver = nullptr;
     };
 
     static std::vector<TargetRoute> target_routes(const Graph& graph)
@@ -244,6 +240,17 @@ private:
         Prepared(CompiledGraph child, std::vector<TargetRoute> bindings)
             : graph(std::move(child)), routes(std::move(bindings))
         {
+            for (auto& route : routes) {
+                for (std::size_t n = 0; n < graph.node_count(); ++n) {
+                    const auto& node = graph.node(n);
+                    if (node.id() == route.node) {
+                        route.receiver = &node;
+                        break;
+                    }
+                }
+                if (!route.receiver)
+                    throw std::invalid_argument("Unresolved composite target");
+            }
             for (const auto& port : graph.audio_ports()) {
                 if (port.direction == GraphPortDirection::input) {
                     audio_inputs.push_back(graph.audio_input_buffer(

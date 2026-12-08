@@ -103,7 +103,7 @@ request body and response limits as the existing transport.
 | GET/POST | /v1/graphs/GRAPH/modules/MODULE/panic | Inspect/request supported module Panic |
 | GET/POST | /v1/queues/QUEUE/cancel | Inspect/request MIDI-only ingress cancellation |
 | GET | /v1/queues | Bound event queues, capacity, graph/input, control kind |
-| GET | /v1/graphs/GRAPH/parameters | Exposed descriptor metadata, requested values, writable flag |
+| GET | /v1/graphs/GRAPH/parameters | Descriptor metadata, requested and applied targets, writable flag, snapshot frame |
 | POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
 | POST | /v1/queues/QUEUE/midi?bytes=144,69,100 | Queue raw MIDI short message |
 | POST | /v1/mute | Request latched host output mute |
@@ -249,3 +249,28 @@ cancel other queues. The block processes cancellation before Panic
 for captured requests, then normal DSP. No atomic cross-resource
 transaction, note ownership or admission freeze; use host mute if
 universal output silence is required.
+
+## Applied parameter snapshots
+
+GET /v1/graphs/GRAPH/parameters retains target_kind=requested and all
+existing descriptor/requested/writable fields. It additionally returns
+applied_sequence (zero until first publication), applied_frame_end
+(exclusive processing frame, null before publication), and applied for
+each exposed scalar. Applied is a validated receiver target or null
+when unavailable; it is neither a guessed default nor the current
+smoothed sample value. Unbound exposed parameters can still be read
+when the receiver supports inspection. The daemon limits expanded
+exposed targets to 2048 at startup.
+
+The first successful nonzero block publishes a snapshot, then the
+first block ending at least ceil(0.05 * sample_rate) frames after the
+previous publication (nominal maximum 20 Hz after the first snapshot,
+not a wall-clock timer). One publication contains all exposed targets
+from the same completed DSP block. Each HTTP response reads one
+snapshot; separate graph requests can observe different sequences.
+Requested fields are current control-owner values and do not belong
+to that snapshot. Intermediate snapshots may be skipped. Requested
+and applied equality is not a per-command acknowledgement. Mute does
+not pause state publication. No processing-side network work or live
+control-side DSP reads. Session saving still captures stopped targets
+directly rather than using a potentially older published snapshot.

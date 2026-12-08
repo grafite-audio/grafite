@@ -93,6 +93,23 @@ public:
         return domain_.bind_emergency_target(graph, node);
     }
 
+    /// Resolve a borrowed read-only target before first start. The
+    /// processing owner (or a quiescent caller) may inspect the handle.
+    [[nodiscard]] ExecutionDomain::ParameterTarget bind_parameter_target(
+        DomainGraphId graph, NodeId node, EventInputIndex input,
+        ParameterId parameter) const
+    {
+        require_setup();
+        return domain_.bind_parameter_target(graph, node, input, parameter);
+    }
+
+    /// Processing owner only, or all owners quiescent. This is the
+    /// exclusive frame end after processing, not a live control read.
+    [[nodiscard]] FrameIndex processing_frame_position() const noexcept
+    {
+        return domain_.frame_position();
+    }
+
     /// Resolve a diagnostic view before first start. The processing owner
     /// may read it after the adapter processes a block, or the control
     /// owner while stopped. Never inspect it concurrently with processing.

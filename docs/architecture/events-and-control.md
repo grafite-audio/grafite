@@ -176,9 +176,16 @@ increases across stopped reset/reprepare, graph IDs local to prepare
 epoch. Mailbox stable across stopped reprepare; frame_end exclusive.
 Single consumer; fan out copied snapshots off processing thread.
 Disabled by default, bounded by parameters/nominal/reserve/debt capacity.
-No generic live applied snapshot or global atomic cross-graph view yet.
 Node::parameter_target is optional stopped/processing-owner inspection,
-not concurrent access (see [session](session.md)).
+not concurrent access; prepared overrides must be bounded, nonblocking
+and allocation-free. RuntimeHost can bind a narrow read-only parameter
+handle at setup, checking the descriptor and returning nullopt for
+unavailable, nonfinite or out-of-range values. CompositeNode resolves
+child receiver pointers during preparation rather than scanning child
+nodes on each read. Generic grafited publishes a coherent fixed-shape
+session snapshot at a bounded sample-domain cadence via LatestSnapshot;
+see [service contracts](services-and-applications.md). The snapshot is
+not a command acknowledgement or an instantaneous smoothed value.
 
 ## Guarantee boundary
 
@@ -187,4 +194,4 @@ not concurrent access (see [session](session.md)).
 | Bounded independent SPSC queues and deterministic captured-prefix merge | Global snapshot across producers or per-client note identity |
 | Coherent clock observations with checked nominal mapping | Physical MIDI-to-DAC latency or absolute timing calibration |
 | Explicit scalar and MIDI capabilities | Generic emergency/reset semantics inferred from MIDI |
-| Bounded latest-value publication for supported nodes | Every intermediate state, multi-reader direct access, generic applied state |
+| Bounded latest-value publication for supported nodes and generic session targets | Every intermediate state, multi-reader direct access, per-command applied acknowledgement |

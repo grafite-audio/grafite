@@ -170,6 +170,9 @@ public:
 
     /// Optional authoritative scalar target inspection. Only the
     /// processing owner or a quiescent runtime may call this method.
+    /// Overrides must be bounded, allocation-free and nonblocking on the
+    /// prepared processing owner. Return nullopt if no authoritative
+    /// target is available; never infer it from the descriptor default.
     /// No promise of a live snapshot, smoothing value or DSP history.
     [[nodiscard]] virtual std::optional<double> parameter_target(
         EventInputIndex index, ParameterId id) const noexcept

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -224,6 +225,48 @@ public:
             if (!candidate.supports_emergency_all_sound_off())
                 return std::nullopt;
             return EmergencyTarget(candidate);
+        }
+        throw std::invalid_argument("Unknown runtime node");
+    }
+
+    /// Borrowed, read-only prepared parameter target. Bind once during
+    /// setup; read only on the processing owner between blocks or while
+    /// quiescent. No mutable Node access; no name or graph lookup on read.
+    class ParameterTarget {
+    public:
+        [[nodiscard]] std::optional<double> read() const noexcept
+        {
+            const auto value = node_->parameter_target(input_, id_);
+            if (!value || !std::isfinite(*value) ||
+                *value < minimum_ || *value > maximum_) return std::nullopt;
+            return value;
+        }
+
+    private:
+        friend class ExecutionDomain;
+        ParameterTarget(const Node& node, EventInputIndex input,
+                        const ParameterDescriptor& descriptor) noexcept
+            : node_(&node), input_(input), id_(descriptor.id),
+              minimum_(descriptor.minimum), maximum_(descriptor.maximum) {}
+        const Node* node_;
+        EventInputIndex input_;
+        ParameterId id_;
+        double minimum_, maximum_;
+    };
+
+    [[nodiscard]] ParameterTarget bind_parameter_target(
+        DomainGraphId graph_id, NodeId node, EventInputIndex input,
+        ParameterId parameter) const
+    {
+        const auto& compiled = graph(graph_id);
+        for (std::size_t i = 0; i < compiled.node_count(); ++i) {
+            const auto& candidate = compiled.node(i);
+            if (candidate.id() != node) continue;
+            const auto descriptors = candidate.parameter_descriptors(input);
+            for (const auto& descriptor : descriptors)
+                if (descriptor.id == parameter)
+                    return ParameterTarget(candidate, input, descriptor);
+            throw std::invalid_argument("Unknown runtime parameter");
         }
         throw std::invalid_argument("Unknown runtime node");
     }

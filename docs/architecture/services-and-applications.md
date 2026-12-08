@@ -15,10 +15,11 @@ SessionNullDriver is software paced with preallocated zero logical inputs
 and discarded outputs, including heterogeneous bus widths. Native
 CoreAudio/ALSA playback requires no input and one stereo output bus.
 See [generic daemon guide and API](../GRAFITED_SESSION.md) for options,
-limits, source discovery and routes. Requested scalar targets are not
-applied snapshots; healthy quiescent save captures applied values.
-Explicit module and queue emergency operations are available; generic
-live applied state and live topology replacement are not yet supported.
+limits, source discovery and routes. Requested scalar targets and
+periodically published applied targets remain distinct; healthy
+quiescent save captures actual applied values. Explicit module and
+queue emergency operations are available. Live topology replacement
+is not supported.
 
 Standalone grafite_synth owns the former prototype: local C++ instrument
 factory, polyphonic state/CC mapping, native MIDI, demo, emergency control
@@ -167,6 +168,22 @@ there or is observed in a later scan. The outer output gate validates
 blocks before forwarding to this internal decorator. IDs exhaust
 rather than wrap. No generic graph/global Panic or atomic combined
 cancel+panic. See [daemon API](../GRAFITED_SESSION.md).
+
+## Generic applied-state publication
+
+SessionAppliedState is an internal one-shot processor decorator around
+SessionEmergency and the host, upstream of Meter/protection/output
+mute. It prebinds exposed scalar readers and a fixed triple-buffer
+payload for all session graphs, at most 2048 expanded targets. It
+observes the actual exclusive DSP frame after processing. Zero and
+rejected blocks do not advance publication. First valid block publishes,
+then at a sample-domain cadence of ceil(0.05 * rate) frames rounded
+up to a completed block boundary. No timer/thread, allocations,
+network calls or symbolic lookup in processing. No getter invoked on
+the service owner. Use one snapshot per response. Unknown/nonfinite/
+out-of-range target values are unavailable, not defaults; stopped
+persistence remains independent. See [events and control](events-and-control.md)
+and [daemon API](../GRAFITED_SESSION.md).
 
 ## Standalone instruments and browser
 

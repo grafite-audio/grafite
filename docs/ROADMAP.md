@@ -20,7 +20,8 @@ split only when independent risky contracts require distinct validation.
   [services](architecture/services-and-applications.md) and STATUS.
 - E2c3b: explicit module Panic and MIDI-only ingress cancellation;
   scoped operation and acknowledgement contracts in the service reference.
-- E2c3c: generic applied-state publication (below).
+- E2c3c: generic applied scalar target publication at a bounded
+  sample-domain cadence; verify local/CI acceptance before E2c4.
 - Keep module/graph Panic, reset and host mute semantically separate.
   Advertise supported operations explicitly. No generic inference from
   CC120, noexcept or RT reset; reject unsupported operations.
