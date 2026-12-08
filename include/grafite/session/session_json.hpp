@@ -412,6 +412,16 @@ template<> struct Codec<GraphDefinition> {
     }
 };
 
+template<> struct Codec<CompositeDefinition> {
+    template<class A, class V>
+    static void fields(A& a, V& v)
+    {
+        a("type", v.type);
+        a("contract_version", v.contract_version);
+        a("graph", v.graph);
+    }
+};
+
 template<> struct Codec<AudioBinding> {
     template<class A, class V>
     static void fields(A& a, V& v)
@@ -461,6 +471,7 @@ template<> struct Codec<SessionDefinition> {
         a("identity", v.identity);
         a("processing", v.processing);
         a("graphs", v.graphs);
+        a.optional("composites", v.composites);
         a.optional("audio_connections", v.audio_connections);
         a.optional("audio_inputs", v.audio_inputs);
         a.optional("audio_outputs", v.audio_outputs);
@@ -502,6 +513,27 @@ inline SessionDefinition decode_session(std::string_view text,
         "grafite.session") throw SessionFormatError("unexpected session format");
     detail::check_schema(detail::integral<std::uint32_t>(
         detail::member(object, "schema_version")));
+    // The local type names are known before decoding any graph. Add
+    // descriptor-only placeholders to a private registry for strict
+    // option decoding; their factories are never called by the parser.
+    if (registry && object.count("composites")) {
+        ModuleRegistry augmented = *registry;
+        const auto& items = as<Json::Array>(
+            member(object, "composites"), "array");
+        for (const auto& item : items) {
+            const auto& fields = as<Json::Object>(item, "composite object");
+            const auto& type = as<std::string>(member(fields, "type"), "string");
+            try {
+                augmented.register_module({type, type, {}},
+                    [](const ModuleConfig&) -> std::unique_ptr<Node> {
+                        throw std::logic_error("JSON descriptor only");
+                    });
+            } catch (const std::invalid_argument& e) {
+                throw SessionFormatError(e.what());
+            }
+        }
+        return detail::decode<SessionDefinition>(json, &augmented);
+    }
     return detail::decode<SessionDefinition>(json, registry);
 }
 

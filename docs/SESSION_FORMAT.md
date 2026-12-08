@@ -168,3 +168,22 @@ make_preset can use an explicitly supplied coherent controller or
 published target snapshot. Pending events and smoothing internals are
 not saved. Generic live recall and daemon integration remain future
 work. See [the preset example](../examples/session/quiet.preset.json).
+
+## Session-local composite types (E2b1)
+
+The optional top-level `composites` array declares reusable types with
+`type`, `contract_version` and a complete symbolic `graph` definition.
+The graph boundary IDs are the module's public port keys; its explicit
+parameter exposures are the public parameter schema. A normal module
+instance references the type and contract version with empty config.
+Fixed child options belong to the template, not the instance. Templates
+may reference other templates in any declaration order. Types must be
+unique and must not shadow provider types. Cycles, wrong versions and
+nonempty composite options reject. Each instantiation owns a fresh child
+graph. Schema version 1 remains an additive prototype format.
+The registry-aware reader uses private descriptor-only placeholders for
+local types and does not invoke factories. SessionBuilder validates and
+owns an augmented setup registry without changing the provider catalog.
+The existing compiler validates active child graph topology. Applied
+target inspection follows a single direct schema-compatible receiver;
+ambiguous fan-out or unsupported inspection returns no target.

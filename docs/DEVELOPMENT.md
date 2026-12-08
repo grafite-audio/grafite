@@ -979,3 +979,12 @@ builders across successful catalog mutations. Low-level independent
 registry/contract APIs remain supported. Run module_catalog, existing
 session tests and both external consumer tests in Debug and Release.
 No device or acoustic verification is required for this increment.
+
+## Declarative composite sessions (E2b1)
+
+Run session_composition in Debug and Release, in addition to the complete
+suite. It checks out-of-order nested templates, sample-accurate control,
+independent instances, applied target capture, JSON round-trip, limits,
+cycle/identity/version rejection and construction after catalog teardown.
+No native hardware is required. E2b2 will reuse the typed graph recipes
+for the existing polyphonic node and extend expansion accounting.

@@ -266,3 +266,16 @@ behavior is implemented by this design review.
 - JACK: https://jackaudio.org/api/ (distributed client callbacks,
   routing and transport; a complementary model, not the initial
   central DSP architecture for GRAFITE).
+
+### E2b1 implementation boundary
+
+Session-local composite templates are fixed typed GraphDefinition recipes,
+not installed provider modules. The builder checks dependencies and an
+expanded structural budget before construction (including unused templates),
+then resolves in dependency order. Factories own recipe and registry
+snapshots; a resolved session retains its augmented registry. Limits are
+configurable, defaulting to 64 templates, 8 nested levels and 16384
+expanded structural units (nodes, declared boundary channels/ports,
+links and exposures). This is not a bound on arbitrary factory memory,
+internal buffer bytes or CPU time. The daemon also checks declared
+limits within templates. No voice-template or event-capability API yet.

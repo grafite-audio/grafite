@@ -36,7 +36,7 @@ inline void check_session_budget(const session::SessionDefinition& d)
         d.event_inputs.size() > 128)
         throw std::invalid_argument("Session exceeds daemon operating limits");
     std::size_t modules = 0, ports = 0, links = 0, queue_slots = 0;
-    for (const auto& g : d.graphs) {
+    const auto check_graph = [&](const session::GraphDefinition& g) {
         modules += g.modules.size();
         ports += g.audio_inputs.size() + g.audio_outputs.size() +
                  g.event_inputs.size() + g.event_outputs.size();
@@ -56,7 +56,9 @@ inline void check_session_budget(const session::SessionDefinition& d)
                     throw std::invalid_argument("Session module channel limit");
             }
         }
-    }
+    };
+    for (const auto& g : d.graphs) check_graph(g);
+    for (const auto& item : d.composites) check_graph(item.graph);
     for (const auto& queue : d.event_inputs) {
         if (queue.capacity == 0 || queue.capacity > 16384)
             throw std::invalid_argument("Session event queue limit");

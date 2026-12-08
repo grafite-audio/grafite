@@ -8,7 +8,7 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 135cb5637cc135eeb533869c3c00bcc232c10d71 (5.10.6e1; maintainer confirmed ALL CHECKS PASSED) |
+| Latest locally validated software checkpoint | 6be3c184fedbabf2c91f70ec0da41d684bc4dbd2 (5.10.6e2a; maintainer confirmed ALL CHECKS PASSED) |
 | Latest complete successful software CI | 48081853294, 5.10.6e1 (all eight jobs successful after retry) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
@@ -26,8 +26,9 @@ Updated: 2026-12-08.
 | 5.10.6c | Local full suite and all eight CI jobs passed |
 | 5.10.6d | Local software/native validation and all eight CI jobs passed |
 | 5.10.6e1 | Standalone synth extraction accepted; maintainer checks and all eight CI jobs passed |
-| 5.10.6e2a | Implemented; local checks and CI pending |
-| Next | Validate E2a before E2b |
+| 5.10.6e2a | Local checks passed; CI 48096192763 last observed 7/8 successful, macOS Release queued |
+| 5.10.6e2b1 | Implemented; acceptance pending |
+| Next | Validate E2b1 before E2b2 |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -319,11 +320,14 @@ by this review. Keep native I/O and multicore milestones explicit.
 6e1 acceptance complete. E2a implemented: setup-side ModuleCatalog,
 transactional provider batches, default contract validation, ownership
 metadata, built-in daemon integration and external consumer recipe.
-Existing low-level registration remains supported. Local/CI acceptance
-pending; expected counts 81 macOS / 87 ALSA Linux.
-E2b: typed hierarchical graph/voice composition and expansion budgets.
-E2c: explicit event capabilities, source binding, emergency control
-and applied-state publication. E2b/E2c not started. Main unchanged.
+Existing low-level registration remains supported. Maintainer confirmed
+ALL CHECKS PASSED; CI 48096192763 last observed 7/8 successful.
+E2b1 implements session-local nested composite recipes, dependency and
+structural expansion limits, owned registry snapshots, JSON and direct
+applied target forwarding. Expected counts 82 macOS / 88 ALSA Linux.
+E2b2: voice templates and reserve accounting. E2c: explicit event
+capabilities, source binding, emergency control and applied-state
+publication. E2b2/E2c not started. Main unchanged.
 Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox
 fast-forward until its contents are independently audited; do not pop.
 

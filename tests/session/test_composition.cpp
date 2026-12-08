@@ -1,0 +1,153 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#include "../support/check.hpp"
+
+#include <array>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+
+#include "grafite/session/builtin_catalog.hpp"
+#include "grafite/session/preset.hpp"
+#include "grafite/session/session_json.hpp"
+
+namespace sess = grafite::session;
+using namespace grafite;
+
+namespace {
+
+sess::GraphDefinition graph(std::string id, std::string type,
+                            ModuleConfig config = {})
+{
+    sess::GraphDefinition g;
+    g.identity = {std::move(id), ""};
+    g.modules = {{{"unit", ""}, std::move(type), 1, std::move(config)}};
+    g.audio_inputs = {{{"audio", ""}, 1}};
+    g.audio_outputs = {{{"audio", ""}, 1}};
+    g.event_inputs = {{"parameters", ""}};
+    g.audio_input_connections = {{"audio", {"unit", "audio"}}};
+    g.audio_output_connections = {{{"unit", "audio"}, "audio"}};
+    g.event_input_connections = {{"parameters", {"unit", "parameters"}}};
+    g.parameter_buses = {{"parameters", {"unit", "parameters"}}};
+    return g;
+}
+
+sess::SessionDefinition definition()
+{
+    sess::SessionDefinition d;
+    d.identity = {"nested", ""};
+    d.processing = {48000, 8, 8};
+    d.composites = {
+        {"local.outer", 1, graph("outer", "local.inner")},
+        {"local.inner", 1, graph("inner", "grafite.gain",
+                                 {{"initial_gain", 0.5}})}
+    };
+    d.graphs = {graph("first", "local.outer"),
+                graph("second", "local.outer")};
+    d.audio_inputs = {{{"first_in", ""}, {"first", "audio"}},
+                      {{"second_in", ""}, {"second", "audio"}}};
+    d.audio_outputs = {{{"first_out", ""}, {"first", "audio"}},
+                       {{"second_out", ""}, {"second", "audio"}}};
+    d.event_inputs = {{{"first_ctl", ""}, {"first", "parameters"}, 8},
+                      {{"second_ctl", ""}, {"second", "parameters"}, 8}};
+    return d;
+}
+
+template<class F> void reject(F f)
+{
+    bool rejected = false;
+    try { f(); } catch (const std::invalid_argument&) { rejected = true; }
+    GRAFITE_CHECK(rejected);
+}
+
+struct Driver {
+    explicit Driver(io::AudioProcessor& inner) : inner(inner) {}
+    void start() {}
+    void stop() {}
+    io::AudioProcessor& inner;
+    AudioBuffer input{1, 8}, first{1, 8}, second{1, 8};
+    void render()
+    {
+        for (FrameCount i = 0; i < 8; ++i) input.view()(0, i) = 2;
+        const std::array<ConstAudioBufferView, 2> in{input.view(), input.view()};
+        std::array<AudioBufferView, 2> out{first.view(), second.view()};
+        inner.process(in, out, 8);
+    }
+};
+
+void test()
+{
+    auto built = [] {
+        sess::ModuleCatalog catalog;
+        sess::register_builtin_provider(catalog);
+        auto d = definition();
+        const auto json = sess::serialize_session(d);
+        d = sess::deserialize_session(json, catalog.registry());
+        GRAFITE_CHECK(sess::serialize_session(d) == json);
+        const sess::SessionBuilder builder(catalog.registry(),
+                                           catalog.contracts());
+
+        auto bad = d;
+        bad.composites[1].graph.modules[0].type = "local.outer";
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.composites.push_back(bad.composites.front());
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.composites[0].type = "grafite.gain";
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.graphs[0].modules[0].contract_version = 2;
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.graphs[0].modules[0].config = {{"gain", 1.0}};
+        reject([&] { (void)builder.resolve(bad); });
+        const sess::SessionBuilder shallow(catalog.registry(),
+                                           catalog.contracts(), {64, 1, 1000});
+        reject([&] { (void)shallow.resolve(d); });
+        const sess::SessionBuilder tiny(catalog.registry(),
+                                        catalog.contracts(), {64, 8, 5});
+        reject([&] { (void)tiny.resolve(d); });
+        auto result = builder.build(d);
+        GRAFITE_CHECK(!catalog.registry().find("local.inner"));
+        return result;
+    }();
+
+    const auto& parameter = built.resolved.parameter(
+        {"first", "parameters", "gain"});
+    GRAFITE_CHECK(built.runtime.event_queues.at("first_ctl")->submit(
+        4, event::ParameterEvent::make(0, parameter.id, 0.25)) ==
+        event::SubmitResult::accepted);
+    auto& host = *built.runtime.host;
+    runtime::RuntimeSession<Driver> run(host,
+        std::make_unique<Driver>(host.processor()));
+    run.start();
+    run.driver().render();
+    for (FrameCount i = 0; i < 8; ++i) {
+        GRAFITE_CHECK(run.driver().first.view()(0, i) ==
+                      (i < 4 ? 1.0F : 0.5F));
+        GRAFITE_CHECK(run.driver().second.view()(0, i) == 1.0F);
+    }
+    run.stop();
+    const auto state = sess::capture_applied_state(built);
+    GRAFITE_CHECK(state.size() == 2);
+    GRAFITE_CHECK(state[0].value == 0.25 && state[1].value == 0.5);
+    // Construct fresh nested nodes after the original catalog is gone.
+    auto fresh = built.resolved.composition_registry->create("local.outer");
+    fresh->prepare({48000, 8, 8});
+    GRAFITE_CHECK(fresh->supports_realtime_reset());
+    GRAFITE_CHECK(fresh->parameter_target(EventInputIndex{0}, parameter.id)
+                  == 0.5);
+}
+
+}  // namespace
+
+int main()
+{
+    test();
+    return 0;
+}

@@ -14,6 +14,8 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
+#include <functional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -21,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "grafite/core/composite_node.hpp"
 #include "grafite/runtime/runtime_definition.hpp"
 #include "grafite/event/parameter_event.hpp"
 #include "grafite/session/module_contract.hpp"
@@ -79,6 +82,22 @@ struct GraphDefinition {
     std::vector<ParameterBusExposure> parameter_buses;
 };
 
+/// A session-local module type with fixed constructor configuration.
+/// Boundary identities form the public symbolic port contract.
+struct CompositeDefinition {
+    std::string type;
+    std::uint32_t contract_version = 1;
+    GraphDefinition graph;
+};
+
+/// Setup-side structural limits, not a byte or DSP CPU quota. Expanded
+/// units count nodes, boundary channels/ports, links and exposures.
+struct CompositionLimits {
+    std::size_t max_templates = 64;
+    std::size_t max_depth = 8;
+    std::size_t max_expanded_units = 16384;
+};
+
 /// Existing symbolic graph-boundary addresses contain no runtime IDs.
 using BoundaryEndpoint = GraphBoundaryEndpoint;
 
@@ -116,6 +135,7 @@ struct SessionDefinition {
     std::vector<AudioBinding> audio_inputs, audio_outputs;
     std::vector<EventQueue> event_inputs;
     std::vector<ParameterValue> parameter_state;
+    std::vector<CompositeDefinition> composites;
 };
 
 /// Semantic destination plus a build-side typed local port index.
@@ -140,6 +160,8 @@ struct ResolvedSession {
     std::map<ParameterAddress, ParameterDescriptor> parameters;
     std::map<ParameterAddress, ParameterBinding> parameter_bindings;
     std::vector<InitialParameter> initial_parameters;
+    // Own the augmented registry for resolved hierarchical recipes.
+    std::shared_ptr<const ModuleRegistry> composition_registry;
 
     /// A declared external queue is required for a restorable target.
     const runtime::EventQueueDefinition* parameter_queue(
@@ -172,10 +194,22 @@ struct BuiltSession {
 class SessionBuilder {
 public:
     SessionBuilder(const ModuleRegistry& registry,
-                   const ModuleContracts& contracts) noexcept
-        : registry_(registry), contracts_(contracts) {}
+                   const ModuleContracts& contracts,
+                   CompositionLimits limits = {}) noexcept
+        : registry_(registry), contracts_(contracts), limits_(limits) {}
 
     ResolvedSession resolve(const SessionDefinition& definition) const
+    {
+        if (definition.composites.empty()) return resolve_flat(definition);
+        auto candidate = prepare_composites(definition);
+        auto result = SessionBuilder(*candidate.registry, candidate.contracts,
+                                     limits_).resolve_flat(definition);
+        result.composition_registry = std::move(candidate.registry);
+        return result;
+    }
+
+private:
+    ResolvedSession resolve_flat(const SessionDefinition& definition) const
     {
         if (definition.schema_version != current_schema_version)
             throw std::invalid_argument("Unsupported session schema version: " +
@@ -248,11 +282,14 @@ public:
         return result;
     }
 
+public:
     BuiltSession build(const SessionDefinition& definition) const
     {
         auto resolved = resolve(definition);
         try {
-            auto built = runtime::RuntimeBuilder(registry_).build(
+            const auto& modules = resolved.composition_registry
+                ? *resolved.composition_registry : registry_;
+            auto built = runtime::RuntimeBuilder(modules).build(
                 resolved.runtime, resolved.processing);
             // Fresh empty queues; initialize at frame zero before any
             // producer or driver starts. If construction fails, only the
@@ -271,6 +308,130 @@ public:
     }
 
 private:
+    struct CompositionState {
+        std::shared_ptr<ModuleRegistry> registry;
+        ModuleContracts contracts;
+    };
+
+    CompositionState prepare_composites(const SessionDefinition& d) const
+    {
+        if (d.schema_version != current_schema_version ||
+            d.composites.size() > limits_.max_templates ||
+            !limits_.max_depth || !limits_.max_expanded_units)
+            throw std::invalid_argument("Invalid composition limits or schema");
+        std::map<std::string, const CompositeDefinition*> definitions;
+        for (const auto& item : d.composites) {
+            require_key(item.type, "composite type");
+            require_key(item.graph.identity.id, "composite graph");
+            if (!item.contract_version || registry_.find(item.type) ||
+                !definitions.emplace(item.type, &item).second)
+                throw std::invalid_argument("Invalid or duplicate composite: " +
+                                            item.type);
+        }
+        // Validate the dependency DAG and expanded cost before creating
+        // any composite factory. Include unused templates in the budget.
+        struct Cost { std::size_t units = 0, depth = 0; };
+        std::map<std::string, Cost> costs;
+        std::set<std::string> visiting;
+        std::vector<const CompositeDefinition*> order;
+        const auto add = [&](std::size_t& total, std::size_t n) {
+            if (n > limits_.max_expanded_units - total)
+                throw std::invalid_argument("Composition expansion limit");
+            total += n;
+        };
+        std::function<Cost(const GraphDefinition&, std::size_t)> graph_cost;
+        std::function<Cost(const CompositeDefinition&, std::size_t)> visit;
+        graph_cost = [&](const GraphDefinition& graph, std::size_t level) {
+            Cost cost;
+            for (const auto& module : graph.modules) {
+                add(cost.units, 1);
+                const auto found = definitions.find(module.type);
+                if (found == definitions.end()) continue;
+                if (!module.config.empty() ||
+                    module.contract_version != found->second->contract_version)
+                    throw std::invalid_argument("Invalid composite instance: " +
+                                                module.type);
+                const auto child = visit(*found->second, level + 1);
+                add(cost.units, child.units);
+                cost.depth = std::max(cost.depth, child.depth);
+            }
+            for (const auto* group : {&graph.audio_inputs, &graph.audio_outputs})
+                for (const auto& port : *group) {
+                    add(cost.units, 1);
+                    add(cost.units, port.channels);
+                }
+            for (const auto n : {graph.event_inputs.size(),
+                    graph.event_outputs.size(), graph.audio_connections.size(),
+                    graph.event_connections.size(),
+                    graph.audio_input_connections.size(),
+                    graph.audio_output_connections.size(),
+                    graph.event_input_connections.size(),
+                    graph.event_output_connections.size(),
+                    graph.parameters.size(), graph.parameter_buses.size()})
+                add(cost.units, n);
+            return cost;
+        };
+        visit = [&](const CompositeDefinition& item, std::size_t level) {
+            if (level > limits_.max_depth)
+                throw std::invalid_argument("Composition depth limit");
+            if (const auto it = costs.find(item.type); it != costs.end()) {
+                if (it->second.depth > limits_.max_depth - level + 1)
+                    throw std::invalid_argument("Composition depth limit");
+                return it->second;
+            }
+            if (!visiting.insert(item.type).second)
+                throw std::invalid_argument("Recursive composite: " + item.type);
+            auto cost = graph_cost(item.graph, level);
+            ++cost.depth;
+            visiting.erase(item.type);
+            costs.emplace(item.type, cost);
+            order.push_back(&item);
+            return cost;
+        };
+        std::size_t total = 0;
+        for (const auto& item : d.composites)
+            add(total, visit(item, 1).units);
+        for (const auto& graph : d.graphs)
+            add(total, graph_cost(graph, 0).units);
+
+        CompositionState candidate{
+            std::make_shared<ModuleRegistry>(registry_), contracts_};
+        for (const auto* item : order) {
+            ResolvedSession child;
+            auto recipe = SessionBuilder(*candidate.registry,
+                candidate.contracts, limits_).resolve_graph(item->graph, child);
+            // Snapshot by value: existing factories own their dependencies.
+            // No lambda captures a temporary builder or mutable catalog.
+            auto dependencies =
+                std::make_shared<const ModuleRegistry>(*candidate.registry);
+            auto factory = [dependencies, recipe = std::move(recipe)](
+                const ModuleConfig&) {
+                return std::make_unique<CompositeNode>(
+                    [dependencies, recipe] {
+                        return GraphBuilder(*dependencies).build(recipe).graph;
+                    });
+            };
+            ModuleContract contract{item->type, item->contract_version,
+                                    {}, {}, {}, {}};
+            for (const auto& p : item->graph.audio_inputs)
+                contract.audio_inputs.push_back(p.identity.id);
+            for (const auto& p : item->graph.audio_outputs)
+                contract.audio_outputs.push_back(p.identity.id);
+            for (const auto& p : item->graph.event_inputs)
+                contract.event_inputs.push_back(p.id);
+            for (const auto& p : item->graph.event_outputs)
+                contract.event_outputs.push_back(p.id);
+            candidate.registry->register_module(
+                {item->type, item->graph.identity.label.empty()
+                    ? item->type : item->graph.identity.label, {}},
+                std::move(factory));
+            candidate.contracts.add(std::move(contract));
+            (void)candidate.contracts.resolve(*candidate.registry,
+                item->type, item->contract_version, {});
+        }
+        return candidate;
+    }
+
     static void insert_identity(std::set<std::string>& ids,
                                 const Identity& identity, const char* context)
     {
@@ -446,6 +607,7 @@ private:
 
     const ModuleRegistry& registry_;
     const ModuleContracts& contracts_;
+    CompositionLimits limits_;
 };
 
 }  // namespace grafite::session

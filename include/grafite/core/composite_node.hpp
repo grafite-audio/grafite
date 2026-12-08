@@ -90,6 +90,24 @@ public:
         return parameter_schema_[index.value];
     }
 
+    /// Authoritative target only for a single direct, schema-compatible
+    /// child receiver. Processing owner or stopped inspection only.
+    [[nodiscard]] std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        if (!prepared_) return std::nullopt;
+        for (const auto& route : prepared_->routes) {
+            if (route.input.value != index.value || route.id != id) continue;
+            const auto& graph = prepared_->graph;
+            for (std::size_t n = 0; n < graph.node_count(); ++n) {
+                const auto& node = graph.node(n);
+                if (node.id() == route.node)
+                    return node.parameter_target(route.port, id);
+            }
+        }
+        return std::nullopt;
+    }
+
     /// Rebuilds the child from its factory; successful preparation resets
     /// child state. A failed rebuild leaves the previous runtime intact.
     void prepare(const ProcessSpec& spec) override
@@ -97,8 +115,9 @@ public:
         auto graph = make_graph();
         validate_schema(*graph);
 
+        auto routes = target_routes(*graph);
         auto next = std::make_unique<Prepared>(
-            std::move(*graph).compile(spec)
+            std::move(*graph).compile(spec), std::move(routes)
         );
         prepared_.swap(next);
     }
@@ -168,9 +187,52 @@ public:
     }
 
 private:
+    struct TargetRoute {
+        EventInputIndex input;
+        ParameterId id;
+        NodeId node;
+        EventInputIndex port;
+    };
+
+    static std::vector<TargetRoute> target_routes(const Graph& graph)
+    {
+        std::vector<TargetRoute> routes;
+        std::size_t input = 0;
+        for (const auto& port : graph.event_ports()) {
+            if (port.direction != GraphPortDirection::input) continue;
+            const auto index = EventInputIndex{input++};
+            const GraphEventInputConnection* direct = nullptr;
+            std::size_t count = 0;
+            for (const auto& link : graph.event_input_connections()) {
+                if (link.source.value == port.id) {
+                    direct = &link;
+                    ++count;
+                }
+            }
+            if (count != 1) continue;
+            const auto* node = graph.node(direct->destination.node_id);
+            if (!node) continue;
+            std::size_t local = 0;
+            while (node->has_port(EventInputIndex{local}) &&
+                   node->port_id(EventInputIndex{local}) !=
+                       direct->destination.port_id) ++local;
+            const auto child_port = EventInputIndex{local};
+            if (!node->has_port(child_port)) continue;
+            const auto schema = node->parameter_descriptors(child_port);
+            for (const auto& entry : graph.parameters()) {
+                if (entry.input.value != port.id) continue;
+                if (std::find(schema.begin(), schema.end(), entry.descriptor)
+                    != schema.end())
+                    routes.push_back({index, entry.descriptor.id,
+                                      node->id(), child_port});
+            }
+        }
+        return routes;
+    }
+
     struct Prepared {
-        explicit Prepared(CompiledGraph child)
-            : graph(std::move(child))
+        Prepared(CompiledGraph child, std::vector<TargetRoute> bindings)
+            : graph(std::move(child)), routes(std::move(bindings))
         {
             for (const auto& port : graph.audio_ports()) {
                 if (port.direction == GraphPortDirection::input) {
@@ -198,6 +260,7 @@ private:
         }
 
         CompiledGraph graph;
+        std::vector<TargetRoute> routes;
         std::vector<AudioBufferView> audio_inputs;
         std::vector<ConstAudioBufferView> audio_outputs;
         std::vector<event::EventBufferView> event_inputs;
