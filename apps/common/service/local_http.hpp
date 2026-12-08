@@ -17,6 +17,7 @@
 #define GRAFITED_LOCAL_HTTP_HPP
 
 #include "http_response.hpp"
+#include "runtime_descriptor.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -239,6 +241,13 @@ public:
     LocalHttp(const LocalHttp&) = delete;
     LocalHttp& operator=(const LocalHttp&) = delete;
     unsigned port() const noexcept { return port_; }
+
+    void publish_discovery(std::string_view service)
+    {
+        if (listener_ < 0 || descriptor_)
+            throw std::logic_error("Discovery requires an unpublished listener");
+        descriptor_ = std::make_unique<RuntimeDescriptor>(service, port_, token_);
+    }
     bool busy() const noexcept
     {
         return std::any_of(clients_.begin(), clients_.end(),
@@ -460,8 +469,10 @@ private:
     {
         if (listener_ >= 0) ::close(listener_);
         listener_ = -1;
+        descriptor_.reset();
     }
 
+    std::unique_ptr<RuntimeDescriptor> descriptor_;
     int listener_ = -1;
     unsigned port_ = 0;
     std::string token_, host_;

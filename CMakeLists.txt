@@ -594,6 +594,13 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                 set_tests_properties(grafited_polyphonic_session_http PROPERTIES TIMEOUT 40)
+                add_test(NAME grafited_discovery
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/local_discovery.py
+                    $<TARGET_FILE:grafited> grafited
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/sessionctl.py)
+                set_tests_properties(grafited_discovery PROPERTIES TIMEOUT 40)
             endif()
         endif()
     endif()
@@ -639,6 +646,12 @@ if(GRAFITE_BUILD_SYNTH)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_http.py
                     $<TARGET_FILE:grafite_synth>)
                 set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
+                add_test(NAME grafite_synth_discovery
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/local_discovery.py
+                    $<TARGET_FILE:grafite_synth> grafite_synth unused
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/sessionctl.py)
+                set_tests_properties(grafite_synth_discovery PROPERTIES TIMEOUT 40)
             endif()
         endif()
         find_program(GRAFITE_NODE_EXECUTABLE NAMES node nodejs)

@@ -333,10 +333,10 @@ def exercise(binary, demo=False, requested_port=0, count=1):
 if __name__ == "__main__":
     binary = sys.argv[1]
     bad_env = dict(os.environ)
-    bad_env.pop("GRAFITED_TOKEN", None)
+    bad_env["GRAFITED_TOKEN"] = ""
     rejected = subprocess.run([binary, "--backend=null", "--listen=0"],
                               env=bad_env, capture_output=True, timeout=3)
-    require(rejected.returncode != 0, "Missing token accepted")
+    require(rejected.returncode != 0, "Invalid explicit token accepted")
     port = exercise(binary)
     exercise(binary, demo=True, requested_port=port)
     exercise(binary, requested_port=port, count=2)

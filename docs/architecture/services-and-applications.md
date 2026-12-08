@@ -56,13 +56,26 @@ mechanism in [control reference](events-and-control.md).
 ## Local HTTP transport
 
 POSIX opt-in IPv4 loopback listener (port 0 ephemeral), no listener by
-default. GRAFITED_TOKEN 32..128 URL-safe ASCII characters; generate
-with at least 128 bits entropy. Exact Host 127.0.0.1:PORT; if Origin
+default. Automatic discovery generates a 256-bit bearer from the OS
+random source. Explicit GRAFITED_TOKEN 32..128 URL-safe ASCII characters
+retains manual mode without publishing a descriptor. Exact Host 127.0.0.1:PORT; if Origin
 present it must match http://127.0.0.1:PORT. Bearer auth on API; no CORS,
 cookie or URL credentials. Explicit standalone immutable asset exemptions
 only. Local development interface, no TLS, multi-user isolation or
 remote access; do not proxy/port-forward. SO_REUSEADDR not SO_REUSEPORT;
 concurrent live bind fails, no silent fallback.
+
+Automatic discovery is shared by both executables and confined to the
+service owner (no DSP work). See [runtime discovery](../GRAFITED_SESSION.md#automatic-local-discovery-posix)
+for the file, lock, validation and client selection contract. A new
+instance has a new token and independent listener. Client reads are
+anchored to a validated directory descriptor and a no-follow file
+descriptor. Live lock probe is not a guarantee against listener
+closure immediately afterwards; stale records are ignored and
+never used as a fallback credential. No security claim against
+processes running with the same effective UID, privileged users or
+untrusted parent filesystems. Manual mode remains explicit; browser
+bootstrap is not yet implemented.
 
 HTTP/1.1 subset GET/POST, empty body, strict query syntax, no transfer
 encoding, keepalive, pipelining, percent encoding or duplicate headers.

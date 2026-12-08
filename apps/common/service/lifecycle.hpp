@@ -56,13 +56,18 @@ inline void install_handlers()
 
 #ifdef GRAFITED_LOCAL_HTTP
 inline void open_listener(std::optional<LocalHttp>& http,
-                          const ServiceOptions& o, PublicAsset asset = nullptr)
+                          const ServiceOptions& o, std::string_view service,
+                          PublicAsset asset = nullptr)
 {
-    if (o.listen) {
-        const char* token = std::getenv("GRAFITED_TOKEN");
-        if (!token || !valid_token(token))
+    if (!o.listen) return;
+    if (const char* token = std::getenv("GRAFITED_TOKEN")) {
+        if (!valid_token(token))
             throw std::invalid_argument("GRAFITED_TOKEN must have 32..128 URL-safe characters");
+        // Explicit legacy mode: never persist an operator-supplied token.
         http.emplace(*o.listen, token, asset);
+    } else {
+        http.emplace(*o.listen, discovery::random_hex(32), asset);
+        http->publish_discovery(service);
     }
 }
 #endif

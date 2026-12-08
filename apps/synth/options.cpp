@@ -77,7 +77,7 @@ void usage()
                  "         [--voices=1..128] [--reserve=0..32] [--gain=0..1]\n"
                  "         [--instruments=1..4] [--seconds=N] [--state] [--cc-map] [--pcm=NAME]\n"
                  "         [--output-protection=on|off (default on)]\n"
-                 "         [--listen=PORT (local HTTP; GRAFITED_TOKEN required)]\n"
+                 "         [--listen=PORT (local HTTP; automatic discovery)]\n"
                  "grafite_synth --list-midi [--backend=BACKEND]\n"
                  "grafite_synth --self-test | --self-test-multigraph\n"
                  "Foreground service; Ctrl-C/SIGTERM stops it. HTTP is opt-in and loopback-only.\n";

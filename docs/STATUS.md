@@ -7,15 +7,15 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software baseline | E2c3b `55c418d`, integrated at `c4d50e1` |
+| Software baseline | E2c3c `356c0cf`, on develop |
 | main | `5e432fe`, unchanged |
-| Latest maintainer-validated software | E2c3b `55c418d`: all local tests and checks passed on macOS |
-| Latest complete successful software CI | E2c2b `76b2a01`, [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), all eight jobs successful after retry |
+| Latest maintainer-validated software | E2c3c `356c0cf`: ALL CHECKS PASSED on macOS |
+| Latest complete successful software CI | E2c3b `c4d50e1`, [48146061219](https://github.com/grafite-audio/grafite/actions/runs/48146061219), all eight jobs successful |
 | E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), seven successful jobs; macOS Release cancelled, not failed |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| E2c3b CI | [48146061219](https://github.com/grafite-audio/grafite/actions/runs/48146061219), seven jobs successful; macOS Release queued at last inspection |
-| Current increment | E2c3c: generic applied state publication, directly on develop; local/CI validation pending |
-| Next increment | E2c4: local host configuration and discovery, after E2c3c acceptance |
+| E2c3c CI | [48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212), seven jobs successful; macOS Debug in progress at last inspection |
+| Current increment | E2c4a: POSIX local automatic credentials and discovery; local/CI validation pending |
+| Next increment | E2c4b: machine-local host configuration and device selection |
 
 ## Current acceptance evidence
 
@@ -67,11 +67,10 @@ session_sources and HTTP tests are extended; targeted TSan includes
 session_sources (concurrent cancellation accounting); counts unchanged
 87 macOS / 93 ALSA Linux (expected complete configurations).
 Maintainer confirmed all local tests and checks passed on 55c418d.
-Integrated with the revised direct-develop policy. Seven CI jobs
-successful, including both sanitizers; macOS Release queued at last
-inspection. No native test claim.
+Integrated with the revised direct-develop policy. All eight CI jobs
+successful. No native test claim.
 
-## E2c3c implementation awaiting validation
+## E2c3c acceptance
 
 Prepared read-only parameter target handles, bounded composite receiver
 binding, generic fixed-shape session applied-state snapshot (first block,
@@ -79,9 +78,19 @@ then at least 50 ms of processing frames), additive HTTP fields and
 unchanged stopped save. Expanded exposed scalar target limit 2048.
 Extended runtime_host, session_sources (already in TSan) and mono/poly
 HTTP tests. Expected CTest counts unchanged 87 macOS / 93 ALSA Linux.
-No new tests run by assistant; local and full CI acceptance pending.
-Branch cleanup: six temporary branches confirmed reachable from develop;
-remote deletion requires maintainer Git CLI (connector lacks delete-ref).
+Maintainer confirmed ALL CHECKS PASSED on 356c0cf. Seven CI jobs
+successful, macOS Debug in progress at last inspection.
+Branch cleanup verified remotely: only main and develop remain.
+
+## E2c4a implementation awaiting validation
+
+Shared POSIX automatic random credentials, private per-instance locked
+runtime descriptors, discovery and selection by standard-library client,
+explicit legacy mode without published token. Browser bootstrap and
+machine-local configuration remain pending. Added grafited_discovery
+and grafite_synth_discovery; expected full CTest counts 89 macOS /
+95 ALSA Linux. No new tests executed by assistant; local and CI
+acceptance pending.
 
 ## Branch policy clarification
 

@@ -544,6 +544,18 @@ applied values and monotonically later snapshot frames, with rejected
 requests and stopped capture tested separately. Snapshot publication
 does not assert a physical timing or per-command acknowledgement.
 
+## Local discovery regression
+
+grafited_discovery and grafite_synth_discovery exercise automatically
+generated independent credentials, owner-only permissions, unambiguous
+and explicit multi-instance selection, authenticated shutdown, stale
+lock detection after forced termination, restart, unsafe directory and
+descriptor symlinks, invalid explicit tokens, and manual override.
+Tests use a private temporary GRAFITE_RUNTIME_DIR. Existing manual HTTP
+integration still verifies authentication and Host/Origin checks.
+No physical audio or browser bootstrap is required. POSIX local
+filesystem semantics are required; Windows discovery remains deferred.
+
 ## Documentation maintenance
 
 Read [index](INDEX.md). Each information type has one authoritative

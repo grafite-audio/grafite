@@ -130,7 +130,7 @@ int launch(const Options& o)
     install_handlers();
 #ifdef GRAFITED_LOCAL_HTTP
     std::optional<LocalHttp> http;
-    open_listener(http, o, public_asset);
+    open_listener(http, o, "grafite_synth", public_asset);
     auto* listener = http ? &*http : nullptr;
 #endif
     SynthRuntime synth(o);

@@ -8,6 +8,8 @@ import os
 import re
 import sys
 
+from local_discovery import instances, public_info, select
+
 
 def key(value):
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,127}", value):
@@ -45,9 +47,13 @@ def request(port, token, method, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--instance")
+    parser.add_argument("--service", choices=("grafited", "grafite_synth"),
+                        default="grafited")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "session", "graphs", "queues", "shutdown"):
+    for name in ("status", "session", "graphs", "queues", "shutdown",
+                 "instances", "mute", "unmute"):
         sub.add_parser(name)
     params = sub.add_parser("parameters")
     params.add_argument("graph", type=key)
@@ -60,11 +66,27 @@ def main():
     midi.add_argument("queue", type=key)
     midi.add_argument("bytes", type=byte, nargs="+")
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
+    if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("port must be 1..65535")
-    token = os.environ.get("GRAFITED_TOKEN", "")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
-        parser.error("set GRAFITED_TOKEN in the environment")
+    if args.instance is not None and not re.fullmatch(r"[0-9a-f]{32}", args.instance):
+        parser.error("invalid instance ID")
+    try:
+        if args.command == "instances":
+            print(json.dumps([public_info(i) for i in instances(args.service)], indent=2))
+            return 0
+        token = os.environ.get("GRAFITED_TOKEN")
+        if token is not None:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+                parser.error("invalid GRAFITED_TOKEN")
+            if args.instance is not None:
+                parser.error("--instance requires automatic discovery")
+            port = args.port if args.port is not None else 8765
+        else:
+            item = select(args.service, args.port, args.instance)
+            port, token = item["port"], item["token"]
+    except (OSError, ValueError, RuntimeError) as e:
+        print("sessionctl: {}".format(e), file=sys.stderr)
+        return 1
     method, path = "GET", args.command
     if args.command == "parameters":
         path = "graphs/{}/parameters".format(args.graph)
@@ -80,10 +102,10 @@ def main():
         method = "POST"
         path = "queues/{}/midi?bytes={}".format(
             args.queue, ",".join(str(x) for x in args.bytes))
-    elif args.command == "shutdown":
+    elif args.command in ("shutdown", "mute", "unmute"):
         method = "POST"
     try:
-        print(json.dumps(request(args.port, token, method, path),
+        print(json.dumps(request(port, token, method, path),
                          ensure_ascii=False, indent=2))
     except (OSError, ValueError, RuntimeError, http.client.HTTPException) as e:
         print("sessionctl: {}".format(e), file=sys.stderr)

@@ -35,17 +35,12 @@ split only when independent risky contracts require distinct validation.
 
 ### Local host configuration, credentials and discovery (E2c4)
 
-- Shared service infrastructure, not synth-specific. Generate
-  cryptographically secure per-instance credentials; protected
-  owner-only local runtime descriptor, atomic publication/cleanup,
-  explicit instance identity, stale/crash handling, safe file creation
-  and verification (no symlink/permission race assumptions), no secrets
-  in sessions or repository. Keep explicit GRAFITED_TOKEN override
-  for controlled tests. Never print secrets as routine diagnostics.
-- CLI/client discovery avoids copying token or port for an unambiguous
-  local instance; choose explicitly if multiple instances. Retain
-  authenticated loopback HTTP; browser discovery needs a separate safe
-  bootstrap mechanism, not broad token-free API access.
+- E2c4a: shared POSIX automatic credential generation and protected
+  per-instance local discovery for native clients; explicit token mode
+  retained. Validate both services before advancing.
+- E2c4b: machine-local configuration and device selection below.
+- Browser discovery needs a separate safe bootstrap mechanism,
+  not broad token-free API access. Windows remains deferred.
 - Separate machine-local grafite.host policy (tentative schema/name):
   backend, audio devices/buffers, MIDI queue source bindings, protection
   and listening policy; no credentials. Resolve persistent native

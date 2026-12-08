@@ -68,7 +68,8 @@ void usage()
                  "         [--merge-midi-source=QUEUE:INDEX] (repeat for shared ingress)\n"
                  "         grafited --list-midi\n"
                  "Foreground session host; Ctrl-C/SIGTERM stops it.\n"
-                 "HTTP is opt-in, authenticated and loopback-only (GRAFITED_TOKEN).\n";
+                 "HTTP is opt-in, authenticated and loopback-only; automatic local discovery.\n"
+                 "Set GRAFITED_TOKEN explicitly for manual mode.\n";
 }
 
 }  // namespace grafite::daemon

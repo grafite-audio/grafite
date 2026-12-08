@@ -44,7 +44,15 @@ selection, XRUN and MIDI diagnostics are not a full hardware test.
 
 ## Local HTTP control v1
 
-Run with a random token in the environment:
+The native CLI client now supports automatic discovery for both services.
+For standalone status and shutdown without copying a token, unset
+GRAFITED_TOKEN, launch with --listen=0, and use
+`python3 examples/session/sessionctl.py --service grafite_synth status`
+or the shutdown command. See [local discovery](../GRAFITED_SESSION.md#automatic-local-discovery-posix).
+Browser authentication still uses the manual token workflow below;
+a separate secure browser bootstrap is planned.
+
+For explicit manual HTTP mode, run with a random token in the environment:
 ```sh
 export GRAFITED_TOKEN=$(openssl rand -hex 32)
 ./build-release/grafite_synth --backend=null --listen=8765 --state

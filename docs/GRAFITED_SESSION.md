@@ -30,7 +30,7 @@ MIDI-only queue (the index is ephemeral and must be checked each launch):
 
 ```sh
 ./build-release/grafited --list-midi
-export GRAFITED_TOKEN="$(openssl rand -hex 32)"
+unset GRAFITED_TOKEN
 ./build-release/grafited --backend=coreaudio \
     --session=examples/session/polyphonic.session.json \
     --midi-source=keyboard:0 --listen=8765
@@ -82,15 +82,16 @@ sandbox or memory/CPU budget. Only trusted local input is supported.
 ## Local HTTP v1
 
 ```sh
-export GRAFITED_TOKEN="$(openssl rand -hex 32)"
+unset GRAFITED_TOKEN
 ./build-release/grafited --backend=coreaudio \
     --session=examples/session/monophonic.session.json \
     --save-session=/tmp/monophonic-saved.session.json --listen=8765
 ```
 
 On Linux select --backend=alsa (and optionally --pcm=NAME). For silent
-tests select null. Use the same token from another terminal or client;
-the generic service does not provide a synth WebUI. Routes use the
+tests select null. With no explicit GRAFITED_TOKEN, sessionctl.py discovers
+and authenticates automatically from another terminal. The generic service
+does not provide a synth WebUI. Routes use the
 same loopback-only bearer authentication, Host/Origin checks, empty
 request body and response limits as the existing transport.
 
@@ -136,7 +137,9 @@ file load/save, live graph replacement, public remote access or dynamic
 plugin loading. Large discovery responses remain subject to the 64 KiB
 transport limit.
 
-Example requests (keep playback gain low initially):
+Manual HTTP requests below use an explicitly exported random token in
+both server and client terminals; this is the legacy/automation mode.
+Keep playback gain low initially.
 
 ```sh
 BASE=http://127.0.0.1:8765/v1
@@ -175,19 +178,21 @@ python3 examples/session/sessionctl.py --port 8765 midi keyboard 128 69 0
 python3 examples/session/sessionctl.py --port 8765 shutdown
 ```
 
-Set GRAFITED_TOKEN in the client environment to match the server.
+With automatic discovery, omit --port for a unique instance. With an
+explicit GRAFITED_TOKEN, set the same value in the client environment
+and use the explicit port (legacy default 8765).
 The generic daemon serves no credential-free routes or embedded UI.
 
 ## Shared source example
 
 With native index 0 confirmed by --list-midi, start the polyphonic
 session with --merge-midi-source=keyboard:0 instead of --midi-source.
-The service remains MIDI writable; use sessionctl with the same bearer
+The service remains MIDI writable; use sessionctl with automatic discovery
+or with the same explicit bearer
 credential to play/release a different note while the physical device
 plays. Additional distinct native indices may bind to the same ingress.
 No per-source note ownership or automatic lost-message recovery. Keep
-volume low. No automatic discovery/token generation yet; see the
-[roadmap](ROADMAP.md) for the planned credential workflow.
+volume low. See local discovery below.
 
 ## Host output mute
 
@@ -274,3 +279,44 @@ and applied equality is not a per-command acknowledgement. Mute does
 not pause state publication. No processing-side network work or live
 control-side DSP reads. Session saving still captures stopped targets
 directly rather than using a potentially older published snapshot.
+
+## Automatic local discovery (POSIX)
+
+For a normal local run, do not export GRAFITED_TOKEN. Start the service
+with --listen=0 to allocate a loopback port automatically, or choose a
+fixed port. In another terminal:
+
+```sh
+python3 examples/session/sessionctl.py status
+python3 examples/session/sessionctl.py parameters voice
+python3 examples/session/sessionctl.py mute
+python3 examples/session/sessionctl.py unmute
+python3 examples/session/sessionctl.py instances
+python3 examples/session/sessionctl.py shutdown
+```
+
+With multiple grafited instances, select --port PORT or --instance ID
+from instances; no arbitrary default selection. Use --service grafite_synth
+for common standalone status/instances/shutdown operations. Listings
+never print tokens. Explicit GRAFITED_TOKEN (32..128 URL-safe characters)
+retains manual mode with no descriptor, including automation; an empty
+or invalid explicit token is rejected. Unset the variable in both shells
+to return to automatic mode.
+
+Discovery records are private transient files under /tmp/grafite-UID,
+or an absolute GRAFITE_RUNTIME_DIR in a trusted parent shared by client
+and service. Directory mode 0700 and file mode 0600, both owned by the
+effective user; unsafe permissions and final symlinks are rejected.
+Per-instance records contain a random 256-bit bearer, random instance
+ID, PID and actual port. An exclusive advisory file lock is held for
+listener lifetime. Publication uses a complete locked inode and an
+atomic non-replacing link; removal precedes unlocking. After a crash,
+unlocked records are ignored (including PID reuse); they are not
+automatically deleted. This avoids destructive stale-file cleanup
+races. No durability or atomic connection/liveness guarantee is
+claimed. Restart creates a new credential. Failed/stopped listeners
+cannot be discovered normally. POSIX local filesystem only, same-UID
+trust model, not process isolation. No secret in routine output,
+command arguments or session configuration. Keep existing HTTP
+authentication and exact Host/Origin checks. See
+[service contracts](architecture/services-and-applications.md).
