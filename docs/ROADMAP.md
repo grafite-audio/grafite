@@ -236,6 +236,27 @@ unrelated DSP features, new backends, graph replacement or session
 implementation. Complete required software gates before 5.10.6;
 record deferred hardware checks and any explicit exceptions.
 
+## 5.10.C6: operational robustness
+
+Agreed on 2026-12-08 after the third independent review of 3315264.
+The C5 checkpoint remains accepted and main remains at 5e432fe.
+C6 is a bounded follow-up, not a reopening of C1–C5.
+
+- C6a — Control transport resilience: isolate live HTTP failures from
+  audio; bound admission and back off resource exhaustion; separate
+  header and response deadlines; reclaim idle slots only after
+  accepting a replacement; deterministic fault and timing regressions.
+- C6b — Emergency control and diagnostics: independent per-instrument
+  and global Panic without violating SPSC ownership; define pending
+  event semantics, publication and regression coverage.
+
+Other review findings remain tracked: document malformed-event
+discard semantics; test render-batch forwarding and consider a
+decorator helper; progressively extend TSan, RTSan and fuzzing; review
+HTTP token/host/JSON refinements and diagnostic publication. No alpha
+tag, new protocol, DSP scheduler or hardware guarantee is implied.
+Complete C6 acceptance before session implementation.
+
 ## 5.10.6: session configuration and persistence
 
 After consolidation, design persistent resource/module identities

@@ -89,6 +89,8 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
     bool healthy = true;
 #ifdef GRAFITED_LOCAL_HTTP
     bool shutdown = false;
+    bool http_degraded = false;
+    auto* const http_transport = http;
 #endif
     std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
               << " instruments=" << synth.count() << " graphs=" << synth.host->graph_count()
@@ -114,10 +116,19 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
         }
 #ifdef GRAFITED_LOCAL_HTTP
         if (http) {
-            http->poll([&](auto method, auto target) {
-                return control_request(o, synth, method, target, shutdown);
-            }, shutdown);
-            if (shutdown && !http->busy()) break;
+            try {
+                http->poll([&](auto method, auto target) {
+                    return control_request(o, synth, method, target, shutdown);
+                }, shutdown);
+            } catch (const std::exception& error) {
+                // Optional control failure must not stop a healthy audio
+                // runtime. Do not retry an ambiguously executed command.
+                http->disable();
+                http = nullptr;
+                http_degraded = true;
+                std::cerr << "grafited HTTP disabled: " << error.what() << '\n';
+            }
+            if (shutdown && (!http || !http->busy())) break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(http ? 2 : 20));
 #else
@@ -140,6 +151,21 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
               << " output_nonfinite_replaced=" << safety.nonfinite
               << " output_invalid_blocks=" << safety.invalid_blocks
               << " healthy=" << healthy << '\n';
+#ifdef GRAFITED_LOCAL_HTTP
+    if (http_transport) {
+        const auto& stats = http_transport->stats();
+        std::cout << "grafited http_degraded=" << http_degraded
+                  << " accept_errors=" << stats.accept_errors
+                  << " resource_backoffs=" << stats.resource_backoffs
+                  << " configure_errors=" << stats.configure_errors
+                  << " idle_evictions=" << stats.idle_evictions
+                  << " header_timeouts=" << stats.header_timeouts
+                  << " response_timeouts=" << stats.response_timeouts << '\n';
+    }
+    // A degraded requested service is reported at eventual shutdown,
+    // separately from the health of the audio processing runtime.
+    if (http_degraded) return 1;
+#endif
     // Shutdown stops playback immediately: scheduled future events need not
     // drain, and live keys need not be released. No false all-idle guarantee.
     return healthy && !meter.nonfinite && !m.dropped && !p.dropped ? 0 : 1;
@@ -312,7 +338,7 @@ int launch(const Options& o)
     throw std::logic_error("Backend unavailable");
 }
 
-void list_midi(const Options& o)
+void list_midi([[maybe_unused]] const Options& o)
 {
 #ifdef GRAFITED_COREMIDI
     if (o.backend == "coreaudio") {

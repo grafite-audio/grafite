@@ -228,9 +228,8 @@ compiler at initial configuration; GCC 10.5 has been validated on
 Linux Mint 20.3, while GCC 9.4 lacks std::span.
 
 Resolve local uncommitted changes or divergence before pulling; never
-discard them automatically. Debug mode is intentional because the existing
-tests rely on assert. CI builds/tests Ubuntu GCC, Ubuntu Clang and macOS
-Apple Clang. CoreAudio examples build on macOS only; execution on physical
+discard them automatically. Test checks remain active in Debug and Release. CI builds/tests both
+configurations on Ubuntu GCC, Ubuntu Clang and macOS Apple Clang. CoreAudio examples build on macOS only; execution on physical
 audio devices is not covered by CI.
 
 For changes touching the execution or I/O path, repeat the native loopback
@@ -648,6 +647,14 @@ Automated integration (ephemeral port, random token):
 python3 tests/runtime/grafited_http.py ./build-release/grafited
 ```
 CTest grafited_local_http is registered when Python3 is available.
+The UNIX CTest local_http_resilience uses a controlled monotonic clock
+and injected accept/configure errors with loopback peers. Run both in
+Debug and Release. Admission remains bounded, header timeout is 250 ms
+and the response deadline is one second from response preparation.
+An empty peer at least 50 ms old may be replaced by an admitted peer
+under saturation; no hard request latency is guaranteed. Live control
+failure disables HTTP and leaves processing active until normal stop;
+inspect the separate http_degraded and transport counters at shutdown.
 Checks separate connections, auth, Host/Origin, schema, state,
 parameter validation, note lifecycle, panic, ownership conflicts,
 slow-peer isolation across slots, fragmented request completion, header

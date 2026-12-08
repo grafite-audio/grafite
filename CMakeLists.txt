@@ -564,6 +564,9 @@ if(GRAFITE_BUILD_DAEMON)
 
     if(GRAFITE_BUILD_TESTS)
         if(UNIX)
+            grafite_add_core_test(local_http_resilience
+                tests/runtime/test_local_http.cpp)
+            set_tests_properties(local_http_resilience PROPERTIES TIMEOUT 20)
             find_package(Python3 QUIET COMPONENTS Interpreter)
             if(Python3_Interpreter_FOUND)
                 add_test(NAME grafited_local_http

@@ -10,7 +10,7 @@ Updated: 2026-12-08.
 | Active branch | develop |
 | Latest locally validated software checkpoint | d7325b40477499d6eadb0de5246b434774d5aa3c |
 | Latest complete successful software CI | 47911163699, C5 (all eight jobs successful) |
-| main synchronization | Authorized 2026-12-07; C5 gate passed; verify actual remote branch HEAD |
+| main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
 | 5.10.C1b | Local macOS and eight-configuration CI passed |
@@ -18,7 +18,8 @@ Updated: 2026-12-08.
 | 5.10.C3 | Corrected local tests and CI passed |
 | 5.10.C4 | Local checks and all eight CI jobs passed |
 | 5.10.C5 | Local checks, static audit and all eight CI jobs passed |
-| Next after C5 acceptance | 5.10.6 — Session configuration and persistence |
+| 5.10.C6a | HTTP transport resilience implementation; local and CI acceptance pending |
+| Next | 5.10.C6b — emergency control, then 5.10.6 |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -134,11 +135,28 @@ Current native limitations remain: final Linux MIDI/daemon acceptance, direct
 PCM and independent hardware clock tests, measured latency and tuning.
 Software-only work can proceed; explicitly record hardware deferrals.
 
+## Current work: 5.10.C6
+
+The maintainer approved the bounded operational-robustness increment
+on 2026-12-08 after the third independent review. C6a isolates live HTTP
+faults from audio processing, bounds admission attempts, backs off
+resource exhaustion for 50 ms, discards unconfigurable peers, uses a
+250 ms absolute header deadline and a separate one-second response
+deadline, and replaces only empty peers at least 50 ms old when a
+replacement is accepted and configured. Final control diagnostics are
+reported separately from audio health. Startup errors remain fatal;
+a failed live HTTP service is disabled, without automatic retry, and
+reported as a nonzero eventual exit. API v1 and SPSC ownership remain
+unchanged. New local_http_resilience test injects errors and uses a
+controlled monotonic clock with real loopback sockets. Local Debug and
+Release, CI and native verification have not yet been confirmed.
+C6b (independent Panic and diagnostics) is not implemented. Remaining
+review observations are tracked separately in ROADMAP.md.
+
 ## Next work: 5.10.6
 
-Verify remote branch heads before any new code. The C5 CI gate passed.
-A third independent review was received on 2026-12-08; assess its
-findings separately before starting session implementation. The agreed roadmap calls for persistent identities, versioned
+Verify remote branch heads and complete C6 acceptance before any
+session implementation. The agreed roadmap calls for persistent identities, versioned
 session configuration, serialization and preset semantics using the
 existing declarative builders and reusable RuntimeHost. Proposed
 increments a–d are in ROADMAP.md; parser choice, schema, parameter-state

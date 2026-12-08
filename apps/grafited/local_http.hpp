@@ -29,6 +29,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include <arpa/inet.h>
@@ -158,8 +159,31 @@ inline bool valid_token(const std::string& token)
 /// Socket I/O never runs in DSP.
 class LocalHttp final {
 public:
-    LocalHttp(unsigned port, std::string token) : token_(std::move(token))
+    using Clock = std::chrono::steady_clock;
+
+    // Internal test seam: only peer admission and the monotonic clock.
+    struct Operations {
+        int (*accept_peer)(int);
+        void (*configure_peer)(int);
+        Clock::time_point (*now)();
+    };
+
+    struct Statistics {
+        std::uint64_t accept_errors = 0, resource_backoffs = 0;
+        std::uint64_t configure_errors = 0, idle_evictions = 0;
+        std::uint64_t header_timeouts = 0, response_timeouts = 0;
+    };
+
+    LocalHttp(unsigned port, std::string token)
+        : LocalHttp(port, std::move(token),
+                    Operations{accept_peer, configure, Clock::now}) {}
+
+    LocalHttp(unsigned port, std::string token, Operations operations)
+        : token_(std::move(token)), operations_(operations)
     {
+        if (!operations_.accept_peer || !operations_.configure_peer ||
+            !operations_.now)
+            throw std::invalid_argument("Invalid HTTP operations");
         if (!valid_token(token_) || port > 65535)
             throw std::invalid_argument("Invalid local HTTP configuration");
         listener_ = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -197,11 +221,15 @@ public:
         }
     }
 
-    ~LocalHttp()
+    ~LocalHttp() { disable(); }
+
+    void disable() noexcept
     {
         for (auto& client : clients_) close_client(client);
         close_listener();
     }
+
+    const Statistics& stats() const noexcept { return stats_; }
 
     LocalHttp(const LocalHttp&) = delete;
     LocalHttp& operator=(const LocalHttp&) = delete;
@@ -214,15 +242,12 @@ public:
 
     // shutdown is owned by the caller and may be set by the handler.
     // Once set, do not admit or dispatch further requests; drain only
-    // responses already prepared, bounded by their original deadlines.
+    // responses already prepared, bounded by their response deadlines.
     template <typename Handler>
     void poll(Handler&& handler, const bool& shutdown)
     {
-        for (auto& client : clients_) {
-            if (client.fd >= 0 && Clock::now() >= client.deadline)
-                close_client(client);
-        }
-        if (!shutdown) admit();
+        // Give every existing peer a chance to deliver its request before
+        // considering an idle slot for eviction.
         for (std::size_t offset = 0; offset < slot_count; ++offset) {
             auto& client = clients_[(next_ + offset) % slot_count];
             if (client.fd < 0) continue;
@@ -234,10 +259,14 @@ public:
         }
         next_ = (next_ + 1) % slot_count;
         if (shutdown) close_listener();
+        else if (listener_ >= 0) admit();
     }
 
 private:
-    using Clock = std::chrono::steady_clock;
+    static constexpr auto header_timeout = std::chrono::milliseconds(250);
+    static constexpr auto response_timeout = std::chrono::seconds(1);
+    static constexpr auto idle_grace = std::chrono::milliseconds(50);
+    static constexpr auto resource_backoff = std::chrono::milliseconds(50);
     static constexpr std::size_t slot_count = 8;
     static constexpr std::size_t accept_budget = 4;
     static constexpr std::size_t max_request = 8192;
@@ -248,39 +277,105 @@ private:
         int fd = -1;
         std::string request, response;
         std::size_t sent = 0;
-        Clock::time_point deadline{};
+        Clock::time_point admitted{}, deadline{};
     };
+
+    static int accept_peer(int fd) { return ::accept(fd, nullptr, nullptr); }
+
+    static bool temporary_peer_error(int error) noexcept
+    {
+        switch (error) {
+        case ECONNABORTED:
+        case EPROTO:
+        case ENETDOWN:
+        case ENOPROTOOPT:
+        case EHOSTDOWN:
+        case EHOSTUNREACH:
+        case EOPNOTSUPP:
+        case ENETUNREACH:
+        case EPERM:
+#ifdef ENONET
+        case ENONET:
+#endif
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    static bool resource_error(int error) noexcept
+    {
+        return error == EMFILE || error == ENFILE ||
+               error == ENOBUFS || error == ENOMEM;
+    }
+
+    Client* admission_slot(Clock::time_point now) noexcept
+    {
+        Client* idle = nullptr;
+        for (std::size_t offset = 0; offset < slot_count; ++offset) {
+            auto& client = clients_[(next_ + offset) % slot_count];
+            if (client.fd < 0) return &client;
+            if (client.request.empty() && client.response.empty() &&
+                now - client.admitted >= idle_grace &&
+                (!idle || client.admitted < idle->admitted))
+                idle = &client;
+        }
+        return idle;
+    }
 
     void admit()
     {
-        // Leave excess peers in the bounded kernel backlog. Expired
-        // slots have already been reclaimed before accepting.
-        std::size_t count = 0;
-        for (std::size_t offset = 0;
-             offset < slot_count && count < accept_budget; ++offset) {
-            auto& client = clients_[(next_ + offset) % slot_count];
-            if (client.fd >= 0) continue;
-            client.fd = ::accept(listener_, nullptr, nullptr);
-            if (client.fd < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+        if (operations_.now() < retry_at_) return;
+        // Count attempts, not just successes. Never evict a peer until a
+        // replacement has actually been accepted and configured.
+        for (std::size_t attempt = 0; attempt < accept_budget; ++attempt) {
+            auto* client = admission_slot(operations_.now());
+            if (!client) return;
+            const int fd = operations_.accept_peer(listener_);
+            if (fd < 0) {
+                const int error = errno;
+                if (error == EAGAIN || error == EWOULDBLOCK || error == EINTR)
                     return;
-                fail("accept");
+                ++stats_.accept_errors;
+                if (resource_error(error)) {
+                    ++stats_.resource_backoffs;
+                    retry_at_ = operations_.now() + resource_backoff;
+                    return;
+                }
+                if (temporary_peer_error(error)) continue;
+                fail("accept", error);
             }
             try {
-                configure(client.fd);
+                operations_.configure_peer(fd);
+            } catch (const std::system_error& error) {
+                ::close(fd);
+                ++stats_.configure_errors;
+                if (resource_error(error.code().value())) {
+                    ++stats_.resource_backoffs;
+                    retry_at_ = operations_.now() + resource_backoff;
+                    return;
+                }
+                continue;
             } catch (...) {
-                close_client(client);
+                ::close(fd);
                 throw;
             }
-            client.deadline = Clock::now() + std::chrono::seconds(1);
-            ++count;
+            if (client->fd >= 0) {
+                close_client(*client);
+                ++stats_.idle_evictions;
+            }
+            client->fd = fd;
+            client->admitted = operations_.now();
+            client->deadline = client->admitted + header_timeout;
         }
     }
 
     template <typename Handler>
     void service(Client& client, Handler& handler)
     {
-        if (Clock::now() >= client.deadline) {
+        if (operations_.now() >= client.deadline) {
+            if (client.response.empty()) ++stats_.header_timeouts;
+            else ++stats_.response_timeouts;
             close_client(client);
             return;
         }
@@ -308,6 +403,7 @@ private:
                         http_error(500, "response_too_large"));
             }
             client.request.clear();
+            client.deadline = operations_.now() + response_timeout;
         }
 #ifdef MSG_NOSIGNAL
         constexpr int flags = MSG_NOSIGNAL;
@@ -327,10 +423,10 @@ private:
         }
     }
 
-    static void fail(const char* operation)
+    [[noreturn]] static void fail(const char* operation, int error = errno)
     {
-        throw std::runtime_error(std::string("Local HTTP ") + operation +
-                                 ": " + std::strerror(errno));
+        throw std::system_error(error, std::generic_category(),
+                                std::string("Local HTTP ") + operation);
     }
 
     static void configure(int fd)
@@ -364,6 +460,9 @@ private:
     int listener_ = -1;
     unsigned port_ = 0;
     std::string token_, host_;
+    Operations operations_;
+    Statistics stats_{};
+    Clock::time_point retry_at_ = Clock::time_point::min();
     std::array<Client, slot_count> clients_{};
     std::size_t next_ = 0;
 };

@@ -2260,6 +2260,25 @@ source files and planned Python binding directory. The working
 checkpoint links to archived historical records rather than repeating
 them; see the development workflow for current commands.
 
+### 6.21 Live control transport resilience (5.10.C6a)
+
+The optional HTTP listener retains a single service owner and eight
+slots. Each poll services existing peers before bounded admission
+(four attempts). An absolute 250 ms header deadline cannot be extended
+by fragments; a prepared response has its own one-second deadline.
+A full slot set may replace the oldest empty peer at least 50 ms old
+only after successful acceptance and configuration of a replacement.
+Partial requests and prepared responses are not evicted. Resource
+exhaustion backs admission off for 50 ms without blocking the owner;
+transient peer errors consume admission budget. Configuration errors
+close only the accepted descriptor. Unexpected listener failures and
+other standard exceptions in live polling disable the HTTP transport;
+the driver/session remains active. An already accepted shutdown is
+honored. Startup validation remains fatal. Transport degradation is
+logged and reported separately from audio health at eventual shutdown,
+with nonzero exit if the requested control service failed. No automatic
+restart, alternate control path, hard latency bound or DSP change.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
