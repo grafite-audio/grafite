@@ -1687,7 +1687,8 @@ All routes have the /v1 prefix:
 - POST /instruments/1/parameters/ID?value=NUMBER: native-unit update.
 - POST /instruments/1/notes/NOTE?velocity=VELOCITY: configured-channel
   note on (1..127) or note off (0); note 0..127.
-- POST /instruments/1/panic: CC120 all sound off.
+- POST /instruments/1/panic: scoped emergency all sound off
+  (originally MIDI CC120; superseded by section 6.22).
 - POST /shutdown: stop after response transmission or peer deadline.
   No guarantee of musical release or queue drain. GET cannot mutate.
 
@@ -1760,11 +1761,12 @@ targets until snapshot acknowledgement or bounded reconciliation.
 Pointer release/cancel, keyboard release, blur and visibility loss
 release local notes on a best-effort basis. A failed/ambiguous
 command locks further writes until explicit panic or reconnection;
-connection failure requires reconnection and, for virtual MIDI,
-panic to recover. Abrupt navigation, tab crash or multiple clients
+connection failure requires reconnection and explicit panic to recover
+uncertain note state (independent of the MIDI source after C6b). Abrupt navigation, tab crash or multiple clients
 can still leave held notes or conflicting ownership; there are no
 per-client leases/disconnect guarantees. All sound off affects the
-shared virtual source. Browser polling and software pacing are not
+selected instrument (including physical MIDI after C6b).
+Browser polling and software pacing are not
 measured musical latency. No audio level meter or oscilloscope yet:
 master gain is a control value, not measured output RMS.
 
@@ -2278,6 +2280,51 @@ honored. Startup validation remains fatal. Transport degradation is
 logged and reported separately from audio health at eventual shutdown,
 with nonzero exit if the requested control service failed. No automatic
 restart, alternate control path, hard latency bound or DSP change.
+
+### 6.22 Emergency control and diagnostics (5.10.C6b)
+
+Panic is independent of MIDI producer ownership and capacity. The
+control owner atomically ORs resource bits into a lock-free mailbox;
+a global request sets all instrument bits together. Before a valid
+nonzero DSP block, the processing owner moves the observed bits into
+in-flight bits using a bounded strong-CAS sequence (at most four
+attempts: the only concurrent writer can only add request bits).
+Repeated requests before capture coalesce; requests after capture
+remain pending for a subsequent block.
+
+For each selected resource the audio owner cancels the currently
+published MIDI queue prefix in O(1), including future timestamps, then
+uses the prepared node's all-sound-off operation and clears sustain.
+CC120 itself retains its existing MIDI semantics. Child graph reset,
+voices, stolen-note debt and overlap transitions are cleared;
+parameter targets, parameter queue, wheel/bend and accumulated
+statistics survive. Publications after the queue cutoff may be
+rendered normally, even in the current block. Panic is not a permanent
+mute and cannot undo already rendered device buffers. The producer's
+timestamp watermark remains intact; an older newly mapped timestamp
+can be adjusted to that watermark by the existing ordered policy.
+No second producer, queue reset, allocation or I/O on the DSP path.
+
+The app-local PanicProcessor forwards render-batch hooks and calls
+the existing host adapter. It publishes coherent per-resource panic
+totals and clears in-flight bits only after the processed block and
+voice publication. /v1/status exposes pending scope (any instrument)
+and control-owner HTTP counters; /v1/instruments/ID/state exposes
+panic_pending, panic_batches and panic_discarded_midi. Counters count
+completed processing batches, not HTTP requests. Each panic snapshot
+is coherent internally; instrument snapshots and live transport
+counters are not one globally atomic capture. A false pending flag
+after a successful request observes the preceding acknowledgement.
+Intentional cancellation is not a queue overflow or unhealthy exit.
+
+POST /v1/instruments/ID/panic and POST /v1/panic are authenticated
+emergency commands; 202 retains queued/adjustment_frames fields
+(0 for this non-timestamped command). Virtual note commands for
+pending resources return 409; physical MIDI stays connected. Browser
+scoped and explicit global controls wait for acknowledgement; no
+automatic retry or global panic on disconnect. The fixed four-resource
+registry and existing API v1 routes are preserved. No new transport,
+graph replacement or hard latency guarantee.
 
 ## 7. Open decisions
 

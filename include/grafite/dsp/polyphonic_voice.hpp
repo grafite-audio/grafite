@@ -336,6 +336,15 @@ public:
         return count + active_tails();
     }
 
+    /// Prepared processing owner only, at a block boundary. Unlike MIDI
+    /// CC120, emergency silence also clears sustain. Shared parameter
+    /// targets, modulation settings and accumulated statistics survive.
+    void emergency_all_sound_off() noexcept
+    {
+        all_sound_off();
+        allocator_.set_sustain(false);
+    }
+
     void process(const ProcessContext& context) noexcept override
     {
         if (!context.frames()) return;
@@ -737,20 +746,23 @@ private:
         bend_ratio_ = std::exp2(bend_range_ * bend_ / 12.0);
     }
 
+    void all_sound_off() noexcept
+    {
+        for (auto& slot : pool_) {
+            slot->graph.reset();
+            slot->dirty = slot->initialize = true;
+            slot->clear_transition();
+        }
+        clear_reserve();
+        allocator_.all_sound_off();
+    }
+
     void control(FrameCount offset, unsigned cc, unsigned value) noexcept
     {
         switch (cc) {
         case 1: wheel_ = static_cast<Sample>(value) / 127.0F; break;
         case 64: allocator_.set_sustain(value >= 64); break;
-        case 120:
-            for (auto& slot : pool_) {
-                slot->graph.reset();
-                slot->dirty = slot->initialize = true;
-                slot->clear_transition();
-            }
-            clear_reserve();
-            allocator_.all_sound_off();
-            break;
+        case 120: all_sound_off(); break;
         case 121:
             wheel_ = 0;
             set_bend(8192);

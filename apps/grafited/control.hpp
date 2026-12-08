@@ -23,8 +23,10 @@
 namespace grafite::daemon {
 
 class SynthRuntime;
+class LocalHttp;
 
 HttpResponse control_request(const Options& o, SynthRuntime& synth,
+                             const LocalHttp& http,
                              std::string_view method, std::string_view target,
                              bool& shutdown);
 

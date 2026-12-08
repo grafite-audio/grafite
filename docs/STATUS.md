@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | c29a43bf4f124caa04d017657c6dd919f51f4175 (C6a initial implementation) |
-| Latest complete successful software CI | 47911163699, C5 (all eight jobs successful) |
+| Latest locally validated software checkpoint | 49f7f7fb6ca360de9b2ea0f8ac0a0fee65dd6cfc (C6a corrected test) |
+| Latest complete successful software CI | 48017913892, corrected C6a (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -18,8 +18,9 @@ Updated: 2026-12-08.
 | 5.10.C3 | Corrected local tests and CI passed |
 | 5.10.C4 | Local checks and all eight CI jobs passed |
 | 5.10.C5 | Local checks, static audit and all eight CI jobs passed |
-| 5.10.C6a | Initial local tests passed; CI macOS Release exposed loopback test timing assumption; corrected test awaiting validation |
-| Next | 5.10.C6b — emergency control, then 5.10.6 |
+| 5.10.C6a | Local Debug/Release and repeated corrected tests passed; all eight CI jobs passed |
+| 5.10.C6b | Independent emergency control and live diagnostics implemented; acceptance pending |
+| Next | 5.10.6 — Session configuration and persistence after C6b acceptance |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -156,10 +157,27 @@ the HTTP integration passed. The test now waits for observable accept
 and dispatch progress using a bounded real-time deadline while keeping
 the injected policy clock frozen. Partial-request testing waits for
 socket readability before advancing the policy clock. Production code
-is unchanged in this correction. Corrected local and CI gates remain
-pending; do not start C6b until accepted.
-C6b (independent Panic and diagnostics) is not implemented. Remaining
-review observations are tracked separately in ROADMAP.md.
+is unchanged in this correction. The maintainer confirmed the requested
+repeated local tests passed, and corrected CI run 48017913892 passed
+all eight jobs. C6a software acceptance is complete.
+
+C6b adds scoped and global emergency control via a lock-free request
+and in-flight bitmask, consumed at valid nonzero processing boundaries
+before ingress. The processing owner cancels the published pending MIDI
+prefix (including future events), clears voices/tails/debt and sustain,
+and preserves parameter targets, parameter ingress and MIDI producer
+ownership. Concurrent later MIDI publications may sound normally;
+the producer timestamp watermark is retained. Global scope is captured
+together; repeated requests may coalesce. Acknowledgement follows
+completed DSP and snapshot publication. The app-local decorator
+forwards render-batch hooks. API v1 adds explicit capabilities, global
+Panic and live transport/panic diagnostics; the browser waits for
+acknowledgement without retrying a mutation. CTest grafited_panic covers
+synchronous and concurrent processing, including full MIDI queues,
+physical-source ownership without hardware and actual sample silence;
+TSan adds this targeted regression. Expected normal counts 74 macOS /
+80 ALSA Linux. Local tests, new CI and native hardware checks remain
+pending. Remaining review observations are tracked in ROADMAP.md.
 
 ## Next work: 5.10.6
 

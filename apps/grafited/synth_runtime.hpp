@@ -17,14 +17,19 @@
 #define GRAFITED_SYNTH_RUNTIME_HPP
 
 #include <array>
+#include <atomic>
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "grafite/runtime/runtime_definition.hpp"
+#include "grafite/control/latest_snapshot.hpp"
 #include "grafite/dsp/builtin_modules.hpp"
 #include "grafite/io/timed_midi_input.hpp"
 #include "grafite/io/parameter_input.hpp"
@@ -39,6 +44,10 @@ using namespace grafite::app::synthesis;
 
 inline constexpr double rate = 48000;
 inline constexpr FrameCount block = 512;
+
+struct PanicStatistics {
+    std::uint64_t batches = 0, discarded_midi = 0;
+};
 
 // A resource owns its control adapters, not its compiled graph. Graph
 // storage is owned by the shared RuntimeHost. All bindings are setup-only.
@@ -80,10 +89,16 @@ public:
     // Setup-only absolute scheduling used by deterministic tests/demo.
     void schedule_note(FrameIndex frame, unsigned note, unsigned velocity)
     {
-        if (midi_->submit(frame, event::MidiEvent::make(0,
-                (velocity ? 0x90 : 0x80) | (channel_ - 1), note, velocity)) !=
+        schedule_midi(frame, (velocity ? 0x90 : 0x80) | (channel_ - 1),
+                      note, velocity);
+    }
+
+    void schedule_midi(FrameIndex frame, unsigned status, unsigned a,
+                       unsigned b)
+    {
+        if (midi_->submit(frame, event::MidiEvent::make(0, status, a, b)) !=
             event::SubmitResult::accepted)
-            throw std::runtime_error("Cannot queue scheduled note");
+            throw std::runtime_error("Cannot queue scheduled MIDI");
     }
 
     void schedule_parameter(FrameIndex frame, ParameterId id, double target)
@@ -125,6 +140,24 @@ public:
         return timed->submit_arrival(monotonic_now(), bytes, adjustment);
     }
 
+    // Processing owner only, before ingress drains this block.
+    void apply_panic() noexcept
+    {
+        panic_totals_.discarded_midi += midi_->discard_pending();
+        poly_->emergency_all_sound_off();
+        ++panic_totals_.batches;
+    }
+
+    // Publish only after the block (and its voice snapshot) completes.
+    void publish_panic() noexcept
+    {
+        panic_snapshot_.write_buffer() = panic_totals_;
+        panic_snapshot_.publish();
+    }
+
+    // Control owner only, latest completed batch; no queue stats race.
+    PanicStatistics panic_stats() noexcept { return panic_snapshot_.read(); }
+
     const dsp::PolyphonicState& state() { return *poly_->read_state(); }
     void report_state() { report_live_state(*poly_); }
     auto midi_stats() const { return midi_->stats(); }
@@ -141,6 +174,8 @@ private:
     event::ScheduledEventQueue* parameters_ = nullptr;
     std::vector<ParameterDescriptor> schema_;
     std::unique_ptr<ParameterInput> input_;
+    PanicStatistics panic_totals_{};
+    LatestSnapshot<PanicStatistics> panic_snapshot_{PanicStatistics{}};
 };
 
 // Fixed instrument registry and prepared execution domain. Each instrument
@@ -253,6 +288,55 @@ public:
         if (!id || id > count()) throw std::invalid_argument("Unknown instrument");
         return *instruments_[id - 1];
     }
+    // Control owner only. Zero denotes the complete instrument registry.
+    // A single atomic OR publishes the global scope together.
+    void request_panic(unsigned id = 0)
+    {
+        if (id > count()) throw std::invalid_argument("Unknown instrument");
+        const auto mask = id ? 1u << (id - 1) : resource_mask();
+        panic_bits_.fetch_or(mask, std::memory_order_release);
+    }
+
+    bool panic_pending(unsigned id = 0) const noexcept
+    {
+        if (id > count()) return false;
+        const auto mask = id ? 1u << (id - 1) : resource_mask();
+        return (panic_bits_.load(std::memory_order_acquire) &
+                (mask | (mask << in_flight_shift))) != 0;
+    }
+
+    // Processing owner only. Move all observed request bits to in-flight
+    // in a single transition. The sole control owner can only OR bits;
+    // a failed strong CAS must add at least one of the (max four) bits.
+    // Requests after the successful CAS remain pending for the next block.
+    unsigned begin_panic_block() noexcept
+    {
+        auto observed = panic_bits_.load(std::memory_order_acquire);
+        for (std::size_t attempt = 0; attempt < count(); ++attempt) {
+            const auto mask = observed & resource_mask();
+            if (!mask) return 0;
+            const auto desired = (observed & ~mask) |
+                                 (mask << in_flight_shift);
+            if (panic_bits_.compare_exchange_strong(
+                    observed, desired, std::memory_order_acq_rel,
+                    std::memory_order_acquire)) {
+                for (std::size_t i = 0; i < count(); ++i)
+                    if (mask & (1u << i)) instruments_[i]->apply_panic();
+                return mask;
+            }
+        }
+        return 0; // defensively defer; no unbounded retry in processing
+    }
+
+    void finish_panic_block(unsigned mask) noexcept
+    {
+        if (!mask) return;
+        for (std::size_t i = 0; i < count(); ++i)
+            if (mask & (1u << i)) instruments_[i]->publish_panic();
+        panic_bits_.fetch_and(~(mask << in_flight_shift),
+                              std::memory_order_release);
+    }
+
     void report_state()
     {
         for (const auto& instrument : instruments_) {
@@ -268,6 +352,12 @@ public:
     std::unique_ptr<RuntimeHost> host;
 
 private:
+    static_assert(std::atomic<unsigned>::is_always_lock_free,
+                  "Emergency control requires lock-free bitmask");
+    static constexpr unsigned in_flight_shift = 8;
+    unsigned resource_mask() const noexcept { return (1u << count()) - 1; }
+    std::atomic<unsigned> panic_bits_{0};
+
     event::EventDrainStats aggregate(bool midi) const
     {
         event::EventDrainStats result{};
@@ -281,6 +371,39 @@ private:
     }
 
     std::vector<std::unique_ptr<InstrumentRuntime>> instruments_;
+};
+
+// App-local processing boundary; forwards the driver batch clock hooks.
+// No allocation, external I/O or cross-thread mutable DSP access.
+class PanicProcessor final : public AudioProcessor {
+public:
+    explicit PanicProcessor(SynthRuntime& synth) noexcept
+        : synth_(synth), inner_(synth.host->processor()) {}
+
+    void begin_render_batch(std::optional<HostTime> time) noexcept override
+    {
+        inner_.begin_render_batch(time);
+    }
+
+    void end_render_batch() noexcept override { inner_.end_render_batch(); }
+
+    void process(std::span<const ConstAudioBufferView> inputs,
+                 std::span<AudioBufferView> outputs,
+                 FrameCount frames) noexcept override
+    {
+        // This fixed application topology has no audio input and one
+        // stereo output. Do not consume a request on a rejected/zero block.
+        const bool valid = frames && frames <= block && inputs.empty() &&
+            outputs.size() == 1 && outputs[0].channels() == 2 &&
+            outputs[0].valid_for(frames);
+        const auto mask = valid ? synth_.begin_panic_block() : 0u;
+        inner_.process(inputs, outputs, frames);
+        synth_.finish_panic_block(mask);
+    }
+
+private:
+    SynthRuntime& synth_;
+    AudioProcessor& inner_;
 };
 
 }  // namespace grafite::daemon

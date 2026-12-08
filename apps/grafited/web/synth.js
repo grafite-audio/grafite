@@ -15,7 +15,9 @@ let token = "";
 let status = null;
 let connected = false;
 let busy = false;
-let panicPending = null; // destination ID, not a global panic
+let panicPending = null; // destination ID; 0 means explicit global panic
+let panicSent = false;
+let panicStarted = 0;
 let uncertain = false;
 let lastPoll = 0;
 let lastState = null;
@@ -51,12 +53,14 @@ function updateAvailability() {
   }
   $("instrument-select").disabled = !ready || instruments.length < 2;
   $("panic").disabled = !connected || switchTarget !== null ||
-    !instrument.virtual_midi || panicPending !== null;
+    !instrument.panic_control || panicPending !== null;
+  $("panic-all").disabled = !connected || switchTarget !== null ||
+    !status.global_panic || instruments.length < 2 || panicPending !== null;
   $("velocity").disabled = !virtual;
   $("midi-mode").textContent = !connected ? "Connect to enable the keyboard." :
     switchTarget !== null ? "Finishing controls for instrument " + instrument.id + "…" :
     uncertain ? "Instrument " + instrument.id + " state uncertain. " +
-      (instrument.virtual_midi ? "Use All sound off to recover." : "Reconnect to recover.") :
+      (instrument.panic_control ? "Use All sound off to recover." : "Reconnect to recover.") :
     !instrument.virtual_midi ?
       (instrument.parameter_control ? "Physical MIDI · channel " + instrument.channel :
         "Demo owns the MIDI input.") + " Keyboard monitors notes." :
@@ -168,7 +172,9 @@ function showState(state) {
   $("effective").textContent = state.master_effective.toFixed(4);
   $("controllers").textContent = "Sustain: " + (state.sustain ? "on" : "off") +
     " · Wheel: " + state.wheel.toFixed(3) + " · Bend: " + state.bend.toFixed(3) +
-    " · CC updates: " + state.mapped_cc + " · Snapshot: " + state.sequence;
+    " · CC updates: " + state.mapped_cc + " · Snapshot: " + state.sequence +
+    " · Panic batches: " + (state.panic_batches || 0) +
+    " · Cancelled MIDI: " + (state.panic_discarded_midi || 0);
   const grid = $("voice-grid");
   while (grid.children.length < state.voices.length) {
     grid.append(document.createElement("div"));
@@ -281,11 +287,13 @@ function releaseAll() {
   for (const source of [...held.keys()]) release(source);
 }
 
-function requestPanic(text = "All sound off requested.") {
-  if (!connected || !instrument.virtual_midi || switchTarget !== null) return;
+function requestPanic(text = "All sound off requested.", all = false) {
+  if (!connected || switchTarget !== null || panicPending !== null ||
+      (all ? !status.global_panic : !instrument.panic_control)) return;
   held.clear();
   notes.length = 0;
-  panicPending = instrument.id;
+  panicPending = all ? 0 : instrument.id;
+  panicSent = false;
   updateKeys();
   updateAvailability();
   message(text);
@@ -361,10 +369,27 @@ async function pump() {
   try {
     if (panicPending !== null) {
       operation = "panic";
-      await request(resourcePath(panicPending) + "/panic", "POST");
+      if (!panicSent) {
+        await request(panicPending === 0 ? "/v1/panic" :
+          resourcePath(panicPending) + "/panic", "POST");
+        panicSent = true;
+        panicStarted = performance.now();
+      }
+      const globalPending = panicPending === 0 &&
+        (await request("/v1/status")).panic_pending;
+      const snapshot = await request(base + "/state");
+      showState(snapshot);
+      lastPoll = performance.now();
+      if (globalPending || snapshot.panic_pending) {
+        if (performance.now() - panicStarted > 2500)
+          throw new Error("Panic acknowledgement timed out");
+        return; // keep input disabled; never repeat the POST
+      }
+      const all = panicPending === 0;
       panicPending = null;
+      panicSent = false;
       uncertain = false;
-      message("All sound off queued.");
+      message(all ? "Global panic applied." : "Instrument panic applied.");
       updateAvailability();
     } else if (uncertain) {
       // Read state, but no new writes until explicit recovery.
@@ -415,13 +440,25 @@ async function pump() {
     notes.length = 0;
     pending.clear();
     held.clear();
-    panicPending = null;
+    // An explicitly requested emergency may be waiting behind a failed
+    // normal command. Send that emergency once; never retry the failed
+    // command or an ambiguously delivered emergency POST.
+    const queuedEmergency = operation !== "panic" &&
+      panicPending !== null && !panicSent;
+    if (!queuedEmergency) {
+      panicPending = null;
+      panicSent = false;
+    }
     for (const item of controls.values()) {
       item.awaiting = null;
       item.row.classList.remove("pending");
     }
     updateKeys();
-    if (operation === "poll") {
+    if (queuedEmergency) {
+      uncertain = true;
+      updateAvailability();
+      message("Previous command not confirmed; executing requested panic.", true);
+    } else if (operation === "poll") {
       // A transport failure may have happened with a note held. Do not
       // claim silence; reconnect explicitly, then use panic if necessary.
       uncertain = true;
@@ -439,7 +476,7 @@ async function pump() {
     if (generation === current && connected &&
         (panicPending !== null ||
           (!uncertain && (notes.length || pending.size || switchTarget !== null)))) {
-      setTimeout(pump, 0);
+      setTimeout(pump, panicPending !== null && panicSent ? 40 : 0);
     }
   }
 }
@@ -486,14 +523,15 @@ $("connect").addEventListener("submit", async event => {
     pending.clear();
     held.clear();
     panicPending = null;
+    panicSent = false;
     switchTarget = null;
     await loadInstrument(selected);
     instruments = available;
     populateSelector();
     $("backend").textContent = status.backend + " · " + status.rate + " Hz";
-    // Reconnect to the same uncertain virtual resource; never clear
-    // uncertain notes merely by selecting another instrument.
-    uncertain = uncertain && selected.virtual_midi;
+    // Reconnect to the same uncertain resource; never clear uncertain
+    // notes merely by selecting another instrument.
+    uncertain = uncertain && selected.panic_control;
     setConnected(true);
     message(uncertain ? "Reconnected. Use All sound off to recover." :
       "Connected. Parameter values are confirmed by the DSP snapshot.");
@@ -525,6 +563,8 @@ document.addEventListener("visibilitychange", () => {
 // Navigation/tab crash cannot guarantee delivery. No hidden retry or
 // automatic global panic affecting other clients.
 $("panic").addEventListener("click", () => requestPanic());
+$("panic-all").addEventListener("click", () =>
+  requestPanic("Global panic requested.", true));
 $("velocity").addEventListener("input", () => {
   $("velocity-value").textContent = $("velocity").value;
 });

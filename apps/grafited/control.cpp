@@ -16,6 +16,7 @@
 #ifdef GRAFITED_LOCAL_HTTP
 #include "control.hpp"
 #include "synth_runtime.hpp"
+#include "local_http.hpp"
 #include "json.hpp"
 #include "web_assets.hpp"
 
@@ -54,6 +55,7 @@ HttpResponse result(MidiSubmitResult r, FrameIndex adjustment)
 // snapshot and submitting to the application queues, is serialized here
 // on the service owner. No socket thread or mutable DSP inspection.
 HttpResponse control_request(const Options& o, SynthRuntime& synth,
+                             const LocalHttp& http,
                              std::string_view method, std::string_view target,
                              bool& shutdown)
 {
@@ -75,7 +77,16 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
                 << synth.instrument(1).virtual_midi() << ",\"parameter_control\":"
                 << synth.instrument(1).parameter_control()
                 << ",\"instrument_count\":" << synth.count()
-                << ",\"graph_count\":" << synth.host->graph_count() << '}';
+                << ",\"graph_count\":" << synth.host->graph_count()
+                << ",\"global_panic\":true,\"panic_pending\":" << synth.panic_pending();
+            const auto& transport = http.stats();
+            out << ",\"http\":{\"accept_errors\":" << transport.accept_errors
+                << ",\"resource_backoffs\":" << transport.resource_backoffs
+                << ",\"configure_errors\":" << transport.configure_errors
+                << ",\"idle_evictions\":" << transport.idle_evictions
+                << ",\"header_timeouts\":" << transport.header_timeouts
+                << ",\"response_timeouts\":" << transport.response_timeouts
+                << "}}";
             return {200, out.str()};
         }
         if (target == "/v1/instruments") {
@@ -90,11 +101,16 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
                 out << ",\"voices\":" << resource.voices()
                     << ",\"channel\":" << resource.channel()
                     << ",\"virtual_midi\":" << resource.virtual_midi()
-                    << ",\"parameter_control\":" << resource.parameter_control() << '}';
+                    << ",\"parameter_control\":" << resource.parameter_control()
+                    << ",\"panic_control\":true}";
             }
             out << "]}";
             return {200, out.str()};
         }
+    }
+    if (method == "POST" && target == "/v1/panic") {
+        synth.request_panic();
+        return queued(0);
     }
     if (method == "POST" && target == "/v1/shutdown") {
         shutdown = true;
@@ -133,8 +149,15 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
             }
             out << "]}";
         } else if (target == "/state") {
+            // Sample pending first: a completed acknowledgement acquires
+            // the processing owner's prior panic and voice publications.
+            const auto pending = synth.panic_pending(id);
+            const auto panic = instrument.panic_stats();
             const auto& s = instrument.state();
-            out << "{\"sequence\":" << s.sequence << ",\"frame_end\":" << s.frame_end
+            out << "{\"panic_pending\":" << pending
+                << ",\"panic_batches\":" << panic.batches
+                << ",\"panic_discarded_midi\":" << panic.discarded_midi
+                << ",\"sequence\":" << s.sequence << ",\"frame_end\":" << s.frame_end
                 << ",\"reset\":" << s.reset << ",\"sustain\":" << s.sustain
                 << ",\"wheel\":" << s.wheel << ",\"bend\":" << s.bend
                 << ",\"master_effective\":" << s.master_gain_effective
@@ -179,13 +202,16 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
             const auto r = instrument.set_parameter({id}, x, adjustment);
             return result(r, adjustment);
         }
-        if (target.starts_with(note) || target == "/panic") {
+        if (target == "/panic") {
+            synth.request_panic(id);
+            return queued(0);
+        }
+        if (target.starts_with(note)) {
             if (!instrument.virtual_midi()) return http_error(409, "midi_source_occupied");
+            // Do not accept new virtual notes before emergency cancellation
+            // has completed. Physical MIDI retains its sole producer.
+            if (synth.panic_pending(id)) return http_error(409, "panic_pending");
             FrameIndex adjustment = 0;
-            if (target == "/panic") {
-                const auto r = instrument.send_midi(0xb0 | (instrument.channel() - 1), 120, 0, adjustment);
-                return result(r, adjustment);
-            }
             target.remove_prefix(note.size());
             const auto pos = target.find("?velocity=");
             if (pos == target.npos) return http_error(400, "missing_velocity");

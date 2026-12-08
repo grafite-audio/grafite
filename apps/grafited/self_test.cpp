@@ -29,7 +29,8 @@ int self_test()
     SynthRuntime synth(o);
     auto& instrument = synth.instrument(1);
     instrument.schedule_demo(o.channel, o.gain);
-    Meter meter(synth.host->processor());
+    PanicProcessor emergency(synth);
+    Meter meter(emergency);
     RuntimeSession<NullDriver> session(*synth.host,
         std::make_unique<NullDriver>(meter, 2, block, rate, false));
     session.start();
@@ -90,7 +91,8 @@ int self_test_multigraph()
     b.schedule_parameter(100, filter_cutoff_id, 500);
     const auto av = synth.host->diagnostic_audio(a.output_address());
     const auto bv = synth.host->diagnostic_audio(b.output_address());
-    Meter meter(synth.host->processor());
+    PanicProcessor emergency(synth);
+    Meter meter(emergency);
     RuntimeSession<NullDriver> session(*synth.host,
         std::make_unique<NullDriver>(meter, 2, block, rate, false));
     session.start();

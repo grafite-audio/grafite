@@ -634,11 +634,39 @@ curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/state"
 curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=100"
 curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/notes/60?velocity=0"
 curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/panic"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/instruments/1/state"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/panic"
 curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/shutdown"
 ```
 202 means queued, not applied. Poll state after scheduling lead.
-Use native backend for audio. With --midi=INDEX, virtual MIDI/panic
-returns 409 but parameter control works. Demo rejects both writes.
+Use native backend for audio. With --midi=INDEX, virtual notes
+return 409 but parameter control and emergency Panic work. Demo
+rejects virtual notes and parameter writes, not emergency Panic.
+Scoped POST /v1/instruments/ID/panic and global POST /v1/panic
+return 202 for a pending emergency request, not a MIDI queue entry.
+Poll the instrument state or global status until panic_pending is false.
+The browser waits for acknowledgement. New virtual note writes return
+409 panic_pending while the resource is pending/in-flight. Physical
+MIDI remains active; release and replay keys after panic. Pending MIDI
+published before the cancellation boundary is discarded, parameters
+are not cancelled. No hard DAC silence latency is guaranteed.
+
+For native acceptance, select the actual device index, start at low
+gain and keep the MIDI keyboard connected. Use two instruments:
+```sh
+./build-release/grafited --backend=coreaudio --midi=0 \
+    --instruments=2 --listen=8765 --gain=0.05 --state
+```
+Hold physical notes and a sustain pedal if available. Trigger scoped
+Panic for instrument 1 and confirm silence, no tails and sustain off;
+release/replay and confirm new notes sound. Verify instrument 2 is
+unaffected. Then sound both instruments and trigger global Panic.
+Check both resources' panic counters, state and continued frame
+progress; stop and inspect separate panic/transport diagnostics.
+Use the equivalent ALSA backend and enumerated source on Linux.
+`ctest -R '^grafited_panic$'` covers full queues, scoped/global
+cancellation, output samples and concurrent producer/control/processing
+without hardware. It is included in targeted TSan.
 Do not expose the prototype via forwarding or a reverse proxy.
 Do not commit the credential.
 
@@ -680,7 +708,8 @@ Open http://127.0.0.1:8765/ in a browser and enter the token.
 Use the exact host, not localhost. Null backend permits silent
 UI tests. ALSA uses --backend=alsa. With --midi=INDEX, physical
 MIDI owns notes while UI parameters remain writable. With
---demo the UI is read-only. Verify sliders (including ends),
+--demo the UI permits Panic but no note or parameter writes. Verify
+sliders (including ends),
 live voice counts, mouse/touch and computer key note release,
 chords, blur/cancel, all sound off, and reconnection after
 stopping/restarting the service. Close the page only after

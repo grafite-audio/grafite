@@ -118,7 +118,8 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
         if (http) {
             try {
                 http->poll([&](auto method, auto target) {
-                    return control_request(o, synth, method, target, shutdown);
+                    return control_request(o, synth, *http, method, target,
+                                           shutdown);
                 }, shutdown);
             } catch (const std::exception& error) {
                 // Optional control failure must not stop a healthy audio
@@ -142,10 +143,19 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
               !safety.invalid_blocks && !meter.nonfinite;
     const auto m = synth.midi_stats();
     const auto p = synth.parameter_stats();
+    PanicStatistics panic{};
+    for (unsigned id = 1; id <= synth.count(); ++id) {
+        const auto stats = synth.instrument(id).panic_stats();
+        panic.batches += stats.batches;
+        panic.discarded_midi += stats.discarded_midi;
+    }
     std::cout << "grafited stopped frames=" << synth.host->stopped_frame_position()
               << " midi_delivered=" << m.delivered << " midi_late=" << m.late
               << " midi_dropped=" << m.dropped << " parameter_delivered=" << p.delivered
               << " parameter_late=" << p.late << " parameter_dropped=" << p.dropped
+              << " panic_batches=" << panic.batches
+              << " panic_discarded_midi=" << panic.discarded_midi
+              << " panic_pending=" << synth.panic_pending()
               << " nonfinite=" << meter.nonfinite << " peak=" << meter.peak
               << " output_clipped=" << safety.clipped
               << " output_nonfinite_replaced=" << safety.nonfinite
@@ -190,7 +200,8 @@ int launch(const Options& o)
 #endif
     SynthRuntime synth(o);
     if (o.demo) synth.instrument(1).schedule_demo(o.channel, o.gain);
-    Meter meter(synth.host->processor());
+    PanicProcessor emergency(synth);
+    Meter meter(emergency);
     OutputProtectionProcessor protection(meter, o.protect_output);
     if (o.backend == "null") {
         return run_live(o, synth, meter, protection,

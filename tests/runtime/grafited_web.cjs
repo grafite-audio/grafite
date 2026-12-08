@@ -40,6 +40,8 @@ function harness(resources) {
     sequence: id, parameters: [{ id: 10, target: id * 1000 }] });
   const schema = { parameters: [{ id: 10, key: "filter_cutoff",
     label: "Cutoff", minimum: 20, maximum: 10000, default: 1000 }] };
+  let pendingReads = 0;
+  let panicPosts = 0;
   let fail = null;
   let hold = null;
   const transport = async (url, method = "GET") => {
@@ -55,13 +57,31 @@ function harness(resources) {
     }
     if (url === "/v1/status") return { api_version: 1, running: true,
       rate: 48000, backend: "null", virtual_midi: resources[0].virtual_midi,
-      parameter_control: true };
+      parameter_control: true, global_panic: true,
+      panic_pending: pendingReads > 0 };
+    if (url === "/v1/panic" && method === "POST") {
+      panicPosts++;
+      pendingReads = 2;
+      return {};
+    }
     if (url === "/v1/instruments") return { instruments: resources };
     const match = url.match(/^\/v1\/instruments\/(\d+)\/(.+)$/);
     assert.ok(match, url);
-    if (method === "POST") return {};
+    if (method === "POST") {
+      if (match[2] === "panic") {
+        panicPosts++;
+        pendingReads = 2;
+      }
+      return {};
+    }
     if (match[2] === "parameters") return JSON.parse(JSON.stringify(schema));
-    if (match[2] === "state") return state(Number(match[1]));
+    if (match[2] === "state") {
+      const result = state(Number(match[1]));
+      result.panic_pending = pendingReads > 0;
+      if (pendingReads) pendingReads--;
+      result.panic_batches = panicPosts;
+      return result;
+    }
     throw new Error(url);
   };
   const ctx = vm.createContext({ document: { getElementById: element,
@@ -91,7 +111,7 @@ function harness(resources) {
 
 const resource = (id, virtual_midi = true) => ({ id, name: "Synth " + id,
   kind: "subtractive_synth", voices: 8, channel: 1,
-  virtual_midi, parameter_control: true });
+  virtual_midi, parameter_control: true, panic_control: true });
 const base = id => "/v1/instruments/" + id;
 
 async function main() {
@@ -162,11 +182,39 @@ async function main() {
   assert.equal(mixed.element("velocity").disabled, false);
   mixed.select(1);
   await mixed.drain();
+  assert.equal(mixed.element("panic").disabled, false);
+  assert.equal(mixed.element("panic-all").disabled, false);
+  mixed.run("requestPanic()");
   assert.equal(mixed.element("panic").disabled, true);
+  assert.equal(mixed.element("velocity").disabled, true);
+  await mixed.drain();
+  assert.equal(mixed.calls.filter(c => c[0] === "POST" &&
+    c[1] === base(1) + "/panic").length, 1);
+  assert.equal(mixed.element("panic").disabled, false);
+  mixed.element("panic-all").fire("click");
+  assert.equal(mixed.element("panic").disabled, true);
+  await mixed.drain();
+  assert.equal(mixed.calls.filter(c => c[0] === "POST" &&
+    c[1] === "/v1/panic").length, 1);
+  assert.equal(mixed.run("panicPending"), null);
+
+  // A requested emergency must survive a failed ordinary POST in flight.
+  const interrupted = harness([resource(1)]);
+  await interrupted.connect();
+  const notePath = base(1) + "/notes/60?velocity=100";
+  const finishNote = interrupted.hold(notePath);
+  interrupted.fail(notePath);
+  interrupted.run('press("pending", 60); requestPanic()');
+  finishNote();
+  await interrupted.drain();
+  assert.deepEqual(interrupted.calls.filter(c => c[0] === "POST").map(c => c[1]),
+    [notePath, base(1) + "/panic"]);
+  assert.equal(interrupted.run("uncertain"), false);
 
   const single = harness([resource(1)]);
   await single.connect();
   assert.equal(single.element("instrument-select").disabled, true);
+  assert.equal(single.element("panic-all").disabled, true);
   assert.equal(single.element("velocity").disabled, false);
   single.run('press("single", 60); release("single")');
   await single.drain();

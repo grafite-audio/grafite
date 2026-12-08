@@ -563,6 +563,9 @@ if(GRAFITE_BUILD_DAEMON)
     endif()
 
     if(GRAFITE_BUILD_TESTS)
+        grafite_add_core_test(grafited_panic tests/runtime/test_grafited_panic.cpp)
+        target_link_libraries(test_grafited_panic PRIVATE Threads::Threads)
+        set_tests_properties(grafited_panic PROPERTIES TIMEOUT 30)
         if(UNIX)
             grafite_add_core_test(local_http_resilience
                 tests/runtime/test_local_http.cpp)

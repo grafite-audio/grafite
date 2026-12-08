@@ -42,8 +42,9 @@ struct EventDrainStats {
 
 /// Fixed-capacity SPSC queue for events on an absolute sample timeline.
 /// Exactly one producer calls submit(), exactly one consumer calls
-/// drain(). Accepted timestamps are nondecreasing until reset; equal
-/// timestamps retain submission order. Event's existing offset is ignored.
+/// drain() and discard_pending(). Accepted timestamps are nondecreasing
+/// until reset; equal timestamps retain submission order. Event's existing
+/// offset is ignored.
 /// No allocation, locks or retries in either operation. The consumer
 /// processes at most the entries published at the start of drain().
 /// Statistics and reset are accessible only with both threads stopped.
@@ -145,6 +146,21 @@ public:
         }
 
         read_.store(read, std::memory_order_release);
+    }
+
+    /// Consumer only, at a block boundary. Cancel the published prefix
+    /// in O(1), including future events. A producer publication after the
+    /// acquired write index survives. Keep the producer-owned timestamp
+    /// watermark and delivery/drop counters unchanged. Returns the number
+    /// intentionally cancelled; the caller owns cancellation diagnostics.
+    [[nodiscard]] std::size_t discard_pending() noexcept
+    {
+        const auto read = read_.load(std::memory_order_relaxed);
+        const auto limit = write_.load(std::memory_order_acquire);
+        const auto count = limit >= read ? limit - read :
+            entries_.size() - read + limit;
+        read_.store(limit, std::memory_order_release);
+        return count;
     }
 
     /// Read only when the producer and consumer are quiescent.

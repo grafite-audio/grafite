@@ -246,9 +246,12 @@ C6 is a bounded follow-up, not a reopening of C1–C5.
   audio; bound admission and back off resource exhaustion; separate
   header and response deadlines; reclaim idle slots only after
   accepting a replacement; deterministic fault and timing regressions.
+  Local corrected regression and all eight CI jobs passed (48017913892).
 - C6b — Emergency control and diagnostics: independent per-instrument
   and global Panic without violating SPSC ownership; define pending
-  event semantics, publication and regression coverage.
+  event semantics, publication and regression coverage. Implemented:
+  pending local software, native and CI acceptance. See architecture
+  section 6.22 for the cancellation boundary and API contract.
 
 Other review findings remain tracked: document malformed-event
 discard semantics; test render-batch forwarding and consider a

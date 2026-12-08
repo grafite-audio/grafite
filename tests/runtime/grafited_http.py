@@ -112,8 +112,11 @@ def exercise(binary, demo=False, requested_port=0, count=1):
 
             base = "/v1/instruments/1"
             status = request("/v1/status")
-            require(status["api_version"] == 1 and status["running"],
-                    "Invalid status")
+            require(status["api_version"] == 1 and status["running"] and
+                    status["global_panic"] and not status["panic_pending"] and
+                    "header_timeouts" in status["http"], "Invalid status")
+            request("/v1/panic", method="POST", auth=False, code=401)
+            request("/v1/panic", code=404)
             require(status["virtual_midi"] == (not demo),
                     "MIDI ownership status")
             require(status["parameter_control"] == (not demo),
@@ -137,7 +140,8 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                     status["graph_count"] == (count + 1 if count > 1 else 1),
                     "Unexpected graph count")
             require(all(i["virtual_midi"] == (not demo) and
-                        i["parameter_control"] == (not demo)
+                        i["parameter_control"] == (not demo) and
+                        i["panic_control"]
                         for i in instruments), "Unexpected resource capabilities")
             request("/v1/instruments/0/state", code=404)
             request("/v1/instruments/99/state", code=404)
@@ -149,10 +153,22 @@ def exercise(binary, demo=False, requested_port=0, count=1):
             wait_until(lambda: request(base + "/state")["frame_end"] >
                        first["frame_end"])
 
+            def panic_complete(resource, before):
+                state = request(resource + "/state")
+                return (not state["panic_pending"] and
+                        state["panic_batches"] > before and
+                        not state["active_tails"] and
+                        not state["pending_transitions"] and
+                        not state["stolen_debt"] and not state["sustain"] and
+                        all(v["phase"] == "idle" for v in state["voices"]))
+
             if demo:
                 request(base + "/parameters/10?value=2000", "POST", 409)
                 request(base + "/notes/60?velocity=100", "POST", 409)
-                request(base + "/panic", "POST", 409)
+                before = request(base + "/state")["panic_batches"]
+                request(base + "/panic", "POST", 202)
+                wait_until(lambda: panic_complete(base, before))
+                request(base + "/notes/60?velocity=100", "POST", 409)
             else:
                 request(base + "/parameters/10?value=2500", "POST", 202)
                 request(base + "/parameters/1?value=0.05", "POST", 202)
@@ -183,10 +199,10 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                 wait_until(lambda: any(
                     v["phase"] == "active" and v["note"] == 64
                     for v in request(base + "/state")["voices"]))
+                before = request(base + "/state")["panic_batches"]
                 request(base + "/panic", "POST", 202)
-                wait_until(lambda: all(
-                    v["phase"] == "idle"
-                    for v in request(base + "/state")["voices"]))
+                wait_until(lambda: panic_complete(base, before))
+                require(targets(), "Panic changed parameter targets")
 
                 # Incomplete requests must not monopolize the control owner.
                 # A successful fast request while the slow sockets are still
@@ -253,8 +269,9 @@ def exercise(binary, demo=False, requested_port=0, count=1):
 
                 wait_until(lambda: active_notes(base) == {60} and
                            active_notes(second) == {67})
+                before = request(second + "/state")["panic_batches"]
                 request(second + "/panic", "POST", 202)
-                wait_until(lambda: not active_notes(second))
+                wait_until(lambda: panic_complete(second, before))
                 require(active_notes(base) == {60},
                         "Second panic affected first instrument")
                 request(base + "/notes/60?velocity=0", "POST", 202)
@@ -265,6 +282,19 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                             for v in request(second + "/state")["voices"]),
                         "Second instrument not idle")
                 wait_until(isolated_targets)
+                # The global command acts on both resources; the scoped
+                # command above did not affect the other instrument.
+                request(base + "/notes/61?velocity=100", "POST", 202)
+                request(second + "/notes/68?velocity=100", "POST", 202)
+                wait_until(lambda: active_notes(base) == {61} and
+                           active_notes(second) == {68})
+                a_before = request(base + "/state")["panic_batches"]
+                b_before = request(second + "/state")["panic_batches"]
+                request("/v1/panic", "POST", 202)
+                wait_until(lambda: panic_complete(base, a_before) and
+                           panic_complete(second, b_before))
+                require(not request("/v1/status")["panic_pending"] and
+                        isolated_targets(), "Invalid global panic state")
 
             # A partial peer cannot delay shutdown or dispatch a mutation
             # after an authenticated shutdown request has been accepted.
@@ -279,10 +309,12 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                     "midi_dropped=0" in output and
                     "parameter_dropped=0" in output, "Unhealthy diagnostics")
             if not demo:
-                expected_midi, expected_parameters = (8, 3) if count > 1 else (4, 2)
+                expected_midi, expected_parameters = (8, 3) if count > 1 else (3, 2)
+                expected_panic = 4 if count > 1 else 1
                 require("midi_delivered={}".format(expected_midi) in output and
-                        "parameter_delivered={}".format(expected_parameters) in output,
-                        "Unexpected event delivery")
+                        "parameter_delivered={}".format(expected_parameters) in output and
+                        "panic_batches={}".format(expected_panic) in output and
+                        "panic_pending=0" in output, "Unexpected event delivery")
             return port
         except Exception:
             print(os.pread(log.fileno(), 65536, 0).decode(errors="replace"),
