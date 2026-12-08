@@ -63,6 +63,8 @@ void check_config()
     reject([&] { (void)hc::resolve(hc::selector(parse(R"({"name":"A"})")), sources); });
     reject([&] { (void)hc::resolve(hc::selector(parse(R"({"uid":999})")), sources); });
     reject([&] { (void)hc::resolve(hc::selector(parse(R"({"index":3})")), sources); });
+    const std::vector<Source> ambiguous_uid{{"A", 101}, {"B", 101}};
+    reject([&] { (void)hc::resolve(hc::selector(parse(R"({"uid":101})")), ambiguous_uid); });
     const std::vector<Unstable> alsa{{"B"}};
     GRAFITE_CHECK(hc::resolve(name, alsa) == 0);
     reject([&] { (void)hc::resolve(uid, alsa); });

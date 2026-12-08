@@ -556,6 +556,17 @@ integration still verifies authentication and Host/Origin checks.
 No physical audio or browser bootstrap is required. POSIX local
 filesystem semantics are required; Windows discovery remains deferred.
 
+## Host configuration regression
+
+The portable host_config test covers strict typed fields, invalid
+selectors, duplicate UID/name ambiguity, missing sources, index bounds
+and requested ALSA size defaults. The two discovery integration tests
+also launch from host JSON, reject bad schema/backend/credential
+fields and exercise CLI listener/MIDI disable overrides before native
+device enumeration. Actual UID persistence, physical device selection
+and negotiated ALSA sizes require native testing. CoreAudio retains
+the existing default output policy.
+
 ## Documentation maintenance
 
 Read [index](INDEX.md). Each information type has one authoritative

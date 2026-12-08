@@ -156,6 +156,22 @@ def exercise(binary, service, example, client, root):
                 bad_command.append("--session=" + str(example))
             rejected = subprocess.run(bad_command, env=env, capture_output=True, timeout=5)
             require(rejected.returncode != 0, "Invalid host configuration accepted")
+        # The configured source is deliberately unavailable. Explicit
+        # --no-midi must clear it before any native enumeration/launch.
+        override = root / "midi-override.json"
+        data = {"format": "grafite.host", "version": 1, "backend": "null"}
+        source = {"name": "unavailable-regression-source"}
+        if service == "grafited":
+            data["midi_bindings"] = [{"queue": "keyboard", "mode": "merged",
+                                      "source": source}]
+        else:
+            data["midi"] = source
+        override.write_text(json.dumps(data), encoding="utf-8")
+        args = [binary, "--no-midi", "--host=" + str(override), "--seconds=1"]
+        if service == "grafited":
+            args.append("--session=" + str(example))
+        result = subprocess.run(args, env=env, capture_output=True, timeout=5)
+        require(result.returncode == 0, "CLI MIDI disable override failed")
         # Explicit invalid tokens must not fall through to automatic mode.
         check_rejected(dict(env, GRAFITED_TOKEN=""))
         # Explicit valid legacy token does not publish credentials.

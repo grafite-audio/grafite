@@ -7,6 +7,16 @@ examples, and [development](../DEVELOPMENT.md) for full regression.
 
 ## Standalone synth service
 
+The optional --host=FILE accepts the shared machine-local configuration
+described in the [host guide](../GRAFITED_SESSION.md#machine-local-host-configuration).
+For example, --host=examples/session/null.host.json starts paced null
+processing with automatic HTTP discovery. For native MIDI, use a
+standalone host field such as "midi": {"name": "MIDI KEYBOARD"} with
+the appropriate backend, or a CoreMIDI UID from --list-midi. Use
+--midi=INDEX to override the selector, --no-midi to clear it and
+--no-listen to disable the listener. Synth-specific controls remain CLI
+options, not persistent host policy.
+
 Build with GRAFITE_BUILD_SYNTH=ON (default); native backends
 remain optional. grafite_synth --help lists the compiled backends.
 No hardware required for these checks:

@@ -145,13 +145,15 @@ unsigned resolve(const MidiSelector& select, const std::vector<Source>& sources)
             throw std::invalid_argument("MIDI source index unavailable");
         return *select.index;
     }
+    if constexpr (!requires (const Source& source) { source.unique_id; }) {
+        if (select.uid)
+            throw std::invalid_argument("Persistent MIDI UID unavailable on this backend");
+    }
     std::optional<unsigned> match;
     for (std::size_t i = 0; i < sources.size(); ++i) {
         bool selected = select.name && *select.name == sources[i].name;
         if constexpr (requires { sources[i].unique_id; }) {
             if (select.uid) selected = sources[i].unique_id == select.uid;
-        } else if (select.uid) {
-            throw std::invalid_argument("Persistent MIDI UID unavailable on this backend");
         }
         if (!selected) continue;
         if (match) throw std::invalid_argument("Ambiguous MIDI source selector");
