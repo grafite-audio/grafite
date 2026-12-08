@@ -1,0 +1,174 @@
+# Generic session hosting in grafited
+
+The explicit --session=FILE path is independent of the legacy synth
+prototype. The daemon loads local trusted UTF-8 session definitions,
+registers the nine built-in module contracts, constructs a fresh runtime
+and manages the selected backend. It does not interpret instrument
+recipes or frontend layouts. Since 5.10.6e1 the polyphonic prototype
+is a separate executable, grafite_synth; grafited requires --session.
+
+## Command line
+
+```sh
+./build-release/grafited --backend=null \
+    --session=examples/session/monophonic.session.json --seconds=1
+```
+
+Null supplies zero-filled logical input buses and discards all output
+buses, including multiple buses and different channel widths. CoreAudio
+and ALSA playback require no input buses and exactly one stereo output
+bus. The sample rate and maximum block come from the session; ALSA
+requires an integer sample rate. Device selection is local CLI policy,
+not persistent session data. Native MIDI source selection is also local
+startup policy. Synth-specific --midi, --demo, --voices, --reserve,
+--gain, --instruments, --channel and --cc-map belong to grafite_synth
+and are not accepted by grafited.
+
+### Event source binding
+
+List compiled native MIDI sources, then bind a source index to a named
+MIDI-only queue (the index is ephemeral and must be checked each launch):
+
+```sh
+./build-release/grafited --list-midi
+./build-release/grafited --backend=coreaudio \
+    --session=examples/session/polyphonic.session.json \
+    --midi-source=keyboard:0 --listen=8765
+```
+
+Use ALSA on Linux, or null for silent processing with native MIDI. Repeat
+--midi-source=QUEUE:INDEX for distinct queues and distinct source indices.
+The binding is exclusive: HTTP MIDI to that queue returns 409. Other
+queues remain under the serialized service owner. Unknown, unclassified,
+parameter-only and mixed queues cannot be bound to native MIDI in E2c2a.
+Mixed queues remain usable by the virtual service. For explicit shared
+ownership use --merge-midi-source=QUEUE:INDEX instead. It retains the
+service queue and adds a dedicated SPSC queue per native source. Repeat
+for different indices on the same input. It accepts MIDI-capable mixed
+queues, with the HTTP MIDI and parameter adapters serialized on the
+primary service queue. Exclusive and merged bindings cannot coexist on
+one input. A native index may only occur once in the entire plan.
+
+The primary queue precedes native queues in ascending source index for
+identical absolute frames. A block snapshots each source independently,
+then consumes due events in absolute frame order. Late events are clamped
+to offset zero but retain original ordering. Future events are retained;
+excess due events are dropped and counted per source. Per-input limit is
+eight queues including the primary, 16384 total slots per merged input
+and 131072 slots in the complete daemon plan, including added queues.
+There is no implicit fan-out, live rebinding or hotplug reconnect.
+CoreMIDI preserves the native timestamp mapping; ALSA uses monotonic
+receipt time, as in the existing native adapters. Both share the audio
+clock and bounded SPSC queue. Native input starts after clock publication
+and stops before audio; pending events at shutdown need not be delivered.
+Native timing/overflow and cleanup diagnostics are reported after stop.
+
+Add --save-session=FILE to save a new definition with applied scalar
+targets after clean stop. The source is not modified unless explicitly
+used as destination. Saving is skipped on unhealthy DSP/transport,
+and file errors fail the process without in-place truncation. Pending
+events and transient DSP state are not saved. Capture must fit the
+startup event capacity; if not, validation fails and the old file
+is preserved. --state optionally prints the processing frame.
+
+The daemon applies initial policy limits: sample rate 8–192 kHz,
+block 16–4096, max events per port 1–4096, up to 32 graphs, 256
+modules, 256 declared boundary ports, 32 input and 32 output buses,
+32 channels per module/boundary, 2048 graph links/exposures, 256
+intergraph routes, 128 queues (16384 entries each; 131072 total) and
+2048 initial targets. These are not a complete untrusted-factory
+sandbox or memory/CPU budget. Only trusted local input is supported.
+
+## Local HTTP v1
+
+```sh
+export GRAFITED_TOKEN="$(openssl rand -hex 32)"
+./build-release/grafited --backend=coreaudio \
+    --session=examples/session/monophonic.session.json \
+    --save-session=/tmp/monophonic-saved.session.json --listen=8765
+```
+
+On Linux select --backend=alsa (and optionally --pcm=NAME). For silent
+tests select null. Use the same token from another terminal or client;
+the generic service does not provide a synth WebUI. Routes use the
+same loopback-only bearer authentication, Host/Origin checks, empty
+request body and response limits as the existing transport.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /v1/status | Session mode, backend, clock frame, graph count, transport counters |
+| GET | /v1/session | Session identity and ordered logical audio buses |
+| GET | /v1/graphs | Graph identities/labels |
+| GET | /v1/queues | Bound event queues, capacity, graph/input, control kind |
+| GET | /v1/graphs/GRAPH/parameters | Exposed descriptor metadata, requested values, writable flag |
+| POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
+| POST | /v1/queues/QUEUE/midi?bytes=144,69,100 | Queue raw MIDI short message |
+| POST | /v1/shutdown | Stop and save if requested |
+
+Keys are the existing case-sensitive ASCII symbolic IDs. 202 indicates
+queued, not applied. Timing uses the shared processing clock with
+three-block lead and explicit arrival-order correction. Rejected
+commands do not change requested targets. Requested values start from
+constructor defaults/initial overrides, and never claim to be a live
+DSP snapshot. The service owner submits only into service-owned queues;
+native bindings have their own exclusive producer.
+Queue discovery includes capabilities (midi and parameter booleans)
+resolved from the actual receiver contracts and graph boundaries.
+The retained kind values parameter and raw_midi describe exclusive
+support; mixed means both, and unclassified means neither. A queue
+without exposed parameters is not automatically MIDI-capable.
+Only advertised operations are accepted; unknown or non-MIDI queues
+return 404 for MIDI writes. MIDI indicates short MIDI 1.0 family
+support, not support for every message. Discovery also includes source
+(kind service, native_midi with index, merged with sorted indices, or
+none) and midi_writable. Merged inputs remain HTTP MIDI writable. A
+native-owned queue retains MIDI capability but rejects HTTP MIDI with
+409. HTTP accepts complete short messages, not SysEx or running status.
+No generic Panic endpoint yet; for the
+example, CC120 reaches the MIDI controller's kill output and ADSR.
+A generic client must know its receiver semantics. There is no HTTP
+file load/save, live graph replacement, public remote access or dynamic
+plugin loading. Large discovery responses remain subject to the 64 KiB
+transport limit.
+
+Example requests (keep playback gain low initially):
+
+```sh
+BASE=http://127.0.0.1:8765/v1
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs/voice/parameters"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/queues/keyboard/midi?bytes=144,69,100"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/graphs/voice/parameters/level/gain?value=0.02"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/queues/keyboard/midi?bytes=128,69,0"
+curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    "$BASE/shutdown"
+```
+
+The monophonic and polyphonic examples are entirely declarative.
+The full standalone prototype runs in the independent grafite_synth
+application, with its existing native MIDI, overlap, state publication,
+emergency control and frontend behavior. Generic daemon-backed
+declarative polyphony is implemented (E2b2). Independent orchestrated
+applications may use the future client SDK (6e3); the standalone
+synth is not required to implement a second mode. See
+EXTENSION_ARCHITECTURE.md.
+
+## Independent Python client
+
+The example sessionctl.py uses only Python's standard library and the
+public local HTTP protocol. It does not import or link GRAFITE.
+
+```sh
+python3 examples/session/sessionctl.py --port 8765 graphs
+python3 examples/session/sessionctl.py --port 8765 parameters voice
+python3 examples/session/sessionctl.py --port 8765 set voice level gain 0.02
+python3 examples/session/sessionctl.py --port 8765 midi keyboard 144 69 100
+python3 examples/session/sessionctl.py --port 8765 midi keyboard 128 69 0
+python3 examples/session/sessionctl.py --port 8765 shutdown
+```
+
+Set GRAFITED_TOKEN in the client environment to match the server.
+The generic daemon serves no credential-free routes or embedded UI.
