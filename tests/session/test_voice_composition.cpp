@@ -129,6 +129,10 @@ void test_voice_composition()
         return result;
     }();
 
+    GRAFITE_CHECK((built.resolved.event_input_capabilities({"main", "midi"})
+                   == event::InputCapabilities{true, false}));
+    GRAFITE_CHECK((built.resolved.event_input_capabilities({"main", "parameters"})
+                   == event::InputCapabilities{false, true}));
     const auto& master = built.resolved.parameter(
         {"main", "parameters", "master_gain"});
     const auto& sustain = built.resolved.parameter(

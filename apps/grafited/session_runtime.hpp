@@ -98,17 +98,20 @@ public:
                     std::get<1>(address) == queue.input.port)
                     schema.push_back(descriptor);
             auto& target = *built.runtime.event_queues.at(queue.identity.id);
-            if (!schema.empty()) {
+            const auto capabilities =
+                built.resolved.event_input_capabilities(queue.input);
+            if (capabilities.parameter) {
                 parameters.emplace(queue.identity.id,
                     std::make_unique<io::ParameterInput>(schema,
                         host().clock(), target, lead));
-            } else {
-                // Raw short MIDI is exposed only for untyped event queues
-                // without a parameter schema; the client owns semantics.
+            }
+            if (capabilities.midi) {
                 midi.emplace(queue.identity.id,
                     std::make_unique<io::TimedMidiInput>(host().clock(),
                         target, lead));
             }
+            // Both adapters, if present, share the same serialized
+            // control owner. Unclassified queues have no HTTP producer.
         }
         inputs = widths(definition.audio_inputs, true);
         outputs = widths(definition.audio_outputs, false);

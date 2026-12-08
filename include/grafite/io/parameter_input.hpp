@@ -34,7 +34,9 @@ enum class ParameterSubmitResult {
 
 /// Application-side producer for one parameter event input. Owns an
 /// immutable schema copy; queue and clock must outlive the adapter.
-/// Single producer, separate from MIDI. Construction is off-thread.
+/// The queue must have one serialized producer owner; if another
+/// adapter shares it, both must run on that same owner. Construction is
+/// off the processing thread.
 /// Accepted means queued, not yet applied; inspect published state for
 /// the authoritative target and stopped queue diagnostics for delivery.
 class ParameterInput {

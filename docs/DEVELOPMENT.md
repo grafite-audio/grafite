@@ -1009,3 +1009,17 @@ ordinary composition regression also rejects unused cyclic templates.
 Expected CTest counts after this review: 85 macOS / 91 ALSA Linux
 (with daemon, synth, Python and Node enabled). Native hardware is not
 required for these checks.
+
+## E2c1 explicit control capability regression
+
+Existing session_definition, session_composition and
+session_voice_composition tests check configured receiver metadata,
+unclassified provider event routing, mixed capabilities, descriptor
+mismatch rejection, nested MIDI and parameter capabilities, fan-out
+and unconnected boundaries, and composite factory capability changes.
+The generic daemon mono/poly HTTP tests check explicit capability
+discovery, rejection of MIDI on a misleadingly named unexposed parameter
+input and an orphan input, and successful existing note/control
+operations and persistence. No added CTest entries: expected 85 macOS /
+91 ALSA Linux. Local Debug and Release, Python, Node and eight-job CI
+are required before E2c2. Native hardware is not required.

@@ -18,6 +18,7 @@
 
 #include "grafite/core/engine.hpp"
 #include "grafite/dsp/builtin_modules.hpp"
+#include "grafite/event/midi_event.hpp"
 #include "grafite/event/parameter_event.hpp"
 #include "grafite/session/builtin_contracts.hpp"
 #include "grafite/session/session_definition.hpp"
@@ -154,6 +155,10 @@ void event_routes(ModuleRegistry& registry, sess::ModuleContracts& contracts)
     sess::SessionBuilder builder(registry, contracts);
     auto built = builder.build(sess::deserialize_session(sess::serialize_session(d)));
     GRAFITE_CHECK(built.runtime.host->graph_count() == 1);
+    // A provider can accept opaque raw events without advertising a
+    // public MIDI or scalar control protocol.
+    GRAFITE_CHECK((built.resolved.event_input_capabilities({"events", "in"})
+                   == event::InputCapabilities{}));
     const auto& resolved = built.resolved.runtime.domain.graphs.at(0).definition;
     GRAFITE_CHECK(resolved.event_connections.size() == 1 &&
                   resolved.event_output_connections.size() == 1);
@@ -170,6 +175,93 @@ void event_routes(ModuleRegistry& registry, sess::ModuleContracts& contracts)
     GRAFITE_CHECK(decoded && decoded->id.value == 7 && decoded->value == 0.25);
 }
 
+// Source-linked provider test receiver with a real mixed control input.
+// A malformed variant advertises scalar control without descriptors.
+class MixedReceiver final : public Node {
+public:
+    explicit MixedReceiver(bool valid) : valid_(valid) { (void)add_event_input(); }
+
+    event::InputCapabilities event_input_capabilities(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        return {has_port(index), has_port(index)};
+    }
+
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        if (!valid_ || !has_port(index)) return {};
+        return schema_;
+    }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        for (const auto& e : context.event_input(EventInputIndex{0})) {
+            if (const auto p = event::ParameterEvent::decode(e)) {
+                if (p->id == schema_[0].id && schema_[0].accepts(p->value))
+                    target_ = p->value;
+            } else if (event::MidiEvent::size(e) == 3 &&
+                       event::MidiEvent::byte(e, 0) == 0xb0 &&
+                       event::MidiEvent::byte(e, 1) == 7) {
+                target_ = event::MidiEvent::byte(e, 2) / 127.0;
+            }
+        }
+    }
+
+    std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id
+    ) const noexcept override
+    {
+        if (has_port(index) && id == schema_[0].id) return target_;
+        return std::nullopt;
+    }
+
+private:
+    bool valid_;
+    const std::array<ParameterDescriptor, 1> schema_{{
+        {{1}, "value", "Value", "", 0, 1, 0}
+    }};
+    double target_ = 0;
+};
+
+void mixed_capabilities_test(ModuleRegistry& registry,
+                             sess::ModuleContracts& contracts)
+{
+    registry.register_module({"test.mixed", "Mixed",
+                              {{"valid", std::int64_t{1}, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<MixedReceiver>(
+                std::get<std::int64_t>(c.at("valid")) != 0);
+        });
+    contracts.add({"test.mixed", 1, {}, {}, {"control"}, {}});
+    const auto resolved = contracts.resolve(registry, "test.mixed", 1, {});
+    GRAFITE_CHECK((resolved.event_inputs.at("control") ==
+                   event::InputCapabilities{true, true}));
+    reject([&] { (void)contracts.resolve(registry, "test.mixed", 1,
+                                        {{"valid", std::int64_t{0}}}); },
+           "Event capability disagrees");
+
+    sess::SessionDefinition d;
+    d.identity = {"mixed", ""};
+    sess::GraphDefinition g;
+    g.identity = {"graph", ""};
+    g.modules = {{{"receiver", ""}, "test.mixed", 1, {}}};
+    g.event_inputs = {{"input", ""}};
+    g.event_input_connections = {{"input", {"receiver", "control"}}};
+    g.parameter_buses = {{"input", {"receiver", "control"}}};
+    d.graphs = {g};
+    d.event_inputs = {{{"queue", ""}, {"graph", "input"}, 8}};
+    const sess::SessionBuilder builder(registry, contracts);
+    auto built = builder.build(d);
+    GRAFITE_CHECK((built.resolved.event_input_capabilities({"graph", "input"})
+                   == event::InputCapabilities{true, true}));
+    d.graphs[0].parameter_buses.clear();
+    GRAFITE_CHECK((builder.resolve(d).event_input_capabilities({"graph", "input"})
+                   == event::InputCapabilities{true, false}));
+}
+
 void contracts_test(ModuleRegistry& registry, sess::ModuleContracts& contracts)
 {
     for (const auto& descriptor : registry.descriptors()) {
@@ -180,6 +272,11 @@ void contracts_test(ModuleRegistry& registry, sess::ModuleContracts& contracts)
                                  {{"channels", std::int64_t{2}}});
     GRAFITE_CHECK(gain.index(sess::PortKind::audio_output, "audio") == 0);
     GRAFITE_CHECK(gain.parameter("parameters", "gain").id.value == 1);
+    GRAFITE_CHECK((gain.event_inputs.at("parameters") ==
+                   event::InputCapabilities{false, true}));
+    auto midi = contracts.resolve(registry, "grafite.midi_note_controller", 1, {});
+    GRAFITE_CHECK((midi.event_inputs.at("midi") ==
+                   event::InputCapabilities{true, false}));
     auto svf = contracts.resolve(registry, "grafite.svf", 1, {});
     GRAFITE_CHECK(svf.index(sess::PortKind::audio_input, "cutoff_cv") == 1);
     GRAFITE_CHECK(svf.index(sess::PortKind::audio_input, "q_cv") == 2);
@@ -204,6 +301,8 @@ void session_test(const ModuleRegistry& registry,
     auto d = definition();
     auto first = builder.build(d);
     GRAFITE_CHECK(first.resolved.audio_inputs.at("input") == 0);
+    GRAFITE_CHECK((first.resolved.event_input_capabilities({"first", "control"})
+                   == event::InputCapabilities{false, true}));
     GRAFITE_CHECK(first.resolved.audio_outputs.at("main") == 1);
     GRAFITE_CHECK(first.resolved.parameter({"first", "control", "gain"}).key ==
                   "gain");
@@ -289,6 +388,7 @@ int main()
     contracts_test(registry, contracts);
     session_test(registry, contracts);
     event_routes(registry, contracts);
+    mixed_capabilities_test(registry, contracts);
     const auto example = sess::load_session("examples/session/gain.session.json",
                                             registry);
     const auto built = sess::SessionBuilder(registry, contracts).build(example);

@@ -146,9 +146,17 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
             out << "{\"id\":"; json_string(out, q.identity.id);
             out << ",\"graph\":"; json_string(out, q.input.graph);
             out << ",\"input\":"; json_string(out, q.input.port);
+            const auto capabilities =
+                s.built.resolved.event_input_capabilities(q.input);
+            const char* kind = capabilities.midi
+                ? (capabilities.parameter ? "mixed" : "raw_midi")
+                : (capabilities.parameter ? "parameter" : "unclassified");
             out << ",\"capacity\":" << q.capacity
-                << ",\"kind\":\"" << (s.parameters.count(q.identity.id)
-                    ? "parameter" : "raw_midi") << "\"}";
+                << ",\"kind\":\"" << kind << "\""
+                << ",\"capabilities\":{\"midi\":"
+                << (capabilities.midi ? "true" : "false")
+                << ",\"parameter\":"
+                << (capabilities.parameter ? "true" : "false") << "}}";
         }
         out << "]}";
         return {200, out.str()};

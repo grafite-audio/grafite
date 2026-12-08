@@ -72,10 +72,16 @@ three-block lead and explicit arrival-order correction. Rejected
 commands do not change requested targets. Requested values start from
 constructor defaults/initial overrides, and never claim to be a live
 DSP snapshot. Only the service owner submits into these SPSC queues.
-Queue kind parameter means exposed scalar schema; raw_midi means an
-otherwise untyped queue accepts short MIDI messages, not that every
-receiver supports them. No SysEx, running status or native MIDI source
-ownership in session mode. No generic Panic endpoint yet; for the
+Queue discovery includes capabilities (midi and parameter booleans)
+resolved from the actual receiver contracts and graph boundaries.
+The retained kind values parameter and raw_midi describe exclusive
+support; mixed means both, and unclassified means neither. A queue
+without exposed parameters is not automatically MIDI-capable.
+Only advertised operations are accepted; unknown or non-MIDI queues
+return 404 for MIDI writes. MIDI indicates short MIDI 1.0 family
+support, not support for every message. No SysEx, running status or
+native MIDI source ownership in session mode. No generic Panic
+endpoint yet; for the
 example, CC120 reaches the MIDI controller's kill output and ADSR.
 A generic client must know its receiver semantics. There is no HTTP
 file load/save, live graph replacement, public remote access or dynamic
@@ -98,11 +104,11 @@ curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
     "$BASE/shutdown"
 ```
 
-The example is intentionally monophonic and entirely declarative.
-The full polyphonic prototype runs in the independent grafite_synth
+The monophonic and polyphonic examples are entirely declarative.
+The full standalone prototype runs in the independent grafite_synth
 application, with its existing native MIDI, overlap, state publication,
 emergency control and frontend behavior. Generic daemon-backed
-polyphony is subsequent work (6e2). Independent orchestrated
+declarative polyphony is implemented (E2b2). Independent orchestrated
 applications may use the future client SDK (6e3); the standalone
 synth is not required to implement a second mode. See
 EXTENSION_ARCHITECTURE.md.

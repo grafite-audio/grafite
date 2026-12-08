@@ -58,6 +58,7 @@ using ModuleFactory =
 struct ModulePortDescriptor {
     Port port;
     std::vector<ParameterDescriptor> parameters;
+    event::InputCapabilities event_capabilities{};
 };
 
 /// Explicit, application-owned registry. No global mutable singleton,
@@ -153,8 +154,12 @@ public:
         for (const auto& port : node.ports()) {
             ModulePortDescriptor item{port, {}};
             if (port.is_event() && port.is_input()) {
-                const auto parameters =
-                    node.parameter_descriptors(EventInputIndex{event_input++});
+                const auto index = EventInputIndex{event_input++};
+                item.event_capabilities = node.event_input_capabilities(index);
+                const auto parameters = node.parameter_descriptors(index);
+                if (item.event_capabilities.parameter != !parameters.empty())
+                    throw std::invalid_argument(
+                        "Event capability disagrees with parameter schema");
                 for (const auto& parameter : parameters) {
                     item.parameters.push_back(parameter);
                 }

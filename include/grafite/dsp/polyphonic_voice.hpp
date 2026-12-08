@@ -272,6 +272,15 @@ public:
         if (state_ && supports_realtime_reset()) publish_state(0, true);
     }
 
+    [[nodiscard]] event::InputCapabilities event_input_capabilities(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        auto result = Node::event_input_capabilities(index);
+        result.midi = index.value == midi_input.value;
+        return result;
+    }
+
     [[nodiscard]]
     std::span<const ParameterDescriptor> parameter_descriptors(
         EventInputIndex index

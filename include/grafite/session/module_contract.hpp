@@ -85,6 +85,8 @@ struct ResolvedModule {
     ModuleConfig config;
     std::array<std::map<std::string, std::size_t>, 4> ports;
     std::map<std::string, std::map<std::string, ParameterDescriptor>> parameters;
+    // Derived from the configured node, not repeated in ModuleContract.
+    std::map<std::string, event::InputCapabilities> event_inputs;
 
     std::size_t index(PortKind kind, const std::string& key) const
     {
@@ -168,6 +170,7 @@ public:
             const auto& name = names[index];
             result.ports[group].emplace(name, index);
             if (kind == PortKind::event_input) {
+                result.event_inputs.emplace(name, item.event_capabilities);
                 auto& parameters = result.parameters[name];
                 std::set<std::uint32_t> ids;
                 for (const auto& descriptor : item.parameters) {

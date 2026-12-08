@@ -2484,10 +2484,9 @@ policy, not library schema limits. See GRAFITED_SESSION.md.
 
 The same opt-in authenticated loopback HTTP v1 transport exposes
 session/graph/queue discovery and graph/input/key parameter writes.
-The control owner serializes all producer operations. A queue with
-exposed parameter descriptors accepts parameter commands; another
-bound queue accepts raw short MIDI messages (not a promise that
-its receivers handle MIDI). No physical source in this mode yet.
+The control owner serializes all producer operations. The initial 6d
+queue heuristic was replaced by explicit ingress capabilities in E2c1
+(see 6.29). No physical source in this mode yet.
 No public synth assets, instrument routes, generic Panic or dynamic
 file I/O via HTTP. Live target discovery explicitly reports requested
 values; 202 means queued only. No live mutable DSP reads. After
@@ -2544,6 +2543,37 @@ See [EXTENSION_ARCHITECTURE.md](EXTENSION_ARCHITECTURE.md) for the
 2026-12-08 review, proposed contracts, client/resource lifecycle,
 real-time constraints and validation gates. This is the authoritative
 direction for subsequent extension work, not an implemented SDK or ABI.
+
+### 6.29 Explicit event input capabilities (E2c1)
+
+Node::event_input_capabilities returns typed setup-side MIDI and scalar
+parameter capabilities for a local event input. Existing parameter
+descriptors explicitly declare scalar control; a MIDI receiver opts in
+independently. ModuleRegistry inspection validates agreement with the
+descriptor schema, and ResolvedModule associates capabilities with
+contract names. No duplicate provider metadata or JSON field is needed.
+
+Graph boundary MIDI capability requires a nonempty fan-out and opt-in
+from every direct destination. Parameter capability requires an explicit
+public parameter exposure (the declarative builders verify the unique
+direct receiver; the low-level Graph exposure remains an author contract).
+Graph and symbolic session resolution share the boundary aggregation
+rule. CompositeNode derives MIDI capability from its child graph and
+checks it on rebuild, independently of parameter schema and RT reset.
+PolyphonicVoiceNode declares separate MIDI and parameter inputs.
+ResolvedSession owns graph/input capability metadata; each bound queue
+references that boundary rather than a second contract.
+
+The generic daemon constructs adapters only for advertised capabilities.
+HTTP v1 retains the existing kind values raw_midi and parameter; adds
+mixed and unclassified, plus explicit capabilities booleans. A queue
+may have both adapters but only the serialized control owner may submit
+through either. Unknown queues remain available to low-level code, but
+no generic HTTP write protocol is exposed. MIDI denotes support for the
+event family, not every MIDI message, native source or emergency action.
+No event filtering, event-output contract, graph routing change, new
+real-time lookup, physical producer binding, generic Panic or live
+applied-state publication is introduced. Session schema 1 is unchanged.
 
 ## 7. Open decisions
 

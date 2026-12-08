@@ -227,3 +227,15 @@ for a complete runnable stereo instrument with eight voices and two
 reserve slots. Run grafited --backend=null --seconds=1 --session=<path>
 for a silent startup smoke check, or use the existing generic HTTP MIDI
 and parameter endpoints to play notes. No native device is required.
+
+## Explicit event input capabilities (E2c1)
+
+No new schema fields are required. The configured receiver advertises
+MIDI support through its node contract; parameter descriptors and
+existing parameters/parameter_buses exposures declare public scalar
+control. A graph input with no receivers, or with any receiver lacking
+MIDI capability, is not a public MIDI ingress. A parameter receiver
+without a public exposure is not a public parameter control. Composite
+boundaries propagate the same rule recursively. Queue declarations bind
+to resolved boundary capabilities; names, including midi, are not
+capability declarations. Existing mono/poly session files are unchanged.

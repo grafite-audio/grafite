@@ -126,6 +126,8 @@ void test_nested_composition()
         return result;
     }();
 
+    GRAFITE_CHECK((built.resolved.event_input_capabilities({"first", "parameters"})
+                   == event::InputCapabilities{false, true}));
     const auto& parameter = built.resolved.parameter(
         {"first", "parameters", "gain"});
     GRAFITE_CHECK(built.runtime.event_queues.at("first_ctl")->submit(
@@ -149,8 +151,75 @@ void test_nested_composition()
     auto fresh = built.resolved.composition_registry->create("local.outer");
     fresh->prepare({48000, 8, 8});
     GRAFITE_CHECK(fresh->supports_realtime_reset());
+    GRAFITE_CHECK((fresh->event_input_capabilities(EventInputIndex{0}) ==
+                   event::InputCapabilities{false, true}));
     GRAFITE_CHECK(fresh->parameter_target(EventInputIndex{0}, parameter.id)
                   == 0.5);
+}
+
+sess::GraphDefinition event_graph(std::string id, std::string type,
+                                 std::string port)
+{
+    sess::GraphDefinition g;
+    g.identity = {std::move(id), ""};
+    g.modules = {{{"receiver", ""}, std::move(type), 1, {}}};
+    // Deliberately unrelated to MIDI: names are not capability metadata.
+    g.event_inputs = {{"control", ""}};
+    g.event_input_connections = {{"control", {"receiver", std::move(port)}}};
+    return g;
+}
+
+void test_nested_midi_capabilities()
+{
+    sess::ModuleCatalog catalog;
+    sess::register_builtin_provider(catalog);
+    sess::SessionDefinition d;
+    d.identity = {"nested_events", ""};
+    d.processing = {48000, 8, 8};
+    d.composites = {
+        {"local.outer", 1, event_graph("outer", "local.inner", "control")},
+        {"local.inner", 1,
+            event_graph("inner", "grafite.midi_note_controller", "midi")}
+    };
+    d.graphs = {event_graph("root", "local.outer", "control")};
+    d.event_inputs = {{{"queue", ""}, {"root", "control"}, 8}};
+    const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
+    const auto caps = [&](const auto& definition) {
+        return builder.resolve(definition).event_input_capabilities(
+            {"root", "control"});
+    };
+    GRAFITE_CHECK((caps(d) == event::InputCapabilities{true, false}));
+    auto built = builder.build(d);
+    auto fresh = built.resolved.composition_registry->create("local.outer");
+    fresh->prepare(d.processing);
+    GRAFITE_CHECK((fresh->event_input_capabilities(EventInputIndex{0}) ==
+                   event::InputCapabilities{true, false}));
+    GRAFITE_CHECK((fresh->event_input_capabilities(EventInputIndex{99}) ==
+                   event::InputCapabilities{}));
+
+    // Fan-out remains MIDI-capable only while all destinations opt in.
+    d.graphs[0].modules.push_back(
+        {{"second", ""}, "grafite.midi_note_controller", 1, {}});
+    d.graphs[0].event_input_connections.push_back(
+        {"control", {"second", "midi"}});
+    GRAFITE_CHECK((caps(d) == event::InputCapabilities{true, false}));
+    d.graphs[0].modules[1].type = "grafite.gain";
+    d.graphs[0].event_input_connections[1].destination.port = "parameters";
+    GRAFITE_CHECK((caps(d) == event::InputCapabilities{}));
+    d.graphs[0].event_input_connections.clear();
+    GRAFITE_CHECK((caps(d) == event::InputCapabilities{}));
+
+    // Rebuilding a composite must not silently change its contract.
+    bool connected = true;
+    CompositeNode changing([&] {
+        auto graph = std::make_unique<Graph>();
+        const auto input = graph->add_event_input("events");
+        auto& midi = graph->add_node<dsp::MidiNoteController>();
+        if (connected) graph->connect(input, midi, EventInputIndex{0});
+        return graph;
+    });
+    connected = false;
+    reject([&] { changing.prepare(d.processing); });
 }
 
 }  // namespace
@@ -158,5 +227,6 @@ void test_nested_composition()
 int main()
 {
     test_nested_composition();
+    test_nested_midi_capabilities();
     return 0;
 }

@@ -314,3 +314,24 @@ exercise the same JSON loader, MIDI queue, parameter discovery, applied
 state save and reload as the monophonic session. E2c must replace the
 current parameter-versus-raw-MIDI queue heuristic with explicit capability
 and binding contracts, not hard-code this example into grafited.
+
+### E2c1 implementation boundary
+
+Input capabilities are obtained from configured nodes and propagated
+through the existing routing and composite boundaries, not inferred
+from names or absence of parameter metadata. Node providers can opt in
+to MIDI using event_input_capabilities; the default exposes only the
+already-declared scalar parameter descriptors. Registry inspection
+checks that the parameter flag matches those descriptors. The graph
+boundary advertises MIDI only when every direct recipient advertises
+it and at least one recipient exists. Scalar controls require explicit
+public exposure. This supports mixed input protocols without changing
+SPSC ownership or the general EventBuffer contract.
+
+The daemon consumes resolved graph/input capabilities for queue adapter
+construction and discovery. Unclassified queues have no HTTP producer.
+No provider or session-format duplication; incompatible module semantics
+still require a module contract version bump. E2c2 will use these
+capabilities for source binding; E2c3 must independently declare
+emergency and applied-state operations. Implementation awaiting
+validation; no new native hardware or ABI claim.

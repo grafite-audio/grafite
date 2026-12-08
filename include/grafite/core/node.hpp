@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "grafite/control/parameter.hpp"
+#include "grafite/event/input_capabilities.hpp"
 
 #include "grafite/core/port.hpp"
 #include "grafite/core/process_context.hpp"
@@ -154,6 +155,17 @@ public:
     {
         (void)index;
         return {};
+    }
+
+    /// Setup-side public ingress contract for an existing input.
+    /// Immutable parameter descriptors already explicitly advertise
+    /// scalar control. MIDI must be opted into by the receiver; an empty
+    /// schema never implies MIDI. Providers may advertise both.
+    [[nodiscard]] virtual event::InputCapabilities event_input_capabilities(
+        EventInputIndex index
+    ) const noexcept
+    {
+        return {false, has_port(index) && !parameter_descriptors(index).empty()};
     }
 
     /// Optional authoritative scalar target inspection. Only the

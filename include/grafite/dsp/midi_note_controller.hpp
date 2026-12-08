@@ -61,6 +61,13 @@ public:
         }
     }
 
+    [[nodiscard]] event::InputCapabilities event_input_capabilities(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        return {has_port(index), false};
+    }
+
     void prepare(const ProcessSpec& spec) override
     {
         velocity_smoother_.prepare(spec.sample_rate);

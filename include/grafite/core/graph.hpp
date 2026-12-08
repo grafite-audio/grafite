@@ -199,6 +199,33 @@ public:
         return event_output_connections_;
     }
 
+    /// Resolve advertised control capabilities from direct receivers and
+    /// explicitly exposed parameters. This is setup-side inspection only.
+    [[nodiscard]] event::InputCapabilities event_input_capabilities(
+        GraphEventInputId input
+    ) const
+    {
+        require_event_port(input.value, GraphPortDirection::input);
+        event::BoundaryInputCapabilities result;
+        for (const auto& link : event_input_connections_) {
+            if (link.source.value != input.value) continue;
+            const auto* target = node(link.destination.node_id);
+            if (!target)
+                throw std::logic_error("Missing event input destination");
+            std::size_t local = 0;
+            while (target->has_port(EventInputIndex{local}) &&
+                   target->port_id(EventInputIndex{local}) !=
+                       link.destination.port_id) ++local;
+            const auto index = EventInputIndex{local};
+            if (!target->has_port(index))
+                throw std::logic_error("Missing event input port");
+            result.include_destination(target->event_input_capabilities(index));
+        }
+        for (const auto& entry : parameters_)
+            if (entry.input.value == input.value) result.expose_parameter();
+        return result.resolve();
+    }
+
     /// Publishes immutable parameter metadata on an existing input.
     /// The graph author must connect the input to compatible receivers
     /// (or an explicit translator); this does not add a connection.

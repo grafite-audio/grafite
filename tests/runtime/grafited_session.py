@@ -45,6 +45,10 @@ def exercise(binary, example, directory):
                      "contract_version": 1, "config": {"initial_gain": 0.5}}],
         "audio_inputs": [{"identity": {"id": "in"}, "channels": 1}],
         "audio_outputs": [{"identity": {"id": "out"}, "channels": 1}],
+        "event_inputs": [{"id": "midi"}, {"id": "orphan"}],
+        "event_input_connections": [
+            {"source": "midi",
+             "destination": {"module": "gain", "port": "parameters"}}],
         "audio_input_connections": [
             {"source": "in", "destination": {"module": "gain", "port": "audio"}}],
         "audio_output_connections": [
@@ -54,6 +58,14 @@ def exercise(binary, example, directory):
         {"identity": {"id": "capture"}, "endpoint": {"graph": "monitor", "port": "in"}}]
     definition["audio_outputs"].append(
         {"identity": {"id": "monitor"}, "endpoint": {"graph": "monitor", "port": "out"}})
+    # A misleading port name, an unexposed parameter receiver and an
+    # unconnected input must not create raw MIDI ingress.
+    definition["event_inputs"].extend([
+        {"identity": {"id": "not_midi"},
+         "input": {"graph": "monitor", "port": "midi"}, "capacity": 16},
+        {"identity": {"id": "unused"},
+         "input": {"graph": "monitor", "port": "orphan"}, "capacity": 16}
+    ])
     source.write_text(json.dumps(definition), encoding="utf-8")
     command = [binary, "--backend=null", "--session=" + str(source),
                "--save-session=" + str(saved), "--listen=0"]
@@ -101,11 +113,23 @@ def exercise(binary, example, directory):
                     "Incorrect logical bus discovery")
             require([g["id"] for g in request("/v1/graphs")["graphs"]] ==
                     ["voice", "monitor"], "Incorrect graph discovery")
-            queues = {q["id"]: q["kind"] for q in request("/v1/queues")["queues"]}
-            expected_queues = {"keyboard": "raw_midi", control_queue: "parameter"}
+            discovery = request("/v1/queues")["queues"]
+            queues = {q["id"]: q["kind"] for q in discovery}
+            expected_queues = {"keyboard": "raw_midi", control_queue: "parameter",
+                               "not_midi": "unclassified", "unused": "unclassified"}
             if not polyphonic:
                 expected_queues["envelope_control"] = "parameter"
             require(queues == expected_queues, "Incorrect queues")
+            for queue in discovery:
+                kind = expected_queues[queue["id"]]
+                require(queue["capabilities"] == {
+                    "midi": kind == "raw_midi", "parameter": kind == "parameter"},
+                    "Incorrect explicit queue capabilities")
+            for name in ("not_midi", "unused"):
+                request("/v1/queues/" + name + "/midi?bytes=144,69,100",
+                        "POST", 404)
+            request("/v1/graphs/monitor/parameters/midi/gain?value=0.1",
+                    "POST", 404)
             base = "/v1/graphs/voice/parameters"
             route = base + "/" + control_input + "/" + control_key
             def gain():

@@ -177,9 +177,20 @@ struct ResolvedSession {
     std::map<std::string, std::size_t> audio_inputs, audio_outputs;
     std::map<ParameterAddress, ParameterDescriptor> parameters;
     std::map<ParameterAddress, ParameterBinding> parameter_bindings;
+    // Graph ID / event input ID. Queues refer to this authoritative
+    // resolved boundary metadata rather than declaring a second schema.
+    std::map<std::pair<std::string, std::string>, event::InputCapabilities>
+        event_inputs;
     std::vector<InitialParameter> initial_parameters;
     // Own the augmented registry for resolved hierarchical recipes.
     std::shared_ptr<const ModuleRegistry> composition_registry;
+
+    [[nodiscard]] event::InputCapabilities event_input_capabilities(
+        const BoundaryEndpoint& input
+    ) const
+    {
+        return event_inputs.at({input.graph, input.port});
+    }
 
     /// A declared external queue is required for a restorable target.
     const runtime::EventQueueDefinition* parameter_queue(
@@ -718,9 +729,14 @@ private:
         for (const auto& link : graph.audio_output_connections)
             out.audio_output_connections.push_back(
                 {audio_source(link.source), boundary(ao, link.destination)});
-        for (const auto& link : graph.event_input_connections)
+        std::map<std::string, event::BoundaryInputCapabilities> capabilities;
+        for (const auto& input : ei) capabilities.try_emplace(input);
+        for (const auto& link : graph.event_input_connections) {
             out.event_input_connections.push_back(
                 {boundary(ei, link.source), event_destination(link.destination)});
+            capabilities.at(link.source).include_destination(
+                module(link.destination).event_inputs.at(link.destination.port));
+        }
         for (const auto& link : graph.event_output_connections)
             out.event_output_connections.push_back(
                 {event_source(link.source), boundary(eo, link.destination)});
@@ -728,6 +744,20 @@ private:
         const auto expose = [&](const std::string& input, const Endpoint& ep,
                                 const ParameterDescriptor& descriptor) {
             (void)boundary(ei, input);
+            // Advertise a public control only after verifying the same
+            // direct-receiver rule used by GraphBuilder.
+            std::size_t count = 0;
+            bool matched = false;
+            for (const auto& link : graph.event_input_connections) {
+                if (link.source != input) continue;
+                ++count;
+                if (link.destination.module == ep.module &&
+                    link.destination.port == ep.port) matched = true;
+            }
+            if (count != 1 || !matched)
+                throw std::invalid_argument(
+                    "Parameter exposure requires one direct destination");
+            capabilities.at(input).expose_parameter();
             const ParameterAddress address{graph.identity.id, input,
                                            descriptor.key};
             if (!result.parameters.emplace(address, descriptor).second)
@@ -755,6 +785,9 @@ private:
             for (const auto& entry : found->second)
                 expose(p.input, p.destination, entry.second);
         }
+        for (const auto& [input, capability] : capabilities)
+            result.event_inputs.emplace(
+                std::make_pair(graph.identity.id, input), capability.resolve());
         return out;
     }
 

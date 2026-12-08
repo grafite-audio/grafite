@@ -324,7 +324,10 @@ before editing):
   pending. Dynamic provider pinning remains a plugin-host milestone.
   E2b1: declarative composite templates and expanded structural limits.
   E2b2: declarative polyphony and voice/reserve expansion accounting.
-  E2c: explicit event/control capabilities and bindings.
+  E2c1: explicit input capabilities, composition propagation and HTTP
+  discovery; implementation awaiting local and CI validation.
+  E2c2: physical/virtual event source binding and producer ownership.
+  E2c3: explicit emergency control and coherent applied-state publication.
 - 5.10.6e3 — Client SDK and independent orchestrated examples: reusable
   typed client API, discovery and control of two connected graphs in
   a precomposed session, with independent clients. No mandatory DSP

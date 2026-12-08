@@ -60,6 +60,7 @@ public:
         audio_schema_ = ordered_ports(graph->audio_ports());
         event_schema_ = ordered_ports(graph->event_ports());
         parameter_schema_ = parameter_schema(*graph);
+        midi_schema_ = midi_schema(*graph);
 
         for (const auto& port : audio_schema_) {
             if (port.direction == GraphPortDirection::input) {
@@ -88,6 +89,15 @@ public:
             return {};
         }
         return parameter_schema_[index.value];
+    }
+
+    [[nodiscard]] event::InputCapabilities event_input_capabilities(
+        EventInputIndex index
+    ) const noexcept override
+    {
+        auto result = Node::event_input_capabilities(index);
+        result.midi = index.value < midi_schema_.size() && midi_schema_[index.value];
+        return result;
     }
 
     /// Authoritative target only for a single direct, schema-compatible
@@ -319,10 +329,23 @@ private:
         return schema;
     }
 
+    static std::vector<bool> midi_schema(const Graph& graph)
+    {
+        std::vector<bool> schema;
+        for (const auto& port : graph.event_ports())
+            if (port.direction == GraphPortDirection::input)
+                schema.push_back(graph.event_input_capabilities(
+                    GraphEventInputId{port.id}).midi);
+        return schema;
+    }
+
     void validate_schema(const Graph& graph) const
     {
         const auto audio = ordered_ports(graph.audio_ports());
         const auto events = ordered_ports(graph.event_ports());
+        if (midi_schema(graph) != midi_schema_) {
+            throw std::invalid_argument("Composite event capabilities changed");
+        }
         if (parameter_schema(graph) != parameter_schema_) {
             throw std::invalid_argument("Composite parameter schema changed");
         }
@@ -377,6 +400,7 @@ private:
     std::vector<GraphAudioPort> audio_schema_;
     std::vector<GraphEventPort> event_schema_;
     std::vector<std::vector<ParameterDescriptor>> parameter_schema_;
+    std::vector<bool> midi_schema_;
     std::unique_ptr<Prepared> prepared_;
 };
 

@@ -256,6 +256,8 @@ public:
                 throw std::invalid_argument(
                     "Parameter exposure requires one direct destination");
             }
+            if (!target.event_input_capabilities(index).parameter)
+                throw std::invalid_argument("No matching exposed parameter");
             bool found = false;
             for (const auto& descriptor : target.parameter_descriptors(index)) {
                 if (!parameter || descriptor.id == *parameter) {
