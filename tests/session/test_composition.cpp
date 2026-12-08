@@ -79,7 +79,7 @@ struct Driver {
     }
 };
 
-void test()
+void test_nested_composition()
 {
     auto built = [] {
         sess::ModuleCatalog catalog;
@@ -148,6 +148,6 @@ void test()
 
 int main()
 {
-    test();
+    test_nested_composition();
     return 0;
 }
