@@ -146,9 +146,11 @@ def exercise(binary, example, directory):
             request("/v1/mute", "POST", 401, auth=False)
             def gate():
                 return request("/v1/status")["host_mute"]
-            def completed(command, muted):
+            def completed(request_id, muted):
                 state = gate()
-                return (state["completed_id"] == command and
+                return (state["request_id"] == request_id and
+                        state["completed_id"] == request_id and
+                        state["requested_muted"] == muted and
                         state["completed_muted"] == muted and
                         not state["pending"])
             mute_id = request("/v1/mute", "POST", 202)["request_id"]
@@ -218,7 +220,7 @@ def exercise(binary, example, directory):
             note_frame = wait_until(lambda: request("/v1/status")["frame"])
             wait_until(lambda: (request("/v1/status")["frame"] or 0) >=
                        note_frame + 8 * status["max_block"])
-            require(completed(command, True), "MIDI changed host mute")
+            require(completed(mute_id, True), "MIDI changed host mute")
             mute_id = request("/v1/unmute", "POST", 202)["request_id"]
             wait_until(lambda: completed(mute_id, False))
             request(midi + "144,69,128", "POST", 422)

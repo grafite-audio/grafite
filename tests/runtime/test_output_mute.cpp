@@ -112,6 +112,12 @@ void concurrent()
     std::thread processing([&] {
         while (!stop.load(std::memory_order_acquire))
             gate.process({}, out, 8);
+        // The final request is visible after acquiring stop. The first
+        // block may contain the tail of the attenuation ramp; only its
+        // final sample must be silent. The next block is entirely muted.
+        gate.process({}, out, 8);
+        GRAFITE_CHECK(audio(0, 7) == 0);
+        GRAFITE_CHECK(!gate.state().pending() && gate.state().completed_muted);
         gate.process({}, out, 8);
     });
     OutputMute::Command last = 0;

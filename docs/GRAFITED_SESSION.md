@@ -192,8 +192,10 @@ Authenticated POST /v1/mute and /v1/unmute return 202 with queued and
 request_id. GET /v1/status includes host_mute: supported, requested_muted,
 completed_muted, pending, request_id, completed_id. A matching completed_id
 with pending=false acknowledges the latest target at the end of a
-software processing block, not device playback. completed_muted is
-the last completed target, not instantaneous transition gain. Repeat
+software processing block, not device playback. The block in which
+attenuation finishes may contain nonzero ramp samples before reaching
+zero; subsequent valid blocks are fully silent until unmute is observed.
+completed_muted is the last completed target, not instantaneous transition gain. Repeat
 requests for the same target reuse the request ID; a newer opposing
 request supersedes the earlier one. IDs are local to the service run.
 

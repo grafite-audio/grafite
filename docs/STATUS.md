@@ -46,7 +46,15 @@ Five-ms sample-domain ramp, latched silence, explicit unmute and
 generation-based completion. Upstream graph and raw meter continue.
 Added output_mute test and extended session_sources and HTTP
 integration; targeted TSan includes output_mute. Expected counts
-87 macOS / 93 ALSA Linux. No local or CI acceptance yet.
+87 macOS / 93 ALSA Linux. Initial macOS build succeeded; 84/87
+CTest passed, with failures in output_mute and both generic HTTP tests.
+The HTTP tests used the launch command list instead of the mute request
+ID. The concurrent mute test incorrectly required the entire final
+ramp block to be silent. Both test expectations are corrected; the
+original concurrent failure was reproduced in a standalone reduced
+Linux harness, and its corrected version passed 50 runs each with
+GCC and Clang at -O0 and -O2 (not a full repository build). Full local
+and CI acceptance still pending.
 The candidate must not advance develop until preceding and current
 software gates are satisfied. No native test claim.
 
