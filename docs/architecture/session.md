@@ -103,6 +103,7 @@ without changing the original or active runtime. No generic atomic
 live recall, generic live snapshot publication, event rescheduling,
 voice history or topology replacement is implied. Preset JSON uses
 format grafite.preset and its own schema version 1; shares bounded
+parser and staged file I/O with sessions.
 
 ## Serialization boundary
 

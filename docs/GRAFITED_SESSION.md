@@ -1,11 +1,10 @@
 # Generic session hosting in grafited
 
-The explicit --session=FILE path is independent of the legacy synth
-prototype. The daemon loads local trusted UTF-8 session definitions,
+The required --session=FILE path is independent of the standalone synth. The daemon loads local trusted UTF-8 session definitions,
 registers the nine built-in module contracts, constructs a fresh runtime
 and manages the selected backend. It does not interpret instrument
-recipes or frontend layouts. Since 5.10.6e1 the polyphonic prototype
-is a separate executable, grafite_synth; grafited requires --session.
+recipes or frontend layouts. The polyphonic prototype is a separate executable, grafite_synth;
+grafited requires --session.
 
 ## Command line
 
@@ -31,6 +30,7 @@ MIDI-only queue (the index is ephemeral and must be checked each launch):
 
 ```sh
 ./build-release/grafited --list-midi
+export GRAFITED_TOKEN="$(openssl rand -hex 32)"
 ./build-release/grafited --backend=coreaudio \
     --session=examples/session/polyphonic.session.json \
     --midi-source=keyboard:0 --listen=8765
@@ -40,7 +40,7 @@ Use ALSA on Linux, or null for silent processing with native MIDI. Repeat
 --midi-source=QUEUE:INDEX for distinct queues and distinct source indices.
 The binding is exclusive: HTTP MIDI to that queue returns 409. Other
 queues remain under the serialized service owner. Unknown, unclassified,
-parameter-only and mixed queues cannot be bound to native MIDI in E2c2a.
+parameter-only and mixed queues cannot use the exclusive binding.
 Mixed queues remain usable by the virtual service. For explicit shared
 ownership use --merge-midi-source=QUEUE:INDEX instead. It retains the
 service queue and adds a dedicated SPSC queue per native source. Repeat
@@ -58,8 +58,8 @@ eight queues including the primary, 16384 total slots per merged input
 and 131072 slots in the complete daemon plan, including added queues.
 There is no implicit fan-out, live rebinding or hotplug reconnect.
 CoreMIDI preserves the native timestamp mapping; ALSA uses monotonic
-receipt time, as in the existing native adapters. Both share the audio
-clock and bounded SPSC queue. Native input starts after clock publication
+receipt time, as in the existing native adapters. Both map to the audio processing
+clock and each owns its bounded SPSC queue. Native input starts after clock publication
 and stops before audio; pending events at shutdown need not be delivered.
 Native timing/overflow and cleanup diagnostics are reported after stop.
 
@@ -110,8 +110,8 @@ queued, not applied. Timing uses the shared processing clock with
 three-block lead and explicit arrival-order correction. Rejected
 commands do not change requested targets. Requested values start from
 constructor defaults/initial overrides, and never claim to be a live
-DSP snapshot. The service owner submits only into service-owned queues;
-native bindings have their own exclusive producer.
+DSP snapshot. The service owner submits only into its primary queues;
+each native binding has its own exclusive producer.
 Queue discovery includes capabilities (midi and parameter booleans)
 resolved from the actual receiver contracts and graph boundaries.
 The retained kind values parameter and raw_midi describe exclusive
@@ -151,10 +151,10 @@ The monophonic and polyphonic examples are entirely declarative.
 The full standalone prototype runs in the independent grafite_synth
 application, with its existing native MIDI, overlap, state publication,
 emergency control and frontend behavior. Generic daemon-backed
-declarative polyphony is implemented (E2b2). Independent orchestrated
-applications may use the future client SDK (6e3); the standalone
+declarative polyphony is available. Independent orchestrated
+applications may use the future client SDK; the standalone
 synth is not required to implement a second mode. See
-EXTENSION_ARCHITECTURE.md.
+[extension architecture](architecture/extensions.md).
 
 ## Independent Python client
 
@@ -172,3 +172,14 @@ python3 examples/session/sessionctl.py --port 8765 shutdown
 
 Set GRAFITED_TOKEN in the client environment to match the server.
 The generic daemon serves no credential-free routes or embedded UI.
+
+## Shared source example
+
+With native index 0 confirmed by --list-midi, start the polyphonic
+session with --merge-midi-source=keyboard:0 instead of --midi-source.
+The service remains MIDI writable; use sessionctl with the same bearer
+credential to play/release a different note while the physical device
+plays. Additional distinct native indices may bind to the same ingress.
+No per-source note ownership or automatic lost-message recovery. Keep
+volume low. No automatic discovery/token generation yet; see the
+[roadmap](ROADMAP.md) for the planned credential workflow.

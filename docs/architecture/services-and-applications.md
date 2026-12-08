@@ -144,10 +144,16 @@ The standalone v1 resource URLs /v1/instruments/ID/{parameters,state,notes,panic
 now resolve ID against the registry (404 for invalid/unknown IDs).
 GET /v1/instruments lists all instruments, their graph ID, voice
 capacity, channel and virtual_midi/parameter_control capabilities.
+GET /v1/status includes instrument_count and graph_count; legacy
+channel/virtual_midi/parameter_control describe instrument 1. No mixer API.
+Each resource snapshot is coherent, not one globally atomic capture.
+All instrument routes remain standalone only. 202 means queued, not
+applied. Errors: 400 syntax, 401 auth, 403 Host/Origin, 404 unknown,
+405 method, 409 ownership/order, 422 range, 429 full, 503 clock/time range.
+See the [standalone guide](../guides/standalone.md) for commands.
 
 Standalone scoped/global Panic is independent of MIDI producer capacity.
-The
-control owner atomically ORs resource bits into a lock-free mailbox;
+The control owner atomically ORs resource bits into a lock-free mailbox;
 a global request sets all instrument bits together. Before a valid
 nonzero DSP block, the processing owner moves the observed bits into
 in-flight bits using a bounded strong-CAS sequence (at most four

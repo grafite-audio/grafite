@@ -26,8 +26,9 @@ PolyBLEP/PolyBLAMP for slope discontinuities) at the instantaneous
 normalized frequency. Corrections approximate bandlimiting, especially
 under rapid modulation; no claim of alias-free output. Zero frequency
 freezes phase and evaluates the uncorrected shape; invalid frequencies
-silence and freeze phase. Output channels are identical. No new
-parameters, ports, allocations or platform dependencies. Waveform
+silence and freeze phase. Output channels are identical. No runtime waveform switching, pulse width, oversampling or sync.
+Reset sets phase zero; invalid or above-Nyquist frequencies silence
+and freeze phase.
 
 ## Combined envelope
 
@@ -72,7 +73,8 @@ rate is ParameterBank rate=1 in [0,100] Hz, effective Nyquist limit,
 sample-offset changes preserve phase. Render then advance. Depth,
 offset, summation and multiplication are separate graph operators.
 All allocations occur in setup; no new port kind or core scheduler
-changes. ADSR configuration and control-math scale/bias remain static.
+changes. Control-math scale/bias remain setup configuration; AdsrNode
+stage parameters are described below.
 
 ## MIDI monophonic controller
 
@@ -104,8 +106,8 @@ attacks from zero. This does not reset oscillator/filter history
 or all other graph state. Existing EnvelopeNode unchanged. Clients
 must route kill to ADSR for reset semantics.
 
-Example --mod=wheel uses LFO * CC1 before the existing vibrato
-ratio transform; other presets retain fixed depth. --bend=N sets
+The native examples can use LFO * CC1 before the vibrato ratio
+transform, or fixed modulation depth; see the native guide.
 
 ## Polyphonic allocation and voice lifecycle
 

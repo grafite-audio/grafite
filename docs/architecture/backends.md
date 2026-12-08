@@ -142,8 +142,9 @@ size. Strict timestamp submission is unchanged; CoreMIDI uses the native timesta
 MIDI timestamp fidelity or physical sample accuracy. Count queue overrun,
 invalid, foreign, unsupported and submit outcomes. Stop requests worker
 termination, joins, then disconnects and closes; inspect stats only
-after stop. No automatic reconnect or multiple producers of one queue. Native
-monitor uses a software-paced Engine; audio integration uses the same portable graph wiring. ALSA PCM behavior is unchanged.
+after stop. No automatic reconnect or multiple producers of one queue. The native
+monitor uses a software-paced Engine; audio integration uses the same
+portable graph wiring. ALSA PCM behavior is independent of MIDI.
 
 ## Native processing time and shutdown
 

@@ -45,6 +45,7 @@ custom node factories without any dependency on grafited, HTTP or
 device backends. Keys are semantic type identifiers; versioned module contracts are
 separate from any future plugin ABI. Registry operations are not thread-safe and
 must not be performed in the audio callback. No static registration,
+dynamic loading or active graph mutation.
 
 ## Graph builder
 
@@ -82,11 +83,9 @@ construction is unchanged.
 
 ## Coordinated provider registration
 
-atomic validation/commit of factory, descriptor, contract and provider
+session::ModuleCatalog provides coordinated atomic validation/commit of factory, descriptor, contract and provider
 lifetime. Preserve the existing low-level C++ registration use cases.
-Do not make every Node dynamically loaded, or merge classes merely
-to reduce their count. Built-ins and source-linked contrib providers
-use the coordinated session::ModuleCatalog path (E2a). A provider
+Built-ins and source-linked contrib providers use this catalog path. A provider
 batch pairs each descriptor, factory and versioned contract, owns its
 factory closures by value, and validates default instances before
 publication. Provider IDs own qualified module keys (provider.id plus

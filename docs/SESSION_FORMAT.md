@@ -1,6 +1,6 @@
 # GRAFITE session format
 
-The initial format is UTF-8 JSON, with explicit versioning. It is
+The current experimental format is UTF-8 JSON, with explicit versioning. It is
 intended for editable configuration, not audio samples, transient DSP
 state, device indices or credentials. Use the conventional extension
 .json (for example lead.session.json). See
@@ -77,8 +77,8 @@ Round trips without a registry preserve variant types. Omitted options
 remain omitted and resolve to contract defaults at build time.
 Incompatible changes to defaults require a new module contract.
 The direct C++ ModuleRegistry/SessionBuilder API retains exact type
-checking. Schema version 1 was simplified before its first accepted
-release; the earlier experimental tagged representation is not read.
+checking. Schema version 1 is an unreleased prototype; the earlier experimental
+tagged representation is not read.
 
 ## API and validation
 
@@ -166,10 +166,10 @@ returns a validated session definition copy; build it for recall.
 capture_applied_state and capture_applied_preset require quiescence;
 make_preset can use an explicitly supplied coherent controller or
 published target snapshot. Pending events and smoothing internals are
-not saved. Generic live recall and daemon integration remain future
-work. See [the preset example](../examples/session/quiet.preset.json).
+not saved. Generic live preset recall remains future work; the daemon can save
+quiescent applied targets. See [the preset example](../examples/session/quiet.preset.json).
 
-## Session-local composite types (E2b1)
+## Session-local composite types
 
 The optional top-level `composites` array declares reusable types with
 `type`, `contract_version` and a complete symbolic `graph` definition.
@@ -184,11 +184,11 @@ graph. Schema version 1 remains an additive prototype format.
 The registry-aware reader uses private descriptor-only placeholders for
 local types and does not invoke factories. SessionBuilder validates and
 owns an augmented setup registry without changing the provider catalog.
-The existing compiler validates active child graph topology. Applied
+The existing compiler validates all child templates including unused ones. Applied
 target inspection follows a single direct schema-compatible receiver;
 ambiguous fan-out or unsupported inspection returns no target.
 
-## Declarative polyphonic templates (E2b2)
+## Declarative polyphonic templates
 
 A local composite type can declare a `polyphony` object alongside its
 `graph`. This selects PolyphonicVoiceNode rather than CompositeNode.
@@ -219,8 +219,8 @@ one audio output audio. Voice topology and parameter replay capacity
 are checked with the session processing spec, including RT reset. The
 existing voice allocator, stealing, overlap and mixing remain authoritative.
 The expansion budget multiplies the recursively expanded child cost by
-voices + reserve before creating factories. No new plugin ABI, CC mapping,
-external MIDI producer arbitration or generic Panic semantics are implied.
+voices + reserve before creating factories. No plugin ABI, declarative CC mapping or generic Panic semantics are implied.
+Native/merged source binding is local startup policy, not session schema.
 
 See [polyphonic.session.json](../examples/session/polyphonic.session.json)
 for a complete runnable stereo instrument with eight voices and two
@@ -228,7 +228,7 @@ reserve slots. Run grafited --backend=null --seconds=1 --session=<path>
 for a silent startup smoke check, or use the existing generic HTTP MIDI
 and parameter endpoints to play notes. No native device is required.
 
-## Explicit event input capabilities (E2c1)
+## Explicit event input capabilities
 
 No new schema fields are required. The configured receiver advertises
 MIDI support through its node contract; parameter descriptors and
@@ -239,3 +239,6 @@ without a public exposure is not a public parameter control. Composite
 boundaries propagate the same rule recursively. Queue declarations bind
 to resolved boundary capabilities; names, including midi, are not
 capability declarations. Existing mono/poly session files are unchanged.
+
+See [session architecture](architecture/session.md) for lifecycle and
+[daemon guide](GRAFITED_SESSION.md) for runtime binding/control.

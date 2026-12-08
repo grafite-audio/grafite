@@ -15,6 +15,7 @@ mutation on registration. Rejected for ABI portability, trust and lifetime.
 
 ## Client and resource design constraints
 
+The current standard-library sessionctl.py client
 is a working example, not a reusable SDK. Its narrow empty-body
 request grammar and fixed response limits are unsuitable for arbitrary
 graph upload as-is. Extend the protocol deliberately with bounded
@@ -62,6 +63,7 @@ resources, bounded block-boundary handover, event-generation policy,
 state preservation/reset policy, delayed reclamation off audio
 thread, and transition/latency tests. Do not equate adding a plugin
 to the catalog with inserting a node into a running graph. Existing
+RuntimeHost has fixed domain membership and a one-shot driver session.
 
 ## Optional native plugins
 
