@@ -60,8 +60,6 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(audio_robustness tests/io/test_audio_robustness.cpp)
 
     grafite_add_core_test(output_protection tests/io/test_output_protection.cpp)
-    grafite_add_core_test(output_mute tests/runtime/test_output_mute.cpp)
-    target_link_libraries(test_output_mute PRIVATE Threads::Threads)
 
     grafite_add_core_test(signal_metrics tests/support/test_signal_metrics.cpp)
 
@@ -145,6 +143,9 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(composite_node tests/core/test_composite_node.cpp)
 
     find_package(Threads REQUIRED)
+    grafite_add_core_test(output_mute tests/runtime/test_output_mute.cpp)
+    target_link_libraries(test_output_mute PRIVATE Threads::Threads)
+    set_tests_properties(output_mute PROPERTIES TIMEOUT 20)
     add_executable(test_event_ingress tests/io/test_event_ingress.cpp)
     target_link_libraries(test_event_ingress PRIVATE grafite_core Threads::Threads)
     add_test(NAME event_ingress COMMAND test_event_ingress)

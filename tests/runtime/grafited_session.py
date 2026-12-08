@@ -151,9 +151,9 @@ def exercise(binary, example, directory):
                 return (state["completed_id"] == command and
                         state["completed_muted"] == muted and
                         not state["pending"])
-            command = request("/v1/mute", "POST", 202)["request_id"]
-            wait_until(lambda: completed(command, True))
-            require(request("/v1/mute", "POST", 202)["request_id"] == command,
+            mute_id = request("/v1/mute", "POST", 202)["request_id"]
+            wait_until(lambda: completed(mute_id, True))
+            require(request("/v1/mute", "POST", 202)["request_id"] == mute_id,
                     "Repeated mute not idempotent")
             info = request("/v1/session")
             require(info["id"] == definition["identity"]["id"] and
@@ -219,8 +219,8 @@ def exercise(binary, example, directory):
             wait_until(lambda: (request("/v1/status")["frame"] or 0) >=
                        note_frame + 8 * status["max_block"])
             require(completed(command, True), "MIDI changed host mute")
-            command = request("/v1/unmute", "POST", 202)["request_id"]
-            wait_until(lambda: completed(command, False))
+            mute_id = request("/v1/unmute", "POST", 202)["request_id"]
+            wait_until(lambda: completed(mute_id, False))
             request(midi + "144,69,128", "POST", 422)
             request(midi + "144,69", "POST", 422)
             request("/v1/queues/" + control_queue + "/midi?bytes=144,69,100",
