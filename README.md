@@ -411,19 +411,12 @@ composition.
 
 ## Planned DSP library
 
-GRAFITE will include a collection of standard reusable DSP nodes. Initial
-components will remain deliberately small while the core architecture is
-validated.
+GRAFITE already provides reusable gain, oscillators, VCA, ADSR envelopes,
+state-variable filters, LFO, control math, modulation depth and MIDI note
+control, together with graph routing, mixing and polyphonic synthesis.
 
-Early nodes are expected to include basic components such as:
-
-- gain;
-- mixing;
-- pass-through and routing utilities.
-
-The DSP library can later grow into areas such as filtering, dynamics,
-delays, modulation, synthesis, analysis, and other processing categories
-without changing the fundamental graph model.
+The DSP library can grow further into dynamics, delays, effects, analysis,
+and other processing categories without changing the fundamental graph model.
 
 ## Python integration
 
@@ -523,7 +516,8 @@ Platform-specific code is isolated from the portable processing core.
   loopback and polyphony and Linux ALSA validation.
 
 The 5.10.C consolidation increments are implemented and passed local
-macOS verification. Seven configurations of the final C5 CI passed; the cancelled macOS Release job was resubmitted.
+macOS verification. All eight configurations of the final C5 CI passed,
+including the resubmitted macOS Release job (2026-12-08).
 See the [current checkpoint](docs/STATUS.md) for precise acceptance
 scope, outstanding validation and the latest verified revision.
 Sanitizer and allocation tests do not establish hard real-time safety
