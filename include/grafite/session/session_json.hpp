@@ -186,6 +186,12 @@ struct ObjectWriter {
         if (!value.empty()) (*this)(key, value);
     }
 
+    template<class T>
+    void optional_object(const char* key, const std::optional<T>& value)
+    {
+        if (value) (*this)(key, *value);
+    }
+
     void literal(const char* key, const char* value) { (*this)(key, std::string(value)); }
 
     void config(const char* key, const std::string&, const ModuleConfig& value)
@@ -213,6 +219,16 @@ struct ObjectReader {
     void optional(const char* key, T& value)
     {
         if (object.count(key)) (*this)(key, value);
+    }
+
+    template<class T>
+    void optional_object(const char* key, std::optional<T>& value)
+    {
+        if (object.count(key)) {
+            T item{};
+            (*this)(key, item);
+            value = std::move(item);
+        }
     }
 
     void literal(const char* key, const char* expected)
@@ -412,6 +428,23 @@ template<> struct Codec<GraphDefinition> {
     }
 };
 
+template<> struct Codec<PolyphonyDefinition> {
+    template<class A, class V>
+    static void fields(A& a, V& v)
+    {
+        a("voices", v.voices);
+        a("reserve", v.reserve);
+        a("channels", v.channels);
+        a("channel", v.channel);
+        a("master_gain", v.master_gain);
+        a("bend_range", v.bend_range);
+        a("smoothing_seconds", v.smoothing_seconds);
+        a("mix", v.mix);
+        a("steal_seconds", v.steal_seconds);
+        a("overlap_seconds", v.overlap_seconds);
+    }
+};
+
 template<> struct Codec<CompositeDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
@@ -419,6 +452,7 @@ template<> struct Codec<CompositeDefinition> {
         a("type", v.type);
         a("contract_version", v.contract_version);
         a("graph", v.graph);
+        a.optional_object("polyphony", v.polyphony);
     }
 };
 

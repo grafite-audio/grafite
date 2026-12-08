@@ -9,7 +9,9 @@
 #ifndef GRAFITE_SESSION_SESSION_DEFINITION_HPP
 #define GRAFITE_SESSION_SESSION_DEFINITION_HPP
 
+#include <algorithm>
 #include <cmath>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -24,6 +26,7 @@
 #include <vector>
 
 #include "grafite/core/composite_node.hpp"
+#include "grafite/dsp/polyphonic_voice.hpp"
 #include "grafite/runtime/runtime_definition.hpp"
 #include "grafite/event/parameter_event.hpp"
 #include "grafite/session/module_contract.hpp"
@@ -82,12 +85,27 @@ struct GraphDefinition {
     std::vector<ParameterBusExposure> parameter_buses;
 };
 
+/// Fixed voice-pool settings; MIDI channel is zero-based.
+struct PolyphonyDefinition {
+    std::size_t voices = 8;
+    std::size_t reserve = 0;
+    ChannelCount channels = 2;
+    unsigned channel = 0;
+    double master_gain = 0.1;
+    double bend_range = 2;
+    double smoothing_seconds = 0;
+    std::string mix = "capacity";
+    double steal_seconds = 0;
+    double overlap_seconds = 0.010;
+};
+
 /// A session-local module type with fixed constructor configuration.
 /// Boundary identities form the public symbolic port contract.
 struct CompositeDefinition {
     std::string type;
     std::uint32_t contract_version = 1;
     GraphDefinition graph;
+    std::optional<PolyphonyDefinition> polyphony = std::nullopt;
 };
 
 /// Setup-side structural limits, not a byte or DSP CPU quota. Expanded
@@ -201,6 +219,10 @@ public:
     ResolvedSession resolve(const SessionDefinition& definition) const
     {
         if (definition.composites.empty()) return resolve_flat(definition);
+        const auto& spec = definition.processing;
+        if (!std::isfinite(spec.sample_rate) || spec.sample_rate <= 0 ||
+            !spec.max_block_size || !spec.max_events_per_port)
+            throw std::invalid_argument("Invalid session processing configuration");
         auto candidate = prepare_composites(definition);
         auto result = SessionBuilder(*candidate.registry, candidate.contracts,
                                      limits_).resolve_flat(definition);
@@ -382,6 +404,14 @@ private:
             if (!visiting.insert(item.type).second)
                 throw std::invalid_argument("Recursive composite: " + item.type);
             auto cost = graph_cost(item.graph, level);
+            if (item.polyphony) {
+                const auto& p = *item.polyphony;
+                validate_polyphony(p);
+                const auto slots = p.voices + p.reserve;
+                if (cost.units > limits_.max_expanded_units / slots)
+                    throw std::invalid_argument("Voice expansion limit");
+                cost.units *= slots;
+            }
             ++cost.depth;
             visiting.erase(item.type);
             costs.emplace(item.type, cost);
@@ -404,23 +434,31 @@ private:
             // No lambda captures a temporary builder or mutable catalog.
             auto dependencies =
                 std::make_shared<const ModuleRegistry>(*candidate.registry);
-            auto factory = [dependencies, recipe = std::move(recipe)](
-                const ModuleConfig&) {
-                return std::make_unique<CompositeNode>(
-                    [dependencies, recipe] {
-                        return GraphBuilder(*dependencies).build(recipe).graph;
-                    });
-            };
+            ModuleFactory factory;
             ModuleContract contract{item->type, item->contract_version,
                                     {}, {}, {}, {}};
-            for (const auto& p : item->graph.audio_inputs)
-                contract.audio_inputs.push_back(p.identity.id);
-            for (const auto& p : item->graph.audio_outputs)
-                contract.audio_outputs.push_back(p.identity.id);
-            for (const auto& p : item->graph.event_inputs)
-                contract.event_inputs.push_back(p.id);
-            for (const auto& p : item->graph.event_outputs)
-                contract.event_outputs.push_back(p.id);
+            if (item->polyphony) {
+                factory = voice_factory(dependencies, std::move(recipe),
+                                        *item->polyphony, d.processing);
+                contract.audio_outputs = {"audio"};
+                contract.event_inputs = {"midi", "parameters"};
+            } else {
+                factory = [dependencies, recipe = std::move(recipe)](
+                    const ModuleConfig&) {
+                    return std::make_unique<CompositeNode>(
+                        [dependencies, recipe] {
+                            return GraphBuilder(*dependencies).build(recipe).graph;
+                        });
+                };
+                for (const auto& p : item->graph.audio_inputs)
+                    contract.audio_inputs.push_back(p.identity.id);
+                for (const auto& p : item->graph.audio_outputs)
+                    contract.audio_outputs.push_back(p.identity.id);
+                for (const auto& p : item->graph.event_inputs)
+                    contract.event_inputs.push_back(p.id);
+                for (const auto& p : item->graph.event_outputs)
+                    contract.event_outputs.push_back(p.id);
+            }
             candidate.registry->register_module(
                 {item->type, item->graph.identity.label.empty()
                     ? item->type : item->graph.identity.label, {}},
@@ -430,6 +468,118 @@ private:
                 item->type, item->contract_version, {});
         }
         return candidate;
+    }
+
+    static dsp::VoiceMix voice_mix(const std::string& mix)
+    {
+        if (mix == "capacity") return dsp::VoiceMix::capacity;
+        if (mix == "root_capacity") return dsp::VoiceMix::root_capacity;
+        if (mix == "unity") return dsp::VoiceMix::unity;
+        throw std::invalid_argument("Unknown voice mix: " + mix);
+    }
+
+    static void validate_polyphony(const PolyphonyDefinition& p)
+    {
+        if (!p.voices || p.voices > dsp::VoiceAllocator::max_voices ||
+            p.reserve > dsp::PolyphonicVoiceNode::max_reserve_voices ||
+            !p.channels || p.channel > 15 ||
+            !std::isfinite(p.master_gain) || p.master_gain < 0 ||
+            p.master_gain > 1 || !std::isfinite(p.bend_range) ||
+            p.bend_range < 0 || p.bend_range > 24 ||
+            !std::isfinite(p.smoothing_seconds) || p.smoothing_seconds < 0 ||
+            !std::isfinite(p.steal_seconds) || p.steal_seconds < 0 ||
+            p.steal_seconds > 0.1 || (p.reserve && !p.steal_seconds) ||
+            !std::isfinite(p.overlap_seconds) || p.overlap_seconds <= 0 ||
+            p.overlap_seconds > 0.1)
+            throw std::invalid_argument("Invalid declarative voice configuration");
+        (void)voice_mix(p.mix);
+    }
+
+    /// Resolve symbolic voice boundaries and shared parameters once.
+    /// No extra CompositeNode layer or DSP copy is inserted per voice.
+    static ModuleFactory voice_factory(
+        std::shared_ptr<const ModuleRegistry> dependencies,
+        grafite::GraphDefinition recipe, PolyphonyDefinition p,
+        const ProcessSpec& spec)
+    {
+        const auto require_audio = [](const auto& group, const char* name,
+                                      ChannelCount channels) {
+            const auto it = std::find_if(group.begin(), group.end(),
+                [&](const auto& port) { return port.name == name; });
+            if (it == group.end() || it->channels != channels)
+                throw std::invalid_argument(std::string("Invalid voice boundary: ") +
+                                            name);
+        };
+        if (recipe.audio_inputs.size() != 6 || recipe.audio_outputs.size() != 2 ||
+            !recipe.event_outputs.empty())
+            throw std::invalid_argument("Invalid voice boundary counts");
+        for (const auto* name : {"frequency", "gate", "velocity", "wheel",
+                                 "bend", "sustain"})
+            require_audio(recipe.audio_inputs, name, 1);
+        require_audio(recipe.audio_outputs, "audio", p.channels);
+        require_audio(recipe.audio_outputs, "complete", 1);
+
+        // Probe the recipe with ordinary GraphBuilder validation. Each
+        // declared event input must expose a direct parameter receiver.
+        auto probe = GraphBuilder(*dependencies).build(recipe);
+        std::vector<dsp::VoiceParameterBus> buses;
+        std::set<std::string> keys{"master_gain"};
+        std::uint32_t next_id = 2;
+        for (const auto& name : recipe.event_inputs) {
+            dsp::VoiceParameterBus bus{name, {}};
+            const auto input = probe.bindings.event_inputs.at(name);
+            std::vector<ParameterDescriptor> descriptors;
+            for (const auto& entry : probe.graph->parameters())
+                if (entry.input.value == input.value)
+                    descriptors.push_back(entry.descriptor);
+            std::sort(descriptors.begin(), descriptors.end(),
+                [](const auto& a, const auto& b) { return a.key < b.key; });
+            if (descriptors.empty() || descriptors.size() > spec.max_events_per_port)
+                throw std::invalid_argument("Invalid voice parameter bus: " + name);
+            for (auto descriptor : descriptors) {
+                if (!keys.insert(descriptor.key).second)
+                    throw std::invalid_argument("Duplicate voice parameter key: " +
+                                                descriptor.key);
+                const auto child_id = descriptor.id;
+                descriptor.id = ParameterId{next_id++};
+                bus.routes.push_back({std::move(descriptor), child_id});
+            }
+            buses.push_back(std::move(bus));
+        }
+        // Validate even unused voice templates against the current spec.
+        for (const auto* name : {"audio", "complete"}) {
+            const auto id = probe.bindings.audio_outputs.at(name);
+            const auto& links = probe.graph->audio_output_connections();
+            if (std::none_of(links.begin(), links.end(), [&](const auto& link) {
+                    return link.destination.value == id.value;
+                }))
+                throw std::invalid_argument("Unconnected voice output");
+        }
+        auto compiled = std::move(*probe.graph).compile(spec);
+        if (!compiled.supports_realtime_reset())
+            throw std::invalid_argument("Voice does not support RT reset");
+
+        auto voice = [dependencies, recipe = std::move(recipe)](
+            Graph& graph, const dsp::VoiceGraphPorts& ports) {
+            GraphBindings ids;
+            ids.audio_inputs = {{"frequency", ports.frequency},
+                {"gate", ports.gate}, {"velocity", ports.velocity},
+                {"wheel", ports.wheel}, {"bend", ports.bend},
+                {"sustain", ports.sustain}};
+            ids.audio_outputs = {{"audio", ports.audio},
+                                 {"complete", ports.complete}};
+            for (std::size_t i = 0; i < recipe.event_inputs.size(); ++i)
+                ids.event_inputs.emplace(recipe.event_inputs[i],
+                                         ports.parameters.at(i));
+            (void)GraphBuilder(*dependencies).populate(graph, recipe, std::move(ids));
+        };
+        return [voice = std::move(voice), p, buses = std::move(buses)](
+            const ModuleConfig&) {
+            return std::make_unique<dsp::PolyphonicVoiceNode>(
+                voice, p.voices, p.channels, p.channel, p.master_gain,
+                p.bend_range, buses, p.smoothing_seconds, voice_mix(p.mix),
+                p.steal_seconds, dsp::VoiceOverlapSpec{p.reserve, p.overlap_seconds});
+        };
     }
 
     static void insert_identity(std::set<std::string>& ids,

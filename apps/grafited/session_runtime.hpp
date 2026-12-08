@@ -58,7 +58,11 @@ inline void check_session_budget(const session::SessionDefinition& d)
         }
     };
     for (const auto& g : d.graphs) check_graph(g);
-    for (const auto& item : d.composites) check_graph(item.graph);
+    for (const auto& item : d.composites) {
+        check_graph(item.graph);
+        if (item.polyphony && item.polyphony->channels > 32)
+            throw std::invalid_argument("Voice channel limit");
+    }
     for (const auto& queue : d.event_inputs) {
         if (queue.capacity == 0 || queue.capacity > 16384)
             throw std::invalid_argument("Session event queue limit");

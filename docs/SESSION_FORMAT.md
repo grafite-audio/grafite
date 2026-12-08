@@ -187,3 +187,37 @@ owns an augmented setup registry without changing the provider catalog.
 The existing compiler validates active child graph topology. Applied
 target inspection follows a single direct schema-compatible receiver;
 ambiguous fan-out or unsupported inspection returns no target.
+
+## Declarative polyphonic templates (E2b2)
+
+A local composite type can declare a `polyphony` object alongside its
+`graph`. This selects PolyphonicVoiceNode rather than CompositeNode.
+The graph describes ONE voice; its six mono audio input IDs must be
+`frequency`, `gate`, `velocity`, `wheel`, `bend`, `sustain` (unused
+controls need not be connected). Outputs must be `audio` (configured
+channel count) and mono `complete`, both connected. No event outputs.
+Each event input must expose at least one parameter through the existing
+single-direct-receiver rules. Public voice parameter keys must be unique
+across buses and cannot collide with `master_gain`. Public numeric IDs
+are allocated at build time (master gain ID 1, then bus declaration order
+and sorted parameter keys); child IDs remain receiver-local.
+
+The object contains all of these typed fields:
+
+```json
+{
+  "voices": 8, "reserve": 2, "channels": 2, "channel": 0,
+  "master_gain": 0.1, "bend_range": 2.0,
+  "smoothing_seconds": 0.0, "mix": "capacity",
+  "steal_seconds": 0.002, "overlap_seconds": 0.01
+}
+```
+
+The MIDI channel is zero-based; mix is capacity, root_capacity or unity.
+The outer module contract exposes event inputs midi and parameters and
+one audio output audio. Voice topology and parameter replay capacity
+are checked with the session processing spec, including RT reset. The
+existing voice allocator, stealing, overlap and mixing remain authoritative.
+The expansion budget multiplies the recursively expanded child cost by
+voices + reserve before creating factories. No new plugin ABI, CC mapping,
+external MIDI producer arbitration or generic Panic semantics are implied.

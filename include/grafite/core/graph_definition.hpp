@@ -15,7 +15,9 @@
 #ifndef GRAFITE_CORE_GRAPH_DEFINITION_HPP
 #define GRAFITE_CORE_GRAPH_DEFINITION_HPP
 
+#include <algorithm>
 #include <map>
+#include <set>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -126,15 +128,6 @@ public:
         BuiltGraph result{std::make_unique<Graph>(), {}};
         auto& graph = *result.graph;
         auto& ids = result.bindings;
-        for (const auto& module : definition.nodes) {
-            if (module.name.empty() || ids.nodes.count(module.name)) {
-                throw std::invalid_argument("Invalid or duplicate node name: " +
-                                            module.name);
-            }
-            auto& node = graph.adopt_node(registry_.create(module.type,
-                                                           module.config));
-            ids.nodes.emplace(module.name, node.id());
-        }
         for (const auto& port : definition.audio_inputs) {
             ids.audio_inputs.emplace(port.name,
                 graph.add_audio_input(port.name, port.channels));
@@ -148,6 +141,68 @@ public:
         }
         for (const auto& name : definition.event_outputs) {
             ids.event_outputs.emplace(name, graph.add_event_output(name));
+        }
+
+        result.bindings = populate(graph, definition, std::move(result.bindings));
+        return result;
+    }
+
+    /// Populate a private candidate with predeclared boundary ports.
+    /// Bindings may alias symbolic recipe names to differently named graph
+    /// boundaries, but must be a complete one-to-one typed mapping.
+    /// A failed population may leave the candidate partially constructed.
+    [[nodiscard]] GraphBindings populate(Graph& graph,
+        const GraphDefinition& definition, GraphBindings ids) const
+    {
+        if (!graph.nodes().empty() || !graph.parameters().empty() ||
+            !ids.nodes.empty() ||
+            graph.audio_ports().size() != definition.audio_inputs.size() +
+                                          definition.audio_outputs.size() ||
+            graph.event_ports().size() != definition.event_inputs.size() +
+                                          definition.event_outputs.size())
+            throw std::invalid_argument("Expected empty graph with matching boundaries");
+        std::set<std::size_t> audio_seen, event_seen;
+        const auto audio = [&](const auto& defs, const auto& bindings,
+                               GraphPortDirection direction) {
+            if (defs.size() != bindings.size())
+                throw std::invalid_argument("Audio binding count mismatch");
+            for (const auto& p : defs) {
+                const auto id = require(bindings, p.name).value;
+                const auto it = std::find_if(graph.audio_ports().begin(),
+                    graph.audio_ports().end(), [&](const auto& actual) {
+                        return actual.id == id && actual.direction == direction &&
+                               actual.channels == p.channels;
+                    });
+                if (it == graph.audio_ports().end() || !audio_seen.insert(id).second)
+                    throw std::invalid_argument("Invalid predeclared audio boundary");
+            }
+        };
+        const auto events = [&](const auto& defs, const auto& bindings,
+                                GraphPortDirection direction) {
+            if (defs.size() != bindings.size())
+                throw std::invalid_argument("Event binding count mismatch");
+            for (const auto& p : defs) {
+                const auto id = require(bindings, p).value;
+                const auto it = std::find_if(graph.event_ports().begin(),
+                    graph.event_ports().end(), [&](const auto& actual) {
+                        return actual.id == id && actual.direction == direction;
+                    });
+                if (it == graph.event_ports().end() || !event_seen.insert(id).second)
+                    throw std::invalid_argument("Invalid predeclared event boundary");
+            }
+        };
+        audio(definition.audio_inputs, ids.audio_inputs, GraphPortDirection::input);
+        audio(definition.audio_outputs, ids.audio_outputs, GraphPortDirection::output);
+        events(definition.event_inputs, ids.event_inputs, GraphPortDirection::input);
+        events(definition.event_outputs, ids.event_outputs, GraphPortDirection::output);
+        for (const auto& module : definition.nodes) {
+            if (module.name.empty() || ids.nodes.count(module.name)) {
+                throw std::invalid_argument("Invalid or duplicate node name: " +
+                                            module.name);
+            }
+            auto& node = graph.adopt_node(registry_.create(module.type,
+                                                           module.config));
+            ids.nodes.emplace(module.name, node.id());
         }
 
         const auto node = [&](const std::string& name) -> Node& {
@@ -219,7 +274,7 @@ public:
         for (const auto& exposure : definition.parameter_buses) {
             expose(exposure.input, exposure.destination, nullptr);
         }
-        return result;
+        return ids;
     }
 
     /// Build and compile fresh instances. No partial graph is returned

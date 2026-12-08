@@ -988,3 +988,12 @@ independent instances, applied target capture, JSON round-trip, limits,
 cycle/identity/version rejection and construction after catalog teardown.
 No native hardware is required. E2b2 will reuse the typed graph recipes
 for the existing polyphonic node and extend expansion accounting.
+
+## Declarative voice sessions (E2b2)
+
+Run session_voice_composition in both build modes. It checks JSON,
+voice/reserve bounds, structural expansion, required voice outputs,
+shared parameter schema, sample-timed MIDI and parameter events,
+silence outside note lifetimes, stopped target capture and catalog
+lifetime. No native hardware required. Local validation is macOS only
+until the maintainer regains access to Linux; Linux CI remains required.

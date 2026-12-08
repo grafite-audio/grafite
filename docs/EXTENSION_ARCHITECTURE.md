@@ -279,3 +279,16 @@ expanded structural units (nodes, declared boundary channels/ports,
 links and exposures). This is not a bound on arbitrary factory memory,
 internal buffer bytes or CPU time. The daemon also checks declared
 limits within templates. No voice-template or event-capability API yet.
+
+### E2b2 implementation boundary
+
+A typed optional PolyphonyDefinition on a session-local template selects
+PolyphonicVoiceNode. The same dependency DAG supports nested ordinary
+and polyphonic types, with expanded cost multiplied by physical slots.
+GraphBuilder populates the predeclared typed voice boundaries directly;
+no extra CompositeNode and no additional boundary copy per voice.
+Public parameter IDs are generated from symbolic keys and translated to
+child IDs by the existing voice bus mechanism. The candidate voice graph
+is compiled and checked for RT reset before publication; actual pool
+preparation revalidates every slot. The completion signal is the voice
+author's semantic responsibility, not inferable from a zero audio sample.
