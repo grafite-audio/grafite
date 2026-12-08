@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ namespace grafite::backend::coremidi {
 struct MidiSource {
     std::uint32_t endpoint;
     std::string name;
+    std::optional<std::int32_t> unique_id{};
 };
 
 [[nodiscard]] std::vector<MidiSource> sources();

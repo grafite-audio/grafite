@@ -342,6 +342,7 @@ template<class Driver, class Finished, class Report>
 int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         io::OutputProtectionProcessor& protection, OutputMute& mute,
         SessionEmergency& emergency, SessionAppliedState& applied,
+        const NativeMidiSources::Inventory* inventory,
         std::unique_ptr<Driver> driver, Finished finished, Report report
 #ifdef GRAFITED_LOCAL_HTTP
         , LocalHttp* http
@@ -352,7 +353,8 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
     session.start();
     wait_for_clock(s.host(), [&] { return finished(session.driver()); });
     if (stopping()) { session.stop(); return 0; }
-    NativeMidiSources native(s.native_bindings, s.merged_bindings, s.native_midi);
+    NativeMidiSources native(s.native_bindings, s.merged_bindings,
+                             s.native_midi, inventory);
     std::cout << "grafited ready mode=session backend=" << o.backend
               << " graphs=" << s.host().graph_count()
               << " rate=" << s.definition.processing.sample_rate
@@ -418,7 +420,20 @@ int launch_session(const Options& o
 #endif
                    )
 {
-    SessionRuntime s(*o.session_file, o.midi_sources, o.merged_midi_sources);
+    auto exclusive = o.midi_sources;
+    auto merged = o.merged_midi_sources;
+    std::optional<NativeMidiSources::Inventory> inventory;
+    if (!o.configured_midi.empty()) {
+        inventory = NativeMidiSources::enumerate();
+        for (const auto& binding : o.configured_midi) {
+            const auto index = app::service::host_config::resolve(binding.source, *inventory);
+            if (binding.merged) merged.emplace(binding.queue, index);
+            else if (!exclusive.emplace(binding.queue, index).second)
+                throw std::invalid_argument("Duplicate MIDI queue binding");
+        }
+    }
+    SessionRuntime s(*o.session_file, std::move(exclusive), std::move(merged));
+    const auto* selected = inventory ? &*inventory : nullptr;
     const auto spec = s.definition.processing;
     SessionEmergency emergency(s);
     SessionAppliedState applied(s, emergency,
@@ -429,7 +444,7 @@ int launch_session(const Options& o
         static_cast<FrameCount>(std::ceil(0.005 * spec.sample_rate)),
         s.inputs, s.outputs);
     if (o.backend == "null") {
-        return run(o, s, meter, protection, mute, emergency, applied,
+        return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<SessionNullDriver>(mute, s.inputs, s.outputs, spec),
             [](const auto&) { return false; }, [](const auto&) { return true; }
 #ifdef GRAFITED_LOCAL_HTTP
@@ -441,7 +456,7 @@ int launch_session(const Options& o
         throw std::invalid_argument("Native session playback requires no input buses and one stereo output");
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
-        return run(o, s, meter, protection, mute, emergency, applied,
+        return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<io::CoreAudioOutputBackend>(mute,
                 spec.sample_rate, spec.max_block_size),
             [](const auto&) { return false; },
@@ -460,9 +475,10 @@ int launch_session(const Options& o
         config.device = o.pcm;
         config.channels = 2;
         config.sample_rate = static_cast<unsigned>(spec.sample_rate);
-        config.period_frames = spec.max_block_size;
-        config.buffer_frames = 4 * spec.max_block_size;
-        return run(o, s, meter, protection, mute, emergency, applied,
+        const auto [period, buffer] = alsa_sizes(o, spec.max_block_size);
+        config.period_frames = period;
+        config.buffer_frames = buffer;
+        return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<io::alsa::AlsaPlayback>(config, mute,
                 spec.max_block_size, std::nullopt),
             [](const auto& d) { return d.transfer_finished(); },

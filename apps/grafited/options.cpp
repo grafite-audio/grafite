@@ -23,13 +23,31 @@ namespace grafite::daemon {
 Options parse(int argc, char** argv)
 {
     Options o;
+    namespace hc = app::service::host_config;
+    auto config = hc::from_cli(argc, argv);
+    hc::apply_common(o, config);
+    if (const auto it = config.find("midi_bindings"); it != config.end()) {
+        o.configured_midi = hc::bindings(it->second);
+        config.erase(it);
+    }
+    hc::require_empty(config);
+    bool cli_midi = false;
     std::set<std::string> seen;
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
         const auto eq = arg.find('=');
         const auto key = arg.substr(0, eq);
         const auto value = eq == std::string::npos ? std::string{} : arg.substr(eq + 1);
+        if (key == "--host") continue; // already parsed in the prepass
+        if (arg == "--no-midi") {
+            if (cli_midi || !seen.insert(key).second)
+                throw std::invalid_argument("Conflicting MIDI options");
+            o.configured_midi.clear();
+            continue;
+        }
         if (key == "--midi-source" || key == "--merge-midi-source") {
+            if (seen.count("--no-midi")) throw std::invalid_argument("Conflicting MIDI options");
+            if (!cli_midi) { o.configured_midi.clear(); cli_midi = true; }
             const auto colon = value.find(':');
             if (colon == std::string::npos || colon == 0)
                 throw std::invalid_argument("Expected " + key + "=QUEUE:INDEX");
@@ -63,7 +81,8 @@ void usage()
               << "|alsa"
 #endif
               << "] [--seconds=N] [--state] [--pcm=NAME]\n"
-                 "         [--output-protection=on|off] [--listen=PORT]\n"
+                 "         [--host=FILE] [--output-protection=on|off] [--listen=PORT|--no-listen]\n"
+                 "         [--period-frames=N] [--buffer-frames=N] [--no-midi]\n"
                  "         [--midi-source=QUEUE:INDEX] (repeat for distinct queues)\n"
                  "         [--merge-midi-source=QUEUE:INDEX] (repeat for shared ingress)\n"
                  "         grafited --list-midi\n"

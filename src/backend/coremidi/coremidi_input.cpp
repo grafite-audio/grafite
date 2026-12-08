@@ -126,7 +126,11 @@ std::vector<MidiSource> sources()
     for (ItemCount i = 0; i < count; ++i) {
         const auto endpoint = MIDIGetSource(i);
         if (endpoint) {
-            result.push_back({endpoint, source_name(endpoint)});
+            SInt32 uid = 0;
+            const bool known = MIDIObjectGetIntegerProperty(
+                endpoint, kMIDIPropertyUniqueID, &uid) == noErr && uid != 0;
+            result.push_back({endpoint, source_name(endpoint),
+                known ? std::optional<std::int32_t>(uid) : std::nullopt});
         }
     }
     return result;

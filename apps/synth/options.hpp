@@ -16,12 +16,14 @@
 #ifndef GRAFITE_SYNTH_OPTIONS_HPP
 #define GRAFITE_SYNTH_OPTIONS_HPP
 
-#include "../common/service/options.hpp"
+#include "../common/service/host_config.hpp"
 
 namespace grafite::app::synth {
 
 struct Options : service::ServiceOptions {
     std::optional<unsigned> midi;
+    std::optional<service::host_config::MidiSelector> configured_midi;
+    bool has_midi() const noexcept { return midi.has_value() || configured_midi.has_value(); }
     unsigned voices = 8, channel = 1, reserve = 2, instruments = 1;
     double gain = 0.1;
     bool demo = false, cc_map = false, list_midi = false;

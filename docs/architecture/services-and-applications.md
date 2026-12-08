@@ -53,6 +53,17 @@ rejects; no live bind/hotplug. Service source precedes ascending native
 indices at equal frames. Bounds and API details in daemon guide; merge
 mechanism in [control reference](events-and-control.md).
 
+## Local host policy
+
+An explicit grafite.host v1 file provides machine-local defaults for
+both services, overridden by CLI. It is not a session or preset and
+contains no credentials. MIDI selectors are resolved at startup using
+CoreMIDI UID, exact name or explicit index; ALSA has no promised
+persistent Sequencer ID. Requested ALSA PCM sizes remain separate
+from DSP block size. CoreAudio retains default output selection.
+See [host configuration](../GRAFITED_SESSION.md#machine-local-host-configuration)
+for the exact format, precedence and limitations.
+
 ## Local HTTP transport
 
 POSIX opt-in IPv4 loopback listener (port 0 ephemeral), no listener by

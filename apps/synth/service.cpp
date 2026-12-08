@@ -80,7 +80,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
               << " instruments=" << synth.count() << " graphs=" << synth.host->graph_count()
               << " rate=" << rate << " block=" << block
               << " output_protection=" << (o.protect_output ? "on" : "off")
-              << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
+              << " midi=" << (o.has_midi() ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
               << std::endl;
     const auto loop = control_loop(o, *synth.host, "grafite_synth",
         [&] { return finished(session.driver()); },
@@ -154,13 +154,16 @@ int launch(const Options& o)
 #ifdef GRAFITED_COREMIDI
         using Midi = backend::coremidi::CoreMidiInput;
         const auto open_midi = [&]() -> std::unique_ptr<Midi> {
-            if (!o.midi) return {};
+            if (!o.has_midi()) return {};
             const auto available = backend::coremidi::sources();
-            if (*o.midi >= available.size())
+            const auto index = o.configured_midi ?
+                host_config::resolve(*o.configured_midi, available) :
+                *o.midi;
+            if (index >= available.size())
                 throw std::invalid_argument("Invalid CoreMIDI source index");
-            const auto& source = available[*o.midi];
+            const auto& source = available[index];
             auto input = std::make_unique<Midi>(source.endpoint, *synth.instrument(1).timed);
-            std::cout << "midi_source_index=" << *o.midi
+            std::cout << "midi_source_index=" << index
                       << " midi_source_name=" << std::quoted(source.name)
                       << " coremidi_endpoint=" << source.endpoint << std::endl;
             return input;
@@ -223,16 +226,20 @@ int launch(const Options& o)
         io::alsa::PcmConfig config;
         config.device = o.pcm;
         config.sample_rate = static_cast<unsigned>(rate);
-        config.period_frames = block;
-        config.buffer_frames = 4 * block;
+        const auto [period, buffer] = alsa_sizes(o, block);
+        config.period_frames = period;
+        config.buffer_frames = buffer;
         const auto open_midi = [&]() -> std::unique_ptr<Midi> {
-            if (!o.midi) return {};
+            if (!o.has_midi()) return {};
             const auto available = backend::alsa::midi_sources();
-            if (*o.midi >= available.size())
+            const auto index = o.configured_midi ?
+                host_config::resolve(*o.configured_midi, available) :
+                *o.midi;
+            if (index >= available.size())
                 throw std::invalid_argument("Invalid ALSA MIDI source index");
-            const auto& source = available[*o.midi];
+            const auto& source = available[index];
             auto input = std::make_unique<Midi>(source.address, *synth.instrument(1).timed);
-            std::cout << "midi_source_index=" << *o.midi
+            std::cout << "midi_source_index=" << index
                       << " midi_source_name=" << std::quoted(source.name)
                       << " alsa_address=" << source.address.client
                       << ':' << source.address.port << std::endl;
@@ -289,8 +296,12 @@ void list_midi([[maybe_unused]] const Options& o)
 #ifdef GRAFITED_COREMIDI
     if (o.backend == "coreaudio") {
         const auto sources = backend::coremidi::sources();
-        for (std::size_t i = 0; i < sources.size(); ++i)
-            std::cout << i << ": " << sources[i].name << '\n';
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            std::cout << i << ": " << sources[i].name;
+            if (sources[i].unique_id)
+                std::cout << " uid=" << *sources[i].unique_id;
+            std::cout << '\n';
+        }
         return;
     }
 #endif

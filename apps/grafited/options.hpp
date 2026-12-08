@@ -18,7 +18,7 @@
 
 #include <map>
 
-#include "../common/service/options.hpp"
+#include "../common/service/host_config.hpp"
 
 namespace grafite::daemon {
 
@@ -26,6 +26,7 @@ struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file;
     std::map<std::string, unsigned> midi_sources;
     std::multimap<std::string, unsigned> merged_midi_sources;
+    std::vector<app::service::host_config::MidiBinding> configured_midi;
 };
 
 using app::service::number;

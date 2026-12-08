@@ -30,7 +30,11 @@ def exercise(binary, service, example, client, root):
     runtime = root / "runtime"
     env = dict(os.environ, GRAFITE_RUNTIME_DIR=str(runtime))
     env.pop("GRAFITED_TOKEN", None)
-    command = [binary, "--backend=null", "--listen=0"]
+    config = root / "host.json"
+    config.write_text(json.dumps({"format": "grafite.host", "version": 1,
+                                  "backend": "null", "listen": 0,
+                                  "output_protection": True}), encoding="utf-8")
+    command = [binary, "--host=" + str(config)]
     if service == "grafited":
         command.append("--session=" + str(example))
     processes = []
@@ -135,6 +139,23 @@ def exercise(binary, service, example, client, root):
         fake.chmod(0o644)
         cli("instances", expected=1)
         fake.unlink()
+        # Common configuration is read before CLI options regardless of
+        # argument order, with explicit disabling of listening.
+        overridden = subprocess.run(command + ["--no-listen", "--seconds=1"],
+                                    env=env, capture_output=True, timeout=5)
+        require(overridden.returncode == 0 and b" http=127.0.0.1:" not in overridden.stdout,
+                "CLI listener override failed")
+        for extra in ({"token": "not-allowed"}, {"version": 2},
+                      {"period_frames": 256}, {"backend": "unknown"}):
+            invalid = root / "invalid.json"
+            data = {"format": "grafite.host", "version": 1, "backend": "null"}
+            data.update(extra)
+            invalid.write_text(json.dumps(data), encoding="utf-8")
+            bad_command = [binary, "--host=" + str(invalid), "--seconds=1"]
+            if service == "grafited":
+                bad_command.append("--session=" + str(example))
+            rejected = subprocess.run(bad_command, env=env, capture_output=True, timeout=5)
+            require(rejected.returncode != 0, "Invalid host configuration accepted")
         # Explicit invalid tokens must not fall through to automatic mode.
         check_rejected(dict(env, GRAFITED_TOKEN=""))
         # Explicit valid legacy token does not publish credentials.

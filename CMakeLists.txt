@@ -143,6 +143,7 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(composite_node tests/core/test_composite_node.cpp)
 
     find_package(Threads REQUIRED)
+    grafite_add_core_test(host_config tests/runtime/test_host_config.cpp)
     grafite_add_core_test(output_mute tests/runtime/test_output_mute.cpp)
     target_link_libraries(test_output_mute PRIVATE Threads::Threads)
     set_tests_properties(output_mute PROPERTIES TIMEOUT 20)

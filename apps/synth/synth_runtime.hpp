@@ -55,7 +55,7 @@ class InstrumentRuntime {
 public:
     InstrumentRuntime(unsigned id, const Options& o)
         : id_(id), voices_(o.voices), channel_(o.channel),
-          virtual_midi_(!o.demo && (!o.midi || id != 1)),
+          virtual_midi_(!o.demo && (!o.has_midi() || id != 1)),
           parameter_control_(!o.demo)
     {}
 

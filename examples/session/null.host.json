@@ -1,0 +1,7 @@
+{
+  "format": "grafite.host",
+  "version": 1,
+  "backend": "null",
+  "listen": 0,
+  "output_protection": true
+}

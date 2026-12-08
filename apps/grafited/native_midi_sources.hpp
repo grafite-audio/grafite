@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "grafite/io/timed_midi_input.hpp"
+#include "../common/service/host_config.hpp"
 #ifdef GRAFITED_COREMIDI
 #include "grafite/backend/coremidi/coremidi_input.hpp"
 #elif defined(GRAFITED_ALSA)
@@ -33,34 +34,50 @@ public:
     using MergedBindings = std::multimap<std::string, unsigned>;
     using Adapters = std::map<unsigned, std::unique_ptr<io::TimedMidiInput>>;
 
-    static void list()
+#ifdef GRAFITED_COREMIDI
+    using Inventory = std::vector<backend::coremidi::MidiSource>;
+#elif defined(GRAFITED_ALSA)
+    using Inventory = std::vector<backend::alsa::MidiSource>;
+#else
+    struct NoSource { std::string name; };
+    using Inventory = std::vector<NoSource>;
+#endif
+
+    static Inventory enumerate()
     {
 #ifdef GRAFITED_COREMIDI
-        const auto sources = backend::coremidi::sources();
+        return backend::coremidi::sources();
 #elif defined(GRAFITED_ALSA)
-        const auto sources = backend::alsa::midi_sources();
-#endif
-#if defined(GRAFITED_COREMIDI) || defined(GRAFITED_ALSA)
-        for (std::size_t i = 0; i < sources.size(); ++i)
-            std::cout << i << ": " << sources[i].name << '\n';
+        return backend::alsa::midi_sources();
 #else
         throw std::invalid_argument("Native MIDI not compiled");
 #endif
     }
 
+    static void list()
+    {
+        const auto sources = enumerate();
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            std::cout << i << ": " << sources[i].name;
+#ifdef GRAFITED_COREMIDI
+            if (sources[i].unique_id)
+                std::cout << " uid=" << *sources[i].unique_id;
+#endif
+            std::cout << '\n';
+        }
+    }
+
     NativeMidiSources(const Bindings& exclusive, const MergedBindings& merged,
-                      const Adapters& adapters)
+                      const Adapters& adapters,
+                      const Inventory* inventory = nullptr)
     {
         std::vector<std::pair<std::string, unsigned>> bindings(exclusive.begin(),
                                                                exclusive.end());
         bindings.insert(bindings.end(), merged.begin(), merged.end());
         if (bindings.empty()) return;
-#ifdef GRAFITED_COREMIDI
-        const auto sources = backend::coremidi::sources();
-#elif defined(GRAFITED_ALSA)
-        const auto sources = backend::alsa::midi_sources();
-#endif
 #if defined(GRAFITED_COREMIDI) || defined(GRAFITED_ALSA)
+        const auto local = inventory ? Inventory{} : enumerate();
+        const auto& sources = inventory ? *inventory : local;
         for (const auto& [id, index] : bindings) {
             if (index >= sources.size())
                 throw std::invalid_argument("Native MIDI source index unavailable: " + id);
@@ -81,6 +98,7 @@ public:
         }
 #else
         (void)adapters;
+        (void)inventory;
         throw std::invalid_argument("Native MIDI not compiled");
 #endif
     }

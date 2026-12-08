@@ -38,15 +38,14 @@ split only when independent risky contracts require distinct validation.
 - E2c4a: shared POSIX automatic credential generation and protected
   per-instance local discovery for native clients; explicit token mode
   retained. Validate both services before advancing.
-- E2c4b: machine-local configuration and device selection below.
+- E2c4b: explicit machine-local host configuration, MIDI selectors and
+  requested ALSA PCM/buffer policy. Validate before closing E2c4.
 - Browser discovery needs a separate safe bootstrap mechanism,
   not broad token-free API access. Windows remains deferred.
-- Separate machine-local grafite.host policy (tentative schema/name):
-  backend, audio devices/buffers, MIDI queue source bindings, protection
-  and listening policy; no credentials. Resolve persistent native
-  identity where available, exact unambiguous name fallback, explicit
-  index last; reject ambiguity. No hotplug guarantee. Define CLI
-  override precedence and cross-platform path/permission policy.
+- Explicit CoreAudio output-device UID and hardware buffer selection,
+  extended audio-device discovery and hotplug are deferred to native
+  backend work. Current default output and ALSA PCM configuration
+  remain supported; Windows discovery/configuration requires validation.
 - Validate permissions, lifecycle, multi-instance and concurrent
   startup, stale descriptors, auth failures, legacy override and
   independent daemon/synth use on supported platforms. Windows path

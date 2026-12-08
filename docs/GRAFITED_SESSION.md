@@ -17,9 +17,8 @@ Null supplies zero-filled logical input buses and discards all output
 buses, including multiple buses and different channel widths. CoreAudio
 and ALSA playback require no input buses and exactly one stereo output
 bus. The sample rate and maximum block come from the session; ALSA
-requires an integer sample rate. Device selection is local CLI policy,
-not persistent session data. Native MIDI source selection is also local
-startup policy. Synth-specific --midi, --demo, --voices, --reserve,
+requires an integer sample rate. Device and native MIDI selection are
+local CLI or host configuration policy, not portable session data. Synth-specific --midi, --demo, --voices, --reserve,
 --gain, --instruments, --channel and --cc-map belong to grafite_synth
 and are not accepted by grafited.
 
@@ -321,3 +320,64 @@ trust model, not process isolation. No secret in routine output,
 command arguments or session configuration. Keep existing HTTP
 authentication and exact Host/Origin checks. See
 [service contracts](architecture/services-and-applications.md).
+
+## Machine-local host configuration
+
+Use an explicit --host=FILE for either executable. No implicit file
+search, auto-save or change to portable session JSON. The shared
+experimental grafite.host v1 file is a strict UTF-8 JSON object
+(maximum 64 KiB, regular file, trusted local parent). Unknown members,
+duplicate JSON keys, unsupported versions and incompatible final
+backend options reject. No credentials, session paths, DSP settings
+or transient runtime data are accepted. For example:
+
+```sh
+./build-release/grafited --host=examples/session/null.host.json \
+    --session=examples/session/polyphonic.session.json
+```
+
+Fields: format and version required; backend, listen (port 0..65535
+or null), output_protection (boolean), pcm (ALSA PCM name),
+period_frames (16..16384), buffer_frames (32..262144) optional.
+ALSA buffer must exceed period; defaults are DSP block and four
+periods. These are requested ALSA sizes, not physical latency.
+CoreAudio uses the system default stereo output and native buffer
+policy; no false device selection guarantee. DSP sample rate and
+maximum block remain session properties.
+
+The daemon additionally accepts midi_bindings, an array of
+{queue, mode, source}, with mode exclusive or merged. The standalone
+synth instead accepts one midi selector. Each selector contains
+exactly one of uid (nonzero signed CoreMIDI unique ID), name (exact
+display name), index (ephemeral nonnegative integer). Prefer UID
+when available; otherwise deliberately choose an unambiguous name,
+or an explicit index. No automatic fallback on missing/ambiguous
+identity. CoreMIDI --list-midi prints uid when available; ALSA
+Sequencer addresses are not persistent IDs. The daemon resolves
+configured selectors once against one enumeration and uses those
+same native handles for startup, with existing queue ownership checks.
+No automatic reconnect or guarantee against concurrent hardware
+removal. Example macOS daemon host file:
+
+```json
+{
+  "format": "grafite.host",
+  "version": 1,
+  "backend": "coreaudio",
+  "listen": 0,
+  "midi_bindings": [
+    {"queue": "keyboard", "mode": "merged",
+     "source": {"name": "MIDI KEYBOARD"}}
+  ]
+}
+```
+
+Precedence: built-in defaults, explicit host file, CLI overrides
+(regardless of --host argument position). --no-listen disables the
+configured listener. Any CLI --midi-source/--merge-midi-source
+replaces the whole host MIDI plan; --no-midi clears it. For standalone,
+--midi=INDEX overrides its configured selector. Conflicting explicit
+disable/enable flags reject. Backend changes do not silently discard
+ALSA-only fields; use an appropriate host file. Session topology,
+parameter state, duration and application-specific synth controls
+remain outside this format.

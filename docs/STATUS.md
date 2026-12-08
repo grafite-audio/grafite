@@ -7,14 +7,15 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software baseline | E2c3c `356c0cf`, on develop |
+| Software baseline | E2c4a `15050b3`, on develop |
 | main | `5e432fe`, unchanged |
-| Latest maintainer-validated software | E2c3c `356c0cf`: ALL CHECKS PASSED on macOS |
+| Latest maintainer-validated software | E2c4a `15050b3`: all tests passed and automatic discovery manually confirmed on macOS |
 | Latest complete successful software CI | E2c3c `356c0cf`, [48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212), all eight jobs successful |
 | E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), seven successful jobs; macOS Release cancelled, not failed |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| Current increment | E2c4a: POSIX local automatic credentials and discovery; local/CI validation pending |
-| Next increment | E2c4b: machine-local host configuration and device selection |
+| E2c4a CI | [48150704762](https://github.com/grafite-audio/grafite/actions/runs/48150704762), six Linux jobs successful; macOS pending at last inspection |
+| Current increment | E2c4b: machine-local host configuration and MIDI selection; awaiting validation |
+| Next gate | Close E2c4 and stop before session/contract stabilization |
 
 ## Current acceptance evidence
 
@@ -81,15 +82,29 @@ Maintainer confirmed ALL CHECKS PASSED on 356c0cf. All eight CI jobs
 successful.
 Branch cleanup verified remotely: only main and develop remain.
 
-## E2c4a implementation awaiting validation
+## E2c4a local acceptance
 
 Shared POSIX automatic random credentials, private per-instance locked
 runtime descriptors, discovery and selection by standard-library client,
 explicit legacy mode without published token. Browser bootstrap and
 machine-local configuration remain pending. Added grafited_discovery
 and grafite_synth_discovery; expected full CTest counts 89 macOS /
-95 ALSA Linux. No new tests executed by assistant; local and CI
-acceptance pending.
+95 ALSA Linux. Maintainer confirmed tests passed and manual automatic
+authentication worked after rebuilding the Release binary. CI pending
+as above.
+
+## E2c4b implementation awaiting validation
+
+Explicit grafite.host v1 configuration, CLI precedence, requested ALSA
+PCM sizes, native MIDI selectors (CoreMIDI UID, exact name or explicit
+index), one enumeration snapshot for daemon selector bindings. Shared
+parser for both services; no secrets or topology. Added host_config and
+extended both discovery integrations. Expected 90 macOS / 96 ALSA Linux
+CTest. No compilation or hardware test claimed by assistant. CoreAudio
+output device remains system default; explicit hardware device/buffer
+selection, browser bootstrap and Windows validation deferred. Stop after
+local and CI acceptance of this cycle before starting session/contract
+stabilization.
 
 ## Branch policy clarification
 
