@@ -142,6 +142,31 @@ buffer flush, persistent mute state or DAC silence deadline. Standalone
 synth behavior is unchanged; shared helper is internal application
 support, not a frozen public core interface.
 
+## Scoped emergency operations
+
+Prepared Node implementations must explicitly opt in to emergency all
+sound off, independently of supports_realtime_reset and MIDI. A narrow
+setup-bound RuntimeHost handle exposes only the processing-owner
+operation, not mutable node access. PolyphonicVoiceNode delegates to
+its existing emergency method, terminating active slots and tails,
+clearing sustain and preserving patch targets. No automatic propagation
+through ordinary composite nodes or arbitrary graph-level reset.
+
+The generic daemon prebinds supported module targets and MIDI-only
+queue groups, including merged sources. Requests publish per-resource
+lock-free uint32 IDs and a dirty flag from the serialized service
+owner. On a valid nonzero block the processing owner captures the flag
+once, scans bounded preallocated resources, cancels captured prefixes
+before applying captured module operations, then runs the host.
+Only after processing does it publish each completed resource's
+coalesced ID and cumulative operation/cancellation counters through
+LatestSnapshot. No new graph lookup, queue producer, allocation, wait
+or retries in processing. A request racing the scan either executes
+there or is observed in a later scan. The outer output gate validates
+blocks before forwarding to this internal decorator. IDs exhaust
+rather than wrap. No generic graph/global Panic or atomic combined
+cancel+panic. See [daemon API](../GRAFITED_SESSION.md).
+
 ## Standalone instruments and browser
 
 The standalone synth has a fixed startup registry, not a general graph loader. --instruments=1..4

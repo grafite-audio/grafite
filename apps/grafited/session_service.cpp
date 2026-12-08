@@ -6,6 +6,7 @@
 
 #include "session_service.hpp"
 #include "session_runtime.hpp"
+#include "session_emergency.hpp"
 #include "native_midi_sources.hpp"
 #include "session_null_driver.hpp"
 #include "../common/audio_meter.hpp"
@@ -80,6 +81,7 @@ std::vector<std::string_view> split(std::string_view text, char delimiter)
 }
 
 HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
+                     SessionEmergency& emergency,
                      const LocalHttp& http,
                      std::string_view method, std::string_view target, bool& shutdown)
 {
@@ -194,7 +196,10 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
                     ? "service" : "none");
             }
             out << "},\"midi_writable\":"
-                << (s.midi.count(q.identity.id) ? "true" : "false") << '}';
+                << (s.midi.count(q.identity.id) ? "true" : "false")
+                << ",\"cancel_supported\":"
+                << (emergency.queues.at(q.identity.id)->supported() ? "true" : "false")
+                << '}';
         }
         out << "]}";
         return {200, out.str()};
@@ -205,6 +210,54 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     const auto query = qmark == target.npos ? std::string_view{} :
                        target.substr(qmark + 1);
     const auto parts = split(path, '/');
+    const auto operation = [&](SessionEmergency::Slot& slot) -> HttpResponse {
+        if (!slot.supported()) return http_error(409, "emergency_unsupported");
+        if (method == "POST") {
+            const auto id = emergency.request(slot);
+            if (!id) return http_error(503, "emergency_request_id_exhausted");
+            return {202, "{\"queued\":true,\"request_id\":" +
+                         std::to_string(*id) + "}"};
+        }
+        const auto state = slot.state();
+        out << "{\"supported\":true,\"request_id\":" << state.request_id
+            << ",\"completed_id\":" << state.completion.completed_id
+            << ",\"pending\":" << (state.pending() ? "true" : "false")
+            << ",\"batches\":" << state.completion.batches
+            << ",\"discarded_events\":" << state.completion.discarded_events << '}';
+        return {200, out.str()};
+    };
+    if (qmark == target.npos && parts.size() == 5 && parts[1] == "v1" &&
+        parts[2] == "graphs" && parts[4] == "modules" && method == "GET") {
+        const auto group = emergency.modules.find(std::string(parts[3]));
+        if (group == emergency.modules.end()) return http_error(404, "unknown_graph");
+        out << "{\"modules\":[";
+        bool first = true;
+        for (const auto& [id, slot] : group->second) {
+            if (!first) out << ',';
+            first = false;
+            out << "{\"id\":"; json_string(out, id);
+            out << ",\"panic_supported\":" << (slot->supported() ? "true" : "false")
+                << '}';
+        }
+        out << "]}";
+        return {200, out.str()};
+    }
+    if (qmark == target.npos && (method == "GET" || method == "POST")) {
+        if (parts.size() == 7 && parts[1] == "v1" && parts[2] == "graphs" &&
+            parts[4] == "modules" && parts[6] == "panic") {
+            const auto group = emergency.modules.find(std::string(parts[3]));
+            if (group == emergency.modules.end()) return http_error(404, "unknown_graph");
+            const auto module = group->second.find(std::string(parts[5]));
+            if (module == group->second.end()) return http_error(404, "unknown_module");
+            return operation(*module->second);
+        }
+        if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "queues" &&
+            parts[4] == "cancel") {
+            const auto queue = emergency.queues.find(std::string(parts[3]));
+            if (queue == emergency.queues.end()) return http_error(404, "unknown_queue");
+            return operation(*queue->second);
+        }
+    }
     if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "graphs" &&
         parts[4] == "parameters" && method == "GET" && qmark == target.npos) {
         const std::string graph(parts[3]);
@@ -279,6 +332,7 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
 template<class Driver, class Finished, class Report>
 int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         io::OutputProtectionProcessor& protection, OutputMute& mute,
+        SessionEmergency& emergency,
         std::unique_ptr<Driver> driver, Finished finished, Report report
 #ifdef GRAFITED_LOCAL_HTTP
         , LocalHttp* http
@@ -303,7 +357,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         }
 #ifdef GRAFITED_LOCAL_HTTP
         , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
-            return request(o, s, mute, transport, method, target, shutdown);
+            return request(o, s, mute, emergency, transport, method, target, shutdown);
         }
 #endif
         );
@@ -356,13 +410,14 @@ int launch_session(const Options& o
 {
     SessionRuntime s(*o.session_file, o.midi_sources, o.merged_midi_sources);
     const auto spec = s.definition.processing;
-    app::Meter meter(s.host().processor());
+    SessionEmergency emergency(s);
+    app::Meter meter(emergency);
     io::OutputProtectionProcessor protection(meter, o.protect_output);
     OutputMute mute(protection, spec.max_block_size,
         static_cast<FrameCount>(std::ceil(0.005 * spec.sample_rate)),
         s.inputs, s.outputs);
     if (o.backend == "null") {
-        return run(o, s, meter, protection, mute,
+        return run(o, s, meter, protection, mute, emergency,
             std::make_unique<SessionNullDriver>(mute, s.inputs, s.outputs, spec),
             [](const auto&) { return false; }, [](const auto&) { return true; }
 #ifdef GRAFITED_LOCAL_HTTP
@@ -374,7 +429,7 @@ int launch_session(const Options& o
         throw std::invalid_argument("Native session playback requires no input buses and one stereo output");
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
-        return run(o, s, meter, protection, mute,
+        return run(o, s, meter, protection, mute, emergency,
             std::make_unique<io::CoreAudioOutputBackend>(mute,
                 spec.sample_rate, spec.max_block_size),
             [](const auto&) { return false; },
@@ -395,7 +450,7 @@ int launch_session(const Options& o
         config.sample_rate = static_cast<unsigned>(spec.sample_rate);
         config.period_frames = spec.max_block_size;
         config.buffer_frames = 4 * spec.max_block_size;
-        return run(o, s, meter, protection, mute,
+        return run(o, s, meter, protection, mute, emergency,
             std::make_unique<io::alsa::AlsaPlayback>(config, mute,
                 spec.max_block_size, std::nullopt),
             [](const auto& d) { return d.transfer_finished(); },

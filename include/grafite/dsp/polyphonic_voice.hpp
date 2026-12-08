@@ -354,7 +354,12 @@ public:
     /// Prepared processing owner only, at a block boundary. Unlike MIDI
     /// CC120, emergency silence also clears sustain. Shared parameter
     /// targets, modulation settings and accumulated statistics survive.
-    void emergency_all_sound_off() noexcept
+    [[nodiscard]] bool supports_emergency_all_sound_off() const noexcept override
+    {
+        return supports_realtime_reset();
+    }
+
+    void emergency_all_sound_off() noexcept override
     {
         all_sound_off();
         allocator_.set_sustain(false);

@@ -99,6 +99,9 @@ request body and response limits as the existing transport.
 | GET | /v1/status | Session mode, backend, clock frame, graph count, transport counters |
 | GET | /v1/session | Session identity and ordered logical audio buses |
 | GET | /v1/graphs | Graph identities/labels |
+| GET | /v1/graphs/GRAPH/modules | Module IDs and explicit panic_supported |
+| GET/POST | /v1/graphs/GRAPH/modules/MODULE/panic | Inspect/request supported module Panic |
+| GET/POST | /v1/queues/QUEUE/cancel | Inspect/request MIDI-only ingress cancellation |
 | GET | /v1/queues | Bound event queues, capacity, graph/input, control kind |
 | GET | /v1/graphs/GRAPH/parameters | Exposed descriptor metadata, requested values, writable flag |
 | POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
@@ -126,7 +129,7 @@ support, not support for every message. Discovery also includes source
 none) and midi_writable. Merged inputs remain HTTP MIDI writable. A
 native-owned queue retains MIDI capability but rejects HTTP MIDI with
 409. HTTP accepts complete short messages, not SysEx or running status.
-No generic Panic endpoint yet; for the
+No global Panic endpoint; for the
 example, CC120 reaches the MIDI controller's kill output and ADSR.
 A generic client must know its receiver semantics. There is no HTTP
 file load/save, live graph replacement, public remote access or dynamic
@@ -205,7 +208,7 @@ The DSP, processing clock, note/control events, parameter state and
 upstream raw metering continue. Unmute can restore already sounding
 notes. It is not Panic, reset, event cancellation or an acoustic
 safety guarantee. The mute is always active as a capability, even
-with --output-protection=off. No generic Panic endpoint is added.
+with --output-protection=off. Mute is independent of scoped module Panic.
 Existing audio in device buffers is not cancelled. A new service
 instance starts unmuted; mute is not persisted in session JSON.
 
@@ -214,3 +217,35 @@ curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/mute"
 curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/status"
 curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/unmute"
 ```
+
+## Scoped emergency operations
+
+GET /v1/graphs/GRAPH/modules advertises panic_supported per prepared
+top-level module. GET /v1/queues adds cancel_supported (MIDI-only,
+including native-exclusive and merged inputs). Authenticated POST to
+a supported /panic or /cancel route returns 202 and request_id; GET
+the same route for supported, request_id, completed_id, pending,
+batches and discarded_events (cumulative, zero for module Panic).
+Unknown resources return 404; known unsupported resources return 409.
+No query or body is accepted for these routes. Request IDs are scoped
+to one operation/resource/run. Requests captured together may coalesce;
+completion of a newer ID covers earlier IDs, not individual executions.
+Completion acknowledges the end of the DSP block, not device playback.
+
+Panic terminates the addressed module's sound and clears its sustain
+where defined, preserving scalar targets. Initially only prepared
+PolyphonicVoiceNode opts in, including declarative polyphony. It is not
+inferred from MIDI, reset or composite membership; downstream tails
+and other graphs may still sound. It does not discard queued events.
+
+Cancel discards each selected queue's independently captured published
+prefix, including future events, on the processing owner before ingress.
+For merged inputs this covers the primary plus all native queues.
+It preserves each producer's accepted frame watermark and ordinary
+drop/delivery statistics. No mixed, parameter-only or unclassified
+queue cancellation. Later publications may survive and be delivered in
+the same block. It does not stop devices, terminate active notes or
+cancel other queues. The block processes cancellation before Panic
+for captured requests, then normal DSP. No atomic cross-resource
+transaction, note ownership or admission freeze; use host mute if
+universal output silence is required.

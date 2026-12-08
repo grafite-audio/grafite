@@ -7,14 +7,14 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software baseline | E2c2b `76b2a01`; documentation integrated at `9e0df30` |
+| Software baseline | E2c3a `c4c1150`; integrated into develop |
 | main | `5e432fe`, unchanged |
-| Latest maintainer-validated software | E2c2b `76b2a01`: compilation and tests passed on macOS |
-| Latest complete successful software CI | E2c2a `3ec5751`, [48118767161](https://github.com/grafite-audio/grafite/actions/runs/48118767161), all eight jobs successful after retry |
-| E2c2b CI | [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), seven jobs successful including macOS Debug; macOS Release retry in progress at last inspection |
+| Latest maintainer-validated software | E2c3a `c4c1150`: ALL CHECKS PASSED on macOS |
+| Latest complete successful software CI | E2c2b `76b2a01`, [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), all eight jobs successful after retry |
+| E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), queued at candidate preparation |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| E2c3a candidate | feature/e2c3a-host-mute; awaiting local/CI validation |
-| Next gate | Close E2c2b CI; validate E2c3a candidate before integration |
+| E2c3b candidate | feature/e2c3b-scoped-emergency; local and CI checks pending |
+| Next gate | Close E2c3a CI; validate E2c3b, then applied state |
 
 ## Current acceptance evidence
 
@@ -29,7 +29,7 @@ for current contracts.
   compilation and tests passed, including full requested local
   sequence. Dedicated physical simultaneous native/HTTP verification
   not confirmed; user reported credential workflow friction.
-  Fast-forward integrated to develop; CI retry requested as recorded above.
+  Fast-forward integrated to develop; CI completed all eight jobs.
   Expected CTest counts 86 macOS / 92 ALSA Linux with optional
   daemon/synth/Python/Node targets enabled. No complete local transcript.
 - Review 4: maintainer approved documentation consolidation before
@@ -38,7 +38,7 @@ for current contracts.
   and formal control before SDK. Full review text archived; disposition
   in [review assessment](reviews/2026-12-08-REVIEW-4-ASSESSMENT.md).
 
-## E2c3a candidate
+## E2c3a acceptance
 
 Final host-wide mute decorator in generic grafited, independent of
 event queues, graph capabilities and optional output protection.
@@ -53,10 +53,17 @@ ID. The concurrent mute test incorrectly required the entire final
 ramp block to be silent. Both test expectations are corrected; the
 original concurrent failure was reproduced in a standalone reduced
 Linux harness, and its corrected version passed 50 runs each with
-GCC and Clang at -O0 and -O2 (not a full repository build). Full local
-and CI acceptance still pending.
-The candidate must not advance develop until preceding and current
-software gates are satisfied. No native test claim.
+GCC and Clang at -O0 and -O2 (not a full repository build). Maintainer
+confirmed ALL CHECKS PASSED after correction c4c1150; integrated by
+fast-forward to trigger CI. CI pending. No native test claim.
+
+## E2c3b candidate
+
+Explicit prepared Node emergency capability and narrow runtime handle,
+scoped module Panic and MIDI-only logical queue cancellation. The
+session_sources and HTTP tests are extended; counts unchanged
+87 macOS / 93 ALSA Linux. Candidate not compiled or run yet. Do not
+integrate until the preceding CI gate and candidate local checks pass.
 
 ## Outstanding checks and constraints
 
@@ -67,8 +74,8 @@ software gates are satisfied. No native test claim.
   Linux software CI remains required. Hardware is not covered by CI.
 - Optional RTSan/fuzzing and broader numerical/allocation coverage
   remain separate tasks; do not infer deadline certification from sanitizers.
-- Candidate host mute is not generic module Panic, cancellation or live
-  applied parameter state; those capabilities are not implemented yet.
+- Generic live applied parameter state, graph/global Panic, atomic
+  cross-resource operations and source admission freeze remain pending.
 - Keep the local safety stash from the interrupted Dropbox fast-forward
   until independently audited; do not pop, delete or apply it.
 - Do not synchronize main, publish releases/tags or rewrite history

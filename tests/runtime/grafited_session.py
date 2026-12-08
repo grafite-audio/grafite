@@ -164,6 +164,29 @@ def exercise(binary, example, directory):
                     "Incorrect logical bus discovery")
             require([g["id"] for g in request("/v1/graphs")["graphs"]] ==
                     ["voice", "monitor"], "Incorrect graph discovery")
+            modules = request("/v1/graphs/voice/modules")["modules"]
+            supported = {m["id"] for m in modules if m["panic_supported"]}
+            require(supported == ({"synth"} if polyphonic else set()),
+                    "Incorrect explicit module emergency capabilities")
+            request("/v1/graphs/monitor/modules/gain/panic", "POST", 409)
+            request("/v1/graphs/voice/modules/missing/panic", "POST", 404)
+            request("/v1/queues/" + control_queue + "/cancel", "POST", 409)
+            request("/v1/queues/missing/cancel", "POST", 404)
+            request("/v1/queues/keyboard/cancel", "POST", 401, auth=False)
+            def emergency_complete(path, ident):
+                state = request(path)
+                return state if (state["completed_id"] == ident and
+                                 not state["pending"]) else None
+            cancel_path = "/v1/queues/keyboard/cancel"
+            ident = request(cancel_path, "POST", 202)["request_id"]
+            require(wait_until(lambda: emergency_complete(cancel_path, ident))["batches"] == 1,
+                    "Queue cancellation acknowledgement missing")
+            if polyphonic:
+                panic_path = "/v1/graphs/voice/modules/synth/panic"
+                request(panic_path, "POST", 401, auth=False)
+                ident = request(panic_path, "POST", 202)["request_id"]
+                require(wait_until(lambda: emergency_complete(panic_path, ident))["batches"] == 1,
+                        "Module panic acknowledgement missing")
             discovery = request("/v1/queues")["queues"]
             queues = {q["id"]: q["kind"] for q in discovery}
             expected_queues = {"keyboard": "raw_midi", control_queue: "parameter",
@@ -182,6 +205,8 @@ def exercise(binary, example, directory):
                     "Incorrect queue source ownership")
                 require(queue["midi_writable"] == (kind == "raw_midi"),
                         "Incorrect MIDI write availability")
+                require(queue["cancel_supported"] == (kind == "raw_midi"),
+                        "Incorrect queue cancellation capability")
             for name in ("not_midi", "unused"):
                 request("/v1/queues/" + name + "/midi?bytes=144,69,100",
                         "POST", 404)

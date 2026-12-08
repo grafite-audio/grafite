@@ -83,6 +83,16 @@ public:
         return ingress_.add_source(address, capacity);
     }
 
+    /// Resolve an explicitly advertised emergency operation at setup.
+    /// The handle is borrowed, valid only for this prepared stationary
+    /// host and callable only on the processing owner between blocks.
+    [[nodiscard]] std::optional<ExecutionDomain::EmergencyTarget>
+    bind_emergency_target(DomainGraphId graph, NodeId node)
+    {
+        require_setup();
+        return domain_.bind_emergency_target(graph, node);
+    }
+
     /// Resolve a diagnostic view before first start. The processing owner
     /// may read it after the adapter processes a block, or the control
     /// owner while stopped. Never inspect it concurrently with processing.

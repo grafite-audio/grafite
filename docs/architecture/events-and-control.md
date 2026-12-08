@@ -144,6 +144,17 @@ ResolvedSession holds graph/input metadata. No extra JSON declaration,
 event filtering or inference from names. MIDI family capability is not
 all messages, source ownership or generic panic support.
 
+## Emergency ownership
+
+Explicit module all-sound-off and cancellation of MIDI-only ingress
+are separate processing-owner operations; see
+[service contracts](services-and-applications.md). Queue cancellation
+uses the existing discard_pending consumer primitive independently
+for each native/service source. It neither resets producer watermarks
+nor guarantees that later publications cannot reach the same block.
+No cancellation of mixed parameter/MIDI inputs or automatic inference
+of module emergency semantics from event capability.
+
 ## State publication and applied targets
 
 LatestSnapshot<T> is SPSC latest-value triple buffering: three separate

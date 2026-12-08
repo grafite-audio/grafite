@@ -4,6 +4,7 @@
 
 #include "../support/check.hpp"
 #include "../../apps/grafited/session_runtime.hpp"
+#include "../../apps/grafited/session_emergency.hpp"
 #include "../../apps/common/service/output_mute.hpp"
 
 #include <array>
@@ -154,6 +155,73 @@ int main(int argc, char** argv)
         for (grafite::FrameCount i = 0; i < frames; ++i)
             audible = audible || audio(0, i) != 0;
         GRAFITE_CHECK(audible && !gate.state().pending());
+    }
+    {
+        // Explicit module capability and queue-scoped cancellation, with
+        // independent native and service prefixes and untouched parameters.
+        SessionRuntime s(path, {}, {{"keyboard", 2}});
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        grafite::daemon::SessionEmergency emergency(s);
+        grafite::app::service::OutputMute gate(
+            emergency, frames, frames, s.inputs, s.outputs);
+        auto& panic = *emergency.modules.at("voice").at("synth");
+        auto& cancel = *emergency.queues.at("keyboard");
+        auto& controls = *emergency.queues.at("parameter_control");
+        GRAFITE_CHECK(panic.supported() && cancel.supported() && !controls.supported());
+        GRAFITE_CHECK(!emergency.request(controls));
+        auto& primary = *s.built.runtime.event_queues.at("keyboard");
+        auto& native = *s.merged_queues.at(2);
+        auto& params = *s.built.runtime.event_queues.at("parameter_control");
+        const auto note = grafite::event::MidiEvent::make(0, 0x90, 69, 100);
+        GRAFITE_CHECK(primary.submit(0, note) == grafite::event::SubmitResult::accepted);
+        gate.process({}, outputs, frames);
+        bool audible = false;
+        for (unsigned block = 0; block < 4; ++block) {
+            gate.process({}, outputs, frames);
+            for (grafite::FrameCount i = 0; i < frames; ++i)
+                audible = audible || audio(0, i) != 0;
+        }
+        GRAFITE_CHECK(audible);
+        const auto& descriptor = s.built.resolved.parameter(
+            {"voice", "parameters", "master_gain"});
+        GRAFITE_CHECK(s.parameters.at("parameter_control")->submit_frame(
+            5 * frames, descriptor.id, 0.125) == grafite::io::ParameterSubmitResult::accepted);
+        const auto future = static_cast<grafite::FrameIndex>(100 * frames);
+        GRAFITE_CHECK(primary.submit(future, note) == grafite::event::SubmitResult::accepted);
+        GRAFITE_CHECK(native.submit(future, note) == grafite::event::SubmitResult::accepted);
+        GRAFITE_CHECK(emergency.request(cancel) == 1);
+        GRAFITE_CHECK(emergency.request(cancel) == 2);
+        GRAFITE_CHECK(emergency.request(panic) == 1);
+        gate.process({}, outputs, 0);
+        GRAFITE_CHECK(cancel.state().pending() && panic.state().pending());
+        std::array<grafite::AudioBufferView, 1> bad{{{nullptr, 2, frames, frames}}};
+        gate.process({}, bad, frames);
+        GRAFITE_CHECK(cancel.state().pending() && panic.state().pending());
+        gate.process({}, outputs, frames);
+        const auto c = cancel.state();
+        GRAFITE_CHECK(!c.pending() && c.completion.completed_id == 2 &&
+                      c.completion.discarded_events == 2 && c.completion.batches == 1);
+        GRAFITE_CHECK(!panic.state().pending() && panic.state().completion.batches == 1);
+        for (grafite::FrameCount i = 0; i < frames; ++i)
+            GRAFITE_CHECK(audio(0, i) == 0 && audio(1, i) == 0);
+        GRAFITE_CHECK(primary.stats().delivered == 1 && native.stats().delivered == 0);
+        GRAFITE_CHECK(params.stats().delivered == 2);
+        // Cancellation does not rewind producer watermarks or permanently
+        // disable later submissions. Neither operation resets patch targets.
+        GRAFITE_CHECK(primary.submit(future - 1, note) ==
+                      grafite::event::SubmitResult::out_of_order);
+        GRAFITE_CHECK(primary.submit(future, note) == grafite::event::SubmitResult::accepted);
+        const auto applied = grafite::session::capture_applied_state(s.built);
+        bool found = false;
+        for (const auto& p : applied)
+            if (p.address() == grafite::session::ParameterAddress{
+                    "voice", "parameters", "master_gain"}) {
+                GRAFITE_CHECK(p.value == 0.125);
+                found = true;
+            }
+        GRAFITE_CHECK(found);
     }
     reject([&] { SessionRuntime s(path, {{"keyboard", 0}}, {{"keyboard", 1}}); },
            "Conflicting exclusive and merged MIDI binding");

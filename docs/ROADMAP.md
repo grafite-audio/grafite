@@ -18,7 +18,9 @@ split only when independent risky contracts require distinct validation.
 - E2c3a: generic host-wide output mute with bounded ramp, latched
   silence and explicit unmute. Contract and acceptance recorded in
   [services](architecture/services-and-applications.md) and STATUS.
-- E2c3b/c: emergency capability and applied-state contracts below.
+- E2c3b: explicit module Panic and MIDI-only ingress cancellation;
+  scoped operation and acknowledgement contracts in the service reference.
+- E2c3c: generic applied-state publication (below).
 - Keep module/graph Panic, reset and host mute semantically separate.
   Advertise supported operations explicitly. No generic inference from
   CC120, noexcept or RT reset; reject unsupported operations.

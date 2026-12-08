@@ -20,6 +20,7 @@
 #include <cassert>
 #include <cstddef>
 #include <span>
+#include <optional>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -199,6 +200,32 @@ public:
     {
         const auto index = graph_index(id);
         return index == 0 ? graph_ : additional_graphs_[index - 1];
+    }
+
+    /// Narrow, borrowed emergency operation for a prepared node. Bind
+    /// before processing. The stationary domain must outlive the handle.
+    /// No access to mutable node state or structural mutation is exposed.
+    class EmergencyTarget {
+    public:
+        void apply() const noexcept { node_->emergency_all_sound_off(); }
+    private:
+        friend class ExecutionDomain;
+        explicit EmergencyTarget(Node& node) noexcept : node_(&node) {}
+        Node* node_;
+    };
+
+    [[nodiscard]] std::optional<EmergencyTarget> bind_emergency_target(
+        DomainGraphId graph, NodeId node)
+    {
+        auto& compiled = graph_at(graph_index(graph));
+        for (std::size_t i = 0; i < compiled.node_count(); ++i) {
+            auto& candidate = compiled.node(i);
+            if (candidate.id() != node) continue;
+            if (!candidate.supports_emergency_all_sound_off())
+                return std::nullopt;
+            return EmergencyTarget(candidate);
+        }
+        throw std::invalid_argument("Unknown runtime node");
     }
 
     /// Resolves a qualified writable input view at setup.

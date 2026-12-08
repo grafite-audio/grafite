@@ -501,6 +501,17 @@ integration exercises authenticated mute/unmute and discovery,
 including parameter/MIDI operations during mute. No native device
 or physical latency claim.
 
+## Scoped emergency regression
+
+The session_sources regression checks explicit prepared polyphonic
+capability, coalesced requests, zero/invalid blocks, cancellation
+of service and native future events, preserved producer watermark
+and applied parameter targets, and actual silence of the addressed
+instrument. Generic mono/poly HTTP tests cover capability discovery,
+authentication, unsupported/unknown resources and acknowledgement.
+No native hardware required. Scoped operations do not certify
+global audio silence or atomic multi-source cancellation.
+
 ## Documentation maintenance
 
 Read [index](INDEX.md). Each information type has one authoritative

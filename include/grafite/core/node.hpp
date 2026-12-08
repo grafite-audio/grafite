@@ -210,6 +210,18 @@ public:
     [[nodiscard]]
     virtual bool supports_realtime_reset() const noexcept { return false; }
 
+    /// Explicit prepared-node emergency capability, independent of MIDI
+    /// and RT reset. Setup-side query. Opt-in promises bounded, noexcept,
+    /// allocation-free, nonblocking processing-owner invocation between
+    /// blocks, terminating active sound without resetting patch targets.
+    [[nodiscard]] virtual bool supports_emergency_all_sound_off() const noexcept
+    { return false; }
+
+    /// Only call on a prepared node advertising the capability above,
+    /// between process calls on its processing owner. Does not cancel
+    /// external events or promise silence in downstream effect nodes.
+    virtual void emergency_all_sound_off() noexcept {}
+
 protected:
     /// Declares an audio input bus and returns its processing index.
     [[nodiscard]]
