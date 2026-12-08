@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 6ea8d59dd123fe535a70ae071ff4a8e7fa77e585 (WebUI keyboard) |
-| Latest complete successful software CI | 48022468334, WebUI keyboard (all eight jobs successful) |
+| Latest locally validated software checkpoint | 2ec0a517bf2083e00138c357f08c0810e696e90d (5.10.6a) |
+| Latest complete successful software CI | 48031881995, 5.10.6a (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -21,8 +21,9 @@ Updated: 2026-12-08.
 | 5.10.C6a | Local Debug/Release and repeated corrected tests passed; all eight CI jobs passed |
 | 5.10.C6b | Local software and native MIDI/audio checks confirmed; all eight CI jobs passed |
 | WebUI keyboard | Local visual and functional acceptance; all eight CI jobs passed |
-| 5.10.6a | Typed session model and symbolic module contracts implemented; acceptance pending |
-| Next | 5.10.6b — Serialization and File I/O after 6a acceptance |
+| 5.10.6a | Local full software suite and all eight CI jobs passed |
+| 5.10.6b | JSON serialization and staged file replacement implemented; acceptance pending |
+| Next | 5.10.6c — Presets and Parameter State after 6b acceptance |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -211,9 +212,25 @@ covers validation, custom event routing, reorder/rename, independent
 hosts and actual sample-accurate processing. The installed and
 add_subdirectory consumer tests also build a typed session through the
 public package. Expected normal counts
-75 macOS / 81 ALSA Linux. Local and CI validation pending.
-After acceptance, agree the parser/file contract for 5.10.6b; preset
-and lifecycle contracts remain later decisions.
+75 macOS / 81 ALSA Linux. The maintainer confirmed the full local
+suite passed; CI 48031881995 passed all eight jobs. 6a accepted.
+
+5.10.6b introduces setup-only session_json.hpp and session_file.hpp
+with a private bounded UTF-8 JSON parser/writer, explicit schema/format
+and tagged constructor option variants, deterministic readable/compact
+output and staged same-filesystem replacement. No new dependency,
+credential or DSP-path change. Structural decoding is separate from
+semantic SessionBuilder validation; only schema 1 is supported.
+Resource limits: 8 MiB document, 1 MiB decoded string, depth 48,
+250000 values and 128-byte numeric tokens. Saving is not crash-durable
+and assumes trusted directories; no in-place truncation. New CTest
+session_serialization covers all fields, strict syntax, Unicode, limits,
+numeric precision, deterministic mutations, file replacement and
+failure preservation. Existing session_definition and external
+consumers now test JSON round trips; the checked-in gain example
+is loaded and built by session_definition.
+Expected normal counts 76 macOS / 82 ALSA Linux. Local and CI acceptance
+pending. Next agree preset parameter capture/recall contract for 6c.
 No live graph replacement, new DSP or protocol, or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
 

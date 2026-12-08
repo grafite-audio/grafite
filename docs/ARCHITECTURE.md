@@ -2372,6 +2372,42 @@ for untrusted files, migrations, presets or grafited integration yet.
 Factories must be deterministic in their configured interface; inspection
 and construction instantiate separately. No RT execution path changes.
 
+### 6.24 Session JSON and file I/O (5.10.6b)
+
+Session configuration uses versioned UTF-8 JSON, separate from audio
+data and native device credentials. See SESSION_FORMAT.md for the schema
+and example. session_json.hpp exposes deterministic serialization
+(readable by default, compact optional) and structural deserialization.
+The private parser/writer has no dependency outside C++20 and is not
+a public general-purpose JSON API. Object keys are sorted; declaration
+arrays preserve order. Empty optional arrays/config/labels are omitted.
+ModuleConfig values carry one explicit integer/real/string tag; this
+preserves the variant even for integral-valued doubles. Finite real
+values use classic-locale max_digits10 output and locale-independent
+parsing (from_chars or classic-locale fallback); integers use exact
+decimal conversion. JSON readers in languages with binary64-only
+numbers need lossless integer handling outside the safe integer range.
+
+Only format grafite.session, schema version 1 is accepted. Duplicate
+members, unknown fields, missing required fields, malformed UTF-8 or
+surrogate pairs, invalid numeric syntax and incompatible versions reject.
+Parser limits are 8 MiB document, 1 MiB decoded string, depth 48,
+250000 value nodes and 128-byte number tokens. These bound JSON parsing,
+not DSP allocations or custom module factories. Structural decoding
+does not instantiate modules: SessionBuilder::build is a separate
+semantic/graph validation step on trusted configurations. No migration
+or silent field dropping; future schema changes need explicit adapters.
+
+session_file.hpp loads bounded regular files and stages a complete
+serialized file in a uniquely reserved sibling directory, then closes
+and renames it over the destination. No original in-place truncation;
+failures before rename leave the previous file intact. Regular targets
+only (no symlinks); trusted directory and local filesystem assumed.
+No fsync/power-loss durability, old metadata preservation, concurrent
+writer coordination or hostile filesystem race guarantee. Filesystem
+and parse errors carry path context. No runtime, backend, daemon or
+processing-path change; file operations occur only on the control side.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

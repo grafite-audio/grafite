@@ -901,6 +901,17 @@ For normal grafited WebUI use omit --state so the startup token remains
 easy to copy. Never store a token in a session or commit it to Git.
 Private token-file support is a later control-plane usability task.
 
+## Session JSON and file I/O
+
+See SESSION_FORMAT.md for format conventions and the sample session.
+Use session::serialize_session / deserialize_session for in-memory
+configuration and session::save_session / load_session for files.
+Run ctest -R '^session_(definition|serialization)$' in Debug and
+Release, plus both portable consumer tests. JSON parsing is bounded;
+semantic validation remains an explicit SessionBuilder operation.
+Do not parse or build an untrusted graph without application resource
+limits, and never call file I/O from the processing thread.
+
 ## Documentation maintenance
 
 README.md is the public entry point and brief status overview.

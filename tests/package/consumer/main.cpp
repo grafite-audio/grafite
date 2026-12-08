@@ -11,6 +11,7 @@
 #include <grafite/dsp/builtin_modules.hpp>
 #include <grafite/session/builtin_contracts.hpp>
 #include <grafite/session/session_definition.hpp>
+#include <grafite/session/session_json.hpp>
 
 #include <iostream>
 #include <utility>
@@ -61,7 +62,9 @@ int main()
     definition.audio_inputs = {{{"input", ""}, {"gain_graph", "in"}}};
     definition.audio_outputs = {{{"output", ""}, {"gain_graph", "out"}}};
     definition.event_inputs = {{{"control", ""}, {"gain_graph", "params"}, 8}};
-    const auto built = session::SessionBuilder(registry, contracts).build(definition);
+    const auto restored = session::deserialize_session(
+        session::serialize_session(definition));
+    const auto built = session::SessionBuilder(registry, contracts).build(restored);
     if (built.runtime.host->graph_count() != 1 ||
         built.resolved.audio_outputs.at("output") != 0 ||
         built.resolved.parameter({"gain_graph", "params", "gain"}).default_value

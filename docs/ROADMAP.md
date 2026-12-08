@@ -270,9 +270,9 @@ distinct from build-local IDs, versioned schema and explicit migration,
 configuration validation, loading/saving, preset semantics and daemon
 integration. Initial topology replacement can occur with the runtime
 stopped. Parameter updates, compatible preset recall and session
-replacement are different operations. No parser dependency has been
-selected; evaluate an isolated configuration-layer dependency against
-a minimal internal parser without making it part of the DSP core.
+replacement are different operations. JSON UTF-8 is selected for
+session configuration, using a bounded private parser/writer isolated
+in the setup-only session layer; no additional required dependency.
 
 Avoid a separate synth-only server or mandatory daemon dependency.
 Keep the in-tree HTTP subset and minimize dependencies. Future native
@@ -289,12 +289,13 @@ before editing):
 - 5.10.6a — Persistent Session Model: typed session definition,
   persistent graph/resource/module identity, versioned schema and
   setup-time validation/conversion to existing runtime definitions.
-  Implemented in grafite::session; local and CI acceptance pending.
-  See architecture section 6.23.
-- 5.10.6b — Serialization and File I/O: select format/parser, isolate
-  dependency, bounded parsing, migration policy, deterministic round
-  trip, safe file replacement and contextual errors. JSON is the
-  initial preference, not a finalized decision.
+  Implemented in grafite::session; local and all-eight-job CI passed
+  (48031881995). See architecture section 6.23.
+- 5.10.6b — Serialization and File I/O: bounded UTF-8 JSON, explicit
+  schema/format, deterministic round trip, typed constructor options,
+  staged file replacement and contextual errors. Implemented; local
+  and CI acceptance pending. See architecture section 6.24. Migrations
+  are explicit future work; incompatible versions reject.
 - 5.10.6c — Presets and Parameter State: distinguish constructor
   configuration, accepted/applied parameter targets and transient DSP
   state; define compatible recall and coherent control-side capture.

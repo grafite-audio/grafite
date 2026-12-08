@@ -21,6 +21,7 @@
 #include "grafite/event/parameter_event.hpp"
 #include "grafite/session/builtin_contracts.hpp"
 #include "grafite/session/session_definition.hpp"
+#include "grafite/session/session_file.hpp"
 
 using namespace grafite;
 namespace sess = grafite::session;
@@ -151,7 +152,7 @@ void event_routes(ModuleRegistry& registry, sess::ModuleContracts& contracts)
     d.graphs.push_back(graph);
     d.event_inputs = {{{"events_in", ""}, {"events", "in"}, 8}};
     sess::SessionBuilder builder(registry, contracts);
-    auto built = builder.build(d);
+    auto built = builder.build(sess::deserialize_session(sess::serialize_session(d)));
     GRAFITE_CHECK(built.runtime.host->graph_count() == 1);
     const auto& resolved = built.resolved.runtime.domain.graphs.at(0).definition;
     GRAFITE_CHECK(resolved.event_connections.size() == 1 &&
@@ -222,7 +223,7 @@ void session_test(const ModuleRegistry& registry,
     d.graphs[1].modules[1].identity.label = "Renamed too";
     d.graphs[1].parameters.clear();
     d.graphs[1].parameter_buses = {{"control", {"gain_a", "parameters"}}};
-    auto second = builder.build(d);
+    auto second = builder.build(sess::deserialize_session(sess::serialize_session(d)));
     GRAFITE_CHECK(second.runtime.bindings.graph("first").id.value != graph_id);
     GRAFITE_CHECK(second.runtime.bindings.graph("first").ports.nodes.at("gain_a") !=
                   node_id);
@@ -288,4 +289,9 @@ int main()
     contracts_test(registry, contracts);
     session_test(registry, contracts);
     event_routes(registry, contracts);
+    const auto example = sess::load_session("examples/session/gain.session.json");
+    const auto built = sess::SessionBuilder(registry, contracts).build(example);
+    GRAFITE_CHECK(built.runtime.host->graph_count() == 1);
+    GRAFITE_CHECK(built.resolved.parameter({"processor", "parameters", "gain"})
+                      .default_value == 0.5);
 }
