@@ -707,7 +707,7 @@ Development proceeds in small, tested increments on `develop`.
 
 Milestone 5.10.6 provides session definitions, JSON persistence,
 presets and generic session hosting. Standalone synth extraction is
-implemented and awaiting acceptance. Next: generic typed composition
+validated by the maintainer and all eight CI jobs. Next: generic typed composition
 and independent client SDK examples. Standalone applications may use
 the library directly; orchestrated clients delegate DSP to grafited.
 Neither is required to support both models. Optional native DSP

@@ -207,13 +207,16 @@ not an implicit guarantee of the loader.
 
 ## 6. Validation gates and development sequence
 
-- 5.10.6e1: accept standalone extraction only after all CI configurations
-  and maintainer local Debug/Release and native checks.
+- 5.10.6e1: accepted on 2026-12-08 after the maintainer confirmed
+  ALL CHECKS PASSED and all eight CI jobs passed (48081853294).
+  Individual native-test transcript was not supplied.
 - 5.10.6e2: coordinated module registration and typed composition,
   declarative voice templates, explicit event capabilities and generic
   control binding. Exercise nested graphs, independent voices/reserve,
   sample-accurate events, RT reset and failure isolation of candidates.
   No plugin ABI freeze, live replacement or synth-specific host factory.
+  E2a coordinates provider registration; E2b implements typed hierarchy
+  and voice templates; E2c generalizes event/control capabilities.
 - 5.10.6e3: minimal reusable client SDK using existing fixed-session
   discovery/control; two independent clients control two connected
   graphs in a precomposed session. Verify actual signal transfer with

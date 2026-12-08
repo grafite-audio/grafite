@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | f1a439b0f2c30cebede4446ef8203a53887b804e (5.10.6d; software and native checks) |
-| Latest complete successful software CI | 48078628804, 5.10.6d (all eight jobs successful) |
+| Latest locally validated software checkpoint | 135cb5637cc135eeb533869c3c00bcc232c10d71 (5.10.6e1; maintainer confirmed ALL CHECKS PASSED) |
+| Latest complete successful software CI | 48081853294, 5.10.6e1 (all eight jobs successful after retry) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -25,8 +25,8 @@ Updated: 2026-12-08.
 | 5.10.6b | Revised JSON local suite and all eight CI jobs passed |
 | 5.10.6c | Local full suite and all eight CI jobs passed |
 | 5.10.6d | Local software/native validation and all eight CI jobs passed |
-| 5.10.6e1 | Standalone synth extraction, independent build targets and shared service lifecycle implemented; acceptance pending |
-| Next | Accept 5.10.6e1, then 5.10.6e2 generic composition; 5.10.6e3 client SDK and independent orchestrated examples |
+| 5.10.6e1 | Standalone synth extraction accepted; maintainer checks and all eight CI jobs passed |
+| Next | 5.10.6e2a — coordinated module/provider registration; no implementation started |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -291,11 +291,15 @@ check, existing synth regression names retained but target the new
 binary. No DSP or polyphonic runtime behavioral redesign. A standalone
 stdlib Python sessionctl demonstrates generic symbolic API usage and
 is invoked by the HTTP integration test. Expected complete counts
-80 macOS / 86 ALSA Linux. 6e1 local and CI/native validation pending.
-6e1 CI 48081853294: six jobs passed (Linux GCC/Clang Debug/Release,
-TSan, ASan/UBSan); macOS Debug and Release were cancelled. Retry
-requested successfully during design review; final result pending.
-Maintainer local compilation and native acceptance not yet confirmed.
+80 macOS / 86 ALSA Linux. 6e1 CI 48081853294 initially passed six
+jobs; macOS Debug and Release were cancelled and resubmitted. All
+eight jobs subsequently completed successfully, verified 2026-12-08.
+The maintainer confirmed ALL CHECKS PASSED after the validation
+instructions; individual native-test transcript and counters were
+not supplied. 6e1 accepted at this reported scope. Documentation-only
+review commit 8d60709 has identical software to 135cb56; its separate
+CI 48091308581 had seven successful jobs and macOS Release queued
+when checked. No further functional changes.
 
 2026-12-08 extension design review: two independent application
 models approved (standalone with local DSP, orchestrated with central
@@ -311,7 +315,15 @@ with wrappers, evaluate CLAP/LV2 adapters before freezing it. Keep
 core portable, plugin host optional, control and DSP ownership
 separate. No plugin code, live graph replacement, or new API introduced
 by this review. Keep native I/O and multicore milestones explicit.
-Do not advance functional code until 6e1 acceptance; main unchanged.
+6e1 acceptance complete. Next E2a: design and implement coordinated
+provider registration with validation/rollback, built-in integration
+and independent-consumer tests; preserve low-level registry APIs.
+E2b: typed hierarchical graph/voice composition and expansion budgets.
+E2c: explicit event capabilities, source binding, emergency control
+and applied-state publication. No E2 implementation yet. Main unchanged.
+Use a new chat at this checkpoint; verify remote state and outstanding
+CI before starting. Keep local safety stash from interrupted Dropbox
+fast-forward until its contents are independently audited; do not pop.
 
 ## Historical evidence
 

@@ -313,13 +313,16 @@ before editing):
   emergency control and coherent live publication are not generalized.
 - 5.10.6e1 — Independent standalone synth: extract application code and
   assets, isolate daemon and synth targets, share lifecycle/transport.
-  Implemented; acceptance pending. Existing synth behavior preserved
+  Accepted: maintainer checks and CI 48081853294 passed. Existing synth behavior preserved
   through grafite_synth. An external sessionctl client uses generic
   daemon routes without synth code.
 - 5.10.6e2 — Generic module composition: coordinate provider registration,
   typed graph/voice templates, bounded expansion and explicit event,
   native MIDI, emergency and state capabilities. Reuse existing
   CompositeNode and PolyphonicVoiceNode; no synth-specific daemon factory.
+  E2a: coordinated registration and provider lifetime.
+  E2b: typed hierarchical composition and declarative polyphony.
+  E2c: explicit event/control capabilities and bindings.
 - 5.10.6e3 — Client SDK and independent orchestrated examples: reusable
   typed client API, discovery and control of two connected graphs in
   a precomposed session, with independent clients. No mandatory DSP
