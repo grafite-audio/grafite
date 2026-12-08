@@ -260,8 +260,8 @@ decorator helper; progressively extend TSan, RTSan and fuzzing; review
 HTTP token/host/JSON refinements and diagnostic publication. No alpha
 tag, new protocol, DSP scheduler or hardware guarantee is implied.
 The maintainer requested a small independent WebUI refinement (piano
-geometry and two QWERTY rows); validate it separately, without reopening
-C6 or changing DSP/control semantics. Then start 5.10.6.
+geometry and two QWERTY rows); local and all-eight-job CI acceptance
+complete (48022468334), without changes to DSP/control semantics.
 
 ## 5.10.6: session configuration and persistence
 
@@ -289,6 +289,8 @@ before editing):
 - 5.10.6a — Persistent Session Model: typed session definition,
   persistent graph/resource/module identity, versioned schema and
   setup-time validation/conversion to existing runtime definitions.
+  Implemented in grafite::session; local and CI acceptance pending.
+  See architecture section 6.23.
 - 5.10.6b — Serialization and File I/O: select format/parser, isolate
   dependency, bounded parsing, migration policy, deterministic round
   trip, safe file replacement and contextual errors. JSON is the
@@ -309,6 +311,12 @@ this milestone; preserve the serial reference and future dependency
 planning. This is a proposed breakdown, not a frozen API or schema.
 
 ## Longer-term priorities (order indicative)
+
+- Local control credential usability: consider an optional private
+  token file, secure creation/permissions, explicit rotation and
+  existing environment-token compatibility. Keep credentials outside
+  session files and version control. Omit --state for normal WebUI
+  launch to avoid burying the token in periodic terminal output.
 
 - Reusable module definitions and graph description/serialization
   beyond the initial composite node.

@@ -886,6 +886,21 @@ INTERFACE CMake target). Do not reorganize into compiled libraries as part
 of an unrelated increment. The comment-only backend/core scaffolding
 was removed in C5; actual compatibility shims remain.
 
+## Typed session definitions
+
+Include grafite/session/session_definition.hpp and register the module
+factories and their semantic contracts explicitly. For the built-ins
+use dsp::register_builtin_modules and session::register_builtin_contracts
+with separate application-owned registries. See
+tests/session/test_session_definition.cpp for complete construction,
+validation and actual sample-accurate rendering without a daemon.
+Run ctest -R '^session_definition$' in Debug and Release. The installed
+portable headers remain available through grafite::core.
+
+For normal grafited WebUI use omit --state so the startup token remains
+easy to copy. Never store a token in a session or commit it to Git.
+Private token-file support is a later control-plane usability task.
+
 ## Documentation maintenance
 
 README.md is the public entry point and brief status overview.

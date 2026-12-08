@@ -8,6 +8,9 @@
 #include <grafite/event/parameter_event.hpp>
 #include <grafite/runtime/runtime_definition.hpp>
 #include <grafite/io/file_audio_backend.hpp>
+#include <grafite/dsp/builtin_modules.hpp>
+#include <grafite/session/builtin_contracts.hpp>
+#include <grafite/session/session_definition.hpp>
 
 #include <iostream>
 #include <utility>
@@ -35,6 +38,34 @@ int main()
     if (engine.frame_position() != 4 ||
         out(0, 0) != 1 || out(0, 1) != 1 ||
         out(0, 2) != 0.5F || out(0, 3) != 0.5F) return 1;
+    ModuleRegistry registry;
+    dsp::register_builtin_modules(registry);
+    session::ModuleContracts contracts;
+    session::register_builtin_contracts(contracts);
+    session::SessionDefinition definition;
+    definition.identity = {"portable_session", "Portable session"};
+    definition.processing = {48000, 8, 8};
+    session::GraphDefinition persistent;
+    persistent.identity = {"gain_graph", ""};
+    persistent.modules = {
+        {{"gain", ""}, "grafite.gain", 1, {{"initial_gain", 0.5}}}
+    };
+    persistent.audio_inputs = {{{"in", ""}, 1}};
+    persistent.audio_outputs = {{{"out", ""}, 1}};
+    persistent.event_inputs = {{"params", ""}};
+    persistent.audio_input_connections = {{"in", {"gain", "audio"}}};
+    persistent.audio_output_connections = {{{"gain", "audio"}, "out"}};
+    persistent.event_input_connections = {{"params", {"gain", "parameters"}}};
+    persistent.parameters = {{"params", {"gain", "parameters"}, "gain"}};
+    definition.graphs.push_back(persistent);
+    definition.audio_inputs = {{{"input", ""}, {"gain_graph", "in"}}};
+    definition.audio_outputs = {{{"output", ""}, {"gain_graph", "out"}}};
+    definition.event_inputs = {{{"control", ""}, {"gain_graph", "params"}, 8}};
+    const auto built = session::SessionBuilder(registry, contracts).build(definition);
+    if (built.runtime.host->graph_count() != 1 ||
+        built.resolved.audio_outputs.at("output") != 0 ||
+        built.resolved.parameter({"gain_graph", "params", "gain"}).default_value
+            != 0.5) return 1;
     std::cout << "grafite external consumer PASS\n";
     return 0;
 }

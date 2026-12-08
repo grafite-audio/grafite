@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | ed461a510941278f4db723bf904f46b674b6b7c9 (C6b) |
-| Latest complete successful software CI | 48020351022, C6b (all eight jobs successful) |
+| Latest locally validated software checkpoint | 6ea8d59dd123fe535a70ae071ff4a8e7fa77e585 (WebUI keyboard) |
+| Latest complete successful software CI | 48022468334, WebUI keyboard (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -20,8 +20,9 @@ Updated: 2026-12-08.
 | 5.10.C5 | Local checks, static audit and all eight CI jobs passed |
 | 5.10.C6a | Local Debug/Release and repeated corrected tests passed; all eight CI jobs passed |
 | 5.10.C6b | Local software and native MIDI/audio checks confirmed; all eight CI jobs passed |
-| WebUI keyboard | Visual and QWERTY mapping refinement; verification pending |
-| Next | 5.10.6a — Persistent Session Model (design review before implementation) |
+| WebUI keyboard | Local visual and functional acceptance; all eight CI jobs passed |
+| 5.10.6a | Typed session model and symbolic module contracts implemented; acceptance pending |
+| Next | 5.10.6b — Serialization and File I/O after 6a acceptance |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -189,18 +190,30 @@ black-key overlap using absolute positioning at equal white-key seams,
 keeps disabled monitor keys opaque and maps two physical QWERTY rows
 to C4–B4 and C5–C6. Labels show the active shortcuts. Existing SPSC,
 HTTP and DSP paths are unchanged. New controller regressions cover the
-actual keyboard events and geometry metadata. Local/CI and visual
-acceptance of this follow-up remain pending.
+actual keyboard events and geometry metadata. The maintainer confirmed
+functional and visual acceptance; all eight CI jobs passed (48022468334).
+For manual WebUI launch omit --state by default: periodic terminal
+snapshots interfere with copying the startup token. Consider a separate
+private token file later; never include credentials in a session.
 
 ## Next work: 5.10.6
 
-Verify remote branch heads and the frontend refinement before session
-implementation. The agreed roadmap calls for persistent identities, versioned
-session configuration, serialization and preset semantics using the
-existing declarative builders and reusable RuntimeHost. Proposed
-increments a–d are in ROADMAP.md; parser choice, schema, parameter-state
-and lifecycle contracts remain design decisions. Start with a read-only
-design review and obtain maintainer approval before implementation.
+5.10.6a introduces grafite::session (header-only): typed session
+definition, scoped stable keys and editable labels, schema version 1,
+explicit versioned module contracts for nine registered built-ins,
+symbolic links and parameter exposures, logical bus/queue identities
+and conversion to RuntimeDefinition. SessionBuilder builds independent
+candidates using the existing RuntimeBuilder. No file format, parser,
+credential, live state capture or daemon integration. Contract providers
+must maintain stable semantics and consistent factories; configured port
+counts are checked during inspection. New session_definition CTest
+covers validation, custom event routing, reorder/rename, independent
+hosts and actual sample-accurate processing. The installed and
+add_subdirectory consumer tests also build a typed session through the
+public package. Expected normal counts
+75 macOS / 81 ALSA Linux. Local and CI validation pending.
+After acceptance, agree the parser/file contract for 5.10.6b; preset
+and lifecycle contracts remain later decisions.
 No live graph replacement, new DSP or protocol, or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
 

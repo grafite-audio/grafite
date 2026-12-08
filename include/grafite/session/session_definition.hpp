@@ -1,0 +1,382 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#ifndef GRAFITE_SESSION_SESSION_DEFINITION_HPP
+#define GRAFITE_SESSION_SESSION_DEFINITION_HPP
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "grafite/runtime/runtime_definition.hpp"
+#include "grafite/session/module_contract.hpp"
+
+namespace grafite::session {
+
+inline constexpr std::uint32_t current_schema_version = 1;
+
+struct Identity {
+    std::string id;
+    std::string label; // presentation only; may be empty or non-unique
+};
+
+struct ModuleDefinition {
+    Identity identity;
+    std::string type;
+    std::uint32_t contract_version = 1;
+    ModuleConfig config;
+};
+
+struct AudioBoundary {
+    Identity identity;
+    ChannelCount channels = 1;
+};
+
+/// The enclosing link determines the port kind/direction.
+struct Endpoint {
+    std::string module, port;
+};
+
+template<class Source, class Destination>
+using Link = GraphLinkDefinition<Source, Destination>;
+
+struct ParameterExposure {
+    std::string input; // graph event boundary ID
+    Endpoint destination;
+    std::string parameter; // ParameterDescriptor::key, not ParameterId
+};
+
+struct ParameterBusExposure {
+    std::string input;
+    Endpoint destination;
+};
+
+struct GraphDefinition {
+    Identity identity;
+    std::vector<ModuleDefinition> modules;
+    std::vector<AudioBoundary> audio_inputs, audio_outputs;
+    std::vector<Identity> event_inputs, event_outputs;
+    std::vector<Link<Endpoint, Endpoint>> audio_connections, event_connections;
+    std::vector<Link<std::string, Endpoint>> audio_input_connections,
+        event_input_connections;
+    std::vector<Link<Endpoint, std::string>> audio_output_connections,
+        event_output_connections;
+    std::vector<ParameterExposure> parameters;
+    std::vector<ParameterBusExposure> parameter_buses;
+};
+
+/// Existing symbolic graph-boundary addresses contain no runtime IDs.
+using BoundaryEndpoint = GraphBoundaryEndpoint;
+
+struct AudioBinding {
+    Identity identity;
+    BoundaryEndpoint endpoint;
+};
+
+struct EventQueue {
+    Identity identity;
+    BoundaryEndpoint input;
+    std::size_t capacity = 256;
+};
+
+/// Typed persistent configuration only. No driver handles, native device
+/// indices, credentials, event contents or transient DSP state.
+struct SessionDefinition {
+    std::uint32_t schema_version = current_schema_version;
+    Identity identity;
+    ProcessSpec processing{48000, 512, 256};
+    std::vector<GraphDefinition> graphs;
+    std::vector<Link<BoundaryEndpoint, BoundaryEndpoint>> audio_connections;
+    // Order intentionally determines logical driver bus order.
+    std::vector<AudioBinding> audio_inputs, audio_outputs;
+    std::vector<EventQueue> event_inputs;
+};
+
+/// Graph ID / event boundary ID / parameter key.
+using ParameterAddress = std::tuple<std::string, std::string, std::string>;
+
+/// Setup-side conversion result. IDs here refer to the current contract
+/// and build only. Do not serialize this intermediate representation.
+struct ResolvedSession {
+    ProcessSpec processing;
+    runtime::RuntimeDefinition runtime;
+    std::map<std::string, std::size_t> audio_inputs, audio_outputs;
+    std::map<ParameterAddress, ParameterDescriptor> parameters;
+
+    const ParameterDescriptor& parameter(const ParameterAddress& address) const
+    {
+        const auto it = parameters.find(address);
+        if (it == parameters.end())
+            throw std::invalid_argument("Unknown exposed session parameter");
+        return it->second;
+    }
+};
+
+struct BuiltSession {
+    ResolvedSession resolved;
+    runtime::BuiltRuntime runtime;
+};
+
+/// Control-side adapter. The caller owns both registries and keeps them
+/// unchanged during resolution/build. No mutation of an active runtime.
+/// resolve() checks symbolic contracts; build() additionally runs the
+/// existing graph/domain/runtime validators and prepares a fresh host.
+class SessionBuilder {
+public:
+    SessionBuilder(const ModuleRegistry& registry,
+                   const ModuleContracts& contracts) noexcept
+        : registry_(registry), contracts_(contracts) {}
+
+    ResolvedSession resolve(const SessionDefinition& definition) const
+    {
+        if (definition.schema_version != current_schema_version)
+            throw std::invalid_argument("Unsupported session schema version: " +
+                                        std::to_string(definition.schema_version));
+        require_key(definition.identity.id, "session");
+        const auto spec = definition.processing;
+        if (!std::isfinite(spec.sample_rate) || spec.sample_rate <= 0 ||
+            !spec.max_block_size || !spec.max_events_per_port)
+            throw std::invalid_argument("Invalid session processing configuration");
+        if (definition.graphs.empty())
+            throw std::invalid_argument("Session requires at least one graph");
+
+        ResolvedSession result{};
+        result.processing = spec;
+        std::set<std::string> graph_ids;
+        for (const auto& graph : definition.graphs) {
+            insert_identity(graph_ids, graph.identity, "graph");
+            try {
+                result.runtime.domain.graphs.push_back(
+                    {graph.identity.id, resolve_graph(graph, result)});
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument("Graph " + graph.identity.id +
+                                            ": " + error.what());
+            }
+        }
+        for (const auto& link : definition.audio_connections) {
+            check_boundary(definition, link.source, PortKind::audio_output);
+            check_boundary(definition, link.destination, PortKind::audio_input);
+            result.runtime.domain.audio_connections.push_back(link);
+        }
+        resolve_audio_bindings(definition, definition.audio_inputs,
+            PortKind::audio_input, result.audio_inputs,
+            result.runtime.audio_inputs);
+        resolve_audio_bindings(definition, definition.audio_outputs,
+            PortKind::audio_output, result.audio_outputs,
+            result.runtime.audio_outputs);
+        std::set<std::string> queue_ids;
+        std::set<std::pair<std::string, std::string>> queue_targets;
+        for (const auto& queue : definition.event_inputs) {
+            insert_identity(queue_ids, queue.identity, "event queue");
+            check_boundary(definition, queue.input, PortKind::event_input);
+            if (!queue.capacity ||
+                queue.capacity == std::numeric_limits<std::size_t>::max() ||
+                !queue_targets.emplace(queue.input.graph, queue.input.port).second)
+                throw std::invalid_argument("Invalid or duplicate queue target: " +
+                                            queue.identity.id);
+            result.runtime.event_inputs.push_back(
+                {queue.identity.id, queue.input, queue.capacity});
+        }
+        return result;
+    }
+
+    BuiltSession build(const SessionDefinition& definition) const
+    {
+        auto resolved = resolve(definition);
+        try {
+            auto built = runtime::RuntimeBuilder(registry_).build(
+                resolved.runtime, resolved.processing);
+            return {std::move(resolved), std::move(built)};
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument("Session " + definition.identity.id +
+                                        ": " + error.what());
+        }
+    }
+
+private:
+    static void insert_identity(std::set<std::string>& ids,
+                                const Identity& identity, const char* context)
+    {
+        require_key(identity.id, context);
+        if (!ids.insert(identity.id).second)
+            throw std::invalid_argument(std::string("Duplicate ") + context +
+                                        ": " + identity.id);
+    }
+
+    static void check_boundary(const SessionDefinition& definition,
+                               const BoundaryEndpoint& endpoint, PortKind kind)
+    {
+        for (const auto& graph : definition.graphs) {
+            if (graph.identity.id != endpoint.graph) continue;
+            const auto audio = [&](const auto& ports) {
+                for (const auto& p : ports)
+                    if (p.identity.id == endpoint.port) return true;
+                return false;
+            };
+            const auto events = [&](const auto& ports) {
+                for (const auto& p : ports)
+                    if (p.id == endpoint.port) return true;
+                return false;
+            };
+            const bool exists = kind == PortKind::audio_input
+                ? audio(graph.audio_inputs) : kind == PortKind::audio_output
+                ? audio(graph.audio_outputs) : kind == PortKind::event_input
+                ? events(graph.event_inputs) : events(graph.event_outputs);
+            if (exists) return;
+            break;
+        }
+        throw std::invalid_argument("Unknown or wrong-kind boundary: " +
+                                    endpoint.graph + "/" + endpoint.port);
+    }
+
+    static void resolve_audio_bindings(const SessionDefinition& definition,
+        const std::vector<AudioBinding>& bindings, PortKind kind,
+        std::map<std::string, std::size_t>& ids,
+        std::vector<GraphBoundaryEndpoint>& endpoints)
+    {
+        for (const auto& binding : bindings) {
+            require_key(binding.identity.id, "audio binding");
+            check_boundary(definition, binding.endpoint, kind);
+            if (!ids.emplace(binding.identity.id, endpoints.size()).second)
+                throw std::invalid_argument("Duplicate audio binding: " +
+                                            binding.identity.id);
+            endpoints.push_back(binding.endpoint);
+        }
+    }
+
+    grafite::GraphDefinition resolve_graph(const GraphDefinition& graph,
+                                           ResolvedSession& result) const
+    {
+        grafite::GraphDefinition out;
+        std::map<std::string, ResolvedModule> modules;
+        for (const auto& module : graph.modules) {
+            require_key(module.identity.id, "module");
+            if (modules.count(module.identity.id))
+                throw std::invalid_argument("Duplicate module: " +
+                                            module.identity.id);
+            try {
+                auto resolved = contracts_.resolve(registry_, module.type,
+                    module.contract_version, module.config);
+                out.nodes.push_back({module.identity.id, module.type,
+                                     resolved.config});
+                modules.emplace(module.identity.id, std::move(resolved));
+            } catch (const std::invalid_argument& error) {
+                throw std::invalid_argument("Module " + module.identity.id +
+                                            ": " + error.what());
+            }
+        }
+
+        const auto audio = [](const auto& boundaries, auto& target) {
+            std::set<std::string> ids;
+            for (const auto& boundary : boundaries) {
+                insert_identity(ids, boundary.identity, "audio boundary");
+                if (!boundary.channels)
+                    throw std::invalid_argument("Zero audio boundary channels: " +
+                                                boundary.identity.id);
+                target.push_back({boundary.identity.id, boundary.channels});
+            }
+            return ids;
+        };
+        const auto events = [](const auto& boundaries, auto& target) {
+            std::set<std::string> ids;
+            for (const auto& boundary : boundaries) {
+                insert_identity(ids, boundary, "event boundary");
+                target.push_back(boundary.id);
+            }
+            return ids;
+        };
+        const auto ai = audio(graph.audio_inputs, out.audio_inputs);
+        const auto ao = audio(graph.audio_outputs, out.audio_outputs);
+        const auto ei = events(graph.event_inputs, out.event_inputs);
+        const auto eo = events(graph.event_outputs, out.event_outputs);
+        const auto boundary = [](const auto& ids, const std::string& id) {
+            if (!ids.count(id))
+                throw std::invalid_argument("Unknown graph boundary: " + id);
+            return id;
+        };
+        const auto module = [&](const Endpoint& endpoint) -> const ResolvedModule& {
+            const auto found = modules.find(endpoint.module);
+            if (found == modules.end())
+                throw std::invalid_argument("Unknown module: " + endpoint.module);
+            return found->second;
+        };
+        const auto index = [&](const Endpoint& endpoint, PortKind kind) {
+            return module(endpoint).index(kind, endpoint.port);
+        };
+        const auto audio_source = [&](const Endpoint& ep) {
+            return AudioSource{ep.module, {index(ep, PortKind::audio_output)}};
+        };
+        const auto audio_destination = [&](const Endpoint& ep) {
+            return AudioDestination{ep.module, {index(ep, PortKind::audio_input)}};
+        };
+        const auto event_source = [&](const Endpoint& ep) {
+            return EventSource{ep.module, {index(ep, PortKind::event_output)}};
+        };
+        const auto event_destination = [&](const Endpoint& ep) {
+            return EventDestination{ep.module, {index(ep, PortKind::event_input)}};
+        };
+        for (const auto& link : graph.audio_connections)
+            out.audio_connections.push_back(
+                {audio_source(link.source), audio_destination(link.destination)});
+        for (const auto& link : graph.event_connections)
+            out.event_connections.push_back(
+                {event_source(link.source), event_destination(link.destination)});
+        for (const auto& link : graph.audio_input_connections)
+            out.audio_input_connections.push_back(
+                {boundary(ai, link.source), audio_destination(link.destination)});
+        for (const auto& link : graph.audio_output_connections)
+            out.audio_output_connections.push_back(
+                {audio_source(link.source), boundary(ao, link.destination)});
+        for (const auto& link : graph.event_input_connections)
+            out.event_input_connections.push_back(
+                {boundary(ei, link.source), event_destination(link.destination)});
+        for (const auto& link : graph.event_output_connections)
+            out.event_output_connections.push_back(
+                {event_source(link.source), boundary(eo, link.destination)});
+
+        const auto expose = [&](const std::string& input, const Endpoint& ep,
+                                const ParameterDescriptor& descriptor) {
+            (void)boundary(ei, input);
+            const ParameterAddress address{graph.identity.id, input,
+                                           descriptor.key};
+            if (!result.parameters.emplace(address, descriptor).second)
+                throw std::invalid_argument("Duplicate exposed parameter: " +
+                                            input + "/" + descriptor.key);
+            out.parameters.push_back(
+                {input, event_destination(ep), descriptor.id});
+        };
+        for (const auto& p : graph.parameters)
+            expose(p.input, p.destination,
+                   module(p.destination).parameter(p.destination.port, p.parameter));
+        for (const auto& p : graph.parameter_buses) {
+            const auto& m = module(p.destination);
+            (void)event_destination(p.destination);
+            const auto found = m.parameters.find(p.destination.port);
+            if (found == m.parameters.end() || found->second.empty())
+                throw std::invalid_argument("Empty parameter bus: " + p.input);
+            for (const auto& entry : found->second)
+                expose(p.input, p.destination, entry.second);
+        }
+        return out;
+    }
+
+    const ModuleRegistry& registry_;
+    const ModuleContracts& contracts_;
+};
+
+}  // namespace grafite::session
+
+#endif  // GRAFITE_SESSION_SESSION_DEFINITION_HPP

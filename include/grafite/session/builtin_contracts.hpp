@@ -1,0 +1,39 @@
+// =============================================================================
+// GRAFITE - General-purpose Real-time Audio Framework
+//
+// A modular C++ framework for real-time and offline audio/DSP processing.
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// =============================================================================
+
+#ifndef GRAFITE_SESSION_BUILTIN_CONTRACTS_HPP
+#define GRAFITE_SESSION_BUILTIN_CONTRACTS_HPP
+
+#include "grafite/session/module_contract.hpp"
+
+namespace grafite::session {
+
+/// Companion to dsp::register_builtin_modules(). Explicit semantic names
+/// for the nine current built-in module recipes. No factory registration
+/// or dependency on DSP implementations in this header.
+inline void register_builtin_contracts(ModuleContracts& contracts)
+{
+    contracts.add({"grafite.gain", 1, {"audio"}, {"audio"}, {"parameters"}, {}});
+    contracts.add({"grafite.oscillator", 1, {"frequency"}, {"audio"}, {}, {}});
+    contracts.add({"grafite.vca", 1, {"audio", "gain"}, {"audio"}, {}, {}});
+    contracts.add({"grafite.adsr", 1, {"gate", "kill"}, {"envelope", "complete"},
+                   {"parameters"}, {}});
+    contracts.add({"grafite.svf", 1, {"audio", "cutoff_cv", "q_cv"}, {"audio"},
+                   {"parameters"}, {}});
+    contracts.add({"grafite.lfo", 1, {}, {"signal"}, {"parameters"}, {}});
+    contracts.add({"grafite.control_math", 1, {"a", "b"}, {"signal"}, {}, {}});
+    contracts.add({"grafite.modulation_depth", 1, {"signal"}, {"signal"},
+                   {"parameters"}, {}});
+    contracts.add({"grafite.midi_note_controller", 1, {},
+                   {"frequency", "gate", "velocity", "wheel", "bend",
+                    "sustain", "kill"}, {"midi"}, {}});
+}
+
+}  // namespace grafite::session
+
+#endif  // GRAFITE_SESSION_BUILTIN_CONTRACTS_HPP

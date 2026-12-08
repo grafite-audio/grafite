@@ -76,6 +76,8 @@ and synchronized on a common sample timeline.
   and audio processing domains.
 - Declarative module, graph, execution-domain and runtime definitions,
   constructed through setup-time factories and typed bindings.
+- Typed persistent session definitions with versioned semantic module
+  contracts and symbolic endpoints; file serialization is planned.
 - Optional headless host with local HTTP control and a browser synth
   controller; no daemon dependency in the portable core.
 - Installable portable CMake target (`grafite::core`).

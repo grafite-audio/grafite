@@ -2331,6 +2331,47 @@ automatic retry or global panic on disconnect. The fixed four-resource
 registry and existing API v1 routes are preserved. No new transport,
 graph replacement or hard latency guarantee.
 
+### 6.23 Persistent session model (5.10.6a)
+
+The setup-only header-only namespace grafite::session separates persistent
+configuration from numeric build identities and mutable DSP state.
+SessionDefinition carries schema version 1, identity/label, ProcessSpec,
+graphs, intergraph audio routes, ordered logical input/output bindings
+and named event queues. Graphs carry modules, symbolic boundary ports,
+six link categories and individual/bus parameter exposures. IDs are
+case-sensitive ASCII machine keys (1–128 characters; first letter or
+underscore; then letters, digits, underscore, hyphen or dot).
+Labels are independent presentation strings. Graph IDs are session-scoped,
+module IDs graph-scoped, port IDs scoped by kind/direction, bus IDs
+by direction, queue IDs by session. Declaration order is preserved for
+execution construction and driver buses; no promise of bit-identical
+floating-point results for arbitrary reordered accumulation routes.
+
+ModuleContracts is an explicit application-owned companion to the
+existing ModuleRegistry. A contract assigns stable names to typed local
+port indices and has an exact positive version. Nine built-in recipes
+have version-1 contracts via register_builtin_contracts; applications
+can supply others. Configured instances are inspected for complete port
+counts by kind and unambiguous parameter keys/IDs. The provider owns
+semantic compatibility (including defaults, units and port ordering);
+the framework cannot infer semantic equivalence from counts. Only one
+current contract per type is supported; incompatible versions reject.
+Constructor values resolve through ModuleRegistry; parameter addresses
+use (graph ID, external event input ID, descriptor key).
+
+SessionBuilder::resolve converts symbolic references and configuration
+into RuntimeDefinition plus setup-side logical bus indices and exposed
+parameter descriptors. SessionBuilder::build additionally constructs
+a fresh prepared host using RuntimeBuilder; existing graph/domain
+validators remain authoritative for channel compatibility, routes and
+cycles. The caller retains the original SessionDefinition and manages
+driver lifecycle and candidate replacement while stopped. No numeric
+IDs, buffers, active voices, native device selectors or credentials
+belong to the persistent model. No JSON, I/O, resource-budget policy
+for untrusted files, migrations, presets or grafited integration yet.
+Factories must be deterministic in their configured interface; inspection
+and construction instantiate separately. No RT execution path changes.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
