@@ -1,0 +1,353 @@
+# DSP and synthesis contracts
+
+[Architecture overview](../ARCHITECTURE.md) · [Development](../DEVELOPMENT.md) · [Roadmap](../ROADMAP.md)
+
+This reference describes the current implementation and its contract. Validation
+records and earlier contracts belong to [history](../history/2026-12-08-pre-consolidation/MANIFEST.md)
+and [STATUS](../STATUS.md). Future work belongs to the roadmap.
+
+## Sampled controls and reusable primitives
+
+Mono sampled audio buffers also represent control signals: frequency
+in Hz, binary gate, amplitude ratio, and other explicitly documented
+units. The graph author connects compatible meanings; no extra CV port
+kind or automatic unit conversion. GainNode uses multichannel audio
+and one scalar event input (linear ratio [0,4], configurable default);
+opt-in smoothing follows [control contracts](events-and-control.md).
+No implicit clipping or normalization by the core.
+
+## Oscillator
+
+OscillatorNode preserves its original sine default and mono frequency
+input. An immutable setup waveform selects sine, triangle, rising saw
+or 50% square. Render before advancing phase. Use local polynomial
+band-edge corrections (PolyBLEP for step discontinuities, integrated
+PolyBLEP/PolyBLAMP for slope discontinuities) at the instantaneous
+normalized frequency. Corrections approximate bandlimiting, especially
+under rapid modulation; no claim of alias-free output. Zero frequency
+freezes phase and evaluates the uncorrected shape; invalid frequencies
+silence and freeze phase. Output channels are identical. No new
+parameters, ports, allocations or platform dependencies. Waveform
+
+## Combined envelope
+
+EnvelopeNode is an N-channel ADSR-controlled amplifier with separate
+mono gate and amplitude inputs. Static times in seconds are rounded to
+samples, sustain is a ratio. Rising/falling gate attacks/releases from
+current level; nonzero N-sample stage reaches target on sample N and
+zero-duration stages collapse on entry. Legato positive gate does not
+retrigger; amplitude changes are immediate and invalid amplitude is zero.
+
+## State variable filter
+
+StateVariableFilterNode uses two trapezoidal integrator states per
+audio channel with shared coefficients. Setup selects lowpass,
+highpass, bandpass or notch; no mode switching. Audio port 0 is the
+multichannel signal; mono ports 1 and 2 add cutoff (Hz) and Q to
+the scalar parameters on event input 0. Unconnected CV ports resolve
+to silence. Parameter IDs cutoff=1 and q=2, with base range 5..20000 Hz
+and 0.1..10. Effective cutoff clamped to min(20000, 0.45*sample_rate)
+and Q clamped to the base range. Nonfinite modulation treated as zero;
+nonfinite input resets only the affected channel and yields zero.
+Apply events before each sample; update coefficients only on a change
+without resetting integrator state. No allocation, clipping, smoothing,
+nonlinear saturation or gain compensation. Bandpass is unnormalized
+(gain Q at cutoff); other modes may also exhibit resonant amplification.
+A finite output guard handles pathological values, not a limiter.
+Extreme time-varying controls are not certified stable for all inputs.
+
+## Modular control operators
+
+AdsrState provides the same sample-domain stage machine to AdsrNode
+and the existing EnvelopeNode wrapper. AdsrNode emits mono [0,1]
+from mono gate; no velocity or audio processing. VcaNode accepts an
+N-channel signal and mono gain [0,4]; zero/invalid gain silences
+output, positive gain multiplies samples without smoothing or clipping.
+ControlMathNode emits bias + scale * (a + b or a * b) for mono inputs;
+unconnected ports are zero. Nonfinite/nonrepresentable results are
+zero. No implicit unit conversion or modulation mixing.
+
+LfoNode emits bipolar sine, free-running from phase zero on reset;
+rate is ParameterBank rate=1 in [0,100] Hz, effective Nyquist limit,
+sample-offset changes preserve phase. Render then advance. Depth,
+offset, summation and multiplication are separate graph operators.
+All allocations occur in setup; no new port kind or core scheduler
+changes. ADSR configuration and control-math scale/bias remain static.
+
+## MIDI monophonic controller
+
+The fixed ordered set implements last eligible held-note priority for
+one selected MIDI channel (zero-based API). Repeated note-on refreshes
+priority/velocity, not a second occurrence. Note-on velocity zero and
+Note Off release; retain pitch and velocity after final release.
+Legato overlap keeps gate high. At each sample process equal-offset
+events in stream order before outputs.
+
+Use an ordered set of eligible notes (pressed
+or retained by sustain), with separate fixed pressed flags. Last
+eligible note wins; pedal-up removes unpressed notes and restores
+priority among pressed notes. CC123 releases physical keys respecting
+pedal; CC120 clears all notes and emits a one-sample kill pulse.
+CC121 restores supported controllers (bend center, wheel zero, pedal
+up), leaving pressed notes intact. Bend LSB/MSB assembled to 14 bits,
+center 8192; map each half to [-1,1] including endpoints and multiply
+pitch by 2^(range*bend/12). Default range two semitones, setup 0..24.
+Bend affects release tails; no smoothing or RPN support.
+
+First three mono outputs retain indices 0 frequency (now bent),
+1 gate, 2 velocity; append 3 CC1 [0,1], 4 bend [-1,1], 5 pedal
+0/1, 6 kill 0/1. Apply events in order before emitting samples.
+AdsrNode adds optional zero-default kill input 1: reset envelope
+before processing gate at that sample. CC120 with no new note
+silences immediately via the example VCA; a later same-sample note
+attacks from zero. This does not reset oscillator/filter history
+or all other graph state. Existing EnvelopeNode unchanged. Clients
+must route kill to ADSR for reset semantics.
+
+Example --mod=wheel uses LFO * CC1 before the existing vibrato
+ratio transform; other presets retain fixed depth. --bend=N sets
+
+## Polyphonic allocation and voice lifecycle
+
+VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.
+Capacity 1..128, fixed after construction. Idle slots by lowest index,
+then oldest allocated releasing, then oldest allocated active slot.
+Allocation age is an ordered slot array, not a wrapping counter.
+Duplicate Note Ons are independent occurrences; Note Off consumes FIFO
+by pitch, including a bounded per-note debt for stolen pressed notes.
+At most 65535 outstanding occurrences per pitch; excess Note Ons are
+ignored. MIDI 1.0 has no occurrence identity; this is a chosen policy.
+CC123 clears outstanding key history respecting sustain; CC120 clears
+all assignments/history immediately but retains controllers. CC121
+centers bend, clears wheel and releases unpressed sustained notes.
+A stale physical release after CC120/123 cannot be distinguished from
+a new occurrence by MIDI 1.0. No automatic lost-message recovery.
+
+PolyphonicVoiceNode is an ordinary DSP node, owning independent
+CompiledGraphs built by a factory in prepare(). The pool owns six mono
+sampled inputs (frequency Hz, gate, velocity, wheel, normalized bend,
+sustain), N-channel audio output and mono completion output per voice.
+Unused controls may be left unconnected; both outputs must be connected.
+Additional explicitly declared parameter input buses are described below. Child graphs must
+explicitly guarantee that after completion their output remains silent
+and completion positive until reset, and support arbitrary subblocks.
+Completion is meaningful only during releasing; it is synchronous and
+belongs to the current assignment, not a delayed callback. ADSR adds
+output 1, positive when idle including the final release sample.
+A zero sustain level is not completion while gate is active.
+Graph authors with downstream effects/tails must supply their own
+completion criterion, rather than blindly expose ADSR completion.
+
+An opt-in Node::supports_realtime_reset() defaults false, queried
+after prepare off the audio thread. CompiledGraph requires all nodes
+to opt in; CompositeNode delegates recursively to its prepared child.
+Existing reset semantics are otherwise unchanged. The audited synth
+nodes opt in. Each new voice assignment resets its entire prepared
+graph, including parameter defaults; shared patch values are restored as
+specified below. No generic reset guarantee is
+inferred from noexcept. No prepare or reconstruction during process.
+Idle graphs do not run. CC120 resets the pool and silences immediately.
+An instrument can use nested CompositeNodes when their children opt in.
+
+Process ordered events at their exact offsets, in stream order, then
+render the segment up to the next event with the parent's absolute
+timeline. All same-offset events precede audio. Supply current controls
+to active and releasing graphs. After each segment retire releasing
+slots that report completion; no cross-graph feedback edge or extra
+block delay. A completion inside a segment is observed by the next
+allocation boundary, and the voice must remain silent meanwhile.
+Mix slots in ascending index order using smoothed master gain and the
+static mix divisor. No active-count normalization or limiter. Optional
+steal transitions and overlap reserve are described below. MPE is not
+implemented. Dense events may increase subblock processing work.
+
+## Shared polyphonic parameters
+
+PolyphonicVoiceNode exposes a separate parameter event input (index 1,
+MIDI remains index 0). ParameterBank owns the authoritative patch,
+including master_gain (ID 1). VoiceParameterBus declares child event
+inputs and VoiceParameterRoute maps instrument IDs to receiver-local IDs.
+Schema is explicit before prepare; all direct receivers must have the
+target ID, compatible unit/range and identical default. Each bus has
+unique local IDs and sufficient event capacity for complete replay.
+A bus may fan out to compatible receivers. No graph lookup on the
+processing path; prepared event buffer views are cached.
+
+Merge boundaries of both ordered streams, MIDI first then parameter
+updates at equal offsets, before rendering the corresponding sample.
+The last valid parameter update wins. Unknown/invalid/out-of-range
+values do not change the bank. Dirty slots receive the current snapshot
+as zero-offset child events once before their next nonempty segment.
+Assignment replay uses initialization events; active/releasing updates
+use ordinary events and preserve ramps.
+Active and releasing slots update immediately; idle slots remain dormant.
+Assignment reset (including steal) marks the slot dirty; CC120 clears
+sound/history but preserves patch; CC121/123 likewise do not reset patch.
+Explicit node/Engine reset or successful reprepare restores defaults.
+The same replay strategy applies even to a nested composite receiver
+that correctly implements its published parameter interface.
+No concurrent reads of live parameter values. No generic automation interpolation or arbitrary topology change;
+opt-in smoothing and published instrument snapshots are described in the
+control reference. Receiver parameters must be idempotent scalar settings,
+not action triggers, because complete bus snapshots may be replayed.
+
+Example stable public IDs: master gain 1, filter cutoff/Q 10/11,
+vibrato/tremolo/wah rates 20/21/22 (only present for enabled components).
+ADSR and modulation depth IDs are described below.
+Waveform, filter mode and topology remain setup-only.
+The optional external control bus on connect_polyphonic_voice is
+explicitly exposed via Graph::expose_parameter and can use EventIngress.
+CC mapping is optional and configured on the instrument (below).
+
+## Dynamic envelope and modulation depth
+
+AdsrNode exposes event parameters attack/decay/release in seconds and
+sustain as a unitless level. Stage durations and decay target latch at
+stage entry; an update does not restart or retime a ramp already running.
+The current sustain setting applies immediately in sustain, or when
+entering sustain after decay. This may introduce a level step. Equal
+offset updates precede kill/gate handling and sample rendering. Kill
+resets only envelope state; node reset resets the parameter bank too.
+EnvelopeNode retains its static configuration and original behavior.
+Time descriptors normally span 0..60 s, extended if an existing
+constructor default exceeds 60 s; prepare validates representability
+over the declared range. No smoothing.
+
+ModulationDepthNode is an independent scalar-controlled mono transform:
+bipolar d*x, ratio 1+d*x, attenuation 1-d+d*x, for clamped bipolar x.
+Depth zero gives zero modulation (unity for ratio/attenuation).
+Vibrato depth 0..1 ratio (default .02), tremolo depth 0..0.5 ratio
+(default .4, output range .2..1), wah depth 0..20000 Hz
+(default .8*initial cutoff). Wah depth is absolute Hz and does not
+implicitly track later changes of cutoff. Existing example modulation
+topology is retained; the affine transforms are replaced by this node.
+LFO phase and filter state are not reset by parameter events.
+
+Instrument IDs 30/31/32/33 map to ADSR attack/decay/sustain/release;
+40/41/42 map to vibrato/tremolo/wah depth where enabled. Full example
+schema now exposes 13 controls including master, cutoff/Q and LFO rates.
+Shared patch replay is idempotent and does not retrigger envelopes.
+Waveform and filter mode remain setup-only.
+
+## Smoothing and static voice mix
+
+The scalar smoother is described in the [control reference](events-and-control.md).
+Voice assignment replay initializes each reset voice to current patch
+values. Active/releasing replay uses ordinary parameter events and
+retains ramps. Master gain advances once per sample even when idle;
+a preallocated gain array preserves per-voice summation. VoiceMix capacity
+(default), root_capacity and unity use fixed divisors independent of
+occupied slots. No headroom/limiter guarantee. Native examples use
+5 ms smoothing by default; their flags and comparison procedures are in
+[development](../DEVELOPMENT.md).
+
+## Bounded voice stealing transition
+
+VoiceAllocator policy, note debt, sustain, and event ordering are unchanged.
+The optional transition is configured in seconds at construction; zero
+preserves the original immediate reassignment. Positive durations use
+max(2, ceil(seconds * sample rate)) frames, with a 100 ms configuration
+limit. Allocate two channel-sized sample arrays per slot during prepare.
+No extra voice graphs, delayed events, allocations or locks in processing.
+
+At reassignment, retain the last actually mixed pre-master voice sample
+per channel and reset the child immediately. For N transition samples,
+blend anchor and incoming voice using w = (N - 1 - k)/(N - 1),
+k = 0..N-1. The first sample equals the anchor and the last equals the
+incoming sample. The child processes from the original event offset.
+The same master gain trajectory and static mix divisor scale both terms.
+With no prior rendered history, no transition is started. Multiple steals
+at one offset coalesce; stealing during a blend uses its most recent
+mixed sample. A short residual drains toward zero if the child completes
+release before the blend ends, without retaining its allocator assignment.
+An idle slot reused during that residual restarts from the last sample.
+CC120 and explicit reset clear all transition state immediately.
+Reset clears the transition counter; CC120 does not.
+
+This is a held-sample bridge, not an actual outgoing waveform crossfade.
+It removes the per-slot sample-value discontinuity at reassignment when
+master gain is continuous, not necessarily slope discontinuities or all
+audible artifacts. It may add a short low-frequency component. Ordinary
+attacks, ADSR, pitch, and parameter smoothing are unchanged. The new
+child is initially masked by the blend, not delayed in processing.
+Pending residuals are included in diagnostics.
+
+## Waveform-preserving overlap reserve
+
+VoiceOverlapSpec configures zero to 32 auxiliary graphs and a bounded
+overlap duration in (0,100] ms (default 10 ms). The default reserve is
+zero, preserving the previous behavior. A positive reserve requires a
+positive sample-blend fallback duration. Logical capacity remains the
+VoiceAllocator capacity; prepare builds capacity + reserve graphs.
+The nominal mix divisor is unchanged. No extra MIDI assignments or
+stolen-note debt are created by auxiliary tails.
+
+On a rendered-slot reassignment, a free reserve graph is exchanged
+with the outgoing graph by unique_ptr swap. No allocation, state copy
+or graph compilation occurs on the processing path. The incoming child
+resets and starts at the original MIDI offset using the current patch.
+The outgoing child continues at the last rendered frequency, gate,
+velocity, wheel, bend and sustain controls; its last applied patch
+and any running internal smoothing are retained. The auxiliary fade is
+external to the child ADSR: freeze the last gate (including release if
+already releasing), and apply a bounded linear fade to zero. This
+avoids an abrupt gate-induced discontinuity with a zero-release patch.
+New live parameter/MIDI changes do not reach the detached graph; both
+incoming and outgoing signals use the same current smoothed master gain.
+
+For N = max(2, ceil(duration * sample rate)), use complementary weights
+1-k/(N-1) and k/(N-1) over k=0..N-1. The new child renders immediately
+but its contribution starts at zero. The old child advances its waveform
+normally instead of holding a sample. If a fading-in graph is stolen,
+its last applied attack weight scales its auxiliary tail. If no graph
+is free, the existing last-sample blend takes over. A slot with an
+ongoing last-sample blend or an idle residual likewise uses that blend
+rather than inventing a waveform history. Same-offset reassignments
+coalesce. Reserve slots become free at their fixed fade endpoint;
+ordinary allocator release completion does not terminate an unrelated
+auxiliary tail. The mixer renders at most nominal + reserve graphs,
+and tails render no more samples than their remaining duration.
+
+CC120 and reset clear every tail; CC120 preserves patch and counters,
+reset restores defaults and clears counters. CC123 and sustain retain
+their ordinary logical semantics. Diagnostics distinguish sample
+blends, overlaps, overlap fallbacks, current/peak auxiliary tails and
+pending transition state (counting logical transitions plus tails).
+The sum of nominal and auxiliary amplitudes is not guaranteed below
+unity; overlapping/repeated transitions may increase headroom needs.
+No clipping or limiting is introduced. This is a true waveform
+overlap, not the patch's unrestricted natural release.
+
+## MIDI CC mapping
+
+MidiCcMap is a setup-only lookup table of 128 optional absolute
+7-bit CC bindings. A binding declares a stable parameter ID, range
+in native units and linear or logarithmic interpolation. Validate
+against the immutable descriptor schema; reject missing targets,
+duplicate CCs, non-finite/out-of-range endpoints, reversed ranges
+and nonpositive logarithmic endpoints. The endpoints are exact
+at CC 0 and 127 (controller value, not controller number).
+Reserve CC1/64 and channel-mode CC120..127, plus bank select,
+Data Entry and RPN/NRPN selectors/increments; their semantics
+are not replaced by mapping. No automatic mapping is installed
+in generic instruments.
+
+PolyphonicVoiceNode::bind_midi_cc() configures the map before prepare.
+Matching channel CC messages are translated to ordinary ParameterEvents
+at the same offset and applied through the existing parameter path.
+At equal offsets MIDI is consumed first, then external parameter
+events; the last valid target wins. CC121 retains the patch while
+resetting the existing MIDI controls. CC120 retains targets/counters;
+explicit reset restores defaults and resets the mapped-CC count.
+Mapping affects live and releasing logical voices; detached overlap
+tails retain their frozen child patch. Shared master gain remains live.
+Mapping a knob logarithmically is independent of temporal smoothing.
+
+## Guarantees and non-guarantees
+
+| Guaranteed | Not guaranteed |
+| --- | --- |
+| Fixed independent voice slots and sample-offset events | Arbitrary MPE/per-source note ownership or lost-note recovery |
+| Explicit voice completion and supported RT reset | Completion inferred from instantaneous zero audio |
+| Bounded transitions and fixed mix divisors | Alias-free synthesis, click-free under all controls, or clipping headroom |
+| Explicit units, ranges and parameter replay | Unrestricted generic automation or dynamic topology |

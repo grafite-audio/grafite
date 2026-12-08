@@ -1,0 +1,217 @@
+# Services and application hosting
+
+[Architecture overview](../ARCHITECTURE.md) · [Development](../DEVELOPMENT.md) · [Roadmap](../ROADMAP.md)
+
+This reference describes the current implementation and its contract. Validation
+records and earlier contracts belong to [history](../history/2026-12-08-pre-consolidation/MANIFEST.md)
+and [STATUS](../STATUS.md). Future work belongs to the roadmap.
+
+## Independent executables
+
+Optional grafited requires --session; registers built-in catalog,
+resolves a trusted local file, constructs RuntimeHost and producer
+adapters. No synth-specific factory, instrument routes or frontend assets.
+SessionNullDriver is software paced with preallocated zero logical inputs
+and discarded outputs, including heterogeneous bus widths. Native
+CoreAudio/ALSA playback requires no input and one stereo output bus.
+See [generic daemon guide and API](../GRAFITED_SESSION.md) for options,
+limits, source discovery and routes. Requested scalar targets are not
+applied snapshots; healthy quiescent save captures applied values.
+No generic emergency endpoint or live topology replacement yet.
+
+Standalone grafite_synth owns the former prototype: local C++ instrument
+factory, polyphonic state/CC mapping, native MIDI, demo, emergency control
+and browser UI. Independent build flags GRAFITE_BUILD_DAEMON and
+GRAFITE_BUILD_SYNTH; neither application requires the other. Shared
+recipes/helpers under apps/common/synthesis, lifecycle, options, HTTP,
+JSON and Meter under apps/common; no examples dependency for applications.
+Internal helpers are not a public library SDK.
+
+Both run in foreground until SIGINT/SIGTERM, explicit duration or HTTP
+shutdown. Require initial clock publication and watchdog for stale clock;
+attach native MIDI afterwards, stop producers before audio. Native
+backend unavailable -> explicit error (no silent null fallback). Null
+worker is software pacing, not a physical clock. State reads only on
+control owner or after stop as appropriate. Health diagnostics are not
+proof of audible output or hardware deadline; no OS daemonization or
+automatic restart. No guarantee of draining musical releases or pending
+future events on shutdown.
+
+## Generic control ownership
+
+All handlers run on the single control owner. Session queue kinds
+raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
+Unclassified queues have no HTTP adapter; mixed service adapters share
+one serialized primary queue. --midi-source requires a MIDI-only queue,
+replaces service MIDI producer with exclusive native source (HTTP MIDI
+409). --merge-midi-source retains the primary service queue and adds
+independent native queues, supports MIDI-capable mixed inputs. Source
+indices globally unique within startup plan; exclusive/merged conflict
+rejects; no live bind/hotplug. Service source precedes ascending native
+indices at equal frames. Bounds and API details in daemon guide; merge
+mechanism in [control reference](events-and-control.md).
+
+## Local HTTP transport
+
+POSIX opt-in IPv4 loopback listener (port 0 ephemeral), no listener by
+default. GRAFITED_TOKEN 32..128 URL-safe ASCII characters; generate
+with at least 128 bits entropy. Exact Host 127.0.0.1:PORT; if Origin
+present it must match http://127.0.0.1:PORT. Bearer auth on API; no CORS,
+cookie or URL credentials. Explicit standalone immutable asset exemptions
+only. Local development interface, no TLS, multi-user isolation or
+remote access; do not proxy/port-forward. SO_REUSEADDR not SO_REUSEPORT;
+concurrent live bind fails, no silent fallback.
+
+HTTP/1.1 subset GET/POST, empty body, strict query syntax, no transfer
+encoding, keepalive, pipelining, percent encoding or duplicate headers.
+Header 8192 bytes, target 512, response 65536. JSON no-store and
+Connection: close. Eight fixed peer slots and backlog eight; rotating
+service order, one bounded recv (4096) and send (8192) per slot visit.
+Service existing peers before at most four admission attempts. Absolute
+250 ms header deadline, separate 1 s response deadline. At capacity,
+replace oldest empty peer at least 50 ms old only after accepting and
+configuring replacement; never evict partial or prepared response.
+Resource exhaustion backs admission off 50 ms without blocking.
+Transient peer errors consume budget; config failure closes that peer.
+Requests dispatch in service order, not globally in arrival order.
+No guaranteed progress if all slots are occupied until release/deadline.
+
+Shutdown command stops admission, discards incomplete requests without
+handlers and drains prepared responses within existing deadlines.
+Signal/timeout stops immediately. Unexpected listener failure/standard
+exception disables HTTP, not audio; accepted shutdown honored. Startup
+errors fatal; eventual unsuccessful exit for requested transport failure,
+reported separately. No socket thread or RT network work. See service
+code and [daemon API](../GRAFITED_SESSION.md) for resource-specific routes.
+
+## Output protection and profiling
+
+OutputProtectionProcessor is optional outer decorator forwarding render
+batch hooks. Validate writable layout, replace NaN/Inf with zero, hard
+clip finite samples outside [-1,1] in active region only. Count clipped
+samples, replacements and invalid blocks after stop. Service defaults on
+(including null), explicit --output-protection=off bypass. Raw metering
+inside protection boundary: nonfinite raw values still mark unhealthy.
+No limiter, acoustic safety or loudness guarantee. Offline graph values
+unmodified unless explicitly wrapped.
+
+ProcessingProfiler records bounded elapsed-time samples plus whole-run
+totals and maxima, per-call nominal frame budgets, and over-budget counts.
+ProfiledAudioProcessor decorates any AudioProcessor, independent of engine,
+graph and backend. The audio path writes preallocated memory; summary()
+sorts copies only after stop. Quantiles use nearest rank over the retained
+prefix (capacity default 65536), not a rolling sample or whole-run estimate
+if truncated. Mean load is total elapsed divided by total nominal budget.
+Wall time includes scheduler preemption and timing overhead; nominal budget
+exceedances are not measured hardware deadline misses or XRUNs. No platform
+real-time clock guarantee. Native profiling wraps adapter and meter; offline benchmark wraps
+adapter only, excluding external event preparation.
+VoiceAllocator counts accepted allocations, cap rejections, valid Note Offs,
+stale/unmatched Note Offs, steals and peaks of active/occupied slots. Counters
+reset with allocator reset, not CC120/123; final state inspected after stop.
+No note allocation policy change.
+
+## Standalone instruments and browser
+
+The standalone synth has a fixed startup registry, not a general graph loader. --instruments=1..4
+(default 1) creates independent instances of the existing subtractive
+synth factory, with the same per-instance voice/reserve/channel/gain
+configuration. N>1 requires --listen and excludes --demo. No changes
+to the portable RuntimeHost or ExecutionDomain contract.
+
+InstrumentRuntime owns its schema, MIDI and parameter adapters and
+qualified port identities; the shared SynthRuntime owns the host
+and fixed registry. Compiled graph storage belongs to RuntimeHost;
+all adapters are bound at setup and destroyed before host. IDs
+1..N identify the instruments and their domain graphs within this
+run, not persistent identifiers. N>1 adds graph N+1, an explicit
+stereo summing destination (domain fan-in) followed by a fixed
+GainNode at 1/N. The native backend receives only this stereo output.
+N=1 bypasses the mixer to preserve previous processing and amplitude.
+Normalization is a static headroom policy, not a limiter or automatic
+gain compensation. All graphs use the same DSP timeline (48 kHz,
+maximum block 512); execution is serial and topology fixed.
+
+Per-instrument MIDI and parameter inputs have independent queues,
+schemas and state snapshots. Native MIDI, if selected, belongs
+exclusively to instrument 1; other instruments can receive HTTP
+virtual notes. No duplication of native events or shared producer
+queue. Demo remains single-instrument. Parameter changes and panic
+are scoped by instrument ID. Same numeric parameter ID in different
+resources does not imply shared state.
+
+The standalone v1 resource URLs /v1/instruments/ID/{parameters,state,notes,panic}
+now resolve ID against the registry (404 for invalid/unknown IDs).
+GET /v1/instruments lists all instruments, their graph ID, voice
+capacity, channel and virtual_midi/parameter_control capabilities.
+
+Standalone scoped/global Panic is independent of MIDI producer capacity.
+The
+control owner atomically ORs resource bits into a lock-free mailbox;
+a global request sets all instrument bits together. Before a valid
+nonzero DSP block, the processing owner moves the observed bits into
+in-flight bits using a bounded strong-CAS sequence (at most four
+attempts: the only concurrent writer can only add request bits).
+Repeated requests before capture coalesce; requests after capture
+remain pending for a subsequent block.
+
+For each selected resource the audio owner cancels the currently
+published MIDI queue prefix in O(1), including future timestamps, then
+uses the prepared node's all-sound-off operation and clears sustain.
+CC120 itself retains its existing MIDI semantics. Child graph reset,
+voices, stolen-note debt and overlap transitions are cleared;
+parameter targets, parameter queue, wheel/bend and accumulated
+statistics survive. Publications after the queue cutoff may be
+rendered normally, even in the current block. Panic is not a permanent
+mute and cannot undo already rendered device buffers. The producer's
+timestamp watermark remains intact; an older newly mapped timestamp
+can be adjusted to that watermark by the existing ordered policy.
+No second producer, queue reset, allocation or I/O on the DSP path.
+
+The app-local PanicProcessor forwards render-batch hooks and calls
+the existing host adapter. It publishes coherent per-resource panic
+totals and clears in-flight bits only after the processed block and
+voice publication. /v1/status exposes pending scope (any instrument)
+and control-owner HTTP counters; /v1/instruments/ID/state exposes
+panic_pending, panic_batches and panic_discarded_midi. Counters count
+completed processing batches, not HTTP requests. Each panic snapshot
+is coherent internally; instrument snapshots and live transport
+counters are not one globally atomic capture. A false pending flag
+after a successful request observes the preceding acknowledgement.
+Intentional cancellation is not a queue overflow or unhealthy exit.
+
+POST /v1/instruments/ID/panic and POST /v1/panic are authenticated
+emergency commands; 202 retains queued/adjustment_frames fields
+(0 for this non-timestamped command). Virtual note commands for
+pending resources return 409; physical MIDI stays connected. Browser
+scoped and explicit global controls wait for acknowledgement; no
+automatic retry or global panic on disconnect. The fixed four-resource
+registry and existing API v1 routes are preserved. No new transport,
+graph replacement or hard latency guarantee.
+
+The browser is an application-specific controller, not Web Audio DSP.
+Embedded immutable HTML/CSS/JS with no runtime framework/CDN, exact
+public same-origin asset routes /, /synth.css, /synth.js, no arbitrary
+filesystem serving. Host/Origin checks, CSP same-origin, frame/form
+restrictions, no-referrer/no-store. Token only in JS memory, not browser
+storage/cookies/URL/HTML. One request outstanding, bounded 128 note
+backlog, notes/panic priority, coalesced latest-value parameters and
+approximate 10 Hz polling. Local pointer/keyboard held note deduplication;
+release/cancel/blur/visibility loss best effort. Overflow schedules
+panic, no blind mutation retry; uncertain writes lock input until explicit
+panic/reconnection. Three-octave C3–C6 virtual keyboard, two QWERTY
+rows C4–B4 and C5–C6, opaque monitor-only keys, disabled virtual notes
+when physical/demo owns queue. Selector freezes input, drains old
+releases/commands then reads new schema/state; failed write retains
+original uncertainty, failed read retains prior selection. 202 is not
+DSP barrier; release tails may continue. No per-client note leases or
+atomic global snapshots. UI target/effective gain is not output RMS.
+
+## Guarantee boundary
+
+| Guaranteed | Not guaranteed |
+| --- | --- |
+| Independent generic and standalone executables | Generic synth GUI or universal module Panic |
+| Serialized bounded local HTTP handling | Production remote HTTP, multi-user authorization or realtime latency |
+| Output protection and explicit diagnostics | Limiting, hard deadlines or safe acoustic level |
+| Scoped standalone Panic acknowledgement | Permanent host mute or cancellation of later native publication |
