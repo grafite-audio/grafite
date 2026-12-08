@@ -23,7 +23,7 @@ Start with the [README](../README.md) for installation and examples.
 | Architectural rationale | [ADRs](decisions/README.md) |
 | Current work and evidence | [STATUS](STATUS.md) |
 | Future work | [ROADMAP](ROADMAP.md) |
-| Historical baseline and source map | [History manifest](history/2026-12-08-pre-consolidation/MANIFEST.md), [migration map](history/2026-12-08-documentation-map.md) |
+| Historical baseline and source map | [History manifest](history/2026-12-08-pre-consolidation/MANIFEST.md), [migration map](history/2026-12-08-documentation-map.md), [E2c4 closeout](history/2026-12-08-e2c4-closeout/MANIFEST.md) |
 
 Keep contracts in the relevant subsystem, public syntax in format/API
 reference, instructions in guides, decisions in ADRs, plans in ROADMAP

@@ -122,8 +122,8 @@ ctest --test-dir build-asan --output-on-failure
 
 For TSan configure build-tsan with GRAFITE_ENABLE_TSAN=ON alone.
 CI exercises the portable event_ingress, timed_midi_input,
-midi_packet_input, state_publication, shared_voice_parameters and
-runtime_host tests. ASan+UBSan CI runs the normal instrumented suite
+midi_packet_input, state_publication, shared_voice_parameters,
+runtime_host, grafited_panic, output_mute and session_sources tests. ASan+UBSan CI runs the normal instrumented suite
 with ALSA null devices. TSan cannot certify absence of races outside
 executed paths; report runtime startup failures rather than treating
 them as passing tests.
@@ -162,65 +162,16 @@ distinct evidence. Do not publish third-party review texts or unverified probes 
 explicit maintainer authorization; keep the dated assessment as the
 working disposition. No claim of independent reproduction until performed.
 
-## Audio robustness regression
-
-Run the full Debug and Release suite, including audio_robustness,
-output_protection and graph_event_io. Invalid requests must not
-advance graph/FIFO state or drain pending events. Check tails and
-strided views as well as null pointers and oversized requests.
-Use the normal ASan/UBSan and TSan configurations. Read diagnostic
-counters after stopping processing. Use the daemon's default output
-protection for live playback; --output-protection=off is an explicit
-bypass, suitable for controlled testing. The raw peak and nonfinite
-statistics remain upstream of protection. Do not equate clipping
-with dynamic limiting or absence of unsafe acoustic levels.
-
-## Multi-instrument frontend regression
-
-Run `node tests/runtime/grafited_web.cjs` (Node.js is optional and
-development-only). CTest registers it when node/nodejs is found.
-Use `grafite_synth --backend=null --instruments=4 --listen=8765 --state`
-with GRAFITED_TOKEN set. In the browser, switch while holding a note
-and after changing a parameter. Check distinct parameter targets,
-voice release on the old resource, scoped panic and the single-
-instrument configuration. The null backend does not validate sound,
-physical MIDI, device deadlines or latency. Record these separately.
-
-## Module registry regression
-
-The module registry is setup-only. Run
-`ctest --test-dir build -R '^module_registry$' --output-on-failure`
-in Debug and Release, in addition to the complete regression.
-The test covers native and custom factories, typed defaults, invalid
-configuration, instance metadata and factory-created graph execution.
-No physical audio or MIDI device is required.
-
-## Declarative graph regression
-
-Run `ctest --test-dir build -R '^graph_definition$' --output-on-failure`
-in Debug and Release. The test uses in-memory recipes and verifies
-numerical audio output, sample-accurate parameter events, event links,
-independent graph instances and rejection of invalid definitions.
-No hardware, external parser or configuration file is required.
-
-## Declarative domain/runtime regression
-
-Run `ctest --test-dir build -R '^runtime_definition$' --output-on-failure`
-in Debug and Release. The test exercises the generic builders with a
-deterministic offline driver through RuntimeSession, including qualified
-routing, independent queues, ordered buses, reset and invalid recipes.
-No audio device, MIDI controller or daemon is needed.
-
-## Standalone declarative hosting regression
-
-The standalone synth self-tests and HTTP integration must pass after
-changes to the app-local factory or startup recipe. In Release run
-`grafite_synth --self-test`, `grafite_synth --self-test-multigraph` and the
-Python HTTP regression using the built executable. The graph_definition
-test also covers whole-bus exposure and conflicts. The null backend
-does not replace native audio and MIDI checks.
-
 ## Local build and verification
+
+Use build/ for Debug and build-release/ for Release on both macOS
+and Linux. On Linux enable ALSA explicitly at configuration when
+required. Diagnostic/package builds use separate named directories
+(build-asan, build-tsan, build-rtsan, build-package); never reuse a
+CMake cache across compilers or incompatible configurations. Existing
+local build directories may be retained and substituted consistently.
+The benchmark sweep tool has historical defaults; pass --build-dir
+explicitly when using this convention.
 
 ```sh
 git fetch origin &&
@@ -418,7 +369,9 @@ GRAFITE_BUILD_DAEMON and GRAFITE_BUILD_SYNTH are independent options,
 both enabled in standalone builds and disabled in subproject defaults.
 Set both OFF for core-only packaging. grafited requires --session;
 grafite_synth retains the previous synth flags, WebUI and self-tests.
-Use the same environment token and port as before. The standalone
+Automatic discovery is the default with --listen and no explicit token.
+Use the same explicitly configured token/port only for manual mode.
+The standalone
 synth is an independent standalone reference, not required to become
 a daemon client. See GRAFITED_SESSION.md for sessionctl and ROADMAP.md
 for future milestones.
@@ -435,137 +388,67 @@ Do not implement dynamic graph replacement as an incidental plugin
 loading feature. Keep platform loaders and client transports optional.
 Check the current acceptance gate in STATUS.md before functional work.
 
-## Focused session and source regressions
+## Focused regression matrix
 
-## Coordinated provider registration
+Use these selectors in both Debug and Release, in addition to the full
+gate above. For example:
 
-Use session::ModuleCatalog in session-aware hosts. Register the built-in
-provider through session::register_builtin_provider; source-linked
-providers submit a batch of ModuleRegistration values. Keep registry
-and contracts available as const setup-side references; do not retain
-builders across successful catalog mutations. Low-level independent
-registry/contract APIs remain supported. Run module_catalog, existing
-session tests and both external consumer tests in Debug and Release.
-No device or acoustic verification is required for this increment.
+```sh
+ctest --test-dir build --output-on-failure -R '^(runtime_host|session_sources)$'
+ctest --test-dir build-release --output-on-failure -R '^(runtime_host|session_sources)$'
+```
 
-## Declarative composite sessions
+Each row gives a CTest regular expression for -R and the main acceptance
+conditions. The CMake declarations are authoritative; optional tests
+require their corresponding targets/dependencies. Review the selected
+test count so an empty selection is not mistaken for success.
 
-Run session_composition in Debug and Release, in addition to the complete
-suite. It checks out-of-order nested templates, sample-accurate control,
-independent instances, applied target capture, JSON round-trip, limits,
-cycle/identity/version rejection and construction after catalog teardown.
-No native hardware is required.
+| Subsystem | CTest selector | Essential coverage |
+| --- | --- | --- |
+| Audio boundaries and robustness | `^(audio_robustness\|output_protection\|graph_event_io\|processing_allocations)$` | Invalid/zero/oversized blocks, null/strided views, tail preservation, no unintended event drain or state advance; raw metering, nonfinite containment, prepared allocation checks |
+| Registry and providers | `^(module_registry\|module_catalog\|installed_consumer\|subproject_consumer)$` | Typed defaults and invalid options, metadata, actual factory graph execution, transactional provider registration, factory lifetime and external package consumption |
+| Graph and domain composition | `^(graph_definition\|runtime_definition\|runtime_host\|composite_node\|domain_audio_routing)$` | Independent instances, sample-accurate events, qualified routing, ordered buses, reset, invalid recipes and whole-bus exposure conflicts |
+| Session persistence | `^session_(definition\|serialization\|preset)$` | Typed validation, bounded parsing, round-trip, stopped applied targets, preset overlay/rebuild; also run consumer tests |
+| Hierarchy, voices and capabilities | `^session_(definition\|composition\|voice_composition)$` | Nested/out-of-order and unused cyclic recipes, bounds, reserve expansion, required voice outputs, shared parameters, independent instances, catalog teardown, actual audio/target capture, metadata mismatch, mixed and unclassified capabilities, fan-out/unconnected inputs |
+| Event ingress and source ownership | `^(event_ingress\|timed_midi_input\|midi_packet_input\|parameter_input\|session_sources)$` | Single producers, exclusive and shared adapters, timestamp/FIFO/source tie ordering, late/block-end events, capacity/overflow/reset, concurrent producers, clock-mapped delivery and real DSP output |
+| Host mute and scoped emergency | `^(output_mute\|session_sources\|grafited_panic)$` | Heterogeneous buses, exact ramps, invalid/zero blocks, reversal/idempotence/supersession, full queues, continued DSP, explicit module capability, coalesced requests, future-prefix cancellation, preserved watermark/targets, concurrent accepted-versus-cancelled accounting |
+| Published DSP state | `^(state_publication\|shared_voice_parameters\|runtime_host\|session_sources)$` | Prepared read-only bindings, invalid IDs, sealed setup, coherent sample-frame snapshots, future targets, cadence and unavailable initial values, mute continuity and concurrent reads |
+| Generic daemon | `^grafited_(session_smoke\|polyphonic_session_smoke\|session_http\|polyphonic_session_http\|requires_session\|discovery)$` | Mono/poly plus monitor graph, note/parameter output, save/reload, capability/source discovery and invalid plans, authenticated emergency and applied target acknowledgement boundaries |
+| Standalone and HTTP/WebUI | `^(grafited_(self_test\|multigraph_self_test\|null_smoke\|local_http\|web_controller\|panic\|output_protection_off\|reject_conflicting_producers)\|local_http_resilience)$` | Independent instruments, self-tests, protocol/auth/Host/Origin checks, bounded peers/timeouts, scoped/global standalone Panic and UI behavior |
+| Local host and discovery | `^(host_config\|grafited_discovery\|grafite_synth_discovery)$` | Strict schema, typed fields, UID/name ambiguity, index bounds, ALSA requested sizes, CLI overrides before enumeration, private permissions, cross-instance credential isolation, crash/stale/restart, explicit token compatibility |
 
-## Declarative voice sessions
+The escaped pipes in the table are literal regular-expression
+alternatives, not Markdown cell separators. The two HTTP integrations
+and discovery tests require Python; frontend checks require Node.js.
+Run `node tests/runtime/grafited_web.cjs` explicitly and
+`python3 -m unittest discover -s tools/tests` as in the full gate.
+TSan includes event ingress, runtime_host, grafited_panic, output_mute
+and session_sources; consult the diagnostic build policy and actual CI
+workflow for the complete target list.
 
-Run session_voice_composition in both build modes. It checks JSON,
-voice/reserve bounds, structural expansion, required voice outputs,
-shared parameter schema, sample-timed MIDI and parameter events,
-silence outside note lifetimes, stopped target capture and catalog
-lifetime. No native hardware required. Linux CI remains required.
+Additional manual checks belong in the operational guides, not a new
+regression heading per increment:
 
-## Declarative mono/poly session integration
+- [Native validation](guides/native-validation.md): loopback, real
+  device timing and MIDI, negotiated ALSA sizes, UID persistence and
+  multi-source native operation. Null backends are not acoustic tests;
+  measure rather than infer deadlines or DAC latency.
+- [Standalone](guides/standalone.md): self-test/multigraph self-test,
+  browser resource switch with held notes and changed parameters,
+  release on old resource, scoped Panic and single-instrument mode;
+  explicit token mode for browser testing.
+- [Daemon](GRAFITED_SESSION.md): native binding, host configuration,
+  automatic local authentication, mono/poly parameter and MIDI control,
+  mute, cancellation and scoped emergency. Host gate is not a hard
+  acoustic safety guarantee. Keep raw diagnostics upstream of protection;
+  read quiescent counters only after stop.
 
-The public examples/session/polyphonic.session.json fixture is exercised
-by grafited_polyphonic_session_smoke and grafited_polyphonic_session_http.
-The generic HTTP test runs both mono and poly examples with an independent
-monitor graph, sends notes, changes a symbolic parameter, checks rendered
-peak and applied-state persistence, and reloads the saved session. The
-ordinary composition regression also rejects unused cyclic templates.
-Native hardware is not required for these checks.
-
-## Explicit control capability regression
-
-Existing session_definition, session_composition and
-session_voice_composition tests check configured receiver metadata,
-unclassified provider event routing, mixed capabilities, descriptor
-mismatch rejection, nested MIDI and parameter capabilities, fan-out
-and unconnected boundaries, and composite factory capability changes.
-The generic daemon mono/poly HTTP tests check explicit capability
-discovery, rejection of MIDI on a misleadingly named unexposed parameter
-input and an orphan input, and successful existing note/control
-operations and persistence. Run Debug and Release, Python, Node and CI. Native hardware is not required.
-
-## Exclusive source ownership regression
-
-The session_sources test inspects native and service adapter ownership
-without opening devices, then simulates native MIDI and service parameter
-submission on distinct queues against an explicit processing clock and
-checks delivered events and nonzero DSP output. Generic daemon HTTP
-tests verify source metadata and reject invalid CLI bindings before
-native enumeration. Native device operation and
-shutdown diagnostics require separate physical acceptance; CI is not a
-hardware test. No concurrent producer access is introduced.
-
-## Shared ingress regression
-
-The event_ingress test now covers timestamp/FIFO/source tie ordering,
-late events, block-end retention, combined overflow, source limits,
-reset and simultaneous independent producer threads. session_sources
-exercises shared native and virtual adapters offline; generic HTTP tests
-reject incompatible source plans before opening devices. Native multi-source tests and performance
-measurements are separate; bounded operation is not a deadline claim.
-
-## Generic host output mute regression
-
-Run output_mute (including targeted TSan) and session_sources in Debug
-and Release. Check exact ramp samples across heterogeneous buses,
-variable/zero/invalid blocks, nonfinite containment, reversal,
-idempotence, supersession, completion and concurrent control. The
-session_sources regression verifies a full future service queue
-cannot block mute and an independent native queue still delivers
-while silent, followed by audible unmute. The mono/poly HTTP
-integration exercises authenticated mute/unmute and discovery,
-including parameter/MIDI operations during mute. No native device
-or physical latency claim.
-
-## Scoped emergency regression
-
-The session_sources regression checks explicit prepared polyphonic
-capability, coalesced requests, zero/invalid blocks, cancellation
-of service and native future events, preserved producer watermark
-and applied parameter targets, and actual silence of the addressed
-instrument. Generic mono/poly HTTP tests cover capability discovery,
-authentication, unsupported/unknown resources and acknowledgement.
-A concurrent producer/consumer regression checks total accepted versus
-cancelled events after a final cancellation, with session_sources now
-included in targeted TSan. No native hardware required. Scoped operations do not certify
-global audio silence or atomic multi-source cancellation.
-
-## Applied-state publication regression
-
-runtime_host checks prepared read-only binding, invalid parameter IDs,
-sealed setup and actual post-block targets across graphs. session_sources
-checks initial unavailable state, scheduled future updates, publication
-cadence, invalid/zero blocks, continued publication while muted and
-concurrent coherent snapshot reads. Existing targeted TSan includes
-both targets. Generic mono/poly HTTP tests verify initial and later
-applied values and monotonically later snapshot frames, with rejected
-requests and stopped capture tested separately. Snapshot publication
-does not assert a physical timing or per-command acknowledgement.
-
-## Local discovery regression
-
-grafited_discovery and grafite_synth_discovery exercise automatically
-generated independent credentials, owner-only permissions, unambiguous
-and explicit multi-instance selection, authenticated shutdown, stale
-lock detection after forced termination, restart, unsafe directory and
-descriptor symlinks, invalid explicit tokens, and manual override.
-Tests use a private temporary GRAFITE_RUNTIME_DIR. Existing manual HTTP
-integration still verifies authentication and Host/Origin checks.
-No physical audio or browser bootstrap is required. POSIX local
-filesystem semantics are required; Windows discovery remains deferred.
-
-## Host configuration regression
-
-The portable host_config test covers strict typed fields, invalid
-selectors, duplicate UID/name ambiguity, missing sources, index bounds
-and requested ALSA size defaults. The two discovery integration tests
-also launch from host JSON, reject bad schema/backend/credential
-fields and exercise CLI listener/MIDI disable overrides before native
-device enumeration. Actual UID persistence, physical device selection
-and negotiated ALSA sizes require native testing. CoreAudio retains
-the existing default output policy.
+For provider work keep catalog/contract references setup-only; do not
+retain builders across successful catalog mutation. Session builders
+and factories must preserve independent prepared ownership. The
+[session](architecture/session.md), [extension](architecture/extensions.md)
+and [service](architecture/services-and-applications.md) references
+contain the authoritative behavioral contracts.
 
 ## Documentation maintenance
 

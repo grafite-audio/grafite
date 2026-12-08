@@ -48,8 +48,8 @@ With GRAFITE_BUILD_ALSA=ON and examples enabled:
 
 ```sh
 aconnect -l
-./build/linux-debug/grafite_alsa_midi_input --list
-./build/linux-debug/grafite_alsa_midi_input 0 15
+./build/grafite_alsa_midi_input --list
+./build/grafite_alsa_midi_input 0 15
 ```
 
 Select the actual listed source index. Play note on/off, sustain, wheel
@@ -70,10 +70,10 @@ rejected by scheduling (-1 if unavailable; decimal byte values).
 With ALSA/examples enabled, select the actual source index:
 
 ```sh
-./build/linux-release/grafite_alsa_midi_synth --list
-./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --profile
-./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --voices=2 --profile
-./build/linux-release/grafite_alsa_midi_synth 0 30 0.1 1 saw lp 1200 0.707 --mod=all --voices=16 --profile
+./build-release/grafite_alsa_midi_synth --list
+./build-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --profile
+./build-release/grafite_alsa_midi_synth 0 30 0.1 1 sine --voices=2 --profile
+./build-release/grafite_alsa_midi_synth 0 30 0.1 1 saw lp 1200 0.707 --mod=all --voices=16 --profile
 ```
 
 All existing macOS synth options are shared; Linux accepts --output=PCM
@@ -358,7 +358,7 @@ and trace paths retain the previous acceptance checks.
 From the repository root, after building the intended revision, run:
 
 ```sh
-python3 tools/loopback_sweep.py --backend coreaudio \
+python3 tools/loopback_sweep.py --backend coreaudio --build-dir build \
     --targets 1200 960 720 480
 ```
 
@@ -370,14 +370,16 @@ Each invocation of the native executable has a complete separate log.
 The runner stops at the first failure by default; --repeat N repeats
 each target, and --continue-on-failure explicitly disables fail-fast.
 It returns nonzero on any failed run. --output-dir overrides the root
-of the report directory. --build-dir selects an existing build; default
-build for CoreAudio and build-gcc10 for ALSA. The script does not build
+of the report directory. --build-dir selects an existing build. Pass it
+explicitly: use build for Debug or build-release for Release on either
+platform. The runner retains historical defaults (build for CoreAudio,
+build-gcc10 for ALSA) for compatibility. The script does not build
 or verify that a binary corresponds to the recorded Git revision.
 
 ALSA example (only on supported hardware):
 
 ```sh
-python3 tools/loopback_sweep.py --backend alsa \
+python3 tools/loopback_sweep.py --backend alsa --build-dir build \
     --targets 9600 4800 --pcm-period 512 --pcm-buffer 2048
 ```
 

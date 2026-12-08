@@ -318,4 +318,5 @@ atomic global snapshots. UI target/effective gain is not output RMS.
 | Independent generic and standalone executables | Generic synth GUI or universal module Panic |
 | Serialized bounded local HTTP handling | Production remote HTTP, multi-user authorization or realtime latency |
 | Output protection and explicit diagnostics | Limiting, hard deadlines or safe acoustic level |
-| Scoped standalone Panic acknowledgement | Permanent host mute or cancellation of later native publication |
+| Standalone Panic acknowledgement; generic scoped Panic and MIDI-only prefix cancellation | Generic global Panic or cancellation of later native publications |
+| Generic host-wide latched output mute and bounded applied scalar snapshots | DAC silence deadline, per-command applied acknowledgement or instantaneous smoothed values |

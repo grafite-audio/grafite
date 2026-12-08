@@ -25,7 +25,8 @@ are separate. See [documentation index](INDEX.md),
 
 ## Levels and dependencies
 
-Arrows represent use/dependency, not audio flow. Dashed items are planned.
+Arrows represent use/dependency, not audio flow. The dashed SDK node
+and dashed protocol edge denote the planned public SDK integration.
 
 ```mermaid
 flowchart TD
@@ -43,6 +44,7 @@ flowchart TD
     IO --> Core
     Client[Independent client] --> SDK[Client SDK - planned]
     SDK -. control protocol .-> Daemon
+    style SDK stroke-dasharray: 5 5
 ```
 
 Core must not depend on native backends, service transport, daemon,
@@ -72,29 +74,66 @@ compiled topology and the driver invokes bounded processing.
 
 ## Command flow and publication
 
+The generic daemon's control owner and processing owner exchange
+bounded events, emergency requests and snapshots. Solid arrows
+show signal/event/data flow and processing order; dashed arrows
+show command, clock and state-publication relationships.
+
 ```mermaid
 flowchart TD
-    Client[Client] --> HTTP[Loopback authenticated HTTP]
+    Client[Local client] --> HTTP[Authenticated loopback HTTP]
     HTTP --> Owner[Serialized service owner]
     Owner --> Q0[Primary SPSC queue]
     Native1[Native MIDI source] --> Q1[Dedicated SPSC queue]
     Native2[Other native source] --> Q2[Dedicated SPSC queue]
-    Q0 --> Merge[EventIngress bounded merge]
-    Q1 --> Merge
-    Q2 --> Merge
-    Merge --> DSP[Compiled graph / DSP]
     Clock[ProcessingClock] -. timestamp mapping .-> Owner
     Clock -. timestamp mapping .-> Native1
     Clock -. timestamp mapping .-> Native2
-    DSP --> Snapshot[Supported bounded latest snapshot]
+    Owner -. cancel request .-> Cancel[Cancel MIDI-only prefixes]
+    Owner -. Panic request .-> Panic[Explicit module all sound off]
+    Owner -. mute or unmute request .-> Mute[Final output gate]
+    subgraph Processing[Processing owner - valid nonzero block]
+        Cancel --> Panic
+        Panic --> Merge[EventIngress bounded merge]
+        Merge --> DSP[Compiled graphs / DSP]
+        DSP --> Applied[SessionAppliedState]
+        Applied --> Meter[Raw meter]
+        Meter --> Protect[Optional output protection]
+        Protect --> Mute
+    end
+    Q0 --> Merge
+    Q1 --> Merge
+    Q2 --> Merge
+    Cancel -. captured prefixes .-> Q0
+    Cancel -. captured prefixes .-> Q1
+    Cancel -. captured prefixes .-> Q2
+    Panic -. prepared target .-> DSP
+    Applied -. periodic scalar targets .-> Snapshot[LatestSnapshot]
+    DSP -. supported node state .-> Snapshot
     Snapshot --> Owner
+    Cancel -. completion after DSP block .-> Owner
+    Panic -. completion after DSP block .-> Owner
+    Mute -. completion after output block .-> Owner
+    Mute --> Backend[Audio backend]
     Owner --> Client
 ```
 
+Cancellation and Panic are separate pre-block operations, not
+stages traversed by audio samples. Cancellation is restricted to
+MIDI-only logical inputs and independent captured prefixes; new
+arrivals may survive. Panic requires an explicit module capability.
+Host mute operates on all output buses after raw metering and optional
+protection, without stopping DSP. These operations do not form an
+atomic global transaction.
+
 Separate queues are required for independent producers; the primary
 queue can serve MIDI and parameter adapters on the same owner.
-Snapshot support is node/application-specific, not a generic live
-applied-state API.
+Generic applied scalar targets are captured after DSP on a bounded
+sample-domain cadence; specialized node snapshots remain optional.
+Requested, applied and effective values are distinct. All live reads
+use published snapshots on the control owner. See
+[events and control](architecture/events-and-control.md) and
+[service contracts](architecture/services-and-applications.md).
 
 ## Subsystem references
 

@@ -123,6 +123,11 @@ and install OFF. Keep unified repository while interfaces evolve;
 extract consumers only after dependency/packaging contracts justify it.
 See [embedding guide](../guides/embedding.md).
 
+The proposed installable client, plugin SDK and plugin host targets,
+including allowed dependency directions, are defined in
+[ADR 0006](../decisions/0006-extension-boundaries.md#planned-installable-target-boundaries).
+They are not current CMake exports.
+
 ## Guarantee boundary
 
 | Guaranteed | Not guaranteed |

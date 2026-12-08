@@ -136,9 +136,17 @@ file load/save, live graph replacement, public remote access or dynamic
 plugin loading. Large discovery responses remain subject to the 64 KiB
 transport limit.
 
-Manual HTTP requests below use an explicitly exported random token in
-both server and client terminals; this is the legacy/automation mode.
-Keep playback gain low initially.
+Manual HTTP requests below require starting a separate manual-mode
+listener (stop any existing instance on port 8765 first). Generate an
+explicit random token in the server terminal and set the same value in
+the client terminal. Do not mix the automatic-mode launch above with
+these manual credentials. Keep playback gain low initially.
+
+```sh
+export GRAFITED_TOKEN="$(openssl rand -hex 32)"
+./build-release/grafited --backend=null --listen=8765 \
+    --session=examples/session/monophonic.session.json
+```
 
 ```sh
 BASE=http://127.0.0.1:8765/v1

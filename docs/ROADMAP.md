@@ -9,47 +9,12 @@ commitment or a frozen numbering scheme.
 
 ## Next functional milestones
 
-Close the shared-ingress software gate and documentation consolidation
-before changing functionality. Group coherent verifiable milestones;
-split only when independent risky contracts require distinct validation.
-
-### Host emergency control and applied state (E2c3)
-
-- E2c3a: generic host-wide output mute with bounded ramp, latched
-  silence and explicit unmute. Contract and acceptance recorded in
-  [services](architecture/services-and-applications.md) and STATUS.
-- E2c3b: explicit module Panic and MIDI-only ingress cancellation;
-  scoped operation and acknowledgement contracts in the service reference.
-- E2c3c: generic applied scalar target publication at a bounded
-  sample-domain cadence; verify local/CI acceptance before E2c4.
-- Keep module/graph Panic, reset and host mute semantically separate.
-  Advertise supported operations explicitly. No generic inference from
-  CC120, noexcept or RT reset; reject unsupported operations.
-- Define cancellation boundaries for independently published source
-  prefixes and later arrivals. Do not assume one atomic multi-source
-  transaction or automatically reset arbitrary DSP state on mute.
-- Publish coherent generic applied scalar targets with bounded
-  ownership/snapshot semantics, distinct from queued/requested/effective
-  values. No live mutable DSP reads. Test unsupported graphs, all
-  buses, full queues, concurrency, actual output and acknowledgement.
-
-### Local host configuration, credentials and discovery (E2c4)
-
-- E2c4a: shared POSIX automatic credential generation and protected
-  per-instance local discovery for native clients; explicit token mode
-  retained. Validate both services before advancing.
-- E2c4b: explicit machine-local host configuration, MIDI selectors and
-  requested ALSA PCM/buffer policy. Validate before closing E2c4.
-- Browser discovery needs a separate safe bootstrap mechanism,
-  not broad token-free API access. Windows remains deferred.
-- Explicit CoreAudio output-device UID and hardware buffer selection,
-  extended audio-device discovery and hotplug are deferred to native
-  backend work. Current default output and ALSA PCM configuration
-  remain supported; Windows discovery/configuration requires validation.
-- Validate permissions, lifecycle, multi-instance and concurrent
-  startup, stale descriptors, auth failures, legacy override and
-  independent daemon/synth use on supported platforms. Windows path
-  and security contract explicitly planned, not a current guarantee.
+The shared-ingress, emergency control, applied-state publication and
+local host/discovery cycle is implemented and locally accepted. See
+[STATUS](STATUS.md) for the closing CI gate and historical evidence.
+Resume with session/contract stabilization only after the checkpoint
+is explicitly closed. Group coherent verifiable milestones; split
+only when independent risky contracts require distinct validation.
 
 ### Session and module contract stabilization
 
@@ -77,6 +42,15 @@ split only when independent risky contracts require distinct validation.
   core header-only. No stable shared-library ABI implied.
 
 ### Control contract and independent Client SDK (E3)
+
+- Preserve the distinct host mute, explicitly supported module Panic,
+  reset and MIDI-only cancellation semantics. No inferred generic
+  reset/CC120 support or atomic cross-resource transaction. Add richer
+  operation identity, admission policy and applied/committed semantics
+  deliberately, not as an incidental extension of existing endpoints.
+- Browser discovery needs a safe bootstrap, not broad token-free API
+  access. Keep explicit local-token compatibility and no credentials
+  in portable sessions, host configuration or repository.
 
 - Formalize transport-neutral commands/resources/results/errors and
   version/capability negotiation, queued vs applied vs committed,
@@ -154,6 +128,16 @@ split only when independent risky contracts require distinct validation.
   render-batch forwarding helpers, benchmark ingress/setup, refine
   diagnostic publication, preserve Release-mode checks and portable
   CMake consumer tests. No unmeasured hard-RT claims.
+
+## Deferred local host and native device work
+
+- Explicit CoreAudio output-device UID and hardware buffer selection,
+  extended audio-device discovery and hotplug remain native backend work.
+  Current default output and ALSA PCM configuration remain supported.
+- Validate physical MIDI UID stability, simultaneous native/service
+  ingress, negotiated ALSA parameters and independent hardware clocks.
+  Windows discovery/configuration requires its own path, locking,
+  permission and device policy validation.
 
 ## Distribution and manuals
 

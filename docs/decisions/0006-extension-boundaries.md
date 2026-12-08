@@ -13,6 +13,30 @@ Alternatives: export C++ STL/Node across binary boundary, require clients
 to link DSP core, automatically load libraries from session paths, live
 mutation on registration. Rejected for ABI portability, trust and lifetime.
 
+## Planned installable target boundaries
+
+Proposed installable targets (names provisional except existing core):
+
+| Target | Responsibility | Dependencies |
+| --- | --- | --- |
+| grafite::core | Portable nodes, graphs, runtime, events, sessions | No mandatory transport, loader or application |
+| grafite::client | Typed control SDK | Protocol/transport; no mandatory DSP core |
+| grafite::plugin_sdk | C ABI declarations and optional C++ authoring helpers | ABI headers; C++ helpers may use core headers privately |
+| grafite::plugin_host | Discovery, native loading, adaptation and lifetime | Core and platform loader; optional |
+| grafited | Central hosting and orchestration | Core, backend, service, optional plugin host |
+
+Standalone applications may opt into plugin_host. Native backends
+remain optional components. Keep the current portable header-only
+core unless measurements or distribution requirements justify a
+compiled component. No global mutable registry; each host owns its
+catalog. No dependency from core to an SDK, daemon or application.
+The shared in-tree service support is implementation code, not yet
+a stable public client SDK. Keep one repository while contracts evolve.
+
+Only grafite::core is currently installed; grafited is a source-build
+application and the other target names are planning constraints,
+not available CMake exports. See the [packaging reference](../architecture/extensions.md).
+
 ## Client and resource design constraints
 
 The current standard-library sessionctl.py client

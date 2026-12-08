@@ -89,7 +89,8 @@ Generic headless host, entirely declarative eight-voice instrument:
 On macOS or Linux with the respective backends compiled, enumerate MIDI
 with grafited --list-midi and choose the actual source index. See the
 [daemon guide](docs/GRAFITED_SESSION.md) for exclusive/merged source
-binding, authenticated local control and session saving. Use low playback
+binding, automatic local discovery, machine-local host configuration,
+scoped emergency control and session saving. Use low playback
 volume for physical audio tests.
 
 Offline WAV processing (PCM16):
