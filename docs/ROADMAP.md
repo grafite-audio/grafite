@@ -249,16 +249,19 @@ C6 is a bounded follow-up, not a reopening of C1–C5.
   Local corrected regression and all eight CI jobs passed (48017913892).
 - C6b — Emergency control and diagnostics: independent per-instrument
   and global Panic without violating SPSC ownership; define pending
-  event semantics, publication and regression coverage. Implemented:
-  pending local software, native and CI acceptance. See architecture
-  section 6.22 for the cancellation boundary and API contract.
+  event semantics, publication and regression coverage. Local software,
+  macOS native acceptance and all eight CI jobs passed (48020351022).
+  See architecture section 6.22 for the cancellation boundary and API
+  contract. C6 consolidation complete at the recorded scope.
 
 Other review findings remain tracked: document malformed-event
 discard semantics; test render-batch forwarding and consider a
 decorator helper; progressively extend TSan, RTSan and fuzzing; review
 HTTP token/host/JSON refinements and diagnostic publication. No alpha
 tag, new protocol, DSP scheduler or hardware guarantee is implied.
-Complete C6 acceptance before session implementation.
+The maintainer requested a small independent WebUI refinement (piano
+geometry and two QWERTY rows); validate it separately, without reopening
+C6 or changing DSP/control semantics. Then start 5.10.6.
 
 ## 5.10.6: session configuration and persistence
 

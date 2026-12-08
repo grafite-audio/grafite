@@ -61,12 +61,44 @@ input[type=range] { accent-color: var(--accent); cursor: pointer; margin: 0; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .actions input { width: 100px; }
 .danger { background: #47302e; border-color: #9c6256; }
-.keyboard { display: flex; position: relative; height: clamp(110px, 17vw, 180px); gap: 2px; margin: 16px 0 8px; touch-action: none; user-select: none; }
-.key { position: relative; flex: 1; background: #e3e5e0; color: #303638; border: 1px solid #808886; border-radius: 0 0 5px 5px; padding: 0 0 8px; display: flex; align-items: end; justify-content: center; font-size: 11px; }
-.key.black { flex: 0 0 4.4%; margin: 0 -2.2%; z-index: 1; height: 61%; background: #15191b; color: #c1c8c8; border-color: #454c4c; }
+.performance { min-width: 0; }
+.keyboard-scroll { overflow-x: auto; margin: 16px 0 8px; padding: 3px; }
+.keyboard {
+  display: flex; position: relative; isolation: isolate;
+  min-width: 660px; height: clamp(125px, 17vw, 190px);
+  touch-action: pan-x; user-select: none;
+}
+.key {
+  position: relative; flex: 1 1 0; min-width: 0;
+  background: #e3e5e8; color: #303638;
+  border: 1px solid #9ca2a6; border-radius: 5px;
+  margin: 0 1px; padding: 0 0 8px;
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: flex-end; gap: 3px; font-size: 11px;
+}
+.key.black {
+  position: absolute; top: 0; transform: translateX(-50%);
+  z-index: 2; height: 60%; margin: 0;
+  background: #354052; color: #f0f3f5; border-color: #263141;
+  border-radius: 4px; padding-bottom: 5px;
+}
+.key-shortcut {
+  font: 10px ui-monospace, monospace;
+  color: inherit; opacity: .8;
+}
+.key:disabled { opacity: 1; cursor: default; }
+.key:disabled:not(.sounding):not(.releasing):not(.held) {
+  background: #c7ccd0; color: #4b535b;
+}
+.key.black:disabled:not(.sounding):not(.releasing):not(.held) {
+  background: #354052; color: #d0d6df;
+}
+.key:disabled .key-shortcut { visibility: hidden; }
 .key.sounding { background: #91c9b8; color: #17362d; }
 .key.releasing { background: #d7bc94; color: #302619; }
 .key.held { background: #6aab99; color: #122a24; }
+.key:focus-visible { outline-offset: -3px; z-index: 1; }
+.key.black:focus-visible { z-index: 3; }
 footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 @media (max-width: 600px) {
   body > header, main, footer { padding: 14px; }
@@ -74,5 +106,5 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10
   .status-block { max-width: 105px; }
   .connect-panel form { width: 100%; }
   .overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .key { font-size: 9px; }
+  .key { font-size: 10px; }
 }

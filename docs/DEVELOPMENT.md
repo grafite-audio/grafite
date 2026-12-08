@@ -711,7 +711,14 @@ MIDI owns notes while UI parameters remain writable. With
 --demo the UI permits Panic but no note or parameter writes. Verify
 sliders (including ends),
 live voice counts, mouse/touch and computer key note release,
-chords, blur/cancel, all sound off, and reconnection after
+including Z S X D C V G B H N J M (C4–B4) and
+Q 2 W 3 E R 5 T 6 Y 7 U I (C5–C6). The physical QWERTY
+positions are used (not character case or shifted characters).
+Check chords, key repeat, blur, focus on text/range controls and
+disabled but visible physical-MIDI monitoring. White keys must
+retain equal width; black keys are opaque and centered at seams.
+On narrow displays scroll the keyboard horizontally. Also check
+pointer cancellation, all sound off, and reconnection after
 stopping/restarting the service. Close the page only after
 releasing virtual notes; if a connection is interrupted, reconnect
 and use All sound off if needed. Multiple browser tabs share

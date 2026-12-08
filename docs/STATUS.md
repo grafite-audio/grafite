@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 49f7f7fb6ca360de9b2ea0f8ac0a0fee65dd6cfc (C6a corrected test) |
-| Latest complete successful software CI | 48017913892, corrected C6a (all eight jobs successful) |
+| Latest locally validated software checkpoint | ed461a510941278f4db723bf904f46b674b6b7c9 (C6b) |
+| Latest complete successful software CI | 48020351022, C6b (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -19,8 +19,9 @@ Updated: 2026-12-08.
 | 5.10.C4 | Local checks and all eight CI jobs passed |
 | 5.10.C5 | Local checks, static audit and all eight CI jobs passed |
 | 5.10.C6a | Local Debug/Release and repeated corrected tests passed; all eight CI jobs passed |
-| 5.10.C6b | Independent emergency control and live diagnostics implemented; acceptance pending |
-| Next | 5.10.6 — Session configuration and persistence after C6b acceptance |
+| 5.10.C6b | Local software and native MIDI/audio checks confirmed; all eight CI jobs passed |
+| WebUI keyboard | Visual and QWERTY mapping refinement; verification pending |
+| Next | 5.10.6a — Persistent Session Model (design review before implementation) |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -176,13 +177,25 @@ acknowledgement without retrying a mutation. CTest grafited_panic covers
 synchronous and concurrent processing, including full MIDI queues,
 physical-source ownership without hardware and actual sample silence;
 TSan adds this targeted regression. Expected normal counts 74 macOS /
-80 ALSA Linux. Local tests, new CI and native hardware checks remain
-pending. Remaining review observations are tracked in ROADMAP.md.
+80 ALSA Linux. The maintainer confirmed the requested local software
+and native checks passed on 2026-12-08 (full transcript not supplied).
+CI 48020351022 completed successfully in all eight jobs, including the
+new TSan regression. C6 software and macOS native acceptance complete.
+Linux native validation remains open. Remaining review observations
+are tracked in ROADMAP.md.
+
+A separate frontend-only refinement requested by the maintainer fixes
+black-key overlap using absolute positioning at equal white-key seams,
+keeps disabled monitor keys opaque and maps two physical QWERTY rows
+to C4–B4 and C5–C6. Labels show the active shortcuts. Existing SPSC,
+HTTP and DSP paths are unchanged. New controller regressions cover the
+actual keyboard events and geometry metadata. Local/CI and visual
+acceptance of this follow-up remain pending.
 
 ## Next work: 5.10.6
 
-Verify remote branch heads and complete C6 acceptance before any
-session implementation. The agreed roadmap calls for persistent identities, versioned
+Verify remote branch heads and the frontend refinement before session
+implementation. The agreed roadmap calls for persistent identities, versioned
 session configuration, serialization and preset semantics using the
 existing declarative builders and reusable RuntimeHost. Proposed
 increments a–d are in ROADMAP.md; parser choice, schema, parameter-state

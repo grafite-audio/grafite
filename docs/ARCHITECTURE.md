@@ -1744,8 +1744,13 @@ parameters, uses native-unit sliders (logarithmic cutoff/Q, fourth-power
 ADSR duration scaling for short times, otherwise linear), shows authoritative target and effective master gain, voice
 allocation, tail count, MIDI controller state and processing position.
 This is a fixed-topology subtractive-synth controller, not a graph
-editor. A three-octave C3-C6 virtual keyboard and C4-C5 computer
-keyboard mapping use note on/off routes. Physical MIDI and demo
+editor. A three-octave C3-C6 virtual keyboard and two physical QWERTY
+rows (C4-B4, C5-C6) use note on/off routes. White keys divide the
+available keyboard width equally; absolute black keys occupy 60%
+of a white-key width and height, centered on the seams. A horizontal
+scroll container preserves minimum key widths. Monitor-only keys
+remain opaque, and active/releasing state remains visible. Computer
+shortcuts are hidden on disabled keys. Physical MIDI and demo
 disable virtual note writes but still show published note state.
 Demo also disables parameter writes. No change to DSP, backend or
 event queue contracts.

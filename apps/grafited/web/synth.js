@@ -219,14 +219,55 @@ function updateKeys() {
   }
 }
 
+const keyboardFirst = 48, keyboardLast = 84;
+const isBlack = note => [1, 3, 6, 8, 10].includes(note % 12);
+
+// Physical QWERTY positions (including Italian QWERTY). Two adjacent
+// chromatic rows, no ambiguous duplicate note bindings.
+const computerRows = [
+  { first: 60, codes: ["KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyV",
+    "KeyG", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM"] },
+  { first: 72, codes: ["KeyQ", "Digit2", "KeyW", "Digit3", "KeyE", "KeyR",
+    "Digit5", "KeyT", "Digit6", "KeyY", "Digit7", "KeyU", "KeyI"] }
+];
+const computer = new Map();
+const shortcuts = new Map();
+for (const row of computerRows) {
+  row.codes.forEach((code, index) => {
+    const note = row.first + index;
+    computer.set(code, note);
+    shortcuts.set(note, code.replace(/^(Key|Digit)/, ""));
+  });
+}
+
 function buildKeyboard() {
-  for (let note = 48; note <= 84; ++note) {
+  const count = Array.from({ length: keyboardLast - keyboardFirst + 1 },
+    (_, i) => keyboardFirst + i).filter(note => !isBlack(note)).length;
+  let whiteIndex = 0;
+  for (let note = keyboardFirst; note <= keyboardLast; ++note) {
     const key = document.createElement("button");
     key.type = "button";
-    const black = [1, 3, 6, 8, 10].includes(note % 12);
+    const black = isBlack(note);
     key.className = "key" + (black ? " black" : "");
-    key.textContent = black ? "" : pitch(note);
-    key.setAttribute("aria-label", pitch(note));
+    if (black) {
+      // Center the black key on the seam between adjacent white keys.
+      // Its absolute position cannot change the white-key flex layout.
+      key.style.left = (100 * whiteIndex / count) + "%";
+      key.style.width = (100 * 0.60 / count) + "%";
+    } else {
+      whiteIndex++;
+      key.textContent = pitch(note);
+    }
+    const shortcut = shortcuts.get(note);
+    key.setAttribute("aria-label", pitch(note) +
+      (shortcut ? " (computer key " + shortcut + ")" : ""));
+    if (shortcut) {
+      const hint = document.createElement("kbd");
+      hint.className = "key-shortcut";
+      hint.textContent = shortcut;
+      hint.setAttribute("aria-hidden", "true");
+      key.append(hint);
+    }
     key.disabled = true;
     key.addEventListener("pointerdown", event => {
       if (key.disabled || event.button !== 0) return;
@@ -544,18 +585,23 @@ $("connect").addEventListener("submit", async event => {
   }
 });
 
-const computer = new Map([...("awsedftgyhujk")].map((key, index) => [key, 60 + index]));
 window.addEventListener("keydown", event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
-      event.target.closest("input,textarea,select") || !connected ||
-      !instrument.virtual_midi || uncertain || switchTarget !== null ||
-      panicPending !== null) return;
-  const name = event.key.toLowerCase();
-  if (!computer.has(name)) return;
+      event.target.closest?.("input,textarea,select,[contenteditable]") ||
+      !connected || !instrument.virtual_midi || uncertain ||
+      switchTarget !== null || panicPending !== null ||
+      !computer.has(event.code)) return;
   event.preventDefault();
-  press("computer-" + event.code, computer.get(name));
+  press("computer-" + event.code, computer.get(event.code));
 });
-window.addEventListener("keyup", event => release("computer-" + event.code));
+window.addEventListener("keyup", event => {
+  // Release even if focus or modifier state changed since keydown.
+  const source = "computer-" + event.code;
+  if (held.has(source)) {
+    event.preventDefault();
+    release(source);
+  }
+});
 window.addEventListener("blur", releaseAll);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) releaseAll();

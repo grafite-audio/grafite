@@ -16,6 +16,7 @@ function harness(resources) {
       this.handlers = new Map();
       this.classList = { toggle() {}, add() {}, remove() {} };
       this.value = "";
+      this.style = {};
       this.disabled = false;
     }
     append(...children) { this.children.push(...children); }
@@ -84,9 +85,14 @@ function harness(resources) {
     }
     throw new Error(url);
   };
-  const ctx = vm.createContext({ document: { getElementById: element,
-    createElement: () => new Element(), addEventListener() {} },
-    window: { addEventListener() {} }, performance: { now: () => 1000 },
+  const windowHandlers = new Map();
+  const documentHandlers = new Map();
+  const document = { getElementById: element,
+    createElement: () => new Element(), hidden: false,
+    addEventListener: (name, fn) => documentHandlers.set(name, fn) };
+  const ctx = vm.createContext({ document,
+    window: { addEventListener: (name, fn) => windowHandlers.set(name, fn) },
+    performance: { now: () => 1000 },
     setTimeout: fn => jobs.push(fn), setInterval() {}, transport });
   vm.runInContext(source, ctx);
   vm.runInContext("request = transport", ctx);
@@ -100,6 +106,15 @@ function harness(resources) {
     throw new Error("controller did not drain");
   }
   return { element, calls, run, drain,
+    key: (type, code, options = {}) => {
+      let prevented = false;
+      windowHandlers.get(type)({ code, target: { closest: () => null },
+        preventDefault: () => { prevented = true; }, ...options });
+      return prevented;
+    },
+    blur: () => windowHandlers.get("blur")(),
+    hide: () => { document.hidden = true;
+      documentHandlers.get("visibilitychange")(); },
     connect: async () => { element("token").value = "a".repeat(32);
       await element("connect").fire("submit"); },
     select: id => { element("instrument-select").value = String(id);
@@ -177,6 +192,8 @@ async function main() {
   await mixed.connect();
   assert.equal(mixed.element("velocity").disabled, true);
   assert.match(mixed.element("midi-mode").textContent, /Physical MIDI/);
+  assert.equal(mixed.key("keydown", "KeyZ"), false);
+  assert.equal(mixed.key("keyup", "KeyZ"), false);
   mixed.select(2);
   await mixed.drain();
   assert.equal(mixed.element("velocity").disabled, false);
@@ -221,7 +238,54 @@ async function main() {
   assert.deepEqual(single.calls.filter(c => c[0] === "POST").map(c => c[1]), [
     base(1) + "/notes/60?velocity=100", base(1) + "/notes/60?velocity=0"
   ]);
-  console.log("grafited web controller PASS (selection, drain, recovery, capabilities)");
+  // Real browser event handlers: chromatic mapping, polyphony, repeat,
+  // focus/shortcut suppression, source deduplication and focus loss.
+  const keyboard = harness([resource(1)]);
+  await keyboard.connect();
+  assert.equal(keyboard.run("keys.size"), 37);
+  assert.equal(keyboard.run("computer.size"), 25);
+  assert.equal(keyboard.run("keys.get(61).style.left"), (100 * 8 / 22) + "%");
+  assert.equal(keyboard.run("keys.get(61).style.width"), (100 * 0.6 / 22) + "%");
+  assert.equal(keyboard.run("keys.get(60).children[0].textContent"), "Z");
+  assert.equal(keyboard.run("keys.get(61).children[0].textContent"), "S");
+  assert.equal(keyboard.run("keys.get(72).children[0].textContent"), "Q");
+  assert.equal(keyboard.run("keys.get(84).children[0].textContent"), "I");
+
+  assert.equal(keyboard.key("keydown", "KeyZ", { ctrlKey: true }), false);
+  assert.equal(keyboard.key("keydown", "KeyS",
+    { target: { closest: () => ({}) } }), false);
+  assert.equal(keyboard.key("keydown", "KeyZ"), true);
+  assert.equal(keyboard.key("keydown", "KeyZ", { repeat: true }), false);
+  assert.equal(keyboard.key("keydown", "KeyS"), true);
+  assert.equal(keyboard.key("keydown", "KeyX"), true);
+  assert.equal(keyboard.key("keydown", "KeyQ"), true);
+  assert.equal(keyboard.key("keydown", "Digit2"), true);
+  assert.equal(keyboard.key("keydown", "KeyI"), true);
+  keyboard.run('press("pointer-1", 60)');
+  assert.equal(keyboard.key("keyup", "KeyZ",
+    { target: { closest: () => ({}) } }), true);
+  keyboard.run('release("pointer-1")');
+  keyboard.key("keyup", "KeyS");
+  keyboard.key("keyup", "KeyX");
+  keyboard.key("keyup", "KeyQ");
+  keyboard.key("keyup", "Digit2");
+  keyboard.key("keyup", "KeyI");
+  await keyboard.drain();
+  assert.deepEqual(keyboard.calls.filter(c => c[0] === "POST").map(c => c[1]),
+    [60, 61, 62, 72, 73, 84].map(n => base(1) + "/notes/" + n + "?velocity=100")
+      .concat([60, 61, 62, 72, 73, 84].map(n =>
+        base(1) + "/notes/" + n + "?velocity=0")));
+  keyboard.key("keydown", "KeyV");
+  keyboard.blur();
+  await keyboard.drain();
+  assert.equal(keyboard.run("held.size"), 0);
+  assert.equal(keyboard.calls.at(-1)[1], base(1) + "/notes/65?velocity=0");
+  keyboard.key("keydown", "KeyB");
+  keyboard.hide();
+  await keyboard.drain();
+  assert.equal(keyboard.run("held.size"), 0);
+  assert.equal(keyboard.calls.at(-1)[1], base(1) + "/notes/67?velocity=0");
+  console.log("grafited web controller PASS (selection, recovery, keyboard, capabilities)");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
