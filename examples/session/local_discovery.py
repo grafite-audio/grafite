@@ -59,7 +59,14 @@ def instances(service):
                         raise
                 else:
                     continue  # no exclusive listener lock: stale, including PID reuse
-                data = os.read(fd, 4097)
+                # Read a bounded complete record even if read() returns
+                # a short result. The inode is immutable after publication.
+                data = bytearray()
+                while len(data) <= 4096:
+                    chunk = os.read(fd, 4097 - len(data))
+                    if not chunk:
+                        break
+                    data.extend(chunk)
                 if len(data) > 4096:
                     raise RuntimeError("Oversized runtime descriptor")
                 try:

@@ -166,8 +166,9 @@ synth is not required to implement a second mode. See
 
 ## Independent Python client
 
-The example sessionctl.py uses only Python's standard library and the
-public local HTTP protocol. It does not import or link GRAFITE.
+The example sessionctl.py and its local_discovery.py helper use only
+Python's standard library and the public local HTTP protocol. They do
+not import or link GRAFITE.
 
 ```sh
 python3 examples/session/sessionctl.py --port 8765 graphs

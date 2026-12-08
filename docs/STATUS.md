@@ -10,10 +10,9 @@ for current contracts.
 | Software baseline | E2c3c `356c0cf`, on develop |
 | main | `5e432fe`, unchanged |
 | Latest maintainer-validated software | E2c3c `356c0cf`: ALL CHECKS PASSED on macOS |
-| Latest complete successful software CI | E2c3b `c4d50e1`, [48146061219](https://github.com/grafite-audio/grafite/actions/runs/48146061219), all eight jobs successful |
+| Latest complete successful software CI | E2c3c `356c0cf`, [48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212), all eight jobs successful |
 | E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), seven successful jobs; macOS Release cancelled, not failed |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| E2c3c CI | [48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212), seven jobs successful; macOS Debug in progress at last inspection |
 | Current increment | E2c4a: POSIX local automatic credentials and discovery; local/CI validation pending |
 | Next increment | E2c4b: machine-local host configuration and device selection |
 
@@ -78,8 +77,8 @@ then at least 50 ms of processing frames), additive HTTP fields and
 unchanged stopped save. Expanded exposed scalar target limit 2048.
 Extended runtime_host, session_sources (already in TSan) and mono/poly
 HTTP tests. Expected CTest counts unchanged 87 macOS / 93 ALSA Linux.
-Maintainer confirmed ALL CHECKS PASSED on 356c0cf. Seven CI jobs
-successful, macOS Debug in progress at last inspection.
+Maintainer confirmed ALL CHECKS PASSED on 356c0cf. All eight CI jobs
+successful.
 Branch cleanup verified remotely: only main and develop remain.
 
 ## E2c4a implementation awaiting validation

@@ -89,6 +89,14 @@ def exercise(binary, service, example, client, root):
         other = runtime / (service + "-" + two["instance"] + ".json")
         require(json.loads(other.read_text(encoding="utf-8"))["token"] != secret,
                 "Instance credentials reused")
+        conn = http.client.HTTPConnection("127.0.0.1", two["port"], timeout=3)
+        try:
+            conn.request("GET", "/v1/status",
+                         headers={"Authorization": "Bearer " + secret})
+            require(conn.getresponse().status == 401,
+                    "Credential accepted by another instance")
+        finally:
+            conn.close()
         cli("status", expected=1)
         require(cli("--instance", one["instance"], "status")["running"],
                 "Explicit instance selection failed")
@@ -120,6 +128,11 @@ def exercise(binary, service, example, client, root):
         cli("instances", expected=1, environment=dict(env, GRAFITE_RUNTIME_DIR=str(alias)))
         fake = runtime / (service + "-" + "0" * 32 + ".json")
         fake.symlink_to(path)
+        cli("instances", expected=1)
+        fake.unlink()
+        # Reject insecure files before testing their liveness.
+        fake.write_text("{}", encoding="utf-8")
+        fake.chmod(0o644)
         cli("instances", expected=1)
         fake.unlink()
         # Explicit invalid tokens must not fall through to automatic mode.
