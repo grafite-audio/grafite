@@ -7,7 +7,9 @@ Use [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for workflow, coding
 conventions and test commands. Read actual source/tests at current HEAD;
 historical snapshots are evidence, not current requirements.
 
-- Work on develop or an explicitly agreed candidate branch.
+- Develop directly on develop by default. Use a dedicated branch only
+  for a substantial refactor, incompatible change, experiment or parallel
+  milestone when isolation is justified.
   Never force-push, rewrite history, merge main, release/tag, discard
   local changes or pop/delete the safety stash without authorization.
 - Group coherent changes and tests; preserve public contracts unless

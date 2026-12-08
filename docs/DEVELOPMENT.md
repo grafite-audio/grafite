@@ -10,6 +10,24 @@ releases implicitly. Continue subsequent development on develop.
 The working method is direct GitHub collaboration with local builds and
 hardware tests performed by the developer.
 
+Use develop directly for ordinary sequential increments. A separate
+branch is an exception, justified by a substantial refactor, an
+incompatible API change, experimental work or independent parallel
+work. Do not create a branch merely because the next increment needs
+validation; coherent commits already provide recoverable checkpoints.
+Develop may briefly contain the current unvalidated increment. Repair
+failures there before advancing functionality. Main remains the
+explicitly accepted stable checkpoint.
+
+Record local and CI results separately. A cancelled or queued runner
+is missing evidence, not a failed test or a pass. Retry incomplete
+jobs as appropriate; a later full CI run on a descendant can validate
+the combined state. With complete local acceptance and no known CI
+failure, integrate the locally validated increment and run the full
+matrix on develop rather than proliferating branches. Resolve actual
+regressions before proceeding. Require a fully successful applicable
+CI matrix and local acceptance before promoting main.
+
 For each increment:
 
 1. Read the actual remote develop or agreed candidate HEAD, relevant source and tests; consult

@@ -7,14 +7,14 @@ for current contracts.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Software baseline | E2c3a `c4c1150`; integrated into develop |
+| Software baseline | E2c3b `55c418d`; accepted for fast-forward integration into develop |
 | main | `5e432fe`, unchanged |
-| Latest maintainer-validated software | E2c3a `c4c1150`: ALL CHECKS PASSED on macOS |
+| Latest maintainer-validated software | E2c3b `55c418d`: all local tests and checks passed on macOS |
 | Latest complete successful software CI | E2c2b `76b2a01`, [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), all eight jobs successful after retry |
-| E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), queued at candidate preparation |
+| E2c3a CI | [48140785082](https://github.com/grafite-audio/grafite/actions/runs/48140785082), seven successful jobs; macOS Release cancelled, not failed |
 | Documentation consolidation | Accepted by maintainer and integrated into develop |
-| E2c3b candidate | feature/e2c3b-scoped-emergency; local and CI checks pending |
-| Next gate | Close E2c3a CI; validate E2c3b, then applied state |
+| E2c3b CI | Full matrix to be triggered by integration into develop; pending |
+| Next increment | E2c3c: generic applied state publication, directly on develop |
 
 ## Current acceptance evidence
 
@@ -55,16 +55,28 @@ original concurrent failure was reproduced in a standalone reduced
 Linux harness, and its corrected version passed 50 runs each with
 GCC and Clang at -O0 and -O2 (not a full repository build). Maintainer
 confirmed ALL CHECKS PASSED after correction c4c1150; integrated by
-fast-forward to trigger CI. CI pending. No native test claim.
+fast-forward to trigger CI. Seven CI jobs succeeded, including both
+sanitizer jobs; macOS Release was cancelled. No native test claim.
 
-## E2c3b candidate
+## E2c3b acceptance
 
 Explicit prepared Node emergency capability and narrow runtime handle,
 scoped module Panic and MIDI-only logical queue cancellation. The
 session_sources and HTTP tests are extended; targeted TSan includes
 session_sources (concurrent cancellation accounting); counts unchanged
-87 macOS / 93 ALSA Linux. Candidate not compiled or run yet. Do not
-integrate until the preceding CI gate and candidate local checks pass.
+87 macOS / 93 ALSA Linux (expected complete configurations).
+Maintainer confirmed all local tests and checks passed on 55c418d.
+Integrate with the revised direct-develop policy, then validate the
+combined state with full CI. No native test claim.
+
+## Branch policy clarification
+
+Ordinary sequential increments now use develop directly, with dedicated
+branches reserved for substantial isolation needs. A cancelled runner
+is not an acceptance result. Local full acceptance permits integration
+of E2c3b despite the cancelled macOS Release job on its ancestor;
+the next full matrix must cover the combined state. Main stays at the
+previous validated checkpoint. See DEVELOPMENT and AGENTS.
 
 ## Outstanding checks and constraints
 
