@@ -441,6 +441,17 @@ template<> struct Codec<ProcessSpec> {
     }
 };
 
+template<> struct Codec<ParameterValue> {
+    template<class A, class V>
+    static void fields(A& a, V& v)
+    {
+        a("graph", v.graph);
+        a("input", v.input);
+        a("parameter", v.parameter);
+        a("value", v.value);
+    }
+};
+
 template<> struct Codec<SessionDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
@@ -454,6 +465,7 @@ template<> struct Codec<SessionDefinition> {
         a.optional("audio_inputs", v.audio_inputs);
         a.optional("audio_outputs", v.audio_outputs);
         a.optional("event_inputs", v.event_inputs);
+        a.optional("parameter_state", v.parameter_state);
     }
 };
 

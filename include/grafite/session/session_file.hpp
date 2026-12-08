@@ -81,8 +81,8 @@ private:
 
 namespace detail {
 
-inline SessionDefinition load_session_impl(const std::filesystem::path& path,
-                                           const ModuleRegistry* registry)
+template<class Decode>
+auto load_document(const std::filesystem::path& path, Decode decode)
 {
     try {
         detail::check_file_target(path, false);
@@ -98,8 +98,7 @@ inline SessionDefinition load_session_impl(const std::filesystem::path& path,
             text.append(chunk.data(), size);
         }
         if (input.bad() || !input.eof()) throw SessionFileError("cannot read file");
-        return registry ? deserialize_session(text, *registry)
-                        : deserialize_session(text);
+        return decode(text);
     } catch (const SessionFormatError& e) {
         throw SessionFormatError(path.string() + ": " + e.what());
     } catch (const std::exception& e) {
@@ -113,27 +112,30 @@ inline SessionDefinition load_session_impl(const std::filesystem::path& path,
 /// Registry-independent structural decoding; no graph construction.
 [[nodiscard]] inline SessionDefinition load_session(const std::filesystem::path& path)
 {
-    return detail::load_session_impl(path, nullptr);
+    return detail::load_document(path,
+        [](std::string_view text) { return deserialize_session(text); });
 }
 
 /// Preferred for user-edited files. Normalize options using descriptors.
 [[nodiscard]] inline SessionDefinition load_session(const std::filesystem::path& path,
                                                      const ModuleRegistry& registry)
 {
-    return detail::load_session_impl(path, &registry);
+    return detail::load_document(path,
+        [&](std::string_view text) { return deserialize_session(text, registry); });
 }
+
+namespace detail {
 
 /// Serialize first; then write and close a sibling staging file before
 /// renaming over the destination. Never truncate the original in place.
 /// On normal local filesystems the rename is atomic. No fsync/power-loss
 /// durability, preservation of old metadata, writer locking, or safety
 /// against concurrent hostile directory modifications is promised.
-inline void save_session(const std::filesystem::path& path,
-                         const SessionDefinition& definition,
-                         JsonStyle style = JsonStyle::readable)
+template<class Encode>
+void save_document(const std::filesystem::path& path, Encode encode)
 {
     try {
-        const auto text = serialize_session(definition, style);
+        const auto text = encode();
         detail::check_file_target(path, true);
         const auto parent = path.has_parent_path() ? path.parent_path() :
                             std::filesystem::path(".");
@@ -157,6 +159,17 @@ inline void save_session(const std::filesystem::path& path,
     } catch (const std::exception& e) {
         throw SessionFileError(path.string() + ": " + e.what());
     }
+}
+
+}  // namespace detail
+
+/// Stage a complete serialized session before replacing an existing file.
+inline void save_session(const std::filesystem::path& path,
+                         const SessionDefinition& definition,
+                         JsonStyle style = JsonStyle::readable)
+{
+    detail::save_document(path,
+        [&] { return serialize_session(definition, style); });
 }
 
 }  // namespace grafite::session

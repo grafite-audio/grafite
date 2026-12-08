@@ -17,6 +17,7 @@
 #define GRAFITE_RUNTIME_RUNTIME_HOST_HPP
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -103,6 +104,23 @@ public:
     {
         require_stopped();
         return domain_.frame_position();
+    }
+
+    /// Control owner only, with all processing and producers quiescent.
+    /// Address refers to this build, not a persistent ID. Unsupported
+    /// target inspection returns nullopt; never substitute a default.
+    [[nodiscard]] std::optional<double> stopped_parameter_target(
+        DomainGraphId graph, NodeId node, EventInputIndex input,
+        ParameterId parameter) const
+    {
+        require_stopped();
+        const auto& compiled = domain_.graph(graph);
+        for (std::size_t i = 0; i < compiled.node_count(); ++i) {
+            const auto& candidate = compiled.node(i);
+            if (candidate.id() == node)
+                return candidate.parameter_target(input, parameter);
+        }
+        throw std::invalid_argument("Unknown runtime node");
     }
 
     /// All owners quiescent. Clear DSP state, frame timeline, queued events

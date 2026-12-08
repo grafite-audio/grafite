@@ -119,4 +119,52 @@ preservation or concurrent writer arbitration. Use trusted directories
 and local filesystems. Credentials and external audio assets remain
 outside the session file.
 
-Preset state and daemon load/save integration are subsequent increments.
+## Initial parameter state and presets
+
+The optional session root array parameter_state contains sparse initial
+targets. For example:
+
+```json
+"parameter_state": [
+  {"graph": "processor", "input": "parameters", "parameter": "gain", "value": 0.75}
+]
+```
+
+Values use the parameter descriptor's physical unit, not normalized
+sliders. Each address must be unique, exposed and have a bound event
+queue. The builder checks ranges and queue/port capacity and submits
+initialization events at frame zero to a fresh host. Omitted values
+use constructor defaults. These are configuration targets, not
+persisted queued events or transient signal state.
+
+Presets are independent JSON documents with format grafite.preset,
+schema_version 1, identity and a nonempty parameters array. Each
+element has input, parameter, module, port, type, contract_version,
+unit and value. For example:
+
+```json
+{
+  "format": "grafite.preset",
+  "schema_version": 1,
+  "identity": {"id": "quiet", "label": "Quiet"},
+  "parameters": [
+    {
+      "input": "parameters", "parameter": "gain",
+      "module": "gain", "port": "parameters",
+      "type": "grafite.gain", "contract_version": 1,
+      "unit": "ratio", "value": 0.25
+    }
+  ]
+}
+```
+
+The graph is selected by the caller when recalling. Receiver identity,
+type, version, port, unit and target range must match; omitted entries
+are unchanged. Use load_preset/save_preset (preset_file.hpp) or
+serialize_preset/deserialize_preset (preset_json.hpp). with_preset
+returns a validated session definition copy; build it for recall.
+capture_applied_state and capture_applied_preset require quiescence;
+make_preset can use an explicitly supplied coherent controller or
+published target snapshot. Pending events and smoothing internals are
+not saved. Generic live recall and daemon integration remain future
+work. See [the preset example](../examples/session/quiet.preset.json).

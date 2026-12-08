@@ -2418,6 +2418,52 @@ writer coordination or hostile filesystem race guarantee. Filesystem
 and parse errors carry path context. No runtime, backend, daemon or
 processing-path change; file operations occur only on the control side.
 
+### 6.25 Initial parameter state and graph presets (5.10.6c)
+
+Constructor config controls topology, capacity and default values.
+SessionDefinition::parameter_state is a sparse set of initial scalar
+targets addressed by graph ID, external input ID and parameter key.
+It is not a serialized event queue or signal history. The builder
+resolves all targets, ranges, uniqueness, ingress existence and
+per-queue/per-event-port capacity before host construction. Fresh
+queues receive initialize events at frame zero before producers or
+processing start; receivers supporting initialization set smoothing
+immediately. The application must reserve that initial event budget
+and not overload it with other frame-zero events. Omitted entries
+use constructor defaults. Host reset clears pending events and DSP
+state; rebuild the session (or explicitly reinitialize) for another
+restored run.
+
+Node::parameter_target is optional quiescent/processing-owner
+introspection, not a thread-safe live read. ParameterBank-based gain,
+ADSR, LFO, modulation depth, SVF and PolyphonicVoiceNode expose the
+authoritative applied target, not the instantaneous smoothed value.
+RuntimeHost::stopped_parameter_target rejects running access and
+resolves build-local graph/node IDs. capture_applied_state reads all
+queue-bound exposed parameters (optionally one graph) only when
+processing and producers are quiescent. Unsupported target access
+fails; no defaults guessed. Pending events are not captured. Before
+first processing even the initial queued values are not applied.
+
+A preset is a sparse graph-local list of input/key/value and semantic
+receiver (module identity, type, contract version, input port, unit).
+Capture from quiescent applied state or explicitly supplied coherent
+caller values. Caller owns provenance for supplied requested or
+published live targets. A preset can be recalled on a different graph
+or session with compatible symbolic receiver contracts and valid
+ranges. with_preset returns a privately validated definition overlay,
+without changing the original or active runtime. No generic atomic
+live recall, generic live snapshot publication, event rescheduling,
+voice history or topology replacement is implied. Preset JSON uses
+format grafite.preset and its own schema version 1; shares bounded
+parser and staged file I/O with sessions.
+
+5.10.6d will move towards generic hosting and symbolic client control;
+5.10.6e extracts the prototype synth-specific runtime/recipe/frontend
+into an independent application. The daemon should not require
+application-specific code for clients using registered modules. Keep
+standalone library usage and defer dynamic plugin ABI/repository split.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and

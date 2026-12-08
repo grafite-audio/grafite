@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 2ec0a517bf2083e00138c357f08c0810e696e90d (5.10.6a) |
-| Latest complete successful software CI | 48031881995, 5.10.6a (all eight jobs successful) |
+| Latest locally validated software checkpoint | d3a13ce7b9db29b09e0376baeba3789b858b1759 (5.10.6b revised) |
+| Latest complete successful software CI | 48046685515, 5.10.6b revised (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -22,8 +22,9 @@ Updated: 2026-12-08.
 | 5.10.C6b | Local software and native MIDI/audio checks confirmed; all eight CI jobs passed |
 | WebUI keyboard | Local visual and functional acceptance; all eight CI jobs passed |
 | 5.10.6a | Local full software suite and all eight CI jobs passed |
-| 5.10.6b | JSON serialization and staged file replacement implemented; acceptance pending |
-| Next | 5.10.6c — Presets and Parameter State after 6b acceptance |
+| 5.10.6b | Revised JSON local suite and all eight CI jobs passed |
+| 5.10.6c | Persistent initial targets, compatible graph presets and stopped applied capture implemented; acceptance pending |
+| Next | 5.10.6d — generic session-aware grafited; then 6e independent synth |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -236,8 +237,27 @@ coercion; the lexical reader preserves typed writer round trips. The
 direct C++ registry/builder remains strict. Numeric boundary and
 invalid-type tests extended; example and format documentation updated.
 No compatibility reader for the unreleased tagged draft. Expected
-normal counts 76 macOS / 82 ALSA Linux. Revised local and CI acceptance
-pending. Next agree preset parameter capture/recall contract for 6c.
+normal counts 76 macOS / 82 ALSA Linux. Revised local suite confirmed
+by maintainer; CI 48046685515 all eight jobs passed. 6b accepted.
+
+6c adds sparse session parameter_state, graph-local versioned presets,
+compatibility checks, JSON/file helpers reusing the existing codec and
+staged replacement, and applied-target capture while quiescent.
+The optional Node::parameter_target accessor reads ParameterBank values
+for gain, ADSR, LFO, modulation depth, SVF and PolyphonicVoiceNode.
+RuntimeHost rejects capture while running; no generic live snapshot,
+no inference from queued events. Caller-owned coherent requested/live
+published snapshots may be passed explicitly to make_preset. Builder
+validates complete initial state before building, queues initialize
+events at frame zero on fresh hosts, and validates per-queue and
+per-port capacity. with_preset overlays a private definition copy,
+not a live host. Reset clears queues/state; rebuild for restored startup.
+New session_preset regression covers samples, smoothing, applied vs
+pending, compatible cross-graph recall, errors and file replacement.
+Expected normal counts 77 macOS / 83 ALSA Linux; local/CI pending.
+The maintainer approved clarifying 6d generic host and 6e extraction of
+the synth application (logical separation first, no repository split).
+See ROADMAP.md and architecture 6.25.
 No live graph replacement, new DSP or protocol, or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
 

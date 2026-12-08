@@ -77,7 +77,8 @@ and synchronized on a common sample timeline.
 - Declarative module, graph, execution-domain and runtime definitions,
   constructed through setup-time factories and typed bindings.
 - Typed persistent session definitions with versioned semantic module
-  contracts, symbolic endpoints and readable/compact JSON serialization.
+  contracts, symbolic endpoints, readable/compact JSON serialization,
+  initial parameter targets and reusable graph-local presets.
   See [session format](docs/SESSION_FORMAT.md).
 - Optional headless host with local HTTP control and a browser synth
   controller; no daemon dependency in the portable core.

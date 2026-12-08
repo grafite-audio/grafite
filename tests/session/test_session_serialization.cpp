@@ -88,6 +88,7 @@ sess::SessionDefinition definition()
     d.audio_outputs = {{{"monitor", ""}, {"graph_a", "out"}},
                        {{"main", ""}, {"graph_b", "out"}}};
     d.event_inputs = {{{"control", ""}, {"graph_a", "control"}, 128}};
+    d.parameter_state = {{"graph_a", "control", "gain", 0.75}};
     return d;
 }
 

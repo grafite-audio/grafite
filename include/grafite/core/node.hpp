@@ -16,6 +16,7 @@
 #ifndef GRAFITE_CORE_NODE_HPP
 #define GRAFITE_CORE_NODE_HPP
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -153,6 +154,16 @@ public:
     {
         (void)index;
         return {};
+    }
+
+    /// Optional authoritative scalar target inspection. Only the
+    /// processing owner or a quiescent runtime may call this method.
+    /// No promise of a live snapshot, smoothing value or DSP history.
+    [[nodiscard]] virtual std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept
+    {
+        (void)index; (void)id;
+        return std::nullopt;
     }
 
     /// Prepares the node for processing.

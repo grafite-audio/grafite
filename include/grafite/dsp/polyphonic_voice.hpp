@@ -281,6 +281,12 @@ public:
             : std::span<const ParameterDescriptor>{};
     }
 
+    [[nodiscard]] std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == parameter_input.value ? parameters_.target(id) : std::nullopt;
+    }
+
     /// Inspection by the processing owner or while stopped, not a UI snapshot.
     [[nodiscard]]
     double parameter_value(std::size_t index) const noexcept

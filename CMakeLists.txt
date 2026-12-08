@@ -193,6 +193,9 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(runtime_host tests/runtime/test_runtime_host.cpp)
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     grafite_add_core_test(session_serialization tests/session/test_session_serialization.cpp)
+    grafite_add_core_test(session_preset tests/session/test_preset.cpp)
+    set_tests_properties(session_preset PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(session_definition PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(session_serialization PROPERTIES TIMEOUT 60)

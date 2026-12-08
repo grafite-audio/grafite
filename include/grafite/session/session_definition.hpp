@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "grafite/runtime/runtime_definition.hpp"
+#include "grafite/event/parameter_event.hpp"
 #include "grafite/session/module_contract.hpp"
 
 namespace grafite::session {
@@ -92,6 +93,17 @@ struct EventQueue {
     std::size_t capacity = 256;
 };
 
+/// Graph ID / event boundary ID / parameter key.
+using ParameterAddress = std::tuple<std::string, std::string, std::string>;
+
+/// Sparse initial target override, in the descriptor's physical unit.
+/// This is configuration, not a serialized pending event or DSP state.
+struct ParameterValue {
+    std::string graph, input, parameter;
+    double value = 0;
+    ParameterAddress address() const { return {graph, input, parameter}; }
+};
+
 /// Typed persistent configuration only. No driver handles, native device
 /// indices, credentials, event contents or transient DSP state.
 struct SessionDefinition {
@@ -103,10 +115,21 @@ struct SessionDefinition {
     // Order intentionally determines logical driver bus order.
     std::vector<AudioBinding> audio_inputs, audio_outputs;
     std::vector<EventQueue> event_inputs;
+    std::vector<ParameterValue> parameter_state;
 };
 
-/// Graph ID / event boundary ID / parameter key.
-using ParameterAddress = std::tuple<std::string, std::string, std::string>;
+/// Semantic destination plus a build-side typed local port index.
+struct ParameterBinding {
+    std::string module, port, type;
+    std::uint32_t contract_version = 1;
+    EventInputIndex event_input;
+};
+
+struct InitialParameter {
+    std::string queue;
+    ParameterId id;
+    double value;
+};
 
 /// Setup-side conversion result. IDs here refer to the current contract
 /// and build only. Do not serialize this intermediate representation.
@@ -115,6 +138,18 @@ struct ResolvedSession {
     runtime::RuntimeDefinition runtime;
     std::map<std::string, std::size_t> audio_inputs, audio_outputs;
     std::map<ParameterAddress, ParameterDescriptor> parameters;
+    std::map<ParameterAddress, ParameterBinding> parameter_bindings;
+    std::vector<InitialParameter> initial_parameters;
+
+    /// A declared external queue is required for a restorable target.
+    const runtime::EventQueueDefinition* parameter_queue(
+        const ParameterAddress& address) const noexcept
+    {
+        for (const auto& queue : runtime.event_inputs)
+            if (queue.input.graph == std::get<0>(address) &&
+                queue.input.port == std::get<1>(address)) return &queue;
+        return nullptr;
+    }
 
     const ParameterDescriptor& parameter(const ParameterAddress& address) const
     {
@@ -190,6 +225,26 @@ public:
             result.runtime.event_inputs.push_back(
                 {queue.identity.id, queue.input, queue.capacity});
         }
+        // Validate the entire initial patch before constructing any host.
+        std::set<ParameterAddress> seen;
+        std::map<std::string, std::size_t> counts;
+        for (const auto& target : definition.parameter_state) {
+            const auto address = target.address();
+            if (!seen.insert(address).second)
+                throw std::invalid_argument("Duplicate initial parameter");
+            const auto& descriptor = result.parameter(address);
+            if (!descriptor.accepts(target.value))
+                throw std::invalid_argument("Initial parameter out of range: " +
+                                            target.parameter);
+            const auto* queue = result.parameter_queue(address);
+            if (!queue)
+                throw std::invalid_argument("Initial parameter requires event queue");
+            const auto count = ++counts[queue->name];
+            if (count > queue->capacity || count > spec.max_events_per_port)
+                throw std::invalid_argument("Initial parameter capacity exceeded");
+            result.initial_parameters.push_back(
+                {queue->name, descriptor.id, target.value});
+        }
         return result;
     }
 
@@ -199,6 +254,15 @@ public:
         try {
             auto built = runtime::RuntimeBuilder(registry_).build(
                 resolved.runtime, resolved.processing);
+            // Fresh empty queues; initialize at frame zero before any
+            // producer or driver starts. If construction fails, only the
+            // private candidate is discarded.
+            for (const auto& p : resolved.initial_parameters) {
+                if (built.event_queues.at(p.queue)->submit(0,
+                        event::ParameterEvent::make_initial(0, p.id, p.value)) !=
+                    event::SubmitResult::accepted)
+                    throw std::logic_error("Initial parameter submission failed");
+            }
             return {std::move(resolved), std::move(built)};
         } catch (const std::invalid_argument& error) {
             throw std::invalid_argument("Session " + definition.identity.id +
@@ -355,6 +419,13 @@ private:
             if (!result.parameters.emplace(address, descriptor).second)
                 throw std::invalid_argument("Duplicate exposed parameter: " +
                                             input + "/" + descriptor.key);
+            for (const auto& definition : graph.modules) {
+                if (definition.identity.id != ep.module) continue;
+                result.parameter_bindings.emplace(address, ParameterBinding{
+                    ep.module, ep.port, definition.type, definition.contract_version,
+                    {index(ep, PortKind::event_input)}});
+                break;
+            }
             out.parameters.push_back(
                 {input, event_destination(ep), descriptor.id});
         };

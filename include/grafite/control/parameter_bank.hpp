@@ -18,6 +18,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -70,6 +71,14 @@ public:
     {
         assert(index < values_.size());
         return values_[index];
+    }
+
+    /// Processing owner or quiescent inspection only.
+    [[nodiscard]] std::optional<double> target(ParameterId id) const noexcept
+    {
+        for (std::size_t i = 0; i < descriptors_.size(); ++i)
+            if (descriptors_[i].id == id) return values_[i];
+        return std::nullopt;
     }
 
     /// Apply at the event's sample offset, as determined by the node.

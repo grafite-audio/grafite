@@ -294,15 +294,26 @@ before editing):
 - 5.10.6b — Serialization and File I/O: bounded UTF-8 JSON, explicit
   schema/format, deterministic round trip, untagged scalar options with
   registry-aware type resolution,
-  staged file replacement and contextual errors. Implemented; local
-  and CI acceptance pending. See architecture section 6.24. Migrations
+  staged file replacement and contextual errors. Revised local and
+  all-eight-job CI passed (48046685515). See architecture section 6.24.
+  Migrations
   are explicit future work; incompatible versions reject.
-- 5.10.6c — Presets and Parameter State: distinguish constructor
-  configuration, accepted/applied parameter targets and transient DSP
-  state; define compatible recall and coherent control-side capture.
-- 5.10.6d — Session-aware grafited: CLI load/save and integration with
-  existing control semantics, null-backend end-to-end checks, native
-  trials where needed. Keep in-process standalone use available.
+- 5.10.6c — Presets and Parameter State: sparse initial targets,
+  compatible graph-local presets, stopped applied capture and explicit
+  caller-owned requested snapshots. JSON/file helpers; implemented,
+  local and CI acceptance pending. See architecture section 6.25.
+  Generic coordinated live recall/publication is a separate extension.
+- 5.10.6d — Session-aware grafited: generic session loading/hosting,
+  resource discovery and symbolic control API, CLI load/save, null
+  backend end-to-end checks and native trials where needed. Keep
+  in-process standalone use available.
+- 5.10.6e — Independent synth application: move instrument recipes,
+  resource bindings and frontend out of the daemon-specific layer.
+  Demonstrate external clients/configurations using public contracts
+  without changing daemon code for an application using registered
+  modules. Separate repository distribution and dynamic third-party
+  DSP loading/plugin ABI are later decisions. Keep existing synth
+  behavior during the transition; logical separation before repo split.
 
 Initial session replacement occurs only while stopped; build and validate
 a candidate before committing changes. Do not persist numeric runtime

@@ -218,6 +218,12 @@ public:
             : std::span<const ParameterDescriptor>{};
     }
 
+    [[nodiscard]] std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == 0 ? parameters_.target(id) : std::nullopt;
+    }
+
     void prepare(const ProcessSpec& spec) override
     {
         for (const auto& d : parameters_.descriptors()) {

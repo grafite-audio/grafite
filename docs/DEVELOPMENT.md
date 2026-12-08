@@ -915,6 +915,16 @@ semantic validation remains an explicit SessionBuilder operation.
 Do not parse or build an untrusted graph without application resource
 limits, and never call file I/O from the processing thread.
 
+## Presets and initial parameter targets
+
+Use session::capture_applied_state after stopping all processing and
+event producers, or supply a coherent controller/published snapshot
+to make_preset. Never use requested targets as if they were applied.
+with_preset validates a private definition overlay; build a fresh
+runtime for recall. See SESSION_FORMAT.md and tests/session/test_preset.cpp.
+Run ctest -R '^session_(definition|serialization|preset)$' plus the
+portable consumer tests. No native device is required for 6c.
+
 ## Documentation maintenance
 
 README.md is the public entry point and brief status overview.

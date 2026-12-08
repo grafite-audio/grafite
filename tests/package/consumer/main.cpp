@@ -12,6 +12,7 @@
 #include <grafite/session/builtin_contracts.hpp>
 #include <grafite/session/session_definition.hpp>
 #include <grafite/session/session_json.hpp>
+#include <grafite/session/preset_json.hpp>
 
 #include <iostream>
 #include <utility>
@@ -64,7 +65,14 @@ int main()
     definition.event_inputs = {{{"control", ""}, {"gain_graph", "params"}, 8}};
     const auto restored = session::deserialize_session(
         session::serialize_session(definition), registry);
-    const auto built = session::SessionBuilder(registry, contracts).build(restored);
+    const session::SessionBuilder builder(registry, contracts);
+    const auto resolved = builder.resolve(restored);
+    const auto preset = session::make_preset(resolved, "gain_graph", {"gain_preset", ""},
+        {{"gain_graph", "params", "gain", 0.25}});
+    const auto candidate = session::with_preset(restored, builder, "gain_graph",
+        session::deserialize_preset(session::serialize_preset(preset)));
+    const auto built = builder.build(candidate);
+    if (built.resolved.initial_parameters.size() != 1) return 1;
     if (built.runtime.host->graph_count() != 1 ||
         built.resolved.audio_outputs.at("output") != 0 ||
         built.resolved.parameter({"gain_graph", "params", "gain"}).default_value
