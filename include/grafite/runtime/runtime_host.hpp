@@ -65,13 +65,22 @@ public:
         return clock_;
     }
 
-    /// Bind exactly one producer queue per external event input.
+    /// Bind the primary producer queue for an external event input.
     /// Setup only; bindings are sealed when the first session starts.
     [[nodiscard]] event::ScheduledEventQueue& add_event_input(
         DomainEventInputAddress address, std::size_t capacity)
     {
         require_setup();
         return ingress_.add_input(address, capacity);
+    }
+
+    /// Add a separately owned producer queue to an existing input.
+    /// Setup only; the consumer merges by absolute frame and source order.
+    [[nodiscard]] event::ScheduledEventQueue& add_event_source(
+        DomainEventInputAddress address, std::size_t capacity)
+    {
+        require_setup();
+        return ingress_.add_source(address, capacity);
     }
 
     /// Resolve a diagnostic view before first start. The processing owner

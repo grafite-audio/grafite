@@ -75,35 +75,58 @@ inline void check_session_budget(const session::SessionDefinition& d)
         throw std::invalid_argument("Session exceeds daemon topology limits");
 }
 
-/// Application-independent session resource owner. Each queue is assigned
-/// either the serialized service owner or one exclusive native MIDI owner.
+/// Application-independent session resource owner. Each producer has an
+/// exclusive SPSC queue; explicitly merged inputs have multiple queues.
 class SessionRuntime {
     session::ModuleCatalog catalog_;
 
 public:
     explicit SessionRuntime(const std::string& path,
-                            std::map<std::string, unsigned> bindings = {})
-        : native_bindings(std::move(bindings))
+                            std::map<std::string, unsigned> bindings = {},
+                            std::multimap<std::string, unsigned> merged = {})
+        : native_bindings(std::move(bindings)), merged_bindings(std::move(merged))
     {
         session::register_builtin_provider(catalog_);
         definition = session::load_session(path, catalog_.registry());
         check_session_budget(definition);
         built = session::SessionBuilder(catalog_.registry(), catalog_.contracts()).build(definition);
-        // Validate the entire ownership plan before creating any adapters
-        // or opening devices. A mixed queue cannot have separate owners.
+        // Validate all source owners and expanded capacity before opening
+        // devices or allocating additional queues/adapters.
         std::set<unsigned> selected;
-        for (const auto& [id, index] : native_bindings) {
+        const auto lookup = [&](const std::string& id) -> const session::EventQueue& {
             const auto q = std::find_if(definition.event_inputs.begin(),
                 definition.event_inputs.end(), [&](const auto& item) {
                     return item.identity.id == id;
                 });
             if (q == definition.event_inputs.end())
                 throw std::invalid_argument("Unknown MIDI source queue: " + id);
-            const auto caps = built.resolved.event_input_capabilities(q->input);
-            if (!caps.midi || caps.parameter)
-                throw std::invalid_argument("Native MIDI requires a MIDI-only queue: " + id);
+            return *q;
+        };
+        const auto select = [&](unsigned index) {
             if (!selected.insert(index).second)
                 throw std::invalid_argument("Duplicate native MIDI source index");
+        };
+        for (const auto& [id, index] : native_bindings) {
+            const auto caps = built.resolved.event_input_capabilities(lookup(id).input);
+            if (!caps.midi || caps.parameter)
+                throw std::invalid_argument("Native MIDI requires a MIDI-only queue: " + id);
+            if (merged_bindings.count(id))
+                throw std::invalid_argument("Conflicting exclusive and merged MIDI binding: " + id);
+            select(index);
+        }
+        std::size_t slots = 0;
+        for (const auto& queue : definition.event_inputs) slots += queue.capacity;
+        for (const auto& [id, index] : merged_bindings) {
+            const auto& queue = lookup(id);
+            if (!built.resolved.event_input_capabilities(queue.input).midi)
+                throw std::invalid_argument("Merged MIDI requires MIDI capability: " + id);
+            const auto count = merged_bindings.count(id);
+            if (count >= event::ScheduledEventQueue::max_merged_sources ||
+                queue.capacity > 16384 / (count + 1) ||
+                queue.capacity > 131072 - slots)
+                throw std::invalid_argument("Merged MIDI source capacity limit: " + id);
+            slots += queue.capacity;
+            select(index);
         }
         const auto lead = FrameIndex{3} * definition.processing.max_block_size;
         for (const auto& [address, descriptor] : built.resolved.parameters)
@@ -126,20 +149,40 @@ public:
                         host().clock(), target, lead));
             }
             if (capabilities.midi) {
-                auto& adapters = native_bindings.count(queue.identity.id)
-                    ? native_midi : midi;
-                adapters.emplace(queue.identity.id,
-                    std::make_unique<io::TimedMidiInput>(host().clock(),
-                        target, lead));
+                auto adapter = std::make_unique<io::TimedMidiInput>(
+                    host().clock(), target, lead);
+                const auto native = native_bindings.find(queue.identity.id);
+                if (native != native_bindings.end())
+                    native_midi.emplace(native->second, std::move(adapter));
+                else midi.emplace(queue.identity.id, std::move(adapter));
+                // The service queue is registered first, followed by native
+                // sources in ascending source-index order, independent of
+                // CLI argument order. Each has its own timestamp watermark.
+                for (const auto index : merged_indices(queue.identity.id)) {
+                    auto& source = host().add_event_source(
+                        built.runtime.bindings.event_input(queue.input), queue.capacity);
+                    merged_queues.emplace(index, &source);
+                    native_midi.emplace(index, std::make_unique<io::TimedMidiInput>(
+                        host().clock(), source, lead));
+                }
             }
-            // Mixed adapters share the serialized service owner. Native
-            // bindings are exclusive; unclassified queues have no producer.
+            // Mixed service adapters share the serialized service owner.
+            // Every native adapter has its own queue, even when merged.
         }
         inputs = widths(definition.audio_inputs, true);
         outputs = widths(definition.audio_outputs, false);
     }
 
     runtime::RuntimeHost& host() noexcept { return *built.runtime.host; }
+
+    std::vector<unsigned> merged_indices(const std::string& id) const
+    {
+        std::vector<unsigned> indices;
+        const auto [first, last] = merged_bindings.equal_range(id);
+        for (auto it = first; it != last; ++it) indices.push_back(it->second);
+        std::sort(indices.begin(), indices.end());
+        return indices;
+    }
 
     io::ParameterSubmitResult set_parameter(const session::ParameterAddress& address,
                                            double value, FrameIndex& adjustment)
@@ -172,7 +215,9 @@ public:
     std::map<std::string, std::unique_ptr<io::ParameterInput>> parameters;
     std::map<std::string, std::unique_ptr<io::TimedMidiInput>> midi;
     const std::map<std::string, unsigned> native_bindings;
-    std::map<std::string, std::unique_ptr<io::TimedMidiInput>> native_midi;
+    const std::multimap<std::string, unsigned> merged_bindings;
+    std::map<unsigned, std::unique_ptr<io::TimedMidiInput>> native_midi;
+    std::map<unsigned, event::ScheduledEventQueue*> merged_queues;
 
 private:
     std::vector<ChannelCount> widths(const std::vector<session::AudioBinding>& bindings,

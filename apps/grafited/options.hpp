@@ -25,6 +25,7 @@ namespace grafite::daemon {
 struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file;
     std::map<std::string, unsigned> midi_sources;
+    std::multimap<std::string, unsigned> merged_midi_sources;
 };
 
 using app::service::number;

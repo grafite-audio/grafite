@@ -30,7 +30,8 @@ namespace grafite::daemon {
 class NativeMidiSources {
 public:
     using Bindings = std::map<std::string, unsigned>;
-    using Adapters = std::map<std::string, std::unique_ptr<io::TimedMidiInput>>;
+    using MergedBindings = std::multimap<std::string, unsigned>;
+    using Adapters = std::map<unsigned, std::unique_ptr<io::TimedMidiInput>>;
 
     static void list()
     {
@@ -47,8 +48,12 @@ public:
 #endif
     }
 
-    NativeMidiSources(const Bindings& bindings, const Adapters& adapters)
+    NativeMidiSources(const Bindings& exclusive, const MergedBindings& merged,
+                      const Adapters& adapters)
     {
+        std::vector<std::pair<std::string, unsigned>> bindings(exclusive.begin(),
+                                                               exclusive.end());
+        bindings.insert(bindings.end(), merged.begin(), merged.end());
         if (bindings.empty()) return;
 #ifdef GRAFITED_COREMIDI
         const auto sources = backend::coremidi::sources();
@@ -59,18 +64,18 @@ public:
         for (const auto& [id, index] : bindings) {
             if (index >= sources.size())
                 throw std::invalid_argument("Native MIDI source index unavailable: " + id);
-            (void)adapters.at(id);
+            (void)adapters.at(index);
         }
         drivers_.reserve(bindings.size());
         for (const auto& [id, index] : bindings) {
 #ifdef GRAFITED_COREMIDI
             auto driver = std::make_unique<Driver>(sources[index].endpoint,
-                                                    *adapters.at(id));
+                                                    *adapters.at(index));
 #else
             auto driver = std::make_unique<Driver>(sources[index].address,
-                                                    *adapters.at(id));
+                                                    *adapters.at(index));
 #endif
-            drivers_.emplace_back(id, std::move(driver));
+            drivers_.push_back({id, index, std::move(driver)});
             std::cout << "midi_queue=" << id << " source_index=" << index
                       << " source_name=" << sources[index].name << '\n';
         }
@@ -89,12 +94,13 @@ public:
     {
         bool healthy = true;
 #if defined(GRAFITED_COREMIDI) || defined(GRAFITED_ALSA)
-        for (auto& [id, driver] : drivers_) {
+        for (auto& [id, index, driver] : drivers_) {
             driver->stop();
             const auto s = driver->stats();
 #ifdef GRAFITED_COREMIDI
             const auto& p = s.packets;
-            std::cout << "midi_queue=" << id << " accepted=" << p.accepted
+            std::cout << "midi_queue=" << id << " source_index=" << index
+                      << " accepted=" << p.accepted
                       << " full=" << p.full << " out_of_order=" << p.out_of_order
                       << " clock_unavailable=" << p.clock_unavailable
                       << " time_range=" << p.timestamp_out_of_range
@@ -108,7 +114,8 @@ public:
                 !p.clock_unavailable && !p.timestamp_out_of_range &&
                 !s.busy_callbacks && !s.cleanup_errors;
 #else
-            std::cout << "midi_queue=" << id << " accepted=" << s.accepted
+            std::cout << "midi_queue=" << id << " source_index=" << index
+                      << " accepted=" << s.accepted
                       << " full=" << s.full << " out_of_order=" << s.out_of_order
                       << " clock_unavailable=" << s.clock_unavailable
                       << " time_range=" << s.time_range
@@ -134,7 +141,12 @@ private:
     using Driver = backend::alsa::AlsaMidiInput;
 #endif
 #if defined(GRAFITED_COREMIDI) || defined(GRAFITED_ALSA)
-    std::vector<std::pair<std::string, std::unique_ptr<Driver>>> drivers_;
+    struct Binding {
+        std::string queue;
+        unsigned index;
+        std::unique_ptr<Driver> driver;
+    };
+    std::vector<Binding> drivers_;
 #endif
 };
 

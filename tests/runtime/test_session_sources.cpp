@@ -39,7 +39,7 @@ int main(int argc, char** argv)
         // Ownership is testable without opening a native device.
         SessionRuntime s(path, {{"keyboard", 7}});
         GRAFITE_CHECK(s.native_bindings.at("keyboard") == 7);
-        GRAFITE_CHECK(s.native_midi.count("keyboard") == 1);
+        GRAFITE_CHECK(s.native_midi.count(7) == 1);
         GRAFITE_CHECK(s.midi.count("keyboard") == 0);
         GRAFITE_CHECK(s.parameters.count("parameter_control") == 1);
 
@@ -56,7 +56,7 @@ int main(int argc, char** argv)
         const auto anchor = s.host().clock().snapshot();
         GRAFITE_CHECK(anchor && anchor->frame == 0);
         const std::array<std::uint8_t, 3> note{0x90, 69, 100};
-        GRAFITE_CHECK(s.native_midi.at("keyboard")->submit(anchor->host_time,
+        GRAFITE_CHECK(s.native_midi.at(7)->submit(anchor->host_time,
             note) == grafite::io::MidiSubmitResult::accepted);
         const auto& d = s.built.resolved.parameter(
             {"voice", "parameters", "master_gain"});
@@ -77,6 +77,55 @@ int main(int argc, char** argv)
         GRAFITE_CHECK(queues.at("parameter_control")->stats().delivered == 2);
         GRAFITE_CHECK(queues.at("parameter_control")->stats().dropped == 0);
     }
+    {
+        // The service and two native sources share one graph input, never
+        // one producer queue. Use source indices in reverse CLI order.
+        SessionRuntime s(path, {}, {{"keyboard", 7}, {"keyboard", 2}});
+        GRAFITE_CHECK(s.midi.count("keyboard") == 1);
+        GRAFITE_CHECK(s.merged_indices("keyboard") == std::vector<unsigned>({2, 7}));
+        GRAFITE_CHECK(s.native_midi.size() == 2 && s.merged_queues.size() == 2);
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        auto& processor = s.host().processor();
+        processor.begin_render_batch(grafite::io::HostTime{1000000000});
+        processor.process({}, outputs, frames);
+        processor.end_render_batch();
+        const auto anchor = s.host().clock().snapshot();
+        GRAFITE_CHECK(anchor && anchor->frame == 0);
+        const std::array<std::uint8_t, 3> note{0x90, 69, 100};
+        const std::array<std::uint8_t, 3> second{0x90, 72, 100};
+        const std::array<std::uint8_t, 3> off{0x80, 72, 0};
+        GRAFITE_CHECK(s.midi.at("keyboard")->submit(anchor->host_time, note) ==
+            grafite::io::MidiSubmitResult::accepted);
+        GRAFITE_CHECK(s.native_midi.at(2)->submit(anchor->host_time, second) ==
+            grafite::io::MidiSubmitResult::accepted);
+        GRAFITE_CHECK(s.native_midi.at(7)->submit(anchor->host_time, off) ==
+            grafite::io::MidiSubmitResult::accepted);
+        for (unsigned block = 1; block <= 8; ++block)
+            processor.process({}, outputs, frames);
+        const auto* primary = s.built.runtime.event_queues.at("keyboard");
+        GRAFITE_CHECK(primary->stats().delivered == 1 && primary->stats().late == 0);
+        for (const auto& [index, queue] : s.merged_queues) {
+            (void)index;
+            GRAFITE_CHECK(queue->stats().delivered == 1 && queue->stats().late == 0);
+            GRAFITE_CHECK(queue->stats().dropped == 0);
+        }
+        GRAFITE_CHECK(primary->stats().dropped == 0);
+    }
+    reject([&] { SessionRuntime s(path, {{"keyboard", 0}}, {{"keyboard", 1}}); },
+           "Conflicting exclusive and merged MIDI binding");
+    reject([&] { SessionRuntime s(path, {}, {{"keyboard", 0}, {"keyboard", 0}}); },
+           "Duplicate native MIDI source index");
+    reject([&] { SessionRuntime s(path, {}, {{"parameter_control", 0}}); },
+           "Merged MIDI requires MIDI capability");
+    reject([&] { SessionRuntime s(path, {}, {{"missing", 0}}); },
+           "Unknown MIDI source queue");
+    reject([&] {
+        std::multimap<std::string, unsigned> sources;
+        for (unsigned i = 0; i < 8; ++i) sources.emplace("keyboard", i);
+        SessionRuntime s(path, {}, sources);
+    }, "Merged MIDI source capacity limit");
     reject([&] { SessionRuntime s(path, {{"missing", 0}}); },
            "Unknown MIDI source queue");
     reject([&] { SessionRuntime s(path, {{"parameter_control", 0}}); },

@@ -16,14 +16,20 @@
 #ifndef GRAFITE_EVENT_SCHEDULED_EVENT_QUEUE_HPP
 #define GRAFITE_EVENT_SCHEDULED_EVENT_QUEUE_HPP
 
+#include <array>
 #include <atomic>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
 #include "grafite/event/event_buffer.hpp"
+
+namespace grafite::io { class EventIngress; }
 
 namespace grafite::event {
 
@@ -56,6 +62,9 @@ public:
         static_assert(std::atomic<std::size_t>::is_always_lock_free,
                       "Event queue requires lock-free index atomics");
     }
+
+    // Bound the number of independently produced queues at one ingress.
+    static constexpr std::size_t max_merged_sources = 8;
 
     ScheduledEventQueue(const ScheduledEventQueue&) = delete;
     ScheduledEventQueue& operator=(const ScheduledEventQueue&) = delete;
@@ -127,21 +136,8 @@ public:
         const auto limit = write_.load(std::memory_order_acquire);
         while (read != limit) {
             const auto& item = entries_[read];
-            // Subtraction avoids overflow in start + frames.
-            const bool late = item.frame < start;
-            if (!late && item.frame - start >= frames) {
-                break;
-            }
-            if (late) {
-                ++stats_.late;
-            }
-            const auto offset = late ? FrameCount{0} :
-                static_cast<FrameCount>(item.frame - start);
-            if (destination.push(item.event.with_frame_offset(offset))) {
-                ++stats_.delivered;
-            } else {
-                ++stats_.dropped;
-            }
+            if (!due(item, start, frames)) break;
+            deliver(item, start, destination);
             read = advance(read);
         }
 
@@ -186,6 +182,86 @@ private:
         FrameIndex frame = 0;
         Event event;
     };
+
+    static bool due(const Entry& item, FrameIndex start, FrameCount frames) noexcept
+    {
+        // Subtraction avoids overflow in start + frames.
+        return item.frame < start || item.frame - start < frames;
+    }
+
+    void deliver(const Entry& item, FrameIndex start,
+                 EventBufferView destination) noexcept
+    {
+        const bool late = item.frame < start;
+        if (late) ++stats_.late;
+        const auto offset = late ? FrameCount{0} :
+            static_cast<FrameCount>(item.frame - start);
+        if (destination.push(item.event.with_frame_offset(offset)))
+            ++stats_.delivered;
+        else ++stats_.dropped;
+    }
+
+    friend class grafite::io::EventIngress;
+
+    /// Consumer-only merge over independently owned queues. Source order
+    /// breaks equal absolute-frame ties; FIFO order within each source is
+    /// retained. Each publication limit is acquired once, not atomically
+    /// across all sources. No allocations or producer-side retries. After
+    /// destination saturation, remaining due events are counted and dropped
+    /// per source without further comparisons. Future events stay queued.
+    static void drain_merged(
+        std::span<const std::unique_ptr<ScheduledEventQueue>> sources,
+        FrameIndex start, FrameCount frames, EventBufferView destination
+    ) noexcept
+    {
+        assert(!sources.empty() && sources.size() <= max_merged_sources);
+        if (!frames) return;
+        if (sources.size() == 1) {
+            sources.front()->drain(start, frames, destination);
+            return;
+        }
+        struct Cursor { std::size_t read = 0, limit = 0; };
+        std::array<Cursor, max_merged_sources> cursors{};
+        destination.clear();
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            const auto& queue = *sources[i];
+            cursors[i] = {queue.read_.load(std::memory_order_relaxed),
+                          queue.write_.load(std::memory_order_acquire)};
+        }
+        while (destination.size() < destination.capacity()) {
+            auto selected = sources.size();
+            FrameIndex earliest = 0;
+            for (std::size_t i = 0; i < sources.size(); ++i) {
+                const auto& cursor = cursors[i];
+                if (cursor.read == cursor.limit) continue;
+                const auto& item = sources[i]->entries_[cursor.read];
+                if (due(item, start, frames) &&
+                    (selected == sources.size() || item.frame < earliest)) {
+                    selected = i;
+                    earliest = item.frame;
+                }
+            }
+            if (selected == sources.size()) break;
+            auto& queue = *sources[selected];
+            auto& cursor = cursors[selected];
+            queue.deliver(queue.entries_[cursor.read], start, destination);
+            cursor.read = queue.advance(cursor.read);
+        }
+        // If full, all remaining due items are dropped (not delayed).
+        // Otherwise no captured source has a remaining due item.
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            auto& queue = *sources[i];
+            auto& cursor = cursors[i];
+            while (cursor.read != cursor.limit) {
+                const auto& item = queue.entries_[cursor.read];
+                if (!due(item, start, frames)) break;
+                if (item.frame < start) ++queue.stats_.late;
+                ++queue.stats_.dropped;
+                cursor.read = queue.advance(cursor.read);
+            }
+            queue.read_.store(cursor.read, std::memory_order_release);
+        }
+    }
 
     static std::size_t storage_size(std::size_t capacity)
     {

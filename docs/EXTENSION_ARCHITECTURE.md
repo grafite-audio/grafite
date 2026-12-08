@@ -345,3 +345,13 @@ control may operate concurrently on different queues, with no change to
 SPSC ownership or timing primitives. Sharing a single ingress will require
 an explicitly bounded arbitration design (E2c2b); do not simply expose
 the native adapter to the service owner. No dynamic binding or ABI change.
+
+### E2c2b explicitly shared ingress
+
+The optional daemon --merge-midi-source binding retains the serialized
+service queue and adds one independent native queue per selected index.
+MIDI capability, uniqueness, exclusivity conflicts and expanded capacity
+are checked at setup. Primary service order precedes ascending native
+index on equal frames. Portable session definitions and the wire MIDI
+payload are unchanged; no implicit per-source note ownership or live
+mutation. Clients discover merged ownership via /v1/queues.

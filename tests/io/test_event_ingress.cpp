@@ -250,6 +250,110 @@ void test_engine_ingress()
     GRAFITE_CHECK(queue.stats().delivered == 1);
 }
 
+void test_merged_ingress()
+{
+    Fixture f;
+    Engine engine(std::move(f.graph).compile({48000, 8, 4}));
+    const auto* out = &engine.event_output_buffer(f.output);
+    EventIngress ingress(engine);
+    expect_invalid([&] { (void)ingress.add_source(f.input, 4); });
+    auto& a = ingress.add_input(f.input, 8);
+    auto& b = ingress.add_source(f.input, 8);
+    auto& c = ingress.add_source(f.input, 8);
+    for (std::size_t i = 3; i < ScheduledEventQueue::max_merged_sources; ++i)
+        (void)ingress.add_source(f.input, 1);
+    expect_invalid([&] { (void)ingress.add_source(f.input, 1); });
+    expect_invalid([&] { (void)ingress.add_source(f.unused, 1); });
+
+    // The destination is bounded independently of source capacity.
+    // Equal absolute frames use source registration order, then FIFO.
+    submit(a, 1, 10);
+    submit(a, 1, 11);
+    submit(a, 3, 12);
+    submit(b, 0, 20);
+    submit(b, 1, 21);
+    submit(b, 4, 22);
+    submit(c, 2, 30);
+    ingress.prepare_block(0);
+    GRAFITE_CHECK(a.stats().delivered == 0);
+    ingress.prepare_block(4);
+    engine.process(4);
+    GRAFITE_CHECK(out->size() == 4);
+    const std::array<unsigned, 4> expected{20, 10, 11, 21};
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        GRAFITE_CHECK(MidiEvent::byte((*out)[i], 2) == expected[i]);
+    GRAFITE_CHECK(a.stats().delivered == 2 && a.stats().dropped == 1);
+    GRAFITE_CHECK(b.stats().delivered == 2 && b.stats().dropped == 0);
+    GRAFITE_CHECK(c.stats().dropped == 1);
+    ingress.prepare_block(1);
+    engine.process(1);
+    GRAFITE_CHECK(out->size() == 1 && MidiEvent::byte((*out)[0], 2) == 22);
+    GRAFITE_CHECK((*out)[0].frame_offset() == 0);
+
+    // Regressive producer frames are still rejected within each queue;
+    // late events from distinct queues preserve original absolute order.
+    submit(a, 3, 13);
+    submit(b, 4, 23);
+    submit(c, 2, 31);
+    ingress.prepare_block(2);
+    engine.process(2);
+    GRAFITE_CHECK(out->size() == 3);
+    GRAFITE_CHECK(MidiEvent::byte((*out)[0], 2) == 31);
+    GRAFITE_CHECK(MidiEvent::byte((*out)[1], 2) == 13);
+    GRAFITE_CHECK(MidiEvent::byte((*out)[2], 2) == 23);
+    GRAFITE_CHECK(a.stats().late == 1 && b.stats().late == 1 && c.stats().late == 1);
+    ingress.reset();
+    engine.reset();
+    submit(c, 0, 32);
+    ingress.prepare_block(1);
+    engine.process(1);
+    GRAFITE_CHECK(out->size() == 1 && c.stats().delivered == 1 && c.stats().late == 0);
+}
+
+void test_concurrent_sources()
+{
+    Fixture f;
+    Engine engine(std::move(f.graph).compile({48000, 8, 64}));
+    auto events = engine.event_input_buffer(f.input);
+    EventIngress ingress(engine);
+    auto& a = ingress.add_input(f.input, 32);
+    auto& b = ingress.add_source(f.input, 32);
+    constexpr unsigned count = 10000;
+    std::atomic<unsigned> done{0};
+    const auto produce = [&](ScheduledEventQueue& queue, unsigned note) {
+        for (unsigned i = 0; i < count; ++i) {
+            const auto event = MidiEvent::make(0, 0x90,
+                static_cast<std::uint8_t>(note), static_cast<std::uint8_t>(i % 128));
+            while (queue.submit(0, event) == SubmitResult::full)
+                std::this_thread::yield();
+        }
+        done.fetch_add(1, std::memory_order_release);
+    };
+    std::thread first([&] { produce(a, 60); });
+    std::thread second([&] { produce(b, 61); });
+    std::array<unsigned, 2> received{};
+    const auto consume = [&] {
+        ingress.prepare_block(1);
+        unsigned previous = 0;
+        for (const auto& event : events) {
+            const auto source = static_cast<unsigned>(MidiEvent::byte(event, 1) - 60);
+            GRAFITE_CHECK(source < 2 && source >= previous);
+            GRAFITE_CHECK(MidiEvent::byte(event, 2) == received[source] % 128);
+            ++received[source];
+            previous = source;
+        }
+    };
+    while (done.load(std::memory_order_acquire) != 2) {
+        consume();
+        std::this_thread::yield();
+    }
+    consume();
+    first.join();
+    second.join();
+    GRAFITE_CHECK(received[0] == count && received[1] == count);
+    GRAFITE_CHECK(a.stats().dropped == 0 && b.stats().dropped == 0);
+}
+
 void test_domain_ingress()
 {
     Fixture first, second;
@@ -301,4 +405,6 @@ int main()
     test_spsc();
     test_engine_ingress();
     test_domain_ingress();
+    test_merged_ingress();
+    test_concurrent_sources();
 }

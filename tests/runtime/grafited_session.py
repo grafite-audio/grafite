@@ -88,6 +88,12 @@ def exercise(binary, example, directory):
         (["--midi-source=not_midi:0"], "Native MIDI requires a MIDI-only queue"),
         (["--midi-source=keyboard:0", "--midi-source=other_midi:0"],
          "Duplicate native MIDI source index"),
+        (["--merge-midi-source=missing:0"], "Unknown MIDI source queue"),
+        (["--merge-midi-source=" + control_queue + ":0"], "Merged MIDI requires MIDI capability"),
+        (["--midi-source=keyboard:0", "--merge-midi-source=keyboard:1"],
+         "Conflicting exclusive and merged MIDI binding"),
+        (["--merge-midi-source=keyboard:0", "--merge-midi-source=other_midi:0"],
+         "Duplicate native MIDI source index"),
     ]:
         failed = subprocess.run([binary, "--backend=null", "--session=" + str(source),
                                  "--seconds=1", *options], env=env,

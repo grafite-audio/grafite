@@ -1035,3 +1035,13 @@ native enumeration. Expected
 CTest counts: 86 macOS / 92 ALSA Linux. Native device operation and
 shutdown diagnostics require separate physical acceptance; CI is not a
 hardware test. No concurrent producer access is introduced.
+
+## E2c2b shared ingress regression
+
+The event_ingress test now covers timestamp/FIFO/source tie ordering,
+late events, block-end retention, combined overflow, source limits,
+reset and simultaneous independent producer threads. session_sources
+exercises shared native and virtual adapters offline; generic HTTP tests
+reject incompatible source plans before opening devices. Counts remain
+86 macOS / 92 ALSA Linux. Native multi-source tests and performance
+measurements are separate; bounded operation is not a deadline claim.

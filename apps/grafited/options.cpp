@@ -29,13 +29,15 @@ Options parse(int argc, char** argv)
         const auto eq = arg.find('=');
         const auto key = arg.substr(0, eq);
         const auto value = eq == std::string::npos ? std::string{} : arg.substr(eq + 1);
-        if (key == "--midi-source") {
+        if (key == "--midi-source" || key == "--merge-midi-source") {
             const auto colon = value.find(':');
             if (colon == std::string::npos || colon == 0)
-                throw std::invalid_argument("Expected --midi-source=QUEUE:INDEX");
+                throw std::invalid_argument("Expected " + key + "=QUEUE:INDEX");
             const auto index = number(value.substr(colon + 1), 0,
                                       std::numeric_limits<unsigned>::max());
-            if (!o.midi_sources.emplace(value.substr(0, colon), index).second)
+            if (key == "--merge-midi-source")
+                o.merged_midi_sources.emplace(value.substr(0, colon), index);
+            else if (!o.midi_sources.emplace(value.substr(0, colon), index).second)
                 throw std::invalid_argument("Duplicate MIDI queue binding");
             continue;
         }
@@ -63,6 +65,7 @@ void usage()
               << "] [--seconds=N] [--state] [--pcm=NAME]\n"
                  "         [--output-protection=on|off] [--listen=PORT]\n"
                  "         [--midi-source=QUEUE:INDEX] (repeat for distinct queues)\n"
+                 "         [--merge-midi-source=QUEUE:INDEX] (repeat for shared ingress)\n"
                  "         grafited --list-midi\n"
                  "Foreground session host; Ctrl-C/SIGTERM stops it.\n"
                  "HTTP is opt-in, authenticated and loopback-only (GRAFITED_TOKEN).\n";

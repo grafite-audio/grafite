@@ -31,8 +31,9 @@ Updated: 2026-12-08.
 | 5.10.6e2b2 | Local macOS checks passed on 55f8bcf; included in accepted closing review |
 | E2b closing review | Local macOS checks and all eight CI jobs passed on 34d851c |
 | E2c1 | Maintainer macOS checks passed on a3c2213; CI 48112620107 all eight jobs successful |
-| E2c2a | Exclusive startup native/virtual source ownership; implementation awaiting validation |
-| Next | Validate E2c2a, then E2c2b shared-ingress arbitration and E2c3 emergency control / applied state |
+| E2c2a | Maintainer macOS checks and physical MIDI polyphonic session passed on 3ec5751; CI verification pending final macOS Release job |
+| E2c2b | Bounded shared-ingress arbitration candidate; validation pending |
+| Next | Validate E2c2b; then E2c3 emergency control / applied state |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -356,10 +357,16 @@ PASSED on a3c2213; CI 48112620107 all eight jobs successful after retry.
 E2c1 accepted. E2c2a adds startup CLI native MIDI binding with an exclusive
 producer per MIDI-only queue, virtual control on other queues, discovery,
 and native stop-before-audio lifetime. Expected 86 macOS / 92 ALSA Linux
-CTest entries; implementation awaits local and CI validation. No live
-binding or same-queue native/virtual merging; E2c2b will address bounded
-arbitration. E2c3 advertised emergency operations and coherent applied
-snapshots remain pending. Physical MIDI acceptance is separate.
+CTest entries. A namespace typo in the new test was corrected on 3ec5751.
+Maintainer confirmed all macOS checks and physical MIDI playback of the
+JSON polyphonic session. CI 48118767161: seven jobs successful; macOS
+Release still queued at candidate preparation. E2c2b adds opt-in merge
+of service and native producers through separate SPSC queues, ordered by
+absolute frame, source registration and FIFO. No new CTest entries;
+extended ingress and session source regressions. Local and CI validation
+pending. No dynamic binding, hotplug or per-client note ownership.
+E2c3 advertised emergency operations and coherent applied snapshots remain
+pending.
 Main unchanged. Resume on develop; no new native hardware tests required
 unless specifically available.
 Verify local tests and CI before advancing. Keep local safety stash from interrupted Dropbox

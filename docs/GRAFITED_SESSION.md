@@ -41,8 +41,22 @@ Use ALSA on Linux, or null for silent processing with native MIDI. Repeat
 The binding is exclusive: HTTP MIDI to that queue returns 409. Other
 queues remain under the serialized service owner. Unknown, unclassified,
 parameter-only and mixed queues cannot be bound to native MIDI in E2c2a.
-Mixed queues remain usable by the virtual service. There is no implicit
-fan-out, shared-ingress arbitration, live rebinding or hotplug reconnect.
+Mixed queues remain usable by the virtual service. For explicit shared
+ownership use --merge-midi-source=QUEUE:INDEX instead. It retains the
+service queue and adds a dedicated SPSC queue per native source. Repeat
+for different indices on the same input. It accepts MIDI-capable mixed
+queues, with the HTTP MIDI and parameter adapters serialized on the
+primary service queue. Exclusive and merged bindings cannot coexist on
+one input. A native index may only occur once in the entire plan.
+
+The primary queue precedes native queues in ascending source index for
+identical absolute frames. A block snapshots each source independently,
+then consumes due events in absolute frame order. Late events are clamped
+to offset zero but retain original ordering. Future events are retained;
+excess due events are dropped and counted per source. Per-input limit is
+eight queues including the primary, 16384 total slots per merged input
+and 131072 slots in the complete daemon plan, including added queues.
+There is no implicit fan-out, live rebinding or hotplug reconnect.
 CoreMIDI preserves the native timestamp mapping; ALSA uses monotonic
 receipt time, as in the existing native adapters. Both share the audio
 clock and bounded SPSC queue. Native input starts after clock publication
@@ -106,7 +120,8 @@ without exposed parameters is not automatically MIDI-capable.
 Only advertised operations are accepted; unknown or non-MIDI queues
 return 404 for MIDI writes. MIDI indicates short MIDI 1.0 family
 support, not support for every message. Discovery also includes source
-(kind service, native_midi with index, or none) and midi_writable. A
+(kind service, native_midi with index, merged with sorted indices, or
+none) and midi_writable. Merged inputs remain HTTP MIDI writable. A
 native-owned queue retains MIDI capability but rejects HTTP MIDI with
 409. HTTP accepts complete short messages, not SysEx or running status.
 No generic Panic endpoint yet; for the

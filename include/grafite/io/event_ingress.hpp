@@ -28,13 +28,14 @@
 
 namespace grafite::io {
 
-/// Owns one scheduled event queue per selected external event input.
+/// Owns one or more scheduled event queues per selected external input.
 /// The bound Engine or ExecutionDomain must outlive this object and remain
 /// stationary. Set up bindings before starting either thread. Each queue
 /// has one producer; all queues share the audio consumer. Producer code
 /// must not access the engine/domain timeline concurrently.
 /// On each nonzero block the consumer clears ALL graph event inputs,
-/// drains bound queues and then the driver processes the same block.
+/// drains bound queues (ordered merge for explicit additional sources)
+/// and then the driver processes the same block.
 /// Do not mix direct buffer writes with this ingress. No graph lookup,
 /// allocation or locking in prepare_block(). An adapter may borrow this
 /// object; keep it alive and stationary until the adapter stops.
@@ -69,6 +70,23 @@ public:
         }
         return bind(address, domain_->qualified_event_input_buffer(address),
                     capacity);
+    }
+
+    /// Setup-only: add a distinct producer to an existing input binding.
+    /// Registration order is the equal-frame merge priority (first wins).
+    /// add_input still rejects duplicates to catch accidental aliasing.
+    [[nodiscard]] event::ScheduledEventQueue& add_source(
+        GraphEventInputId id, std::size_t capacity)
+    {
+        if (!engine_) throw std::invalid_argument("Ingress is not bound to an Engine");
+        return append_source({primary_domain_graph_id, id}, capacity);
+    }
+
+    [[nodiscard]] event::ScheduledEventQueue& add_source(
+        DomainEventInputAddress address, std::size_t capacity)
+    {
+        if (!domain_) throw std::invalid_argument("Ingress is not bound to a domain");
+        return append_source(address, capacity);
     }
 
     [[nodiscard]]
@@ -141,7 +159,8 @@ public:
         }
         clear_inputs();
         for (auto& binding : bindings_) {
-            binding.queue->drain(start, frames, binding.destination);
+            event::ScheduledEventQueue::drain_merged(
+                binding.queues, start, frames, binding.destination);
         }
     }
 
@@ -150,7 +169,7 @@ public:
     void reset() noexcept
     {
         for (auto& binding : bindings_) {
-            binding.queue->reset();
+            for (auto& queue : binding.queues) queue->reset();
         }
         clear_inputs();
         batch_active_ = false;
@@ -168,7 +187,7 @@ private:
     struct Binding {
         DomainEventInputAddress address;
         event::EventBufferView destination;
-        std::unique_ptr<event::ScheduledEventQueue> queue;
+        std::vector<std::unique_ptr<event::ScheduledEventQueue>> queues;
     };
 
     event::ScheduledEventQueue& bind(
@@ -184,8 +203,26 @@ private:
         }
         auto queue = std::make_unique<event::ScheduledEventQueue>(capacity);
         auto& reference = *queue;
-        bindings_.push_back({address, destination, std::move(queue)});
+        Binding binding{address, destination, {}};
+        binding.queues.push_back(std::move(queue));
+        bindings_.push_back(std::move(binding));
         return reference;
+    }
+
+    event::ScheduledEventQueue& append_source(
+        DomainEventInputAddress address, std::size_t capacity)
+    {
+        for (auto& binding : bindings_) {
+            if (binding.address.graph.value != address.graph.value ||
+                binding.address.port.value != address.port.value) continue;
+            if (binding.queues.size() >= event::ScheduledEventQueue::max_merged_sources)
+                throw std::invalid_argument("Too many event ingress sources");
+            auto queue = std::make_unique<event::ScheduledEventQueue>(capacity);
+            auto& reference = *queue;
+            binding.queues.push_back(std::move(queue));
+            return reference;
+        }
+        throw std::invalid_argument("Additional source requires an existing event input");
     }
 
     void clear_inputs() noexcept

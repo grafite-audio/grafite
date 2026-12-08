@@ -163,6 +163,16 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
             if (native != s.native_bindings.end()) {
                 json_string(out, "native_midi");
                 out << ",\"index\":" << native->second;
+            } else if (s.merged_bindings.count(q.identity.id)) {
+                json_string(out, "merged");
+                out << ",\"indices\":[";
+                bool first_index = true;
+                for (const auto index : s.merged_indices(q.identity.id)) {
+                    if (!first_index) out << ',';
+                    first_index = false;
+                    out << index;
+                }
+                out << ']';
             } else {
                 json_string(out, (capabilities.midi || capabilities.parameter)
                     ? "service" : "none");
@@ -263,7 +273,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
     session.start();
     wait_for_clock(s.host(), [&] { return finished(session.driver()); });
     if (stopping()) { session.stop(); return 0; }
-    NativeMidiSources native(s.native_bindings, s.native_midi);
+    NativeMidiSources native(s.native_bindings, s.merged_bindings, s.native_midi);
     std::cout << "grafited ready mode=session backend=" << o.backend
               << " graphs=" << s.host().graph_count()
               << " rate=" << s.definition.processing.sample_rate
@@ -288,13 +298,17 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               !stats.invalid_blocks && !stats.nonfinite && !meter.nonfinite &&
               s.host().stopped_frame_position() != 0;
     event::EventDrainStats events{};
-    for (const auto& [id, queue] : s.built.runtime.event_queues) {
-        (void)id;
-        const auto q = queue->stats();
-        events.delivered += q.delivered;
-        events.late += q.late;
-        events.dropped += q.dropped;
-    }
+    const auto accumulate = [&](const auto& queues) {
+        for (const auto& [id, queue] : queues) {
+            (void)id;
+            const auto q = queue->stats();
+            events.delivered += q.delivered;
+            events.late += q.late;
+            events.dropped += q.dropped;
+        }
+    };
+    accumulate(s.built.runtime.event_queues);
+    accumulate(s.merged_queues);
     healthy = healthy && !events.dropped;
     std::cout << "grafited stopped mode=session frames=" << s.host().stopped_frame_position()
               << " events_delivered=" << events.delivered
@@ -321,7 +335,7 @@ int launch_session(const Options& o
 #endif
                    )
 {
-    SessionRuntime s(*o.session_file, o.midi_sources);
+    SessionRuntime s(*o.session_file, o.midi_sources, o.merged_midi_sources);
     const auto spec = s.definition.processing;
     app::Meter meter(s.host().processor());
     io::OutputProtectionProcessor protection(meter, o.protect_output);

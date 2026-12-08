@@ -2587,6 +2587,22 @@ SPSC runtime and processing path are unchanged. Mixed MIDI/parameter
 queues remain service-owned. Multi-source arbitration, dynamic binding
 and native device acceptance are separate work.
 
+### 6.31 Bounded shared ingress (E2c2b)
+
+EventIngress retains the existing primary binding API and explicit
+additional sources receive independently owned SPSC queues. The serial
+consumer captures each source write limit once and merges due events by
+absolute frame, registration order, then FIFO. Late events retain their
+original order at clamped offset zero. Saturation drops due events per
+source without deferring them. The one-source drain path is preserved.
+At most eight sources are allowed per input. The merge scans source heads
+only while output space remains; after saturation it visits remaining
+due items once. Work is O(S * (D + 1) + Q), where S is source count, D is
+delivered events and Q is remaining due events. No allocation, locks,
+waits or unbounded producer publication chasing. Snapshots are not a
+global transaction. Source identity is not injected into MIDI payloads;
+semantic note ownership and emergency behavior remain separate concerns.
+
 ## 7. Open decisions
 
 Before extending beyond the monograph contract, resolve graph identity and
