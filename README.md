@@ -81,7 +81,7 @@ and synchronized on a common sample timeline.
   initial parameter targets and reusable graph-local presets.
   See [session format](docs/SESSION_FORMAT.md).
 - Generic daemon session hosting with symbolic local control, separate
-  from the legacy synth prototype. See [session service](docs/GRAFITED_SESSION.md).
+  from the standalone synth application. See [session service](docs/GRAFITED_SESSION.md).
 - Optional headless host with local HTTP control and a browser synth
   controller; no daemon dependency in the portable core.
 - Installable portable CMake target (`grafite::core`).
@@ -465,7 +465,9 @@ grafite/
 ├── src/backend/         # Compiled native ALSA and CoreMIDI sources
 ├── apps/
 │   ├── common/          # Internal application synthesis recipes
-│   └── grafited/        # Optional headless host and web controller
+│   ├── common/          # Shared application/service support
+│   ├── grafited/        # Generic headless session host
+│   └── synth/           # Standalone polyphonic synth and WebUI
 ├── examples/             # Standalone offline and native programs
 ├── tests/                # Software, integration and consumer tests
 ├── tools/                # Development/benchmark scripts and Python tests
@@ -502,11 +504,12 @@ Platform-specific code is isolated from the portable processing core.
 - CoreMIDI and ALSA Sequencer input, ordered MIDI event scheduling and
   processing-clock mapping. Remaining Linux native acceptance and
   physical latency measurements are tracked separately.
-- Optional grafited foreground host, with native or null audio output,
-  one to four independent synth instruments and a fixed stereo mix.
-- Loopback-only authenticated HTTP/JSON API v1 and embedded browser
-  controller, including multi-instrument selection. The bounded
-  multi-connection transport preserves serialized control ownership.
+- Optional grafited foreground host for declarative sessions, with
+  native or null audio output and symbolic control.
+- Independent grafite_synth application, with one to four polyphonic
+  instruments, native MIDI, Panic, stereo mix and embedded browser UI.
+- Shared loopback-only authenticated HTTP/JSON transport. The generic
+  daemon contains no synth UI or instrument-specific routes.
 - Optional daemon output protection, enabled by default, distinct from
   generic DSP semantics.
 
@@ -603,29 +606,36 @@ to the nominal frame budget, not hardware XRUNs or deadline misses.
 ### Headless grafited host
 
 ```sh
-./build/grafited --self-test
-./build/grafited --backend=null --seconds=2 --demo --state
+./build/grafited --backend=null --seconds=2 \
+    --session=examples/session/monophonic.session.json
 ./build/grafited --help
+
+./build/grafite_synth --self-test
+./build/grafite_synth --backend=null --seconds=2 --demo --state
+./build/grafite_synth --help
 ```
 
-The self-test exits after deterministic offline checks. The live host
-runs in foreground, optionally with a native MIDI source, and stops on
-Ctrl-C/SIGTERM or its configured duration. It uses the same
-C++ DSP engine as the native examples. On POSIX, --listen=PORT
-optionally exposes a loopback-only bearer-authenticated HTTP/JSON
-control API and embedded synth UI at http://127.0.0.1:PORT/.
-Set a random GRAFITED_TOKEN and enter it in the UI. No listener
-by default. Optional --instruments=1..4 prepares independent synth
-instances on a shared execution domain with a fixed stereo mix;
-qualified API and browser control address all configured instruments.
-See [development instructions](docs/DEVELOPMENT.md).
+Both executables use the same DSP core and foreground lifecycle, and
+stop on Ctrl-C/SIGTERM or their configured duration. grafited requires
+a session file and serves the generic symbolic API. A standalone
+Python client is provided in examples/session/sessionctl.py.
+See [session service](docs/GRAFITED_SESSION.md).
+
+grafite_synth retains the polyphonic prototype's native MIDI, demo,
+Panic, self-tests and WebUI. It hosts the core in-process, not through
+grafited. On POSIX, --listen=PORT enables the authenticated loopback
+control API and the synth UI at http://127.0.0.1:PORT/.
+Set a random GRAFITED_TOKEN and enter it in the UI. No listener by
+default. Optional --instruments=1..4 prepares independent instruments
+on a shared domain with stereo mix. See [development instructions](docs/DEVELOPMENT.md).
+Full daemon-backed polyphonic composition is the next development step.
 
 ## Build system
 
 CMake defines the portable `grafite::core` interface target (the existing
 `grafite_core` target remains available in source builds). Standalone
 defaults are listed below. When embedded through add_subdirectory, tests,
-examples, native backends, daemon and installation default to OFF.
+examples, native backends, daemon, synth and installation default to OFF.
 
 - `GRAFITE_BUILD_TESTS` (default `ON`).
 - `GRAFITE_BUILD_EXAMPLES` (default `ON`).
@@ -633,7 +643,8 @@ examples, native backends, daemon and installation default to OFF.
   examples and the daemon).
 - `GRAFITE_BUILD_COREMIDI` (default `ON`, macOS only).
 - `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
-- `GRAFITE_BUILD_DAEMON` (default `ON`, optional grafited executable).
+- `GRAFITE_BUILD_DAEMON` (default `ON`, optional generic grafited executable).
+- `GRAFITE_BUILD_SYNTH` (default `ON`, independent standalone synth application).
 - `GRAFITE_INSTALL` (default `ON`, portable core package).
 
 The [C++ CI workflow](https://github.com/grafite-audio/grafite/actions/workflows/ci.yml)
@@ -658,6 +669,7 @@ cmake -S . -B build-package \
     -DGRAFITE_BUILD_TESTS=OFF \
     -DGRAFITE_BUILD_EXAMPLES=OFF \
     -DGRAFITE_BUILD_DAEMON=OFF \
+    -DGRAFITE_BUILD_SYNTH=OFF \
     -DGRAFITE_BUILD_COREAUDIO=OFF \
     -DGRAFITE_BUILD_COREMIDI=OFF \
     -DGRAFITE_BUILD_ALSA=OFF \
@@ -681,7 +693,7 @@ C++20 and the include directory propagate from the target. For source
 embedding, use `add_subdirectory(path/to/grafite)` and the same target.
 The pre-1.0 package matches the exact project version; no stable API
 or ABI is promised. Relative GNUInstallDirs destinations permit relocation.
-Native backend headers/targets and grafited are not part of this first
+Native backend headers/targets and applications are not part of this first
 portable install. The `installed_consumer` and `subproject_consumer`
 CTest regressions exercise both paths independently.
 

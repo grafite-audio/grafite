@@ -4,11 +4,11 @@ project(grafite_consumer LANGUAGES CXX)
 if(DEFINED GRAFITE_SOURCE)
     add_subdirectory("${GRAFITE_SOURCE}" grafite)
     if(GRAFITE_BUILD_TESTS OR GRAFITE_BUILD_EXAMPLES OR GRAFITE_BUILD_DAEMON
-       OR GRAFITE_BUILD_ALSA OR GRAFITE_BUILD_COREMIDI
+       OR GRAFITE_BUILD_SYNTH OR GRAFITE_BUILD_ALSA OR GRAFITE_BUILD_COREMIDI
        OR GRAFITE_BUILD_COREAUDIO OR GRAFITE_INSTALL)
         message(FATAL_ERROR "Subproject unexpectedly enables optional targets")
     endif()
-    if(TARGET grafited OR TARGET test_engine OR TARGET grafite_coremidi
+    if(TARGET grafited OR TARGET grafite_synth OR TARGET test_engine OR TARGET grafite_coremidi
        OR TARGET grafite_alsa)
         message(FATAL_ERROR "Unexpected application/test/native target")
     endif()

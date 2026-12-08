@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "../support/check.hpp"
-#include "../../apps/grafited/local_http.hpp"
+#include "../../apps/common/service/local_http.hpp"
 
 #include <array>
 #include <chrono>
@@ -11,8 +11,9 @@
 #include <thread>
 #include <poll.h>
 
-using grafite::daemon::LocalHttp;
-using grafite::daemon::HttpResponse;
+using grafite::app::service::LocalHttp;
+using grafite::app::service::HttpResponse;
+using grafite::app::service::dispatch_http;
 using namespace std::chrono_literals;
 
 namespace {
@@ -99,6 +100,27 @@ struct Peer {
 
     int fd;
 };
+
+void authorization_policy()
+{
+    const std::string host = "127.0.0.1:8765";
+    const auto request = [&](const char* method, const char* path,
+                             const char* extra = "") {
+        return std::string(method) + " " + path + " HTTP/1.1\r\nHost: " +
+               host + "\r\n" + extra + "\r\n";
+    };
+    const auto route = [](auto, auto) { return HttpResponse{200, "{}"}; };
+    const auto assets = [](std::string_view path) noexcept { return path == "/"; };
+    GRAFITE_CHECK(dispatch_http(request("GET", "/"), host, token, route).code == 401);
+    GRAFITE_CHECK(dispatch_http(request("GET", "/"), host, token, route, assets).code == 200);
+    GRAFITE_CHECK(dispatch_http(request("POST", "/"), host, token, route, assets).code == 401);
+    GRAFITE_CHECK(dispatch_http(request("GET", "/v1/status"), host, token, route, assets).code == 401);
+    GRAFITE_CHECK(dispatch_http(request("GET", "/", "Origin: https://other.example\r\n"),
+                                host, token, route, assets).code == 403);
+    const auto auth = std::string("Authorization: Bearer ") + token + "\r\n";
+    GRAFITE_CHECK(dispatch_http(request("GET", "/", auth.c_str()),
+                                host, token, route).code == 200);
+}
 
 void faults()
 {
@@ -214,6 +236,7 @@ void partial_deadline()
 
 int main()
 {
+    authorization_policy();
     faults();
     saturated();
     partial_deadline();

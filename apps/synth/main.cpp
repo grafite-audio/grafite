@@ -13,25 +13,22 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#ifndef GRAFITED_HTTP_RESPONSE_HPP
-#define GRAFITED_HTTP_RESPONSE_HPP
+#include "service.hpp"
 
+#include <exception>
+#include <iostream>
 #include <string>
 
-namespace grafite::daemon {
-
-struct HttpResponse {
-    unsigned code;
-    std::string body;
-    std::string content_type = "application/json";
-};
-
-inline HttpResponse http_error(unsigned code, const char* message)
-{
-    // All callers supply fixed ASCII error identifiers, not user input.
-    return {code, std::string("{\"error\":\"") + message + "\"}"};
+int main(int argc, char** argv)
+try {
+    using namespace grafite::app::synth;
+    if (argc == 2 && std::string(argv[1]) == "--help") { usage(); return 0; }
+    if (argc == 2 && std::string(argv[1]) == "--self-test") return self_test();
+    if (argc == 2 && std::string(argv[1]) == "--self-test-multigraph") return self_test_multigraph();
+    const auto options = parse(argc, argv);
+    if (options.list_midi) { list_midi(options); return 0; }
+    return launch(options);
+} catch (const std::exception& e) {
+    std::cerr << "grafite_synth: " << e.what() << '\n';
+    return 1;
 }
-
-}  // namespace grafite::daemon
-
-#endif  // GRAFITED_HTTP_RESPONSE_HPP

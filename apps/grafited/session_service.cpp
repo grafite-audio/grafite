@@ -8,6 +8,7 @@
 #include "session_runtime.hpp"
 #include "session_null_driver.hpp"
 #include "../common/audio_meter.hpp"
+#include "../common/service/lifecycle.hpp"
 #include "grafite/io/output_protection_processor.hpp"
 
 #include <array>
@@ -17,8 +18,8 @@
 #include <thread>
 
 #ifdef GRAFITED_LOCAL_HTTP
-#include "local_http.hpp"
-#include "json.hpp"
+#include "../common/service/local_http.hpp"
+#include "../common/service/json.hpp"
 #endif
 #ifdef GRAFITED_COREAUDIO
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
@@ -29,7 +30,7 @@
 
 namespace grafite::daemon {
 namespace {
-using Clock = std::chrono::steady_clock;
+using namespace grafite::app::service;
 
 #ifdef GRAFITED_LOCAL_HTTP
 HttpResponse accepted(FrameIndex adjustment)
@@ -230,8 +231,7 @@ HttpResponse request(const Options& o, SessionRuntime& s, const LocalHttp& http,
 template<class Driver, class Finished, class Report>
 int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         io::OutputProtectionProcessor& protection,
-        std::unique_ptr<Driver> driver, Finished finished, Report report,
-        bool (*stopping)() noexcept
+        std::unique_ptr<Driver> driver, Finished finished, Report report
 #ifdef GRAFITED_LOCAL_HTTP
         , LocalHttp* http
 #endif
@@ -239,60 +239,25 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
 {
     runtime::RuntimeSession<Driver> session(s.host(), std::move(driver));
     session.start();
-    const auto deadline = Clock::now() + std::chrono::seconds(2);
-    while (!s.host().clock().snapshot() && !stopping()) {
-        if (finished(session.driver()) || Clock::now() >= deadline)
-            throw std::runtime_error("No session processing clock");
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
-    const auto started = Clock::now();
-    auto next = started;
-    bool healthy = true;
-#ifdef GRAFITED_LOCAL_HTTP
-    bool shutdown = false, http_degraded = false;
-    auto* const transport = http;
-#endif
+    wait_for_clock(s.host(), [&] { return finished(session.driver()); });
     std::cout << "grafited ready mode=session backend=" << o.backend
               << " graphs=" << s.host().graph_count()
               << " rate=" << s.definition.processing.sample_rate
               << " block=" << s.definition.processing.max_block_size
               << " input_buses=" << s.inputs.size()
               << " output_buses=" << s.outputs.size() << std::endl;
-#ifdef GRAFITED_LOCAL_HTTP
-    if (http) std::cout << "grafited http=127.0.0.1:" << http->port() << std::endl;
-#endif
-    while (!stopping() &&
-           (!o.seconds || Clock::now() - started < std::chrono::seconds(o.seconds))) {
-        if (finished(session.driver())) { healthy = false; break; }
-        const auto anchor = s.host().clock().snapshot();
-        if (anchor && io::monotonic_now() - anchor->host_time > 2000000000LL) {
-            healthy = false;
-            std::cerr << "Session processing clock stalled\n";
-            break;
-        }
-        if (o.state && Clock::now() >= next) {
+    const auto loop = control_loop(o, s.host(), "grafited",
+        [&] { return finished(session.driver()); },
+        [](const auto& anchor) {
             if (anchor) std::cout << "session_frame=" << anchor->frame << std::endl;
-            next = Clock::now() + std::chrono::seconds(1);
         }
 #ifdef GRAFITED_LOCAL_HTTP
-        if (http) {
-            try {
-                http->poll([&](auto method, auto target) {
-                    return request(o, s, *http, method, target, shutdown);
-                }, shutdown);
-            } catch (const std::exception& e) {
-                http->disable();
-                http = nullptr;
-                http_degraded = true;
-                std::cerr << "grafited HTTP disabled: " << e.what() << '\n';
-            }
-            if (shutdown && (!http || !http->busy())) break;
+        , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
+            return request(o, s, transport, method, target, shutdown);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(http ? 2 : 20));
-#else
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
 #endif
-    }
+        );
+    bool healthy = loop.healthy;
     session.stop();
     const auto stats = protection.stats();
     healthy = report(session.driver()) && healthy &&
@@ -315,19 +280,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               << " output_nonfinite_replaced=" << stats.nonfinite
               << " output_invalid_blocks=" << stats.invalid_blocks
               << " healthy=" << healthy << '\n';
-#ifdef GRAFITED_LOCAL_HTTP
-    if (transport) {
-        const auto& q = transport->stats();
-        std::cout << "grafited http_degraded=" << http_degraded
-                  << " accept_errors=" << q.accept_errors
-                  << " resource_backoffs=" << q.resource_backoffs
-                  << " configure_errors=" << q.configure_errors
-                  << " idle_evictions=" << q.idle_evictions
-                  << " header_timeouts=" << q.header_timeouts
-                  << " response_timeouts=" << q.response_timeouts << '\n';
-    }
-    healthy = healthy && !http_degraded;
-#endif
+    healthy = healthy && !loop.http_degraded;
     // Do not overwrite a saved project after processing/transport failure.
     if (healthy && o.save_session_file) {
         s.save(*o.save_session_file);
@@ -338,7 +291,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
 
 }  // namespace
 
-int launch_session(const Options& o, bool (*stopping)() noexcept
+int launch_session(const Options& o
 #ifdef GRAFITED_LOCAL_HTTP
                    , LocalHttp* listener
 #endif
@@ -351,7 +304,7 @@ int launch_session(const Options& o, bool (*stopping)() noexcept
     if (o.backend == "null") {
         return run(o, s, meter, protection,
             std::make_unique<SessionNullDriver>(protection, s.inputs, s.outputs, spec),
-            [](const auto&) { return false; }, [](const auto&) { return true; }, stopping
+            [](const auto&) { return false; }, [](const auto&) { return true; }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
 #endif
@@ -365,8 +318,7 @@ int launch_session(const Options& o, bool (*stopping)() noexcept
             std::make_unique<io::CoreAudioOutputBackend>(protection,
                 spec.sample_rate, spec.max_block_size),
             [](const auto&) { return false; },
-            [](const auto& d) { return !d.diagnostics().invalid_output_callbacks; },
-            stopping
+            [](const auto& d) { return !d.diagnostics().invalid_output_callbacks; }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
 #endif
@@ -392,7 +344,7 @@ int launch_session(const Options& o, bool (*stopping)() noexcept
                 std::cout << "alsa_xruns=" << a.xruns << " alsa_error=" << a.error
                           << " alsa_cleanup_error=" << a.cleanup_error << '\n';
                 return !a.error && !a.cleanup_error;
-            }, stopping
+            }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
 #endif

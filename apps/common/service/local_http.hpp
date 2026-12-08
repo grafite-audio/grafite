@@ -38,7 +38,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-namespace grafite::daemon {
+namespace grafite::app::service {
 
 inline const char* reason(unsigned code) noexcept
 {
@@ -76,9 +76,12 @@ inline std::string encode_response(HttpResponse response)
 // query arguments interpreted by the route, no transfer encoding or
 // pipelining. Reject ambiguous framing, duplicate headers, unexpected
 // Host/Origin and missing bearer credential before invoking the handler.
+using PublicAsset = bool (*)(std::string_view) noexcept;
+
 template <typename Handler>
 HttpResponse dispatch_http(std::string_view request, const std::string& host,
-                           const std::string& token, Handler&& handler)
+                           const std::string& token, Handler&& handler,
+                           PublicAsset public_asset = nullptr)
 {
     const auto end = request.find("\r\n\r\n");
     if (end == request.npos || end + 4 != request.size())
@@ -131,10 +134,10 @@ HttpResponse dispatch_http(std::string_view request, const std::string& host,
         return http_error(403, "invalid_host");
     if (headers.count("origin") && headers.at("origin") != "http://" + host)
         return http_error(403, "invalid_origin");
-    // Only the exact public UI assets are credential-free. No data or
-    // mutation endpoints are exempt; Host and Origin checks apply to all.
-    if (method == "GET" && (target == "/" || target == "/synth.css" ||
-                            target == "/synth.js" || target == "/favicon.ico"))
+    // Default is authentication for every route. An application may
+    // explicitly exempt exact public GET assets; Host/Origin checks
+    // still apply. The generic daemon supplies no exemption.
+    if (method == "GET" && public_asset && public_asset(target))
         return handler(method, target);
     if (!headers.count("authorization") ||
         headers.at("authorization") != "Bearer " + token)
@@ -174,12 +177,14 @@ public:
         std::uint64_t header_timeouts = 0, response_timeouts = 0;
     };
 
-    LocalHttp(unsigned port, std::string token)
+    LocalHttp(unsigned port, std::string token, PublicAsset public_asset = nullptr)
         : LocalHttp(port, std::move(token),
-                    Operations{accept_peer, configure, Clock::now}) {}
+                    Operations{accept_peer, configure, Clock::now}, public_asset) {}
 
-    LocalHttp(unsigned port, std::string token, Operations operations)
-        : token_(std::move(token)), operations_(operations)
+    LocalHttp(unsigned port, std::string token, Operations operations,
+              PublicAsset public_asset = nullptr)
+        : token_(std::move(token)), operations_(operations),
+          public_asset_(public_asset)
     {
         if (!operations_.accept_peer || !operations_.configure_peer ||
             !operations_.now)
@@ -397,7 +402,7 @@ private:
                 if (client.request.find("\r\n\r\n") == std::string::npos)
                     return;
                 client.response = encode_response(dispatch_http(
-                    client.request, host_, token_, handler));
+                    client.request, host_, token_, handler, public_asset_));
                 if (client.response.size() > max_response)
                     client.response = encode_response(
                         http_error(500, "response_too_large"));
@@ -461,12 +466,13 @@ private:
     unsigned port_ = 0;
     std::string token_, host_;
     Operations operations_;
+    PublicAsset public_asset_;
     Statistics stats_{};
     Clock::time_point retry_at_ = Clock::time_point::min();
     std::array<Client, slot_count> clients_{};
     std::size_t next_ = 0;
 };
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::service
 
 #endif

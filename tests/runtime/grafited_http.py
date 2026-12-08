@@ -44,7 +44,7 @@ def exercise(binary, demo=False, requested_port=0, count=1):
                 require(proc.poll() is None, "Service exited during startup")
                 # pread does not move the inherited shared file offset.
                 data = os.pread(log.fileno(), 65536, 0)
-                match = re.search(rb"grafited http=127\.0\.0\.1:(\d+)", data)
+                match = re.search(rb"grafite_synth http=127\.0\.0\.1:(\d+)", data)
                 return int(match.group(1)) if match else None
 
             port = wait_until(ready)
@@ -340,4 +340,4 @@ if __name__ == "__main__":
     port = exercise(binary)
     exercise(binary, demo=True, requested_port=port)
     exercise(binary, requested_port=port, count=2)
-    print("grafited local HTTP PASS (restart, fair slots, isolated instruments)")
+    print("grafite_synth local HTTP PASS (restart, fair slots, isolated instruments)")

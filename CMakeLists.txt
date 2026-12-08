@@ -526,66 +526,43 @@ endif()
 # -----------------------------------------------------------------------------
 
 option(GRAFITE_BUILD_DAEMON "Build grafited headless host" ${_grafite_standalone})
+option(GRAFITE_BUILD_SYNTH "Build standalone synth application" ${_grafite_standalone})
+
+if(GRAFITE_BUILD_DAEMON OR GRAFITE_BUILD_SYNTH)
+    find_package(Threads REQUIRED)
+    function(grafite_configure_service target)
+        target_link_libraries(${target} PRIVATE grafite_core Threads::Threads)
+        if(UNIX)
+            target_compile_definitions(${target} PRIVATE GRAFITED_LOCAL_HTTP)
+        endif()
+        if(APPLE AND GRAFITE_BUILD_COREAUDIO)
+            target_compile_definitions(${target} PRIVATE GRAFITED_COREAUDIO)
+            target_link_libraries(${target} PRIVATE
+                "-framework AudioToolbox" "-framework CoreAudio")
+        endif()
+        if(TARGET grafite_alsa)
+            target_compile_definitions(${target} PRIVATE GRAFITED_ALSA)
+            target_link_libraries(${target} PRIVATE grafite_alsa)
+        endif()
+    endfunction()
+endif()
 
 if(GRAFITE_BUILD_DAEMON)
-    find_package(Threads REQUIRED)
     add_executable(grafited
         apps/grafited/main.cpp
         apps/grafited/options.cpp
-        apps/grafited/service.cpp
-        apps/grafited/session_service.cpp
-        apps/grafited/control.cpp
-        apps/grafited/self_test.cpp
-    )
-    target_link_libraries(grafited PRIVATE grafite_core Threads::Threads)
-
-    if(UNIX)
-        target_compile_definitions(grafited PRIVATE GRAFITED_LOCAL_HTTP)
-        # Embed only the three known assets; no runtime filesystem serving.
-        set(grafited_web_dir "${CMAKE_CURRENT_SOURCE_DIR}/apps/grafited/web")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${grafited_web_dir}/index.html"
-            "${grafited_web_dir}/synth.css"
-            "${grafited_web_dir}/synth.js")
-        file(READ "${grafited_web_dir}/index.html" GRAFITED_WEB_HTML)
-        file(READ "${grafited_web_dir}/synth.css" GRAFITED_WEB_CSS)
-        file(READ "${grafited_web_dir}/synth.js" GRAFITED_WEB_JS)
-        configure_file("${grafited_web_dir}/web_assets.hpp.in"
-            "${CMAKE_CURRENT_BINARY_DIR}/generated/web_assets.hpp" @ONLY)
-        target_include_directories(grafited PRIVATE
-            "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    endif()
-
-    if(APPLE AND GRAFITE_BUILD_COREAUDIO)
-        target_compile_definitions(grafited PRIVATE GRAFITED_COREAUDIO)
-        target_link_libraries(grafited PRIVATE
-            "-framework AudioToolbox" "-framework CoreAudio")
-        if(TARGET grafite_coremidi)
-            target_compile_definitions(grafited PRIVATE GRAFITED_COREMIDI)
-            target_link_libraries(grafited PRIVATE grafite_coremidi)
-        endif()
-    endif()
-
-    if(TARGET grafite_alsa)
-        target_compile_definitions(grafited PRIVATE GRAFITED_ALSA)
-        target_link_libraries(grafited PRIVATE grafite_alsa)
-    endif()
-
+        apps/grafited/session_service.cpp)
+    grafite_configure_service(grafited)
     if(GRAFITE_BUILD_TESTS)
-        grafite_add_core_test(grafited_panic tests/runtime/test_grafited_panic.cpp)
-        target_link_libraries(test_grafited_panic PRIVATE Threads::Threads)
-        set_tests_properties(grafited_panic PROPERTIES TIMEOUT 30)
+        add_test(NAME grafited_session_smoke COMMAND grafited
+            --backend=null --seconds=1
+            --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
+        set_tests_properties(grafited_session_smoke PROPERTIES TIMEOUT 20)
+        add_test(NAME grafited_requires_session COMMAND grafited --backend=null --seconds=1)
+        set_tests_properties(grafited_requires_session PROPERTIES WILL_FAIL TRUE TIMEOUT 20)
         if(UNIX)
-            grafite_add_core_test(local_http_resilience
-                tests/runtime/test_local_http.cpp)
-            set_tests_properties(local_http_resilience PROPERTIES TIMEOUT 20)
             find_package(Python3 QUIET COMPONENTS Interpreter)
             if(Python3_Interpreter_FOUND)
-                add_test(NAME grafited_local_http
-                    COMMAND ${Python3_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_http.py
-                    $<TARGET_FILE:grafited>)
-                set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
                 add_test(NAME grafited_session_http
                     COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_session.py
@@ -594,7 +571,51 @@ if(GRAFITE_BUILD_DAEMON)
                 set_tests_properties(grafited_session_http PROPERTIES TIMEOUT 40)
             endif()
         endif()
-        # Optional development-only JS test runner; no runtime dependency.
+    endif()
+endif()
+
+if(GRAFITE_BUILD_SYNTH)
+    add_executable(grafite_synth
+        apps/synth/main.cpp
+        apps/synth/options.cpp
+        apps/synth/service.cpp
+        apps/synth/control.cpp
+        apps/synth/self_test.cpp)
+    grafite_configure_service(grafite_synth)
+    if(APPLE AND GRAFITE_BUILD_COREAUDIO AND TARGET grafite_coremidi)
+        target_compile_definitions(grafite_synth PRIVATE GRAFITED_COREMIDI)
+        target_link_libraries(grafite_synth PRIVATE grafite_coremidi)
+    endif()
+    if(UNIX)
+        # Only the standalone application embeds the frontend.
+        set(grafite_synth_web_dir "${CMAKE_CURRENT_SOURCE_DIR}/apps/synth/web")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${grafite_synth_web_dir}/index.html"
+            "${grafite_synth_web_dir}/synth.css"
+            "${grafite_synth_web_dir}/synth.js")
+        file(READ "${grafite_synth_web_dir}/index.html" GRAFITED_WEB_HTML)
+        file(READ "${grafite_synth_web_dir}/synth.css" GRAFITED_WEB_CSS)
+        file(READ "${grafite_synth_web_dir}/synth.js" GRAFITED_WEB_JS)
+        configure_file("${grafite_synth_web_dir}/web_assets.hpp.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/generated/web_assets.hpp" @ONLY)
+        target_include_directories(grafite_synth PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    endif()
+    if(GRAFITE_BUILD_TESTS)
+        # Keep historical regression names so existing test selectors work.
+        grafite_add_core_test(grafited_panic tests/runtime/test_grafited_panic.cpp)
+        target_link_libraries(test_grafited_panic PRIVATE Threads::Threads)
+        set_tests_properties(grafited_panic PROPERTIES TIMEOUT 30)
+        if(UNIX)
+            find_package(Python3 QUIET COMPONENTS Interpreter)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME grafited_local_http
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_http.py
+                    $<TARGET_FILE:grafite_synth>)
+                set_tests_properties(grafited_local_http PROPERTIES TIMEOUT 30)
+            endif()
+        endif()
         find_program(GRAFITE_NODE_EXECUTABLE NAMES node nodejs)
         if(GRAFITE_NODE_EXECUTABLE)
             add_test(NAME grafited_web_controller
@@ -602,26 +623,26 @@ if(GRAFITE_BUILD_DAEMON)
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_web.cjs)
             set_tests_properties(grafited_web_controller PROPERTIES TIMEOUT 20)
         endif()
-        add_test(NAME grafited_self_test COMMAND grafited --self-test)
-        add_test(NAME grafited_multigraph_self_test COMMAND grafited
+        add_test(NAME grafited_self_test COMMAND grafite_synth --self-test)
+        add_test(NAME grafited_multigraph_self_test COMMAND grafite_synth
             --self-test-multigraph)
-        add_test(NAME grafited_null_smoke COMMAND grafited
+        add_test(NAME grafited_null_smoke COMMAND grafite_synth
             --backend=null --seconds=1 --demo --state)
-        add_test(NAME grafited_session_smoke COMMAND grafited
-            --backend=null --seconds=1
-            --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)
-        set_tests_properties(grafited_session_smoke PROPERTIES TIMEOUT 20)
-        add_test(NAME grafited_output_protection_off COMMAND grafited
+        add_test(NAME grafited_output_protection_off COMMAND grafite_synth
             --backend=null --seconds=1 --demo --output-protection=off)
-        set_tests_properties(grafited_output_protection_off PROPERTIES TIMEOUT 20)
-        add_test(NAME grafited_reject_conflicting_producers COMMAND grafited
+        add_test(NAME grafited_reject_conflicting_producers COMMAND grafite_synth
             --backend=null --demo --midi=0)
         set_tests_properties(grafited_reject_conflicting_producers
             PROPERTIES WILL_FAIL TRUE)
         set_tests_properties(grafited_self_test grafited_multigraph_self_test
-            grafited_null_smoke
+            grafited_null_smoke grafited_output_protection_off
             grafited_reject_conflicting_producers PROPERTIES TIMEOUT 20)
     endif()
+endif()
+
+if(GRAFITE_BUILD_TESTS AND UNIX AND (GRAFITE_BUILD_DAEMON OR GRAFITE_BUILD_SYNTH))
+    grafite_add_core_test(local_http_resilience tests/runtime/test_local_http.cpp)
+    set_tests_properties(local_http_resilience PROPERTIES TIMEOUT 20)
 endif()
 
 # Portable, header-only package. Optional native backends and applications

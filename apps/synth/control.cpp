@@ -16,11 +16,16 @@
 #ifdef GRAFITED_LOCAL_HTTP
 #include "control.hpp"
 #include "synth_runtime.hpp"
-#include "local_http.hpp"
-#include "json.hpp"
+#include "../common/service/local_http.hpp"
+#include "../common/service/json.hpp"
 #include "web_assets.hpp"
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
+
+using service::http_error;
+using service::json_stream;
+using service::json_string;
+using service::real_number;
 
 HttpResponse queued(FrameIndex adjustment)
 {
@@ -62,9 +67,9 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
     constexpr std::string_view prefix = "/v1/instruments/";
     if (shutdown) return http_error(503, "shutting_down");
     if (method == "GET") {
-        if (target == "/") return {200, daemon::web::html, "text/html; charset=utf-8"};
-        if (target == "/synth.css") return {200, daemon::web::css, "text/css; charset=utf-8"};
-        if (target == "/synth.js") return {200, daemon::web::js, "text/javascript; charset=utf-8"};
+        if (target == "/") return {200, web::html, "text/html; charset=utf-8"};
+        if (target == "/synth.css") return {200, web::css, "text/css; charset=utf-8"};
+        if (target == "/synth.js") return {200, web::js, "text/javascript; charset=utf-8"};
         if (target == "/favicon.ico") return http_error(404, "no_favicon");
     }
     if (method == "GET") {
@@ -227,5 +232,5 @@ HttpResponse control_request(const Options& o, SynthRuntime& synth,
     return http_error(404, "unknown_endpoint");
 }
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::synth
 #endif  // GRAFITED_LOCAL_HTTP

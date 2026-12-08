@@ -24,7 +24,7 @@
 #include <string>
 #include <string_view>
 
-namespace grafite::daemon {
+namespace grafite::app::service {
 
 inline std::ostringstream json_stream()
 {
@@ -57,6 +57,6 @@ inline double real_number(std::string_view value)
     return x;
 }
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::service
 
 #endif  // GRAFITED_JSON_HPP

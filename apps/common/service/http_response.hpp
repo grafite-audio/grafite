@@ -13,23 +13,25 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#ifndef GRAFITED_CONTROL_HPP
-#define GRAFITED_CONTROL_HPP
+#ifndef GRAFITED_HTTP_RESPONSE_HPP
+#define GRAFITED_HTTP_RESPONSE_HPP
 
-#include <string_view>
-#include "http_response.hpp"
-#include "options.hpp"
+#include <string>
 
-namespace grafite::daemon {
+namespace grafite::app::service {
 
-class SynthRuntime;
-class LocalHttp;
+struct HttpResponse {
+    unsigned code;
+    std::string body;
+    std::string content_type = "application/json";
+};
 
-HttpResponse control_request(const Options& o, SynthRuntime& synth,
-                             const LocalHttp& http,
-                             std::string_view method, std::string_view target,
-                             bool& shutdown);
+inline HttpResponse http_error(unsigned code, const char* message)
+{
+    // All callers supply fixed ASCII error identifiers, not user input.
+    return {code, std::string("{\"error\":\"") + message + "\"}"};
+}
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::service
 
-#endif  // GRAFITED_CONTROL_HPP
+#endif  // GRAFITED_HTTP_RESPONSE_HPP

@@ -13,18 +13,24 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#ifndef GRAFITED_SERVICE_HPP
-#define GRAFITED_SERVICE_HPP
+#ifndef GRAFITE_SYNTH_OPTIONS_HPP
+#define GRAFITE_SYNTH_OPTIONS_HPP
 
-#include "options.hpp"
+#include "../common/service/options.hpp"
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
 
-int launch(const Options& o);
-void list_midi(const Options& o);
-int self_test();
-int self_test_multigraph();
+struct Options : service::ServiceOptions {
+    std::optional<unsigned> midi;
+    unsigned voices = 8, channel = 1, reserve = 2, instruments = 1;
+    double gain = 0.1;
+    bool demo = false, cc_map = false, list_midi = false;
+};
 
-}  // namespace grafite::daemon
+using service::number;
+Options parse(int argc, char** argv);
+void usage();
 
-#endif  // GRAFITED_SERVICE_HPP
+}  // namespace grafite::app::synth
+
+#endif

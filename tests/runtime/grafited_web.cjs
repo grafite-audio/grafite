@@ -7,7 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname,
-  "../../apps/grafited/web/synth.js"), "utf8");
+  "../../apps/synth/web/synth.js"), "utf8");
 
 function harness(resources) {
   class Element {
@@ -285,7 +285,7 @@ async function main() {
   await keyboard.drain();
   assert.equal(keyboard.run("held.size"), 0);
   assert.equal(keyboard.calls.at(-1)[1], base(1) + "/notes/67?velocity=0");
-  console.log("grafited web controller PASS (selection, recovery, keyboard, capabilities)");
+  console.log("grafite_synth web controller PASS (selection, recovery, keyboard, capabilities)");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

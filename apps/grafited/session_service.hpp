@@ -9,12 +9,13 @@
 
 #include "options.hpp"
 
+namespace grafite::app::service { class LocalHttp; }
+
 namespace grafite::daemon {
 
-class LocalHttp;
-int launch_session(const Options& options, bool (*stopping)() noexcept
+int launch_session(const Options& options
 #ifdef GRAFITED_LOCAL_HTTP
-                   , LocalHttp* listener
+                   , app::service::LocalHttp* listener
 #endif
                    );
 

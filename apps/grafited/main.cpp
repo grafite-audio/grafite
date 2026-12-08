@@ -13,7 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#include "service.hpp"
+#include "session_service.hpp"
+#include "../common/service/lifecycle.hpp"
 
 #include <exception>
 #include <iostream>
@@ -23,11 +24,15 @@ int main(int argc, char** argv)
 try {
     using namespace grafite::daemon;
     if (argc == 2 && std::string(argv[1]) == "--help") { usage(); return 0; }
-    if (argc == 2 && std::string(argv[1]) == "--self-test") return self_test();
-    if (argc == 2 && std::string(argv[1]) == "--self-test-multigraph") return self_test_multigraph();
     const auto options = parse(argc, argv);
-    if (options.list_midi) { list_midi(options); return 0; }
-    return launch(options);
+    grafite::app::service::install_handlers();
+#ifdef GRAFITED_LOCAL_HTTP
+    std::optional<grafite::app::service::LocalHttp> http;
+    grafite::app::service::open_listener(http, options);
+    return launch_session(options, http ? &*http : nullptr);
+#else
+    return launch_session(options);
+#endif
 } catch (const std::exception& e) {
     std::cerr << "grafited: " << e.what() << '\n';
     return 1;

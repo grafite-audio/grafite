@@ -14,7 +14,7 @@
 // =============================================================================
 
 #include "service.hpp"
-#include "session_service.hpp"
+#include "../common/service/lifecycle.hpp"
 #include "synth_runtime.hpp"
 #include "null_driver.hpp"
 #include "grafite/io/output_protection_processor.hpp"
@@ -32,7 +32,7 @@
 
 #ifdef GRAFITED_LOCAL_HTTP
 #include "control.hpp"
-#include "local_http.hpp"
+#include "../common/service/local_http.hpp"
 #endif
 
 #ifdef GRAFITED_COREAUDIO
@@ -46,22 +46,18 @@
 #include "grafite/backend/alsa/alsa_midi_input.hpp"
 #endif
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
 
 namespace {
-using Clock = std::chrono::steady_clock;
-static_assert(std::atomic<bool>::is_always_lock_free);
-std::atomic<bool> interrupted{false};
+using namespace grafite::app::service;
 
-void handle_signal(int) noexcept
+#ifdef GRAFITED_LOCAL_HTTP
+bool public_asset(std::string_view target) noexcept
 {
-    interrupted.store(true, std::memory_order_relaxed);
+    return target == "/" || target == "/synth.css" ||
+           target == "/synth.js" || target == "/favicon.ico";
 }
-
-bool stopping() noexcept
-{
-    return interrupted.load(std::memory_order_relaxed);
-}
+#endif
 
 struct NoMidi { void stop() noexcept {} };
 
@@ -77,66 +73,25 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
 {
     RuntimeSession<Driver> session(*synth.host, std::move(driver));
     session.start();
-    const auto deadline = Clock::now() + std::chrono::seconds(2);
-    while (!synth.host->clock().snapshot() && !stopping()) {
-        if (finished(session.driver()) || Clock::now() >= deadline)
-            throw std::runtime_error("No processing clock");
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
+    wait_for_clock(*synth.host, [&] { return finished(session.driver()); });
     // MIDI source lifetime ends before the session/host even on exceptions.
     auto midi = stopping() ? decltype(open_midi()){} : open_midi();
-    const auto started = Clock::now();
-    auto next = started;
-    bool healthy = true;
-#ifdef GRAFITED_LOCAL_HTTP
-    bool shutdown = false;
-    bool http_degraded = false;
-    auto* const http_transport = http;
-#endif
-    std::cout << "grafited ready backend=" << o.backend << " voices=" << o.voices
+    std::cout << "grafite_synth ready backend=" << o.backend << " voices=" << o.voices
               << " instruments=" << synth.count() << " graphs=" << synth.host->graph_count()
               << " rate=" << rate << " block=" << block
               << " output_protection=" << (o.protect_output ? "on" : "off")
               << " midi=" << (o.midi ? "physical" : o.demo ? "demo" : o.listen ? "virtual" : "none")
               << std::endl;
+    const auto loop = control_loop(o, *synth.host, "grafite_synth",
+        [&] { return finished(session.driver()); },
+        [&](const auto&) { synth.report_state(); }
 #ifdef GRAFITED_LOCAL_HTTP
-    if (http) std::cout << "grafited http=127.0.0.1:" << http->port() << std::endl;
+        , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
+            return control_request(o, synth, transport, method, target, shutdown);
+        }
 #endif
-    while (!stopping() &&
-           (!o.seconds || Clock::now() - started < std::chrono::seconds(o.seconds))) {
-        if (finished(session.driver())) { healthy = false; break; }
-        const auto anchor = synth.host->clock().snapshot();
-        if (anchor && monotonic_now() - anchor->host_time > 2000000000LL) {
-            healthy = false;
-            std::cerr << "Processing clock stalled\n";
-            break;
-        }
-        if (o.state && Clock::now() >= next) {
-            synth.report_state();
-            next = Clock::now() + std::chrono::seconds(1);
-        }
-#ifdef GRAFITED_LOCAL_HTTP
-        if (http) {
-            try {
-                http->poll([&](auto method, auto target) {
-                    return control_request(o, synth, *http, method, target,
-                                           shutdown);
-                }, shutdown);
-            } catch (const std::exception& error) {
-                // Optional control failure must not stop a healthy audio
-                // runtime. Do not retry an ambiguously executed command.
-                http->disable();
-                http = nullptr;
-                http_degraded = true;
-                std::cerr << "grafited HTTP disabled: " << error.what() << '\n';
-            }
-            if (shutdown && (!http || !http->busy())) break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(http ? 2 : 20));
-#else
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-#endif
-    }
+        );
+    bool healthy = loop.healthy;
     if (midi) midi->stop();
     session.stop();
     const auto safety = protection.stats();
@@ -150,7 +105,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
         panic.batches += stats.batches;
         panic.discarded_midi += stats.discarded_midi;
     }
-    std::cout << "grafited stopped frames=" << synth.host->stopped_frame_position()
+    std::cout << "grafite_synth stopped frames=" << synth.host->stopped_frame_position()
               << " midi_delivered=" << m.delivered << " midi_late=" << m.late
               << " midi_dropped=" << m.dropped << " parameter_delivered=" << p.delivered
               << " parameter_late=" << p.late << " parameter_dropped=" << p.dropped
@@ -162,21 +117,7 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
               << " output_nonfinite_replaced=" << safety.nonfinite
               << " output_invalid_blocks=" << safety.invalid_blocks
               << " healthy=" << healthy << '\n';
-#ifdef GRAFITED_LOCAL_HTTP
-    if (http_transport) {
-        const auto& stats = http_transport->stats();
-        std::cout << "grafited http_degraded=" << http_degraded
-                  << " accept_errors=" << stats.accept_errors
-                  << " resource_backoffs=" << stats.resource_backoffs
-                  << " configure_errors=" << stats.configure_errors
-                  << " idle_evictions=" << stats.idle_evictions
-                  << " header_timeouts=" << stats.header_timeouts
-                  << " response_timeouts=" << stats.response_timeouts << '\n';
-    }
-    // A degraded requested service is reported at eventual shutdown,
-    // separately from the health of the audio processing runtime.
-    if (http_degraded) return 1;
-#endif
+    if (loop.http_degraded) return 1;
     // Shutdown stops playback immediately: scheduled future events need not
     // drain, and live keys need not be released. No false all-idle guarantee.
     return healthy && !meter.nonfinite && !m.dropped && !p.dropped ? 0 : 1;
@@ -186,25 +127,12 @@ int run_live(const Options& o, SynthRuntime& synth, Meter& meter,
 
 int launch(const Options& o)
 {
-    if (std::signal(SIGINT, handle_signal) == SIG_ERR ||
-        std::signal(SIGTERM, handle_signal) == SIG_ERR)
-        throw std::runtime_error("Cannot install shutdown handlers");
+    install_handlers();
 #ifdef GRAFITED_LOCAL_HTTP
     std::optional<LocalHttp> http;
-    if (o.listen) {
-        const char* token = std::getenv("GRAFITED_TOKEN");
-        if (!token || !daemon::valid_token(token))
-            throw std::invalid_argument("GRAFITED_TOKEN must have 32..128 URL-safe characters");
-        http.emplace(*o.listen, token);
-    }
+    open_listener(http, o, public_asset);
     auto* listener = http ? &*http : nullptr;
 #endif
-    if (o.session_file)
-        return launch_session(o, stopping
-#ifdef GRAFITED_LOCAL_HTTP
-                              , listener
-#endif
-                              );
     SynthRuntime synth(o);
     if (o.demo) synth.instrument(1).schedule_demo(o.channel, o.gain);
     PanicProcessor emergency(synth);
@@ -377,4 +305,4 @@ void list_midi([[maybe_unused]] const Options& o)
     throw std::invalid_argument("MIDI enumeration unavailable");
 }
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::synth

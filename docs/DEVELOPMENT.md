@@ -165,7 +165,7 @@ with dynamic limiting or absence of unsafe acoustic levels.
 
 Run `node tests/runtime/grafited_web.cjs` (Node.js is optional and
 development-only). CTest registers it when node/nodejs is found.
-Use `grafited --backend=null --instruments=4 --listen=8765 --state`
+Use `grafite_synth --backend=null --instruments=4 --listen=8765 --state`
 with GRAFITED_TOKEN set. In the browser, switch while holding a note
 and after changing a parameter. Check distinct parameter targets,
 voice release on the old resource, scoped panic and the single-
@@ -199,9 +199,9 @@ No audio device, MIDI controller or daemon is needed.
 
 ## Declarative grafited hosting regression
 
-The existing grafited self-tests and HTTP integration must pass after
+The standalone synth self-tests and HTTP integration must pass after
 changes to the app-local factory or startup recipe. In Release run
-`grafited --self-test`, `grafited --self-test-multigraph` and the
+`grafite_synth --self-test`, `grafite_synth --self-test-multigraph` and the
 Python HTTP regression using the built executable. The graph_definition
 test also covers whole-bus exposure and conflicts. The null backend
 does not replace native audio and MIDI checks.
@@ -577,16 +577,16 @@ no invalid/nonfinite samples and control queue delivery; no special
 runtime command-line options were introduced. ALSA finite playback
 and trace paths retain the previous acceptance checks.
 
-## Initial grafited service
+## Standalone synth service
 
-Build with GRAFITE_BUILD_DAEMON=ON (default); native backends
-remain optional. grafited --help lists the compiled backends.
+Build with GRAFITE_BUILD_SYNTH=ON (default); native backends
+remain optional. grafite_synth --help lists the compiled backends.
 No hardware required for these checks:
 
 ```sh
-./build-release/grafited --self-test
-./build-release/grafited --backend=null --seconds=2 --demo --state
-./build-release/grafited --backend=null --state
+./build-release/grafite_synth --self-test
+./build-release/grafite_synth --backend=null --seconds=2 --demo --state
+./build-release/grafite_synth --backend=null --state
 ```
 
 The last command runs until Ctrl-C or SIGTERM. Confirm readiness,
@@ -601,9 +601,9 @@ An arbitrary interruption does not promise final idle voices.
 macOS native validation, at low speaker volume:
 
 ```sh
-./build-release/grafited --backend=coreaudio --seconds=2 --demo --state
-./build-release/grafited --list-midi --backend=coreaudio
-./build-release/grafited --backend=coreaudio --midi=0 --state --cc-map
+./build-release/grafite_synth --backend=coreaudio --seconds=2 --demo --state
+./build-release/grafite_synth --list-midi --backend=coreaudio
+./build-release/grafite_synth --backend=coreaudio --midi=0 --state --cc-map
 ```
 
 Choose the actual source index from enumeration. Play notes and
@@ -619,7 +619,7 @@ selection, XRUN and MIDI diagnostics are not a full hardware test.
 Run with a random token in the environment:
 ```sh
 export GRAFITED_TOKEN=$(openssl rand -hex 32)
-./build-release/grafited --backend=null --listen=8765 --state
+./build-release/grafite_synth --backend=null --listen=8765 --state
 ```
 
 In another terminal set the same token (shell exports do not
@@ -654,7 +654,7 @@ are not cancelled. No hard DAC silence latency is guaranteed.
 For native acceptance, select the actual device index, start at low
 gain and keep the MIDI keyboard connected. Use two instruments:
 ```sh
-./build-release/grafited --backend=coreaudio --midi=0 \
+./build-release/grafite_synth --backend=coreaudio --midi=0 \
     --instruments=2 --listen=8765 --gain=0.05 --state
 ```
 Hold physical notes and a sustain pedal if available. Trigger scoped
@@ -672,7 +672,7 @@ Do not commit the credential.
 
 Automated integration (ephemeral port, random token):
 ```sh
-python3 tests/runtime/grafited_http.py ./build-release/grafited
+python3 tests/runtime/grafited_http.py ./build-release/grafite_synth
 ```
 CTest grafited_local_http is registered when Python3 is available.
 The UNIX CTest local_http_resilience uses a controlled monotonic clock
@@ -694,14 +694,14 @@ with GRAFITE_BUILD_EXAMPLES=OFF and GRAFITE_BUILD_DAEMON=ON.
 
 ## First web frontend
 
-Build grafited normally; HTML/CSS/JS are embedded during CMake
+Build grafite_synth normally; HTML/CSS/JS are embedded during CMake
 configuration and rebuilt when changed. No npm, Node.js or
 additional service required at runtime.
 
 ```sh
 export GRAFITED_TOKEN=$(openssl rand -hex 32)
 echo "$GRAFITED_TOKEN"
-./build-release/grafited --backend=coreaudio --listen=8765 --voices=16 --reserve=4
+./build-release/grafite_synth --backend=coreaudio --listen=8765 --voices=16 --reserve=4
 ```
 
 Open http://127.0.0.1:8765/ in a browser and enter the token.
@@ -733,7 +733,7 @@ are manual checks; they are not covered by the Python test.
 ### Restart and MIDI troubleshooting
 
 If --listen=8765 fails with Address already in use, inspect
-`lsof -nP -iTCP:8765 -sTCP:LISTEN` and `pgrep -fl grafited`.
+`lsof -nP -iTCP:8765 -sTCP:LISTEN` and `pgrep -fl grafite_synth`.
 Closing the browser does not stop the daemon; Ctrl-C or the
 authenticated shutdown endpoint does. SO_REUSEADDR enables
 normal immediate restart once the old listener is gone; a
@@ -756,8 +756,8 @@ that concurrent listeners fail.
 ### Fixed multigraph hosting
 
 ```sh
-./build-release/grafited --self-test-multigraph
-./build-release/grafited --backend=coreaudio --listen=8765 --instruments=2 --voices=8 --reserve=2 --state
+./build-release/grafite_synth --self-test-multigraph
+./build-release/grafite_synth --backend=coreaudio --listen=8765 --instruments=2 --voices=8 --reserve=2 --state
 ```
 
 Set GRAFITED_TOKEN as for the single instrument. The first command
@@ -897,7 +897,7 @@ validation and actual sample-accurate rendering without a daemon.
 Run ctest -R '^session_definition$' in Debug and Release. The installed
 portable headers remain available through grafite::core.
 
-For normal grafited WebUI use omit --state so the startup token remains
+For normal grafite_synth WebUI use omit --state so the startup token remains
 easy to copy. Never store a token in a session or commit it to Git.
 Private token-file support is a later control-plane usability task.
 
@@ -931,8 +931,19 @@ Run grafited --backend=null --session=examples/session/monophonic.session.json
 --seconds=1 for a device-free smoke check. For interactive native
 playback and symbolic HTTP routes see GRAFITED_SESSION.md. The external
 client regression is grafited_session_http. Do not mix --session with
-legacy instrument or physical MIDI flags. Normal WebUI launches
-remain unchanged until application extraction in 6e.
+legacy instrument or physical MIDI flags. The full WebUI is now
+launched through grafite_synth; all previous
+synth options remain there. Historical test names are retained.
+
+## Independent application builds
+
+GRAFITE_BUILD_DAEMON and GRAFITE_BUILD_SYNTH are independent options,
+both enabled in standalone builds and disabled in subproject defaults.
+Set both OFF for core-only packaging. grafited requires --session;
+grafite_synth retains the previous synth flags, WebUI and self-tests.
+Use the same environment token and port as before. The standalone
+synth is not a daemon client yet. See GRAFITED_SESSION.md for the
+independent sessionctl example and ROADMAP.md for 6e2.
 
 ## Documentation maintenance
 

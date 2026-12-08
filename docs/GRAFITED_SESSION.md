@@ -4,8 +4,8 @@ The explicit --session=FILE path is independent of the legacy synth
 prototype. The daemon loads local trusted UTF-8 session definitions,
 registers the nine built-in module contracts, constructs a fresh runtime
 and manages the selected backend. It does not interpret instrument
-recipes or frontend layouts. The existing synth mode is retained
-during this transition (5.10.6e will extract the application).
+recipes or frontend layouts. Since 5.10.6e1 the polyphonic prototype
+is a separate executable, grafite_synth; grafited requires --session.
 
 ## Command line
 
@@ -20,8 +20,9 @@ and ALSA playback require no input buses and exactly one stereo output
 bus. The sample rate and maximum block come from the session; ALSA
 requires an integer sample rate. Device selection is local CLI policy,
 not persistent session data. Physical MIDI in generic mode is not
-implemented yet. Legacy --midi, --demo, --voices, --reserve, --gain,
---instruments, --channel and --cc-map are rejected with --session.
+implemented yet. Synth-specific --midi, --demo, --voices, --reserve,
+--gain, --instruments, --channel and --cc-map belong to grafite_synth
+and are not accepted by grafited.
 
 Add --save-session=FILE to save a new definition with applied scalar
 targets after clean stop. The source is not modified unless explicitly
@@ -98,7 +99,24 @@ curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
 ```
 
 The example is intentionally monophonic and entirely declarative.
-The current full polyphonic prototype remains in the legacy mode.
-The next extraction increment must preserve its native MIDI, overlap,
-state publication, emergency control and frontend behavior rather
-than claiming that this minimal example replaces them.
+The full polyphonic prototype runs in the independent grafite_synth
+application, with its existing native MIDI, overlap, state publication,
+emergency control and frontend behavior. Generic daemon-backed
+polyphony is subsequent work (6e2).
+
+## Independent Python client
+
+The example sessionctl.py uses only Python's standard library and the
+public local HTTP protocol. It does not import or link GRAFITE.
+
+```sh
+python3 examples/session/sessionctl.py --port 8765 graphs
+python3 examples/session/sessionctl.py --port 8765 parameters voice
+python3 examples/session/sessionctl.py --port 8765 set voice level gain 0.02
+python3 examples/session/sessionctl.py --port 8765 midi keyboard 144 69 100
+python3 examples/session/sessionctl.py --port 8765 midi keyboard 128 69 0
+python3 examples/session/sessionctl.py --port 8765 shutdown
+```
+
+Set GRAFITED_TOKEN in the client environment to match the server.
+The generic daemon serves no credential-free routes or embedded UI.

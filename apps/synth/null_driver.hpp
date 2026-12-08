@@ -13,8 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#ifndef GRAFITED_NULL_DRIVER_HPP
-#define GRAFITED_NULL_DRIVER_HPP
+#ifndef GRAFITE_SYNTH_NULL_DRIVER_HPP
+#define GRAFITE_SYNTH_NULL_DRIVER_HPP
 
 #include <array>
 #include <atomic>
@@ -24,7 +24,7 @@
 
 #include "grafite/io/audio_processor.hpp"
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
 
 /// Discard output; either pace blocks on a software clock or render
 /// synchronously for deterministic offline tests. Not a hardware clock
@@ -104,6 +104,6 @@ private:
     std::thread worker_;
 };
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::synth
 
 #endif

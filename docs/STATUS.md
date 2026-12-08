@@ -8,8 +8,8 @@ Updated: 2026-12-08.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Active branch | develop |
-| Latest locally validated software checkpoint | 0ee38d749ca08acca063c64cee0454d495ab67fb (5.10.6c) |
-| Latest complete successful software CI | 48076029742, 5.10.6c (all eight jobs successful) |
+| Latest locally validated software checkpoint | f1a439b0f2c30cebede4446ef8203a53887b804e (5.10.6d; software and native checks) |
+| Latest complete successful software CI | 48078628804, 5.10.6d (all eight jobs successful) |
 | main synchronization | Completed 2026-12-08 at 5e432fe; subsequent work on develop only |
 | 5.10.5a–f | Complete at recorded software/functional scope |
 | 5.10.C1a | Local software and six-configuration CI passed |
@@ -24,8 +24,9 @@ Updated: 2026-12-08.
 | 5.10.6a | Local full software suite and all eight CI jobs passed |
 | 5.10.6b | Revised JSON local suite and all eight CI jobs passed |
 | 5.10.6c | Local full suite and all eight CI jobs passed |
-| 5.10.6d | Generic session hosting path, symbolic HTTP control, CLI save implemented; acceptance pending |
-| Next | 5.10.6e — independent synth and common service extraction |
+| 5.10.6d | Local software/native validation and all eight CI jobs passed |
+| 5.10.6e1 | Standalone synth extraction, independent build targets and shared service lifecycle implemented; acceptance pending |
+| Next | 5.10.6e2 — generic polyphonic composition and capability binding, then daemon-backed synth client |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -276,10 +277,23 @@ Meter extracted to shared application support. New example
 monophonic.session.json uses existing nodes only. New smoke and
 external Python client integration test cover multi-graph/multi-bus,
 actual nonzero audio, authentication, symbolic updates and save/reload.
-Expected complete counts 79 macOS / 85 ALSA Linux. Local, CI and
-native acceptance pending. See GRAFITED_SESSION.md. 6e should consolidate
-shared hosting lifecycle and separate synth-specific code/UI, preserving
-physical MIDI, polyphony and emergency control capabilities.
+Expected complete counts 79 macOS / 85 ALSA Linux. Maintainer confirmed
+all local software and native checks. CI 48078628804 passed all eight
+jobs; 6d accepted. See GRAFITED_SESSION.md.
+
+6e1 physically separates the synth into apps/synth and grafite_synth.
+The generic grafited requires --session; no embedded assets, synth
+options, recipes or instrument-specific routes. Common lifecycle,
+options, JSON and local HTTP are under apps/common/service; public
+assets are explicitly opt-in only for the synth application. Independent
+GRAFITE_BUILD_DAEMON and GRAFITE_BUILD_SYNTH flags, independent-build CI
+check, existing synth regression names retained but target the new
+binary. No DSP or polyphonic runtime behavioral redesign. A standalone
+stdlib Python sessionctl demonstrates generic symbolic API usage and
+is invoked by the HTTP integration test. Expected complete counts
+80 macOS / 86 ALSA Linux. 6e1 local and CI/native validation pending.
+6e2 must generalize polyphonic composition and native MIDI/emergency
+capabilities for a daemon-backed synth; standalone remains supported.
 No live graph replacement, dynamic plugins, new DSP or mandatory daemon
 dependency. Preserve the explicit subsequent multicore milestone.
 

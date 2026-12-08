@@ -80,7 +80,10 @@ def exercise(binary, example, directory):
                     connection.close()
 
             request("/v1/status", auth=False, code=401)
-            request("/", auth=False, code=404)
+            request("/", auth=False, code=401)
+            request("/", code=404)
+            request("/synth.js", auth=False, code=401)
+            request("/synth.js", code=404)
             request("/v1/instruments", code=404)
             request("/v1/panic", method="POST", code=404)
             status = request("/v1/status")
@@ -108,7 +111,14 @@ def exercise(binary, example, directory):
                     "Initial requested value missing")
             require(request("/v1/graphs/monitor/parameters")["parameters"] == [],
                     "Unexpected monitor parameters")
-            request(route + "?value=0.125", "POST", 202)
+            client = example.with_name("sessionctl.py")
+            result = subprocess.run(
+                [sys.executable, str(client), "--port", str(port),
+                 "set", "voice", "level", "gain", "0.125"],
+                env=env, capture_output=True, timeout=5)
+            require(result.returncode == 0 and
+                    json.loads(result.stdout)["queued"],
+                    "Independent sessionctl failed: " + repr(result.stderr))
             require(gain()["requested"] == 0.125, "Requested target missing")
             request(route + "?value=5", "POST", 422)
             request(route + "?value=nan", "POST", 400)
@@ -173,9 +183,9 @@ def exercise(binary, example, directory):
         require(saved.read_bytes() == previous, "Rejected session changed saved file")
 
     rejected([binary, "--backend=null", "--session=" + str(source), "--demo"],
-             b"unavailable in session mode")
+             b"Unknown or incomplete option")
     rejected([binary, "--backend=null", "--save-session=" + str(saved)],
-             b"requires --session")
+             b"--session is required")
     definition["processing"]["max_block_size"] = 1000000000
     source.write_text(json.dumps(definition), encoding="utf-8")
     rejected(command, b"operating limits")

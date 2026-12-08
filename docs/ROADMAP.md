@@ -306,21 +306,23 @@ before editing):
 - 5.10.6d — Session-aware grafited: generic session loading/hosting,
   resource discovery and symbolic control API, CLI load/save, null
   backend end-to-end checks and native trials where needed. Implemented
-  as explicit --session mode; local, CI and native acceptance pending.
-  See GRAFITED_SESSION.md. Standalone use and legacy synth path retained.
+  as explicit --session mode; local software/native validation passed.
+  CI 48078628804 all eight jobs successful.
+  See GRAFITED_SESSION.md.
   Generic native playback initially stereo-only; physical MIDI,
   emergency control and coherent live publication are not generalized.
-- 5.10.6e — Independent synth application: move instrument recipes,
-  resource bindings and frontend out of the daemon-specific layer.
-  Demonstrate external clients/configurations using public contracts
-  without changing daemon code for an application using registered
-  modules. Separate repository distribution and dynamic third-party
-  DSP loading/plugin ABI are later decisions. Keep existing synth
-  behavior during the transition; logical separation before repo split.
-  Consolidate common service lifecycle and backend adapters; make native
-  MIDI source ownership and emergency control explicit generic capabilities
-  where supported. PolyphonicVoiceNode factory composition must be
-  addressed rather than hard-coding synth recipes in the generic host.
+- 5.10.6e1 — Independent standalone synth: extract application code and
+  assets, isolate daemon and synth targets, share lifecycle/transport.
+  Implemented; acceptance pending. Existing synth behavior preserved
+  through grafite_synth. An external sessionctl client uses generic
+  daemon routes without synth code.
+- 5.10.6e2 — Daemon-backed synth: generic polyphonic composition and
+  explicit native MIDI/emergency/state publication capabilities; build
+  a synth client using public contracts without application-specific
+  daemon code. Preserve standalone and physical MIDI functionality.
+  Separate repository distribution and dynamic third-party DSP loading
+  remain later decisions. Do not equate executable extraction with
+  completion of the daemon-backed polyphonic workflow.
 
 Initial session replacement occurs only while stopped; build and validate
 a candidate before committing changes. Do not persist numeric runtime

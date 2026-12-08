@@ -1592,7 +1592,10 @@ boundaries and compatibility contracts justify extraction.
 General graph/session loading, routing, multi-device streaming and
 persistence follow the first vertical slice.
 
-### 6.5 Initial grafited executable (5.10.2, validation pending)
+### 6.5 Initial grafited executable (historical 5.10.2 design)
+
+Sections describing the original instrument-oriented daemon precede
+the standalone extraction in 6.27; the latter takes precedence.
 
 apps/grafited is the first actual daemon-side application, built by
 the optional GRAFITE_BUILD_DAEMON target (default ON). It links the
@@ -1723,7 +1726,8 @@ WebSocket is not implemented or required for this frontend. Avoid
 external packages unless their value and necessity justify them.
 Keep transport/control work separate from DSP and bulk signal I/O.
 
-The initial UI lives in apps/grafited/web (index.html, synth.css,
+The initial UI (moved to apps/synth/web in 5.10.6e1; see 6.27)
+lives in that directory (index.html, synth.css,
 synth.js), with no runtime JS framework, Web Audio synthesis, CDN,
 or extra service. CMake embeds the three assets in a generated
 header using raw literals and tracks their configure dependencies.
@@ -2466,9 +2470,10 @@ standalone library usage and defer dynamic plugin ABI/repository split.
 
 ### 6.26 Generic daemon session hosting (5.10.6d)
 
-grafited --session selects a separate application-independent runtime
-path; existing synth CLI, UI and resource routes remain available only
-in legacy mode until 6e. SessionRuntime explicitly registers built-in
+In 6d grafited --session selected a separate application-independent
+runtime path. Since 6e1 this is the only daemon path, and the previous
+synth CLI, UI and resource routes belong to grafite_synth.
+SessionRuntime explicitly registers built-in
 modules/contracts, resolves a trusted local file, constructs the host
 and prebinds producer adapters. No graph-specific factories or
 synthesis includes in this path. SessionNullDriver supplies preallocated
@@ -2491,6 +2496,28 @@ credentials are excluded. Unhealthy runs skip save. Common transport
 and Meter are reused; the legacy and generic service loops will be
 consolidated during application extraction rather than replacing
 tested synth functionality in this increment.
+
+### 6.27 Standalone application extraction (5.10.6e1)
+
+grafited is now a session-only executable; --session is required.
+apps/synth owns the former embedded polyphonic prototype, including
+its factory, controller, MIDI sources, emergency control and WebUI,
+built independently as grafite_synth. The application still hosts the
+core in-process. No synth code or public frontend assets are compiled
+into the generic host. Common foreground lifecycle (signal handling,
+clock watchdog, serialized owner loop, transport degradation and
+shutdown), options, local HTTP, JSON and metering are shared under
+apps/common. Public asset authorization exemptions are supplied
+explicitly by the synth application, not built into the transport.
+Both optional targets can be built independently. Historical synth
+regression names now execute grafite_synth. External sessionctl.py
+uses only the documented session HTTP API and standard-library Python.
+
+This is logical and executable separation, not yet generic composition
+of the full polyphonic voice factory inside a daemon session. 6e2
+addresses declarative polyphony and explicit MIDI/emergency/state
+capabilities and a daemon-backed synth client. No repository split,
+plugin ABI or live topology replacement yet.
 
 ## 7. Open decisions
 

@@ -13,8 +13,8 @@
 // GNU Lesser General Public License. See the LICENSE file for details.
 // =============================================================================
 
-#ifndef GRAFITED_SYNTH_RUNTIME_HPP
-#define GRAFITED_SYNTH_RUNTIME_HPP
+#ifndef GRAFITE_SYNTH_RUNTIME_HPP
+#define GRAFITE_SYNTH_RUNTIME_HPP
 
 #include <array>
 #include <atomic>
@@ -36,7 +36,7 @@
 #include "../common/synthesis/application_support.hpp"
 #include "options.hpp"
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
 
 using namespace grafite::runtime;
 using namespace grafite::io;
@@ -193,7 +193,7 @@ public:
         // snapshot consumer to the exact instance created by the builder.
         // The registry and this non-owning table exist only during setup.
         std::map<std::string, dsp::PolyphonicVoiceNode*> instances;
-        registry.register_module({"grafited.subtractive_synth",
+        registry.register_module({"grafite.synth.subtractive",
             "Subtractive synthesizer", {
                 {"resource", std::string{}, {}},
                 {"voices", std::int64_t{8}, {}},
@@ -235,7 +235,7 @@ public:
         for (unsigned id = 1; id <= o.instruments; ++id) {
             const auto name = name_for(id);
             GraphDefinition graph;
-            graph.nodes = {{"voice", "grafited.subtractive_synth", {
+            graph.nodes = {{"voice", "grafite.synth.subtractive", {
                 {"resource", name}, {"voices", std::int64_t{o.voices}},
                 {"channel", std::int64_t{o.channel - 1}},
                 {"gain", o.gain}, {"reserve", std::int64_t{o.reserve}},
@@ -406,6 +406,6 @@ private:
     AudioProcessor& inner_;
 };
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::synth
 
-#endif  // GRAFITED_SYNTH_RUNTIME_HPP
+#endif  // GRAFITE_SYNTH_RUNTIME_HPP

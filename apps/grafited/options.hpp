@@ -16,33 +16,18 @@
 #ifndef GRAFITED_OPTIONS_HPP
 #define GRAFITED_OPTIONS_HPP
 
-#include <optional>
-#include <string>
+#include "../common/service/options.hpp"
 
 namespace grafite::daemon {
 
-struct Options {
-#ifdef GRAFITED_COREAUDIO
-    std::string backend = "coreaudio";
-#elif defined(GRAFITED_ALSA)
-    std::string backend = "alsa";
-#else
-    std::string backend;
-#endif
-    std::string pcm = "default";
+struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file;
-    std::optional<unsigned> midi, listen;
-    unsigned seconds = 0, voices = 8, channel = 1, reserve = 2;
-    unsigned instruments = 1;
-    double gain = 0.1;
-    bool demo = false, state = false, cc_map = false, list_midi = false;
-    bool protect_output = true;
 };
 
-unsigned number(const std::string& value, unsigned lo, unsigned hi);
+using app::service::number;
 Options parse(int argc, char** argv);
 void usage();
 
 }  // namespace grafite::daemon
 
-#endif  // GRAFITED_OPTIONS_HPP
+#endif

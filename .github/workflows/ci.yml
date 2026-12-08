@@ -56,6 +56,7 @@ jobs:
           -DGRAFITE_BUILD_TESTS=ON
           -DGRAFITE_BUILD_EXAMPLES=ON
           -DGRAFITE_BUILD_DAEMON=ON
+          -DGRAFITE_BUILD_SYNTH=ON
           -DGRAFITE_BUILD_ALSA=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           -DGRAFITE_BUILD_COREAUDIO=${{ runner.os == 'macOS' && 'ON' || 'OFF' }}
           -DGRAFITE_BUILD_COREMIDI=${{ runner.os == 'macOS' && 'ON' || 'OFF' }}
@@ -71,6 +72,25 @@ jobs:
 
       - name: Run frontend controller tests
         run: node tests/runtime/grafited_web.cjs
+
+      - name: Verify independent daemon and synth builds
+        if: runner.os == 'Linux' && matrix.toolchain.compiler == 'gcc' && matrix.build_type == 'Release'
+        run: |
+          cmake -S . -B build-host-only -DCMAKE_BUILD_TYPE=Release \
+            -DGRAFITE_BUILD_TESTS=OFF -DGRAFITE_BUILD_EXAMPLES=OFF \
+            -DGRAFITE_BUILD_DAEMON=ON -DGRAFITE_BUILD_SYNTH=OFF \
+            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_INSTALL=OFF
+          cmake --build build-host-only --parallel 2
+          test ! -e build-host-only/grafite_synth
+          ./build-host-only/grafited --backend=null --seconds=1 \
+            --session=examples/session/monophonic.session.json
+          cmake -S . -B build-synth-only -DCMAKE_BUILD_TYPE=Release \
+            -DGRAFITE_BUILD_TESTS=OFF -DGRAFITE_BUILD_EXAMPLES=OFF \
+            -DGRAFITE_BUILD_DAEMON=OFF -DGRAFITE_BUILD_SYNTH=ON \
+            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_INSTALL=OFF
+          cmake --build build-synth-only --parallel 2
+          test ! -e build-synth-only/grafited
+          ./build-synth-only/grafite_synth --self-test
 
   sanitizer-address-undefined:
     name: Linux / Clang / ASan + UBSan
@@ -96,6 +116,7 @@ jobs:
           -DGRAFITE_BUILD_TESTS=ON
           -DGRAFITE_BUILD_EXAMPLES=ON
           -DGRAFITE_BUILD_DAEMON=ON
+          -DGRAFITE_BUILD_SYNTH=ON
           -DGRAFITE_BUILD_ALSA=ON
           -DGRAFITE_ENABLE_WARNINGS=ON
           -DGRAFITE_ENABLE_ASAN=ON
@@ -120,6 +141,7 @@ jobs:
           -DGRAFITE_BUILD_TESTS=ON
           -DGRAFITE_BUILD_EXAMPLES=ON
           -DGRAFITE_BUILD_DAEMON=ON
+          -DGRAFITE_BUILD_SYNTH=ON
           -DGRAFITE_BUILD_ALSA=OFF
           -DGRAFITE_ENABLE_TSAN=ON
       - name: Build concurrency regression targets

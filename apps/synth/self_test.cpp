@@ -21,7 +21,7 @@
 #include <cmath>
 #include <iostream>
 
-namespace grafite::daemon {
+namespace grafite::app::synth {
 
 int self_test()
 {
@@ -65,8 +65,8 @@ int self_test()
         meter.finite != 2 * frames || meter.nonfinite || !meter.sum || !quiet ||
         m.delivered != 4 || p.delivered != 2 || m.late || m.dropped ||
         p.late || p.dropped)
-        throw std::runtime_error("grafited offline self-test failed");
-    std::cout << "grafited self-test PASS frames=" << frames
+        throw std::runtime_error("grafite_synth offline self-test failed");
+    std::cout << "grafite_synth self-test PASS frames=" << frames
               << " midi_delivered=" << m.delivered
               << " parameter_delivered=" << p.delivered
               << " peak=" << meter.peak << " final_idle=1\n";
@@ -130,11 +130,11 @@ int self_test_multigraph()
         synth.host->stopped_frame_position() != frames ||
         !first_only || !both || !second_only || !check(a, 2000) ||
         !check(b, 500) || meter.nonfinite || !meter.sum)
-        throw std::runtime_error("grafited multigraph self-test failed");
-    std::cout << "grafited multigraph self-test PASS instruments=2 graphs=3 frames="
+        throw std::runtime_error("grafite_synth multigraph self-test failed");
+    std::cout << "grafite_synth multigraph self-test PASS instruments=2 graphs=3 frames="
               << frames << " midi_delivered=4 parameter_delivered=2 peak="
               << meter.peak << " mixer_verified=1 final_idle=1\n";
     return 0;
 }
 
-}  // namespace grafite::daemon
+}  // namespace grafite::app::synth

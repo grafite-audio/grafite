@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "../support/check.hpp"
-#include "../../apps/grafited/synth_runtime.hpp"
-#include "../../apps/grafited/null_driver.hpp"
+#include "../../apps/synth/synth_runtime.hpp"
+#include "../../apps/synth/null_driver.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +14,7 @@
 #include <thread>
 
 using namespace grafite;
-using namespace grafite::daemon;
+using namespace grafite::app::synth;
 using namespace std::chrono_literals;
 
 namespace {
@@ -215,5 +215,5 @@ int main()
     queue_cancellation();
     deterministic();
     concurrent();
-    std::cout << "grafited panic PASS\n";
+    std::cout << "grafite_synth panic PASS\n";
 }
