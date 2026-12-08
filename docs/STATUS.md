@@ -11,7 +11,7 @@ for current contracts.
 | main | `5e432fe`, unchanged |
 | Latest maintainer-validated software | E2c2b `76b2a01`: compilation and tests passed on macOS |
 | Latest complete successful software CI | E2c2a `3ec5751`, [48118767161](https://github.com/grafite-audio/grafite/actions/runs/48118767161), all eight jobs successful after retry |
-| E2c2b CI | [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), six Linux jobs successful, two macOS jobs queued at last inspection |
+| E2c2b CI | [48125171013](https://github.com/grafite-audio/grafite/actions/runs/48125171013), six Linux jobs successful; both macOS jobs cancelled, retry requested successfully |
 | Documentation candidate | docs/architecture-consolidation, based on `76b2a01` |
 | Next gate | Complete software CI and review documentation-only candidate; then emergency control and applied state |
 
@@ -28,7 +28,7 @@ for current contracts.
   compilation and tests passed, including full requested local
   sequence. Dedicated physical simultaneous native/HTTP verification
   not confirmed; user reported credential workflow friction.
-  Fast-forward integrated to develop; CI running as recorded above.
+  Fast-forward integrated to develop; CI retry requested as recorded above.
   Expected CTest counts 86 macOS / 92 ALSA Linux with optional
   daemon/synth/Python/Node targets enabled. No complete local transcript.
 - Review 4: maintainer approved documentation consolidation before
