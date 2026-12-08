@@ -50,7 +50,7 @@ int main(int argc, char** argv)
         grafite::AudioBuffer audio(2, frames);
         std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
         auto& processor = s.host().processor();
-        processor.begin_render_batch(grafite::HostTime{1000000000});
+        processor.begin_render_batch(grafite::io::HostTime{1000000000});
         processor.process({}, outputs, frames);
         processor.end_render_batch();
         const auto anchor = s.host().clock().snapshot();
