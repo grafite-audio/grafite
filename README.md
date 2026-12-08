@@ -47,7 +47,8 @@ and deadline performance are configuration-specific. See the
 ## Build and test
 
 Requires CMake 3.16+, a C++20 compiler and Python 3 for development
-checks (Node.js for optional frontend tests).
+checks. Install Node.js for the complete frontend regression sequence
+below; it is optional for building and running the C++ core.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug &&
@@ -60,6 +61,9 @@ python3 -m unittest discover -s tools/tests &&
 node tests/runtime/grafited_web.cjs &&
 echo "ALL CHECKS PASSED"
 ```
+
+For a core-only build without Node.js, omit the explicit node command;
+report the omitted frontend check rather than full acceptance.
 
 On Linux enable ALSA explicitly with -DGRAFITE_BUILD_ALSA=ON (install
 development headers first). CoreAudio/CoreMIDI are optional macOS targets.

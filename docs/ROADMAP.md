@@ -128,7 +128,8 @@ split only when independent risky contracts require distinct validation.
   measured latency, independent clocks and RT priority. Keep validated
   defaults; reproduce measurements at controlled settings, no latency
   inference from FIFO occupancy. Optional RawMIDI/JACK/other backends
-  and Windows native backend as separate justified milestones.
+  and Windows native backend (WASAPI/ASIO), PipeWire and network audio as
+  separate justified milestones, not committed dependencies.
 - Generalized multichannel hardware and simultaneous sources/sinks
   (hardware, files, memory, analysis and later network). Explicit
   per-stream FIFO, prefill, under/overflow/discontinuity, EOF/drain,

@@ -125,7 +125,6 @@ processing with variable block lengths. It counts only calls on the
 measured thread, not direct malloc/free, custom allocators or other
 threads. Setup, destruction and test diagnostics are outside the
 measured region. Do not equate this with a hard real-time guarantee.
-
 tests/support/signal_metrics.hpp provides offline finite-sample
 peak, RMS, DC, maximum absolute error and RMS error. Check nonfinite
 counts explicitly: finite statistics exclude invalid samples.
@@ -256,6 +255,27 @@ For agreed candidate branches, substitute their branch and tracking ref,
 and use the appropriate comparison base. Do not discard local
 modifications, force-update or pop a safety stash.
 
+## Repository layout
+
+```text
+include/grafite/      Portable public core, control, DSP, event, I/O,
+                      runtime, session and backend declarations
+src/backend/          Compiled native ALSA and CoreMIDI sources
+apps/common/          Internal synthesis recipes and service infrastructure
+apps/grafited/        Generic headless session host
+apps/synth/           Independent standalone synth and browser UI
+examples/             Offline/native programs and declarative sessions
+tests/               Software, integration and consumer tests
+tools/               Development/benchmark scripts and Python tests
+cmake/               Diagnostics and package configuration
+docs/                Current contracts, guides, decisions and history
+bindings/python/     Planned bindings (placeholder)
+CMakeLists.txt        Build and package entry point
+```
+
+Portable code must remain independent of native backends and service/UI
+implementation. This layout is descriptive, not an installed API contract.
+
 ## Build options
 
 CMake defines the portable `grafite::core` interface target (the existing
@@ -266,7 +286,7 @@ examples, native backends, daemon, synth and installation default to OFF.
 - `GRAFITE_BUILD_TESTS` (default `ON`).
 - `GRAFITE_BUILD_EXAMPLES` (default `ON`).
 - `GRAFITE_BUILD_COREAUDIO` (default `ON`, macOS only; used by native
-  examples and the daemon).
+  examples, the daemon and standalone application).
 - `GRAFITE_BUILD_COREMIDI` (default `ON`, macOS only).
 - `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
 - `GRAFITE_BUILD_DAEMON` (default `ON`, optional generic grafited executable).

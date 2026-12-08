@@ -46,7 +46,8 @@ CoreAudio and file drivers remain header-defined for now. Namespaces,
 class names, signatures, CMake targets and optional platform dependencies
 are unchanged. Legacy CoreAudio/file io headers and bare ALSA headers
 forward to the canonical public headers. The existing ALSA target still
-exports its source include directory for compatibility. The portable package excludes native headers and legacy native shims;
+exports its source include directory for compatibility. The portable package excludes native headers and
+legacy native shims;
 native builds use the source repository. The unused generic backend stubs
 are not part of an implemented abstraction.
 
@@ -138,12 +139,13 @@ have no assumed mapping to the processing clock. The ordered arrival
 submission path floors mapped frames at the last accepted frame if a
 new clock observation would otherwise reverse event order. Equal-frame
 events retain producer order; count forward adjustments and their max
-size. Strict timestamp submission is unchanged; CoreMIDI uses the native timestamp policy above. This is not hardware
+size. Strict timestamp submission is unchanged; CoreMIDI uses the native timestamp policy above. This is not
+hardware
 MIDI timestamp fidelity or physical sample accuracy. Count queue overrun,
 invalid, foreign, unsupported and submit outcomes. Stop requests worker
 termination, joins, then disconnects and closes; inspect stats only
-after stop. No automatic reconnect or multiple producers of one queue. The native
-monitor uses a software-paced Engine; audio integration uses the same
+after stop. No automatic reconnect or multiple producers of one queue.
+The native monitor uses a software-paced Engine; audio integration uses the same
 portable graph wiring. ALSA PCM behavior is independent of MIDI.
 
 ## Native processing time and shutdown

@@ -52,6 +52,23 @@ for current contracts.
 - Do not synchronize main, publish releases/tags or rewrite history
   without explicit authorization.
 
+## Documentation consolidation checks
+
+- Exact original blob identities verified for all eight archived documents;
+  the migration map covers every original line interval without gaps.
+- Active Markdown relative link destinations verified against the candidate
+  tree, including the linked JSON examples and earlier checkpoint/review.
+  Fenced blocks balanced; no trailing whitespace in the new active pages.
+  Historical copies are intentionally untouched: their old relative links
+  are not rewritten. Use immutable source links in the archive manifest.
+- Selected source contracts cross-checked (build options, session limits,
+  event-source ownership and capacity); no software source changes.
+  This is not a proof of semantic equivalence for every sentence. Review
+  current reference prose before accepting the branch; whole-tree inbound
+  links and rendered Mermaid diagrams have not been independently audited.
+- No separate build or native trial for the documentation-only candidate;
+  software acceptance remains tied to the shared-ingress baseline above.
+
 ## Historical evidence
 
 The full pre-consolidation [STATUS](history/2026-12-08-pre-consolidation/docs/STATUS.md)

@@ -30,7 +30,11 @@ caller-owned storage extent or disjointness. Only the active prefix of
 each channel is meaningful. Audio and event streams are separate, sharing
 the same sample timeline. ProcessSpec defines sample rate, maximum block
 size and maximum events per port. ProcessContext is valid for one block;
-never retain it or its block-local views.
+never retain it or its block-local views. Nodes use the portable context
+rather than a hardware API; internal sample representation is distinct
+from external device formats. Media transport and future triggers or
+application-specific event families are separate semantic contracts,
+not implicit features of the current MIDI/parameter adapters.
 
 Graph is nonmovable; compilation consumes node ownership. Compiled graphs
 are movable when no stationary borrower is active; ownership-transferring
