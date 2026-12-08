@@ -1428,7 +1428,8 @@ eventually have independent repositories under the same organization.
 Names and extraction order beyond the core are provisional.
 Dependencies should point toward the library or an appropriate shared
 control contract; the library must not depend on these consumers.
-Use a shared control model for embedded and remote operation.
+Share semantic graph/control contracts where useful; embedded and
+daemon-client APIs are distinct and neither requires the other.
 Keep repository releases and package versions independent where useful,
 with explicit compatible dependency versions and integration tests.
 A multi-repository workspace or optional superbuild can support
@@ -2516,8 +2517,33 @@ uses only the documented session HTTP API and standard-library Python.
 This is logical and executable separation, not yet generic composition
 of the full polyphonic voice factory inside a daemon session. 6e2
 addresses declarative polyphony and explicit MIDI/emergency/state
-capabilities and a daemon-backed synth client. No repository split,
-plugin ABI or live topology replacement yet.
+capabilities. 6e3 introduces independent orchestrated client examples
+and a reusable client SDK, not a required second mode of grafite_synth.
+No repository split, plugin ABI or live topology replacement yet.
+
+### 6.28 Extension architecture and central orchestration
+
+The agreed direction is two independent application models: standalone
+applications own a local GRAFITE runtime; orchestrated clients delegate
+DSP and synchronous routing to grafited while retaining application
+logic and UI. Neither is required to implement both models. DSP module
+providers are a third extension role, distinct from control clients.
+
+Keep core independently usable; optional client SDK, plugin SDK and
+plugin host have separate dependency boundaries. The native plugin
+boundary should be C-shaped and versioned, with authoring wrappers;
+evaluate established plugin standards before finalizing a custom ABI.
+Unify provider registration transactionally, retain typed hierarchical
+composition, explicitly model event capabilities and preserve one
+producer per SPSC queue. First load trusted plugins at startup; later
+catalog registration and graph activation are separate operations.
+No live unloading in the initial loader. Central execution does not
+provide native plugin fault isolation.
+
+See [EXTENSION_ARCHITECTURE.md](EXTENSION_ARCHITECTURE.md) for the
+2026-12-08 review, proposed contracts, client/resource lifecycle,
+real-time constraints and validation gates. This is the authoritative
+direction for subsequent extension work, not an implemented SDK or ABI.
 
 ## 7. Open decisions
 

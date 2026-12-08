@@ -82,8 +82,11 @@ and synchronized on a common sample timeline.
   See [session format](docs/SESSION_FORMAT.md).
 - Generic daemon session hosting with symbolic local control, separate
   from the standalone synth application. See [session service](docs/GRAFITED_SESSION.md).
-- Optional headless host with local HTTP control and a browser synth
-  controller; no daemon dependency in the portable core.
+- Independent standalone synth with browser control, and optional
+  generic headless host with local HTTP control; no daemon dependency
+  in the portable core.
+- Planned independent client SDK and optional DSP plugin SDK/host.
+  See [extension architecture](docs/EXTENSION_ARCHITECTURE.md).
 - Installable portable CMake target (`grafite::core`).
 - C++ DSP core with future Python bindings focused on composition,
   configuration, scripting, and control.
@@ -113,6 +116,7 @@ and synchronized on a common sample timeline.
 ## Development documentation
 
 - [Architecture and ExecutionDomain contract](docs/ARCHITECTURE.md)
+- [Extension and orchestration architecture](docs/EXTENSION_ARCHITECTURE.md)
 - [Development roadmap](docs/ROADMAP.md)
 - [Workflow and coding conventions](docs/DEVELOPMENT.md)
 - [Current development checkpoint](docs/STATUS.md)
@@ -701,15 +705,17 @@ CTest regressions exercise both paths independently.
 
 Development proceeds in small, tested increments on `develop`.
 
-The next planned milestone (5.10.6) is session configuration and
-persistence: stable resource identities, versioned configuration,
-serialization, presets and session-aware application hosting. The
-current runtime will be reused; no file I/O or parsing in the audio
-thread. Parallel DSP execution is an explicit subsequent milestone,
-starting from independent domain graphs with a serial reference path.
-Live topology replacement, additional native/transport features, larger
-DSP libraries, Python bindings and comprehensive user/developer manuals
-remain separate priorities. See the [detailed roadmap](docs/ROADMAP.md).
+Milestone 5.10.6 provides session definitions, JSON persistence,
+presets and generic session hosting. Standalone synth extraction is
+implemented and awaiting acceptance. Next: generic typed composition
+and independent client SDK examples. Standalone applications may use
+the library directly; orchestrated clients delegate DSP to grafited.
+Neither is required to support both models. Optional native DSP
+plugins and dynamic graph orchestration are separate planned extensions.
+No file I/O or parsing in the audio thread. Native I/O and parallel
+DSP execution remain explicit milestones; retain serial reference
+execution and deterministic scheduling. See the
+[detailed roadmap](docs/ROADMAP.md).
 
 ## Non-goals of the core
 

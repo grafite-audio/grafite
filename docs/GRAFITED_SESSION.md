@@ -102,7 +102,10 @@ The example is intentionally monophonic and entirely declarative.
 The full polyphonic prototype runs in the independent grafite_synth
 application, with its existing native MIDI, overlap, state publication,
 emergency control and frontend behavior. Generic daemon-backed
-polyphony is subsequent work (6e2).
+polyphony is subsequent work (6e2). Independent orchestrated
+applications may use the future client SDK (6e3); the standalone
+synth is not required to implement a second mode. See
+EXTENSION_ARCHITECTURE.md.
 
 ## Independent Python client
 

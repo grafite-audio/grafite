@@ -316,13 +316,18 @@ before editing):
   Implemented; acceptance pending. Existing synth behavior preserved
   through grafite_synth. An external sessionctl client uses generic
   daemon routes without synth code.
-- 5.10.6e2 — Daemon-backed synth: generic polyphonic composition and
-  explicit native MIDI/emergency/state publication capabilities; build
-  a synth client using public contracts without application-specific
-  daemon code. Preserve standalone and physical MIDI functionality.
-  Separate repository distribution and dynamic third-party DSP loading
-  remain later decisions. Do not equate executable extraction with
-  completion of the daemon-backed polyphonic workflow.
+- 5.10.6e2 — Generic module composition: coordinate provider registration,
+  typed graph/voice templates, bounded expansion and explicit event,
+  native MIDI, emergency and state capabilities. Reuse existing
+  CompositeNode and PolyphonicVoiceNode; no synth-specific daemon factory.
+- 5.10.6e3 — Client SDK and independent orchestrated examples: reusable
+  typed client API, discovery and control of two connected graphs in
+  a precomposed session, with independent clients. No mandatory DSP
+  library dependency or dual-mode standalone synth requirement.
+  Dynamic creation and cross-client routing are later work.
+
+See EXTENSION_ARCHITECTURE.md for the agreed two application models,
+plugin direction, proposed resource/ABI contracts and acceptance gates.
 
 Initial session replacement occurs only while stopped; build and validate
 a candidate before committing changes. Do not persist numeric runtime
@@ -352,8 +357,14 @@ planning. This is a proposed breakdown, not a frozen API or schema.
 - Distinct transport timeline and latency accounting; seeking, loops,
   multitrack recording/playback and automation. DAW is a possible
   external application, not an immediate core deliverable.
-- Common embedded/local/remote control model and Python bindings.
-  Define third-party module loading and ABI only when needed.
+- Separate client SDK and offline Python bindings; shared semantic
+  contracts without forcing embedded and remote APIs to coincide.
+- Optional native plugin SDK/host: prototype versioned C ABI and
+  compare CLAP/LV2 adapters; external contrib provider, trusted startup
+  loading, then control-side catalog additions. No initial live unload.
+- Dynamic graph orchestration: resource ownership and permissions,
+  stopped revision-checked transactions, then bounded live handover
+  and off-thread reclamation. Independent client lifecycle.
 - More advanced DSP, clock-domain bridges, latency reporting, quality
   resampling, performance measurement and production hardening.
 - Explicit multicore DSP execution milestone: retain serial reference
@@ -379,13 +390,20 @@ release commitment. Revisit at milestone boundaries:
    measurement/analysis tools as an application and validation aid.
 4. Transport, in-memory looper, asynchronous file I/O, sampler and a
    bounded multitrack recorder; full DAW/editor not an initial goal.
-5. Optional CLAP adapter and offline Python/NumPy bindings, other
-   control transports and platform adapters as justified by use cases.
-6. Stable public API, comprehensive manuals, packaging and releases.
+5. Plugin SDK/host and external contrib module, with ABI prototype
+   and existing-format adapter evaluation; dynamic resource
+   orchestration, initially stopped transactions. These may advance
+   earlier once composition and client contracts are validated.
+6. Optional CLAP/LV2 adapters and offline Python/NumPy bindings,
+   additional transports and platform adapters as justified.
+7. Stable public API, comprehensive manuals, packaging and releases.
 
 Application priorities can overlap where shared modules suffice.
-No immediate repository extraction, platform-specific plugin ABI,
-mandatory GUI, or single flagship product is required.
+No immediate repository extraction, frozen plugin ABI,
+mandatory GUI, or single flagship product is required. Preserve
+native I/O and multicore milestones; revisit ordering explicitly
+after 5.10.6e3, without treating plugin/orchestration work as an
+automatic prerequisite for all parallel DSP development.
 
 These items describe goals, not available APIs or release promises.
 Control APIs, DSP nodes and bindings may develop in parallel after the

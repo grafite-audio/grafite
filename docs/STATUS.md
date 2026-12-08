@@ -26,7 +26,7 @@ Updated: 2026-12-08.
 | 5.10.6c | Local full suite and all eight CI jobs passed |
 | 5.10.6d | Local software/native validation and all eight CI jobs passed |
 | 5.10.6e1 | Standalone synth extraction, independent build targets and shared service lifecycle implemented; acceptance pending |
-| Next | 5.10.6e2 — generic polyphonic composition and capability binding, then daemon-backed synth client |
+| Next | Accept 5.10.6e1, then 5.10.6e2 generic composition; 5.10.6e3 client SDK and independent orchestrated examples |
 
 C1a migrated all 60 pre-existing C++ test sources (1,406 legacy
 assert calls), unified local checks and added two CTest entries.
@@ -292,10 +292,26 @@ binary. No DSP or polyphonic runtime behavioral redesign. A standalone
 stdlib Python sessionctl demonstrates generic symbolic API usage and
 is invoked by the HTTP integration test. Expected complete counts
 80 macOS / 86 ALSA Linux. 6e1 local and CI/native validation pending.
-6e2 must generalize polyphonic composition and native MIDI/emergency
-capabilities for a daemon-backed synth; standalone remains supported.
-No live graph replacement, dynamic plugins, new DSP or mandatory daemon
-dependency. Preserve the explicit subsequent multicore milestone.
+6e1 CI 48081853294: six jobs passed (Linux GCC/Clang Debug/Release,
+TSan, ASan/UBSan); macOS Debug and Release were cancelled. Retry
+requested successfully during design review; final result pending.
+Maintainer local compilation and native acceptance not yet confirmed.
+
+2026-12-08 extension design review: two independent application
+models approved (standalone with local DSP, orchestrated with central
+DSP in grafited); no requirement for dual-mode synth. See
+EXTENSION_ARCHITECTURE.md and architecture 6.28. Review confirms
+existing node/registry/composite/voice abstractions can be reused.
+6e2 will address coordinated provider registration, typed hierarchical
+composition and explicit event/control capabilities. 6e3 adds client
+SDK and independent clients controlling a precomposed connected
+session. Future plugin SDK/optional loader and dynamic resource
+orchestration are distinct milestones. Favor a narrow versioned C ABI
+with wrappers, evaluate CLAP/LV2 adapters before freezing it. Keep
+core portable, plugin host optional, control and DSP ownership
+separate. No plugin code, live graph replacement, or new API introduced
+by this review. Keep native I/O and multicore milestones explicit.
+Do not advance functional code until 6e1 acceptance; main unchanged.
 
 ## Historical evidence
 

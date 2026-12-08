@@ -942,8 +942,21 @@ both enabled in standalone builds and disabled in subproject defaults.
 Set both OFF for core-only packaging. grafited requires --session;
 grafite_synth retains the previous synth flags, WebUI and self-tests.
 Use the same environment token and port as before. The standalone
-synth is not a daemon client yet. See GRAFITED_SESSION.md for the
-independent sessionctl example and ROADMAP.md for 6e2.
+synth is an independent standalone reference, not required to become
+a daemon client. See GRAFITED_SESSION.md for sessionctl and ROADMAP.md
+for 6e2/6e3.
+
+## Extension development
+
+Follow EXTENSION_ARCHITECTURE.md for ownership, dependency boundaries,
+provider registration, typed composition, and client/plugin contracts.
+New application clients must not access mutable DSP state or become
+additional SPSC producers. Plugin experiments must use trusted code,
+preserve setup/processing ownership and pass external-consumer,
+numerical, allocation and lifetime regressions before ABI freeze.
+Do not implement dynamic graph replacement as an incidental plugin
+loading feature. Keep platform loaders and client transports optional.
+Check the current acceptance gate in STATUS.md before functional work.
 
 ## Documentation maintenance
 
