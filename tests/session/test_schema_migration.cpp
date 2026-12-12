@@ -181,6 +181,80 @@ void numeric()
         .graphs[0].modules[0].config.at("count")) == 0);
 }
 
+void hierarchy(const sess::ModuleCatalog& catalog)
+{
+    // A nested, out-of-order local type chain, intergraph audio routing
+    // and multiple logical buses. The historical examples exercise voices
+    // but not a composite that instantiates another composite.
+    const std::string legacy = R"({
+      "format":"grafite.session","schema_version":1,
+      "identity":{"id":"hierarchy"},
+      "processing":{"sample_rate":48000,"max_block_size":64,
+                    "max_events_per_port":32},
+      "composites":[
+        {"type":"local.outer","contract_version":1,"graph":{
+          "identity":{"id":"outer"},
+          "modules":[{"identity":{"id":"inner"},"type":"local.inner",
+                      "contract_version":1}],
+          "audio_inputs":[{"identity":{"id":"in"},"channels":1}],
+          "audio_outputs":[{"identity":{"id":"out"},"channels":1}],
+          "audio_input_connections":[{"source":"in",
+                        "destination":{"module":"inner","port":"in"}}],
+          "audio_output_connections":[{"source":{"module":"inner","port":"out"},
+                                       "destination":"out"}]}},
+        {"type":"local.inner","contract_version":1,"graph":{
+          "identity":{"id":"inner"},
+          "modules":[{"identity":{"id":"gain"},"type":"grafite.gain",
+                      "contract_version":1,"config":{"initial_gain":0.5}}],
+          "audio_inputs":[{"identity":{"id":"in"},"channels":1}],
+          "audio_outputs":[{"identity":{"id":"out"},"channels":1}],
+          "audio_input_connections":[{"source":"in",
+                         "destination":{"module":"gain","port":"audio"}}],
+          "audio_output_connections":[{"source":{"module":"gain","port":"audio"},
+                                       "destination":"out"}]}}
+      ],
+      "graphs":[
+        {"identity":{"id":"first"},
+         "modules":[{"identity":{"id":"a"},"type":"local.outer",
+                     "contract_version":1}],
+         "audio_inputs":[{"identity":{"id":"in"},"channels":1}],
+         "audio_outputs":[{"identity":{"id":"out"},"channels":1}],
+         "audio_input_connections":[{"source":"in",
+                          "destination":{"module":"a","port":"in"}}],
+         "audio_output_connections":[{"source":{"module":"a","port":"out"},
+                                      "destination":"out"}]},
+        {"identity":{"id":"second"},
+         "modules":[{"identity":{"id":"b"},"type":"local.inner",
+                     "contract_version":1}],
+         "audio_inputs":[{"identity":{"id":"in"},"channels":1}],
+         "audio_outputs":[{"identity":{"id":"out"},"channels":1}],
+         "audio_input_connections":[{"source":"in",
+                          "destination":{"module":"b","port":"in"}}],
+         "audio_output_connections":[{"source":{"module":"b","port":"out"},
+                                      "destination":"out"}]}
+      ],
+      "audio_connections":[{"source":{"graph":"first","port":"out"},
+                             "destination":{"graph":"second","port":"in"}}],
+      "audio_inputs":[{"identity":{"id":"input"},
+                        "endpoint":{"graph":"first","port":"in"}}],
+      "audio_outputs":[{"identity":{"id":"output"},
+                         "endpoint":{"graph":"second","port":"out"}}]
+    })";
+    const auto& registry = catalog.registry();
+    const auto converted = sess::migrate_schema1(legacy, registry);
+    const auto d = sess::deserialize_session(converted, registry);
+    GRAFITE_CHECK(d.composites.size() == 2);
+    GRAFITE_CHECK(d.composites[0].type == "local.outer");
+    GRAFITE_CHECK(d.composites[0].graph.modules[0].type == "local.inner");
+    GRAFITE_CHECK(d.audio_connections[0].source.graph == "first");
+    GRAFITE_CHECK(d.audio_connections[0].destination.graph == "second");
+    GRAFITE_CHECK(d.composites[0].graph.modules[0].config.empty());
+    const sess::SessionBuilder builder(registry, catalog.contracts());
+    const auto samples = render(d, builder, true);
+    for (auto sample : samples)
+        GRAFITE_CHECK_NEAR(sample, 0.125F, 1e-6F);
+}
+
 void malformed()
 {
     const auto legacy = fixture("gain.session.json");
@@ -216,5 +290,6 @@ int main()
     sess::register_builtin_provider(catalog);
     examples(catalog);
     numeric();
+    hierarchy(catalog);
     malformed();
 }
