@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -49,15 +50,48 @@ inline void require_key(std::string_view key, std::string_view context)
 /// The order of these groups is internal, not part of a file format.
 enum class PortKind { audio_input, audio_output, event_input, event_output };
 
+/// A semantic contract version, independent of provider and file revisions.
+/// The one-argument constructor preserves source compatibility during the
+/// schema-1 transition: legacy integer N denotes N.0.
+struct ContractVersion {
+    std::uint32_t major = 1;
+    std::uint32_t minor = 0;
+
+    constexpr ContractVersion() noexcept = default;
+    constexpr ContractVersion(std::uint32_t maj, std::uint32_t min = 0) noexcept
+        : major(maj), minor(min) {}
+
+    constexpr explicit operator bool() const noexcept { return major != 0; }
+    constexpr bool operator==(const ContractVersion&) const noexcept = default;
+};
+
+inline std::string version_string(ContractVersion version)
+{
+    return std::to_string(version.major) + "." + std::to_string(version.minor);
+}
+
+/// Numeric ordering alone is insufficient. The provider explicitly promises
+/// compatibility with every minor in the inclusive supported range.
+inline constexpr bool supports_contract(
+    ContractVersion provided, std::optional<std::uint32_t> compatible_since_minor,
+    ContractVersion required) noexcept
+{
+    return provided.major != 0 && required.major == provided.major &&
+        required.minor <= provided.minor &&
+        required.minor >= compatible_since_minor.value_or(provided.minor);
+}
+
 /// Versioned semantic names in the order of the node's typed local indices.
 /// A module provider must bump the version for incompatible changes,
 /// including constructor defaults and parameter keys/units/semantics.
 /// One current contract per registered module type in this first model.
 struct ModuleContract {
     std::string type;
-    std::uint32_t version = 1;
+    ContractVersion version{};
     std::vector<std::string> audio_inputs, audio_outputs;
     std::vector<std::string> event_inputs, event_outputs;
+    // Absent: exact only. Older minors require an explicit provider promise.
+    std::optional<std::uint32_t> compatible_since_minor = std::nullopt;
 
     const std::vector<std::string>& ports(PortKind kind) const
     {
@@ -87,6 +121,8 @@ struct ResolvedModule {
     std::map<std::string, std::map<std::string, ParameterDescriptor>> parameters;
     // Derived from the configured node, not repeated in ModuleContract.
     std::map<std::string, event::InputCapabilities> event_inputs;
+    ContractVersion provided_version{};
+    std::optional<std::uint32_t> compatible_since_minor = std::nullopt;
 
     std::size_t index(PortKind kind, const std::string& key) const
     {
@@ -120,7 +156,9 @@ public:
     void add(ModuleContract contract)
     {
         require_key(contract.type, "module type");
-        if (!contract.version || entries_.count(contract.type))
+        if (!contract.version || entries_.count(contract.type) ||
+            (contract.compatible_since_minor &&
+             *contract.compatible_since_minor > contract.version.minor))
             throw std::invalid_argument("Invalid or duplicate module contract: " +
                                         contract.type);
         for (auto kind : kinds()) {
@@ -136,14 +174,15 @@ public:
     }
 
     const ModuleContract& require(const std::string& type,
-                                  std::uint32_t version) const
+                                  ContractVersion version) const
     {
         const auto found = entries_.find(type);
         if (found == entries_.end())
             throw std::invalid_argument("Missing module contract: " + type);
-        if (found->second.version != version)
+        if (!supports_contract(found->second.version,
+                               found->second.compatible_since_minor, version))
             throw std::invalid_argument("Unsupported module contract version: " +
-                                        type + "@" + std::to_string(version));
+                                        type + "@" + version_string(version));
         return found->second;
     }
 
@@ -151,11 +190,13 @@ public:
     /// Channel counts are configuration-dependent and validated by Graph.
     /// Parameter keys must be unambiguous within each event input.
     ResolvedModule resolve(const ModuleRegistry& registry,
-                           const std::string& type, std::uint32_t version,
+                           const std::string& type, ContractVersion version,
                            const ModuleConfig& config) const
     {
         const auto& contract = require(type, version);
         ResolvedModule result;
+        result.provided_version = contract.version;
+        result.compatible_since_minor = contract.compatible_since_minor;
         result.config = registry.resolve(type, config);
         const auto actual = registry.inspect(type, result.config);
         std::array<std::size_t, 4> counts{};

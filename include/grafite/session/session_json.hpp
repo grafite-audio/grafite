@@ -279,6 +279,13 @@ template<class T>
 Json encode(const T& value)
 {
     if constexpr (std::is_same_v<T, std::string>) return Json(value);
+    else if constexpr (std::is_same_v<T, ContractVersion>) {
+        // Schema 1 encodes only the legacy positive integer major.
+        // Never silently discard a nonzero minor.
+        if (!value || value.minor != 0)
+            throw SessionFormatError("contract version not representable in schema 1");
+        return unsigned_number(value.major);
+    }
     else if constexpr (std::is_same_v<T, ModuleConfig>) return encode_config(value);
     else if constexpr (std::is_same_v<T, double>) return real(value);
     else if constexpr (std::is_integral_v<T> && std::is_unsigned_v<T>)
@@ -307,6 +314,11 @@ T decode(const Json& value, const ModuleRegistry* registry)
 {
     if constexpr (std::is_same_v<T, std::string>)
         return as<std::string>(value, "string");
+    else if constexpr (std::is_same_v<T, ContractVersion>) {
+        const auto major = integral<std::uint32_t>(value);
+        if (!major) throw SessionFormatError("invalid zero contract major");
+        return ContractVersion{major, 0};
+    }
     else if constexpr (std::is_same_v<T, ModuleConfig>) return decode_config(value);
     else if constexpr (std::is_same_v<T, double>) return floating(value);
     else if constexpr (std::is_integral_v<T> && std::is_unsigned_v<T>)

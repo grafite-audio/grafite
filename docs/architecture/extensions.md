@@ -95,6 +95,10 @@ is copied and swapped only after every registration validates. This
 setup-side operation is not concurrent and invalidates borrowed catalog
 references on success; register providers before creating builders.
 Configured instances still undergo full contract resolution.
+The current module contract is a major.minor pair; an explicit
+compatible_since_minor declares a supported range in the same major.
+Absent this declaration, only an exact version is accepted. See
+[session contracts](session.md) for semantic compatibility restrictions.
 Source-linked provider code remains resident; factories must own their
 dependencies and nodes must not borrow temporary registration state.
 There is no dynamic-library lifetime guarantee yet: the future plugin

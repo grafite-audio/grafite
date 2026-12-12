@@ -26,7 +26,7 @@ inline constexpr std::uint32_t current_preset_version = 1;
 /// selected by the caller, not an absolute runtime ID.
 struct PresetValue {
     std::string input, parameter, module, port, type;
-    std::uint32_t contract_version = 1;
+    ContractVersion contract_version{};
     std::string unit;
     double value = 0;
 };
@@ -125,7 +125,9 @@ inline PresetDefinition capture_applied_preset(
 
 /// Overlay a sparse preset on a copy of the definition. All entries
 /// must match the selected graph's symbolic receiver, contract version,
-/// physical unit and current range. Omitted entries are unchanged.
+/// physical unit and current range. A preset cannot require a newer
+/// contract than the target definition, and the actual provider must
+/// explicitly support the preset's version. Omitted entries are unchanged.
 /// Validation and mutation occur only on a private candidate; the
 /// supplied definition and any running host remain untouched.
 /// Build a fresh host with the returned configuration to recall it.
@@ -143,7 +145,11 @@ inline SessionDefinition with_preset(
         if (!resolved.parameter_queue(address) ||
             binding.module != value.module || binding.port != value.port ||
             binding.type != value.type ||
-            binding.contract_version != value.contract_version ||
+            !supports_contract(binding.contract_version, std::uint32_t{0},
+                               value.contract_version) ||
+            !supports_contract(binding.provided_contract_version,
+                               binding.compatible_since_minor,
+                               value.contract_version) ||
             descriptor.unit != value.unit || !descriptor.accepts(value.value))
             throw std::invalid_argument("Incompatible preset parameter: " +
                                         value.input + "/" + value.parameter);

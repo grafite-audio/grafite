@@ -123,6 +123,12 @@ void round_trip()
     GRAFITE_CHECK(std::get<std::int64_t>(config.at("count")) == 9007199254740993LL);
     GRAFITE_CHECK(std::get<std::string>(config.at("label")).size() == 3);
 
+    auto newer = d;
+    newer.graphs[0].modules[0].contract_version = {1, 1};
+    reject([&] { (void)sess::serialize_session(newer); }, "schema 1");
+    GRAFITE_CHECK((decoded.graphs[0].modules[0].contract_version ==
+                  sess::ContractVersion{1, 0}));
+
     // Empty optional collections and labels normalize to omitted fields.
     sess::SessionDefinition empty;
     empty.identity = {"minimal", ""};

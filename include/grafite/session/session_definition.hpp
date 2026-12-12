@@ -43,7 +43,7 @@ struct Identity {
 struct ModuleDefinition {
     Identity identity;
     std::string type;
-    std::uint32_t contract_version = 1;
+    ContractVersion contract_version{};
     ModuleConfig config;
 };
 
@@ -103,7 +103,7 @@ struct PolyphonyDefinition {
 /// Boundary identities form the public symbolic port contract.
 struct CompositeDefinition {
     std::string type;
-    std::uint32_t contract_version = 1;
+    ContractVersion contract_version{};
     GraphDefinition graph;
     std::optional<PolyphonyDefinition> polyphony = std::nullopt;
 };
@@ -159,8 +159,10 @@ struct SessionDefinition {
 /// Semantic destination plus a build-side typed local port index.
 struct ParameterBinding {
     std::string module, port, type;
-    std::uint32_t contract_version = 1;
+    ContractVersion contract_version{};
     EventInputIndex event_input;
+    ContractVersion provided_contract_version{};
+    std::optional<std::uint32_t> compatible_since_minor = std::nullopt;
 };
 
 struct InitialParameter {
@@ -767,7 +769,8 @@ private:
                 if (definition.identity.id != ep.module) continue;
                 result.parameter_bindings.emplace(address, ParameterBinding{
                     ep.module, ep.port, definition.type, definition.contract_version,
-                    {index(ep, PortKind::event_input)}});
+                    {index(ep, PortKind::event_input)},
+                    module(ep).provided_version, module(ep).compatible_since_minor});
                 break;
             }
             out.parameters.push_back(

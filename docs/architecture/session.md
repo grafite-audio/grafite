@@ -21,12 +21,20 @@ No numeric runtime ID, credential, active voice, native source or buffer
 belongs to portable session/preset. No bitwise equivalence for arbitrary
 reordered topology. See [format reference](../SESSION_FORMAT.md) for
 schema, parsing/serialization and file guarantees; exact positive
-integer module contracts are the current prototype, not major.minor yet.
+integer schema-1 persistence maps to major.0; the setup-side
+contract is now a major.minor value. Schema 1 rejects nonzero minors
+on write rather than losing version information.
 
 ModuleContracts maps stable names to configured typed port indices;
 complete port counts and unambiguous parameter keys/IDs must match
 inspection. Provider owns semantic compatibility (defaults, units, port
-order). One current exact version per type. See [extensions](extensions.md)
+order). One current contract per type. By default only exact versions
+are accepted. A provider may explicitly declare a minimum supported minor
+within its current major. All covered minors must preserve the complete
+public symbolic surface (including options, ports and exposed parameter
+keys), defaults, units and semantics. Additive public schema changes
+require version-aware projection before claiming older-minor support.
+Session-local composite recipes remain exact. See [extensions](extensions.md)
 for coordinated ModuleCatalog and factory contract. SessionBuilder::resolve
 converts symbolic references/config into RuntimeDefinition, logical bus
 indices and exposed parameter descriptors/capabilities. build additionally
@@ -101,7 +109,10 @@ Capture from quiescent applied state or explicitly supplied coherent
 caller values. Caller owns provenance for supplied requested or
 published live targets. A preset can be recalled on a different graph
 or session with compatible symbolic receiver contracts and valid
-ranges. with_preset returns a privately validated definition overlay,
+ranges. Capture retains the definition's requested contract; recall
+requires a same-major target requirement no older than the preset and
+an actual provider supporting the preset's version. No implicit upgrade
+of a session requirement or downgrade of a captured preset. with_preset returns a privately validated definition overlay,
 without changing the original or active runtime. No generic atomic
 live recall, event rescheduling,
 voice history or topology replacement is implied. Preset JSON uses

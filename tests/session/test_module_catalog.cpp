@@ -39,6 +39,39 @@ void reject(F f)
     GRAFITE_CHECK(rejected);
 }
 
+void test_contract_versions()
+{
+    ModuleCatalog catalog;
+    auto exact = recipe("versions.exact");
+    exact.contract.version = {1, 2};
+    auto compatible = recipe("versions.compatible");
+    compatible.contract.version = {1, 2};
+    compatible.contract.compatible_since_minor = 1;
+    auto invalid = recipe("versions.invalid");
+    invalid.contract.compatible_since_minor = 1;
+    reject([&] { catalog.register_provider({"versions", 1}, {invalid}); });
+    GRAFITE_CHECK(!catalog.find_provider("versions"));
+    invalid.contract.version = {0, 0};
+    reject([&] { catalog.register_provider({"versions", 1}, {invalid}); });
+    catalog.register_provider({"versions", 7}, {exact, compatible});
+    const auto& contracts = catalog.contracts();
+    (void)contracts.require("versions.exact", {1, 2});
+    reject([&] { (void)contracts.require("versions.exact", {1, 1}); });
+    (void)contracts.require("versions.compatible", {1, 1});
+    (void)contracts.require("versions.compatible", {1, 2});
+    reject([&] { (void)contracts.require("versions.compatible", {1, 0}); });
+    reject([&] { (void)contracts.require("versions.compatible", {1, 3}); });
+    reject([&] { (void)contracts.require("versions.compatible", {2, 1}); });
+    reject([&] { (void)contracts.require("versions.compatible", {0, 1}); });
+    const auto resolved = contracts.resolve(
+        catalog.registry(), "versions.compatible", {1, 1}, {});
+    GRAFITE_CHECK((resolved.provided_version == ContractVersion{1, 2}));
+    GRAFITE_CHECK(resolved.compatible_since_minor == 1);
+    GRAFITE_CHECK(resolved.parameter("control", "gain").default_value == 0.5);
+    GRAFITE_CHECK(catalog.provider_for("versions.compatible")->version == 7);
+    GRAFITE_CHECK(version_string({1, 10}) == "1.10");
+}
+
 void test_catalog()
 {
     ModuleCatalog catalog;
@@ -126,5 +159,6 @@ void test_catalog()
 int main()
 {
     test_catalog();
+    test_contract_versions();
     return 0;
 }

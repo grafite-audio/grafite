@@ -76,6 +76,9 @@ zero. Finite doubles use classic-locale max_digits10 precision.
 Round trips without a registry preserve variant types. Omitted options
 remain omitted and resolve to contract defaults at build time.
 Incompatible changes to defaults require a new module contract.
+Schema 1 stores positive integer major versions only (N means N.0).
+A nonzero minor cannot be serialized until the coordinated schema
+migration; writing it is rejected rather than silently truncated.
 The direct C++ ModuleRegistry/SessionBuilder API retains exact type
 checking. Schema version 1 is an unreleased prototype; the earlier experimental
 tagged representation is not read.

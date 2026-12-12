@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | Accepted checkpoint `d11b3fb0`, [48942112117](https://github.com/grafite-audio/grafite/actions/runs/48942112117), all eight jobs successful; identical software to E2c4b |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E2c4 closed; S0 design review and build-cost baseline pending before implementation |
-| Next milestone | Session and module contract stabilization; design review before incompatible implementation |
+| Current gate | S0 accepted; S1 candidate on feature/session-contract-stabilization, pending validation |
+| Next milestone | Session and module contract stabilization; S1 module versions; S2 voice contract; S3–S4 canonical schema and migration |
 
 ## Current acceptance
 
@@ -59,7 +59,8 @@ The following limitations remain relevant:
   Scoped emergency and mute are not an acoustic safety guarantee.
 - Keep the local safety stash from the interrupted Dropbox
   fast-forward untouched until independently audited.
-- No release/tag or history rewrite. Only main and develop remain.
+- No release/tag or history rewrite. Isolate incompatible stabilization
+  work on one dedicated branch; main remains the accepted checkpoint.
 
 ## Documentation closeout
 
@@ -80,5 +81,27 @@ session/extension reference, then inspect actual HEAD. The next
 cycle addresses compact canonical session JSON, migration policy,
 versioned module/voice contracts and measured session-layer build
 cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12 and authorized E2c4 promotion.
-Incompatible implementation requires a review of the proposed design;
-compile-time baseline measurements remain pending.
+The maintainer accepted the design direction and supplied the S0
+benchmark. S1 starts the versioned semantic contract; schema 1 remains
+unchanged on disk until the coordinated migration. S1 local and CI
+validation are pending.
+
+## S0 build-cost baseline
+
+Maintainer-supplied macOS ARM64 Release benchmark at `d11b3fb0`:
+Mac17,8, 18 logical CPUs, 24 GiB RAM, Apple Clang 21.0.0, CMake 4.5.1,
+four build jobs, fresh archived source tree, one run per measurement.
+
+| Build | Wall s | User CPU s | System CPU s |
+| --- | ---: | ---: | ---: |
+| Clean | 33.79 | 120.11 | 8.90 |
+| No-op | 0.97 | 1.13 | 2.13 |
+| Touch session_json.hpp | 12.49 | 37.53 | 2.30 |
+| Touch session_definition.hpp | 11.27 | 30.55 | 2.03 |
+
+Binary sizes (bytes): grafited 1064504; grafite_synth 704080;
+test_session_definition 900584; test_session_serialization 497112;
+test_session_preset 918880; test_module_catalog 260736.
+CTest 90/90, 43.73 s. This is measured baseline evidence, not proof of
+the benefit of a static session library. Repeat comparable measurements
+after the schema stabilization; retain header-only DSP.

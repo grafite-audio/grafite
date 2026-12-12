@@ -195,6 +195,35 @@ void actual_targets(const sess::SessionBuilder& builder)
     reject<sess::SessionFormatError>([&] { (void)sess::deserialize_preset(malformed); });
 }
 
+void versioned_presets(const ModuleRegistry& registry)
+{
+    sess::ModuleContracts contracts;
+    contracts.add({"grafite.gain", {1, 2}, {"audio"}, {"audio"},
+                   {"parameters"}, {}, 0});
+    const sess::SessionBuilder builder(registry, contracts);
+    auto d = definition();
+    auto old = sess::make_preset(builder.resolve(d), "first", {"old", ""},
+                                 {{"first", "params", "gain", 0.75}});
+    GRAFITE_CHECK((old.parameters[0].contract_version == sess::ContractVersion{1, 0}));
+    const auto resolved = builder.resolve(d);
+    const auto& binding = resolved.parameter_bindings.at(
+        {"first", "params", "gain"});
+    GRAFITE_CHECK((binding.provided_contract_version == sess::ContractVersion{1, 2}));
+    d.graphs[1].modules[0].contract_version = {1, 1};
+    const auto recalled = sess::with_preset(d, builder, "second", old);
+    GRAFITE_CHECK(target(recalled.parameter_state, "second") == 0.75);
+    auto newer = old;
+    newer.parameters[0].contract_version = {1, 2};
+    reject([&] { (void)sess::with_preset(d, builder, "second", newer); });
+    reject<sess::SessionFormatError>([&] { (void)sess::serialize_preset(newer); });
+    sess::ModuleContracts exact;
+    exact.add({"grafite.gain", {1, 2}, {"audio"}, {"audio"}, {"parameters"}, {}});
+    const sess::SessionBuilder exact_builder(registry, exact);
+    for (auto& graph : d.graphs)
+        graph.modules[0].contract_version = {1, 2};
+    reject([&] { (void)sess::with_preset(d, exact_builder, "second", old); });
+}
+
 void validation(const sess::SessionBuilder& builder)
 {
     const auto invalid = [&](auto mutate, const char* message) {
@@ -320,5 +349,6 @@ int main()
     const auto built = builder.build(candidate);
     GRAFITE_CHECK(built.resolved.initial_parameters.size() == 1);
     GRAFITE_CHECK(built.resolved.initial_parameters[0].value == 0.25);
+    versioned_presets(registry);
     unsupported_capture(registry, contracts);
 }
