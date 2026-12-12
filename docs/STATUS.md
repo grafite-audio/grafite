@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-08. Single rolling acceptance record. See
+Updated: 2026-12-12. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -9,12 +9,12 @@ for detailed E2c1–E2c4 evidence.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E2c4b `89d94c2` (develop); maintainer confirms tests and validation passed on macOS |
-| main | `5e432fe`; promotion pending complete applicable CI and explicit authorization |
-| Latest complete successful software CI | E2c3c `356c0cf`, [48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212), all eight jobs successful |
-| Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macos-latest / apple-clang / Release: queued |
+| main | `5e432fe`; promotion pending explicit authorization |
+| Latest complete successful software CI | Documentation closeout `0bfc72bc`, [48155665441](https://github.com/grafite-audio/grafite/actions/runs/48155665441), all eight jobs successful; identical software to E2c4b |
+| Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E2c4 locally accepted; documentation closeout, remaining CI pending |
-| Next milestone | Session and module contract stabilization; **do not start until explicitly resumed** |
+| Current gate | E2c4 locally accepted and complete applicable CI passed; eligible for authorized fast-forward |
+| Next milestone | Session and module contract stabilization; design review before incompatible implementation |
 
 ## Current acceptance
 
@@ -25,9 +25,14 @@ machine-local host configuration. All local checks for the software
 baseline are reported successful by the maintainer. Expected complete
 CTest configurations: 90 macOS / 96 ALSA Linux. E2c4a manual discovery
 also confirmed after rebuilding the Release binary. No fresh native
-hardware or full local transcript claimed by the assistant. The
-closing software matrix supersedes incomplete ancestor jobs once
-fully successful. No software changes in the documentation closeout.
+hardware or full local transcript claimed by the assistant. The complete closeout CI supersedes incomplete ancestor jobs. E2c3c
+[48148502212](https://github.com/grafite-audio/grafite/actions/runs/48148502212)
+passed 8/8; E2c4a [48150704762](https://github.com/grafite-audio/grafite/actions/runs/48150704762)
+passed 7/8 with macOS Debug cancelled. On 2026-12-12, GitHub comparison
+confirmed no changes after `0bfc72bc`, no divergence from main (39
+commits ahead), and only Markdown changes after E2c4b. This acceptance
+record itself is documentation only. No new local or hardware tests
+were performed.
 
 ## Closing review
 
@@ -72,5 +77,6 @@ Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 session/extension reference, then inspect actual HEAD. The next
 cycle addresses compact canonical session JSON, migration policy,
 versioned module/voice contracts and measured session-layer build
-cost; no SDK or ABI freeze before those decisions. Stop here until
-the maintainer resumes.
+cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12; main promotion still requires
+explicit authorization, and incompatible implementation requires a
+review of the proposed design.
