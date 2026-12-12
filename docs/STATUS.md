@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3c.1 `06d4db38`, [48988810238](https://github.com/grafite-audio/grafite/actions/runs/48988810238), successful develop push |
+| Latest complete successful software CI | E3c.2 `dc4cfccf`, [48993949610](https://github.com/grafite-audio/grafite/actions/runs/48993949610), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c.1 accepted; E3c.2 retry ledger gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1 transport comparison pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3c.2 bounded command streams and retry semantics.
-Then E3d: evaluate transport prototypes and choose the HTTP adapter;
-expose negotiation and a formal bounded wire contract. Preserve v1;
-no SDK or dynamic topology yet.
+Next: run both E3d.1 standalone transport probes on the same host,
+review remaining transport/security gaps and select an implementation.
+E3d.2 then exposes negotiation and formal bounded wire contract.
+Preserve v1; no SDK or dynamic topology yet.
 
 ## Stabilization cycle evidence
 
@@ -188,7 +188,7 @@ expected CTest count unchanged. The maintainer confirmed ALL CHECKS PASSED;
 CI [48988810238](https://github.com/grafite-audio/grafite/actions/runs/48988810238)
 succeeded at `06d4db38`. No assistant compilation claimed.
 
-## E3c.2 command stream ledger (gate pending)
+## E3c.2 command stream ledger (accepted)
 
 Run-scoped, server-issued monotonic stream IDs; 32 active streams,
 64 retained terminal outcomes per stream, 128-byte symbolic keys,
@@ -202,7 +202,19 @@ exceptions retain indeterminate outcome and fault the stream for new
 commands. Direct tests cover ledger policy, real MIDI cancellation
 count, retained errors and independent streams. No new HTTP routes;
 expected CTest count remains 93 macOS / 99 ALSA Linux (tools enabled).
-No assistant compilation or native trial claimed.
+No assistant compilation or native trial claimed. Maintainer confirmed
+ALL CHECKS PASSED; CI [48993949610](https://github.com/grafite-audio/grafite/actions/runs/48993949610)
+succeeded at `dc4cfccf`. E3c is accepted.
+
+## E3d.1 transport comparison (gate pending)
+
+Standalone opt-in Beast and MHD prototypes and a shared loopback harness
+under `develop/experiments/transport/`. The isolated Beast probe compiled
+and ran on Linux x86_64 with Boost 1.83 and GCC 14.2; measured single-run
+results and remaining gaps are recorded in its README. MHD is absent
+from the assistant environment and cannot be installed there; MHD probe
+is uncompiled. No matched comparison or final dependency selection yet.
+No changes to production code, top-level build, CTest or exports.
 
 ## S0 build-cost baseline
 

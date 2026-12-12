@@ -217,7 +217,11 @@ before selection; cpp-httplib remains a fallback if a bounded
 worker-to-owner admission bridge is warranted. Evaluate exact versions,
 licenses, minimum toolchains, dependency/export behavior, slow peers,
 absolute deadlines, fairness, shutdown and memory/compile costs.
-No dependency is selected or fetched by this decision. An HTTP worker
+No dependency is selected or fetched by this decision. E3d.1
+standalone probes, initial Beast observations and unresolved comparison
+are documented in [transport experiments](../../develop/experiments/transport/README.md).
+The production adapter remains unchanged; Beast is a provisional preference,
+not an accepted dependency. An HTTP worker
 must not call an ingress producer or snapshot reader concurrently.
 Prefer one control-owner event loop; if a worker bridge is used,
 bound its queue, response lifetime and cancellation/admission races.

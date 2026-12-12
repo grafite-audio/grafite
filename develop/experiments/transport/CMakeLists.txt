@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.16)
+project(grafite_transport_probes LANGUAGES CXX)
+
+option(PROBE_BEAST "Build Boost.Beast transport probe" ON)
+option(PROBE_MHD "Build libmicrohttpd transport probe" ON)
+find_package(Threads REQUIRED)
+
+if(PROBE_BEAST)
+    find_package(Boost 1.71 REQUIRED)
+    add_executable(beast_probe beast_probe.cpp)
+    target_compile_features(beast_probe PRIVATE cxx_std_20)
+    target_include_directories(beast_probe PRIVATE ${Boost_INCLUDE_DIRS})
+    target_link_libraries(beast_probe PRIVATE Threads::Threads)
+endif()
+
+if(PROBE_MHD)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(MHD REQUIRED IMPORTED_TARGET libmicrohttpd>=0.9.66)
+    add_executable(mhd_probe mhd_probe.cpp)
+    target_compile_features(mhd_probe PRIVATE cxx_std_20)
+    target_link_libraries(mhd_probe PRIVATE PkgConfig::MHD Threads::Threads)
+endif()
