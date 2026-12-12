@@ -12,8 +12,8 @@ commitment or a frozen numbering scheme.
 The shared-ingress, emergency control, applied-state publication and
 local host/discovery cycle is implemented and locally accepted. See
 [STATUS](STATUS.md) for the closing CI gate and historical evidence.
-Session/contract stabilization S0–S5 is accepted; finish S6 local/CI
-closeout and integrate the dedicated branch before E3. Group coherent
+Session/contract stabilization S0–S6 is accepted and integrated into
+develop. Verify the closeout push CI before beginning E3. Group coherent
 verifiable milestones; split only when independent risky contracts
 require distinct validation. Current schema, compatibility, voice and
 package contracts are in the architecture references and acceptance

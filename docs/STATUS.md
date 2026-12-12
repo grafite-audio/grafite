@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S5 `5358a261` on feature/session-contract-stabilization; maintainer confirms full local gate and paired benchmark passed |
+| Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S5 `5358a261`, [48954577332](https://github.com/grafite-audio/grafite/actions/runs/48954577332), all eight jobs successful |
+| Latest complete successful software CI | S6 `afdc2c2a`, [48957933206](https://github.com/grafite-audio/grafite/actions/runs/48957933206), all eight jobs successful (PR gate) |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S5 accepted; S6 packaging/documentation closeout pending local and CI gate |
-| Next milestone | S6 consolidation, then E3 control contract and independent Client SDK |
+| Current gate | S0–S6 accepted; fast-forward to develop completed; closeout documentation CI pending |
+| Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
 
@@ -77,10 +77,15 @@ documentation checks and detailed acceptance evidence.
 ## Resume
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
-session/extension reference, then inspect actual HEAD. The next
-cycle addresses compact canonical session JSON, migration policy,
-versioned module/voice contracts and measured session-layer build
-cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12 and authorized E2c4 promotion.
+service/control/session references, then inspect actual develop HEAD.
+Next: E3 transport-neutral control contract and independent SDK, starting
+with source inventory and a design review before implementation. Preserve
+v1 behavior unless a deliberate version transition is agreed. No SDK or
+ABI freeze, dynamic topology, or remote access by implication.
+
+## Stabilization cycle evidence
+
+The maintainer resumed on 2026-12-12 and authorized E2c4 promotion.
 The maintainer accepted the design direction and supplied the S0
 benchmark. S1 introduces versioned semantic module contracts; the maintainer
 confirmed the full local gate and all eight CI jobs succeeded. S2 names
@@ -105,7 +110,13 @@ paired Release benchmark completed successfully. S5c accepts this
 boundary based on the measurements below. S6 strengthens independent
 core-only consumer configuration/build and exercises migration from
 an external consumer; it aligns current references and prepares the
-closeout. S6 has not yet passed the new local or CI gate.
+closeout. The maintainer confirmed the full S6 local gate and all eight
+PR CI jobs succeeded. On 2026-12-12 develop was fast-forwarded from
+`749eded1` to `afdc2c2a` (13 commits ahead, zero behind); the remote
+comparison confirmed equality. Main remains `d11b3fb0`; no authorization
+for another main promotion or branch deletion was requested. No new
+native hardware trial was performed. The closeout commit changes only
+Markdown; its push CI must be checked before beginning E3.
 
 ## S0 build-cost baseline
 
