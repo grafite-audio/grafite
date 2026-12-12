@@ -234,6 +234,14 @@ header policy. Cap encoded response before concatenation; route-side
 bounded serialization remains E3d.2. Extend existing local_http tests
 with body parsing, fragmentation, deadline, shutdown and size boundaries.
 No third-party dependency, no DSP changes, expected CTest count unchanged.
+Maintainer macOS Debug build succeeded at `84c6c4c1`; 92/93 tests
+passed, with local_http_resilience failing its absolute accept_calls
+assertion after the newly preceding fragmented-body scenario. CI
+[49000085156](https://github.com/grafite-audio/grafite/actions/runs/49000085156)
+failed. Reset all injected fixture state at each socket scenario and
+assert the per-poll accept-attempt delta, retaining the exact budget
+check. Production transport unchanged by this correction. Repeat the
+full gate; the exact focused CTest name is local_http_resilience.
 No assistant compilation claimed.
 
 ## S0 build-cost baseline

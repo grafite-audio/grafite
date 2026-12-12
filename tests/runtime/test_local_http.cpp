@@ -23,6 +23,19 @@ int accept_error = 0, configure_error = 0;
 unsigned accept_calls = 0, accepted = 0, dispatches = 0;
 int last_accepted = -1;
 
+// Each socket scenario owns a fresh injected clock and counters. No
+// LocalHttp instance or Peer may survive across this fixture boundary.
+void reset_fixture() noexcept
+{
+    clock_now = {};
+    accept_error = 0;
+    configure_error = 0;
+    accept_calls = 0;
+    accepted = 0;
+    dispatches = 0;
+    last_accepted = -1;
+}
+
 int accept_peer(int fd)
 {
     ++accept_calls;
@@ -192,6 +205,7 @@ void body_policy()
 
 void fragmented_body()
 {
+    reset_fixture();
     LocalHttp http(0, token, {accept_peer, configure_peer, now}, nullptr, body_route);
     bool shutdown = false;
     unsigned calls = 0;
@@ -248,12 +262,14 @@ void fragmented_body()
 
 void faults()
 {
+    reset_fixture();
     LocalHttp http(0, token, {accept_peer, configure_peer, now});
     bool shutdown = false;
+    const auto initial_calls = accept_calls;
     accept_error = ECONNABORTED;
     http.poll(handler, shutdown);
     GRAFITE_CHECK(http.stats().accept_errors == 4);
-    GRAFITE_CHECK(accept_calls == 4);
+    GRAFITE_CHECK(accept_calls - initial_calls == 4);
 
     accept_error = EMFILE;
     http.poll(handler, shutdown);
@@ -307,6 +323,7 @@ void faults()
 
 void saturated()
 {
+    reset_fixture();
     LocalHttp http(0, token, {accept_peer, configure_peer, now});
     bool shutdown = false;
     // Keep eight peers alive without sending bytes.
@@ -337,6 +354,7 @@ void saturated()
 
 void partial_deadline()
 {
+    reset_fixture();
     LocalHttp http(0, token, {accept_peer, configure_peer, now});
     bool shutdown = false;
     const auto initial = accepted;
