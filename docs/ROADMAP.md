@@ -13,7 +13,7 @@ The shared-ingress, emergency control, applied-state publication and
 local host/discovery cycle is implemented and locally accepted. See
 [STATUS](STATUS.md) for the closing CI gate and historical evidence.
 Session/contract stabilization S0–S6 is accepted and integrated into
-develop. The closeout push CI is accepted (see STATUS). Group coherent
+develop and main. The closeout push CI is accepted (see STATUS). Group coherent
 verifiable milestones; split only when independent risky contracts
 require distinct validation. Current schema, compatibility, voice and
 package contracts are in the architecture references and acceptance
@@ -23,30 +23,25 @@ extraction require independent justification. No stable ABI implied.
 
 ### Control contract and independent Client SDK (E3)
 
-- Preserve the distinct host mute, explicitly supported module Panic,
-  reset and MIDI-only cancellation semantics. No inferred generic
-  reset/CC120 support or atomic cross-resource transaction. Add richer
-  operation identity, admission policy and applied/committed semantics
-  deliberately, not as an incidental extension of existing endpoints.
-- Browser discovery needs a safe bootstrap, not broad token-free API
-  access. Keep explicit local-token compatibility and no credentials
-  in portable sessions, host configuration or repository.
+The E3a direction is recorded in [ADR 0006](decisions/0006-extension-boundaries.md).
+The following increments are ordered gates, not release commitments.
 
-- Formalize transport-neutral commands/resources/results/errors and
-  version/capability negotiation, queued vs applied vs committed,
-  command identity/retry policy, expected revision where needed,
-  resource/clock generation and bounded published state.
-- Describe HTTP adapter with formal schema (evaluate OpenAPI) and
-  bounded JSON bodies, pagination and explicit limits where needed;
-  retain v1 compatibility or version changes deliberately. Avoid
-  unbounded expansion of the ad-hoc parser. Evaluate SSE for
-  notifications, WebSocket only as justified; snapshots fan out on
-  control side, never direct processing memory.
-- Reusable language-neutral contract, C++ and Python clients first,
-  optional JS/TS later. No mandatory DSP core dependency. Demonstrate
-  two independent clients controlling two connected graphs in a
-  precomposed session; deterministic actual signal transfer.
-  No requirement to make standalone synth a daemon client.
+| Phase | Deliverable and acceptance gate |
+| --- | --- |
+| E3a | Source inventory and architectural decisions; no runtime changes |
+| E3b | Transport-independent service extraction; direct domain tests and unchanged v1 regression suite |
+| E3c | Generation-scoped identity, capabilities, typed admission, explicit scheduling and bounded retry ledger; deterministic tests for stale, duplicate, lost and expired commands |
+| E3d | Prototype and choose HTTP implementation; bounded JSON, pagination, formal OpenAPI adapter, authentication and compatibility tests |
+| E3e | Independent C++ and standard-library Python SDKs; external installed and source consumers, no DSP/session build or link requirement |
+| E3f | Two independent clients controlling a precomposed connected session; numerical proof of signal transfer and downstream control |
+| E3g | Review, complete software gate, packaging, documentation and authorized consolidation |
+
+Start E3b on develop. Isolate a later incompatible transition only if
+justified. Preserve mute, scoped Panic/cancellation and single-producer
+ownership. Polling first; SSE only after a bounded fan-out design.
+Browser bootstrap, dynamic topology, remote authorization, plugin ABI,
+and native hardware acceptance remain separate work. The initial SDK
+does not require changing the standalone synth.
 
 ### Application consolidation and ecosystem
 

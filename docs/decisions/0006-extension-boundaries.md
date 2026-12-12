@@ -93,6 +93,155 @@ thread, and transition/latency tests. Do not equate adding a plugin
 to the catalog with inserting a node into a running graph. Existing
 RuntimeHost has fixed domain membership and a one-shot driver session.
 
+## E3 control design (accepted direction, implementation pending)
+
+The 2026-12-12 E3a inventory found that the generic daemon's
+session_service.cpp combines routing, validation, operation semantics
+and JSON. Extract a server-side control service with typed inputs,
+descriptors and results before introducing new wire behavior. A v1
+adapter maps existing operations and error identifiers without changing
+their observable behavior. Keep the existing standalone handler and
+transport working; no new public protocol library is required for
+the extraction. Direct domain tests supplement existing HTTP tests.
+
+### Identity and compatibility
+
+Distinguish semantic protocol major/minor, HTTP adapter version,
+implementation version, session schema, module/voice contracts and
+future plugin ABI. Negotiate a mutually supported semantic version
+and explicit capabilities; unsupported major, missing required
+capability or unavailable operation must reject before mutation.
+Minor extensions must preserve existing meanings and required fields.
+Keep v1 unchanged; design a new adapter version for incompatible
+wire changes, with a single domain implementation behind both.
+
+Persistent resource addresses remain symbolic and case-sensitive:
+graph, graph/module, graph/input/parameter key, or queue ID.
+Runtime references add resource kind and an opaque run generation
+generated at every daemon launch, including manual-token mode.
+Do not use PID, token, port or session name as generation.
+A fixed prepared topology needs only one generation initially.
+Clock epoch is logically distinct even if tied to the one-shot run;
+stale generation or epoch rejects before admission. Revisions identify
+configuration changes, not command counters or snapshot sequences.
+Do not invent optimistic concurrency for immutable topology; reserve
+expected revision for future structural transactions. Choose a lossless
+wire representation of 64-bit frames and counters (canonical decimal
+strings in the new JSON adapter are the preferred candidate).
+
+### Admission, timing and completion
+
+A receipt proves admission, not execution. Requested scalar target is
+the last accepted request on the control owner; scheduled frame is
+the actual frame assigned to an admitted timed event. Queued events
+can later be cancelled, dropped, late-clamped or lost on shutdown.
+Applied means receiver execution only when directly evidenced.
+Effective values are receiver-specific and may lag through smoothing.
+Committed is reserved for validated structural/configuration
+transactions, not HTTP acceptance or persistence on shutdown.
+Keep existing mute supersession and emergency coalescing semantics;
+their request/completion IDs are distinct from transport command IDs.
+Do not infer per-event execution from elapsed frames or equality
+of requested and applied snapshots. General per-event execution
+acknowledgements are deferred unless a bounded evidence mechanism
+is justified; the SDK must expose this limitation explicitly.
+
+Offer arrival scheduling with disclosed lead and actual accepted frame,
+and strict absolute-frame scheduling in the current clock epoch.
+Preserve existing arrival-based ordered correction for v1. The new
+absolute-frame path must reject stale clock, out-of-range horizon and
+regressive queue order rather than silently reorder. Define late
+admission and late delivery separately; a valid enqueue can still be
+late at consumption. Select and test a bounded horizon before exposing
+the API. A future event advances the producer watermark and can block
+earlier events on the same queue, including other clients. Do not
+introduce implicit sorting or a new producer per client.
+
+### Bounded retries
+
+Prefer server-issued command stream IDs scoped to the run generation,
+with monotonic sequence numbers and bounded retained outcomes. A stream
+is not an authentication principal or ownership lease. One outstanding
+mutation per stream initially; permit independent streams to interleave
+on the serialized control owner. Register streams explicitly; never
+create or reopen a stream in response to a mutation. Reject unknown,
+expired and stale streams before side effects. IDs must not be reused
+within a generation; exhaustion rejects rather than wraps.
+
+Candidate admission algorithm: start sequence at one, accept only the
+next sequence, retain a bounded canonical typed request and its terminal
+admission outcome, then advance the watermark. For a retained sequence,
+an identical request returns the original outcome without submission;
+a different request is a conflict. For a consumed sequence outside
+retention return outcome_expired, never execute again; a gap rejects.
+Define which validation failures consume a sequence; a well-formed
+next command reaching domain admission should record even a rejection.
+Malformed envelopes and pre-admission transport failures do not consume
+one. Reserve ledger capacity before side effects; no fallible allocation
+or serialization between side effect and recording the outcome.
+A lost response must not erase the ledger result. Bound active streams,
+retained outcomes, canonical payload size and idle expiry; specify
+limits, monotonic expiry and exhaustion tests in E3c. No unbounded
+tombstones: expired stream IDs are never implicitly registered again.
+Retry only the same generation, stream, sequence and command; a new
+stream after timeout cannot recover an uncertain old outcome. Restart
+invalidates all receipts; no persistent exactly-once or execution
+guarantee. Never automatically replay MIDI on reconnect.
+
+### Transport and SDK
+
+The existing LocalHttp accepts one empty-body GET/POST per connection,
+8 KiB request, 512-byte target, eight peers, 250 ms header deadline
+and one-second response deadline; its 64 KiB encoded-response cap is
+checked after serialization. The new adapter needs bounded parsing and
+serialization before output, bounded page sizes and stable enumeration
+against a generation/revision. Each snapshot page must identify its
+publication sequence; separate requests are not globally atomic.
+Preserve numeric loopback binding, exact Host/Origin checks and bearer
+authentication. Do not allow arbitrary proxy, redirect or remote URL
+handling to leak local credentials. No permissive CORS or public API.
+
+Prefer a mature HTTP implementation over expanding the handwritten
+parser. Compare Boost.Beast (explicit asynchronous I/O and parser
+limits), libmicrohttpd (external polling mode), and cpp-httplib
+(blocking/threaded server with configurable limits); libcurl is a
+candidate for the C++ client. Prototype the first two server models
+before selection; cpp-httplib remains a fallback if a bounded
+worker-to-owner admission bridge is warranted. Evaluate exact versions,
+licenses, minimum toolchains, dependency/export behavior, slow peers,
+absolute deadlines, fairness, shutdown and memory/compile costs.
+No dependency is selected or fetched by this decision. An HTTP worker
+must not call an ingress producer or snapshot reader concurrently.
+Prefer one control-owner event loop; if a worker bridge is used,
+bound its queue, response lifetime and cancellation/admission races.
+Keep v1 regression coverage even if both adapters ultimately share
+one listener implementation. Do not assume two ports are required.
+
+Use a language-neutral semantic reference and an OpenAPI description
+of the new HTTP adapter; derive conformance fixtures from those
+contracts. JSON schemas and DTOs do not define DSP timing guarantees.
+Use bounded polling initially, no mandatory SSE or WebSocket. A future
+notification fan-out must occur off the DSP path with explicit loss,
+backpressure and disconnection behavior.
+
+The C++ client is an optional compiled target, static initially,
+without public or private DSP/session dependency. Check source and
+installed client-only builds, relocatable exports and transitive
+transport dependencies without imposing them on core/session consumers.
+The Python SDK uses the standard library initially; both clients
+implement the same semantic contract, not C++ bindings. Close/disconnect
+only releases client resources, never implicitly removes graphs,
+cancels notes or shuts down the daemon. A two-process demonstration
+must measure the effect of downstream control on actual routed samples,
+not merely observe HTTP success or aggregate nonzero metering.
+
+Design references (candidate evaluation, not dependencies):
+- https://www.boost.org/libs/beast/
+- https://www.gnu.org/software/libmicrohttpd/
+- https://github.com/yhirose/cpp-httplib
+- https://curl.se/libcurl/
+- https://spec.openapis.org/
+
 ## Optional native plugins
 
 Target a small versioned C binary boundary and optional C++ authoring

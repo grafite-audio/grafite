@@ -133,8 +133,12 @@ No global Panic endpoint; for the
 example, CC120 reaches the MIDI controller's kill output and ADSR.
 A generic client must know its receiver semantics. There is no HTTP
 file load/save, live graph replacement, public remote access or dynamic
-plugin loading. Large discovery responses remain subject to the 64 KiB
-transport limit.
+plugin loading. Large discovery responses remain subject to the 64 KiB encoded HTTP
+response limit (including headers), checked after serialization. The
+request cap is 8 KiB and the target cap 512 bytes. The current service
+schedules on arrival, not a client-specified absolute frame. See
+[ADR 0006](decisions/0006-extension-boundaries.md) for the planned
+control contract; it is not part of the current v1 API.
 
 Manual HTTP requests below require starting a separate manual-mode
 listener (stop any existing instance on port 8765 first). Generate an

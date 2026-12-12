@@ -9,11 +9,11 @@ for detailed E2c1–E2c4 evidence.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
-| main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | Documentation closeout `a6336270`, [48967741699](https://github.com/grafite-audio/grafite/actions/runs/48967741699), all eight jobs successful (develop push); S6 `afdc2c2a`, [48957933206](https://github.com/grafite-audio/grafite/actions/runs/48957933206), all eight jobs successful (PR gate) |
+| main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
+| Latest complete successful software CI | S6 closeout `7e9de38a`, [48979884887](https://github.com/grafite-audio/grafite/actions/runs/48979884887), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 accepted; fast-forward to develop completed; closeout documentation CI successful; E3a source inventory |
+| Current gate | S0–S6 accepted; fast-forward to develop completed; S6 promoted to main; E3a design recorded, local documentation gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: E3 transport-neutral control contract and independent SDK, starting
-with source inventory and a design review before implementation. Preserve
-v1 behavior unless a deliberate version transition is agreed. No SDK or
-ABI freeze, dynamic topology, or remote access by implication.
+Next: E3b compatible control-service extraction, following the accepted
+E3a direction in [ADR 0006](decisions/0006-extension-boundaries.md).
+Preserve v1 behavior; no new wire protocol, SDK, dynamic topology or
+transport dependency in the extraction increment.
 
 ## Stabilization cycle evidence
 
@@ -119,8 +119,24 @@ native hardware trial was performed. The closeout commit `a6336270` changes only
 CI [48967741699](https://github.com/grafite-audio/grafite/actions/runs/48967741699)
 passed all eight jobs. PR #2 is closed and merged at `afdc2c2a`.
 On resumption, develop was 15 commits ahead of main and zero behind;
-the integrated feature branch remained at `afdc2c2a`. A further main
-promotion and branch deletion require maintainer authorization.
+the integrated feature branch remained at `afdc2c2a`. The maintainer subsequently authorized consolidation and branch cleanup.
+The documentation-only follow-up `7e9de38a` passed develop push CI
+[48979884887](https://github.com/grafite-audio/grafite/actions/runs/48979884887).
+Main was fast-forwarded to that exact commit with the expected old SHA;
+the remote main and develop heads were verified equal. PR #2 remains
+closed. The integrated feature branch is safe to remove after checking
+its expected head; the connector has no delete-ref operation, so local
+Git cleanup remains pending. No new local build or hardware trial was
+performed by the assistant.
+
+## E3a design checkpoint
+
+Source inventory at `a6336270` covered the generic service handler,
+SessionRuntime, emergency and applied publication, LocalHttp, discovery,
+example client, CMake exports, CI and focused integration tests.
+The maintainer accepted the proposed direction. The refined design is
+recorded in ADR 0006; implementation, exact budgets, dependency selection
+and wire schema remain future gates. E3a changes documentation only.
 
 ## S0 build-cost baseline
 
