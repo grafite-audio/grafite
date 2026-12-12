@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S6 `afdc2c2a`, [48957933206](https://github.com/grafite-audio/grafite/actions/runs/48957933206), all eight jobs successful (PR gate) |
+| Latest complete successful software CI | Documentation closeout `a6336270`, [48967741699](https://github.com/grafite-audio/grafite/actions/runs/48967741699), all eight jobs successful (develop push); S6 `afdc2c2a`, [48957933206](https://github.com/grafite-audio/grafite/actions/runs/48957933206), all eight jobs successful (PR gate) |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 accepted; fast-forward to develop completed; closeout documentation CI pending |
+| Current gate | S0–S6 accepted; fast-forward to develop completed; closeout documentation CI successful; E3a source inventory |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -115,8 +115,12 @@ PR CI jobs succeeded. On 2026-12-12 develop was fast-forwarded from
 `749eded1` to `afdc2c2a` (13 commits ahead, zero behind); the remote
 comparison confirmed equality. Main remains `d11b3fb0`; no authorization
 for another main promotion or branch deletion was requested. No new
-native hardware trial was performed. The closeout commit changes only
-Markdown; its push CI must be checked before beginning E3.
+native hardware trial was performed. The closeout commit `a6336270` changes only Markdown; its develop push
+CI [48967741699](https://github.com/grafite-audio/grafite/actions/runs/48967741699)
+passed all eight jobs. PR #2 is closed and merged at `afdc2c2a`.
+On resumption, develop was 15 commits ahead of main and zero behind;
+the integrated feature branch remained at `afdc2c2a`. A further main
+promotion and branch deletion require maintainer authorization.
 
 ## S0 build-cost baseline
 
