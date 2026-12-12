@@ -57,6 +57,15 @@ public:
     {
     }
 
+    /// Strict absolute frame; caller owns epoch and horizon policy.
+    [[nodiscard]] MidiSubmitResult submit_frame(
+        FrameIndex frame, std::span<const std::uint8_t> message) noexcept
+    {
+        const auto event = decode(message);
+        if (!event) return MidiSubmitResult::invalid_message;
+        return translate(queue_.submit(frame, *event));
+    }
+
     [[nodiscard]]
     MidiSubmitResult submit(
         HostTime time, std::span<const std::uint8_t> message
@@ -104,14 +113,8 @@ private:
         const std::optional<ProcessingClockAnchor>* packet_anchor = nullptr
     ) noexcept
     {
-        if (message.empty() || message.size() != message_size(message[0])) {
-            return MidiSubmitResult::invalid_message;
-        }
-        for (std::size_t i = 1; i < message.size(); ++i) {
-            if (message[i] >= 0x80) {
-                return MidiSubmitResult::invalid_message;
-            }
-        }
+        const auto event = decode(message);
+        if (!event) return MidiSubmitResult::invalid_message;
 
         const auto anchor = packet_anchor ? *packet_anchor : clock_.snapshot();
         if (!anchor) {
@@ -123,25 +126,35 @@ private:
             return MidiSubmitResult::timestamp_out_of_range;
         }
 
-        event::Event event;
-        switch (message.size()) {
-        case 1:
-            event = event::MidiEvent::make(0, message[0]);
-            break;
-        case 2:
-            event = event::MidiEvent::make(0, message[0], message[1]);
-            break;
-        case 3:
-            event = event::MidiEvent::make(0, message[0], message[1],
-                                           message[2]);
-            break;
-        default:
-            return MidiSubmitResult::invalid_message;
+        const auto result = adjustment
+            ? queue_.submit_at_or_after_previous(*frame, *event, *adjustment)
+            : queue_.submit(*frame, *event);
+        return translate(result);
+    }
+
+    static std::optional<event::Event> decode(
+        std::span<const std::uint8_t> message) noexcept
+    {
+        if (message.empty() || message.size() != message_size(message[0])) {
+            return std::nullopt;
+        }
+        for (std::size_t i = 1; i < message.size(); ++i) {
+            if (message[i] >= 0x80) {
+                return std::nullopt;
+            }
         }
 
-        const auto result = adjustment
-            ? queue_.submit_at_or_after_previous(*frame, event, *adjustment)
-            : queue_.submit(*frame, event);
+        switch (message.size()) {
+        case 1: return event::MidiEvent::make(0, message[0]);
+        case 2: return event::MidiEvent::make(0, message[0], message[1]);
+        case 3: return event::MidiEvent::make(0, message[0], message[1],
+                                             message[2]);
+        default: return std::nullopt;
+        }
+    }
+
+    static MidiSubmitResult translate(event::SubmitResult result) noexcept
+    {
         switch (result) {
         case event::SubmitResult::accepted: return MidiSubmitResult::accepted;
         case event::SubmitResult::full: return MidiSubmitResult::full;

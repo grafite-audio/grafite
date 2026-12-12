@@ -198,6 +198,21 @@ public:
         return result;
     }
 
+    // Same prepared adapter and requested-state semantics as v1.
+    io::ParameterSubmitResult set_parameter_frame(
+        const session::ParameterAddress& address, double value, FrameIndex frame)
+    {
+        const auto found = built.resolved.parameters.find(address);
+        const auto* queue = built.resolved.parameter_queue(address);
+        if (found == built.resolved.parameters.end() || !queue)
+            return io::ParameterSubmitResult::unknown_id;
+        const auto result = parameters.at(queue->name)->submit_frame(
+            frame, found->second.id, value);
+        if (result == io::ParameterSubmitResult::accepted)
+            requested.at(address) = value;
+        return result;
+    }
+
     /// After the driver and every producer stopped; only applied targets
     /// are persisted. An unapplied request is never mistaken for a target.
     void save(const std::string& path)

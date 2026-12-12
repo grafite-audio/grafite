@@ -54,7 +54,29 @@ observations, not DAC time. Parameter reads consume one existing
 applied snapshot and copy values on the control owner; requested
 targets are separate and successive reads need not share a sequence.
 Copies are bounded by existing startup limits, not a new paging or
-wire contract. Transport statistics remain adapter-local. Session queue kinds
+wire contract. Transport statistics remain adapter-local.
+
+The internal generation-scoped admission path is separate from v1.
+A POSIX run generates 128 random bits before starting processing,
+independent of discovery and bearer authentication (including explicit
+token mode). The one-shot clock epoch is 1, scoped to this generation.
+A typed command envelope selects a symbolic parameter, MIDI queue,
+mute, module Panic or queue cancellation; stale generation rejects all
+commands, stale clock epoch rejects timed commands. No new HTTP route.
+For timing, map one clock observation to the control owner's monotonic
+receipt time with zero lead and existing one-second extrapolation
+bound. The inclusive admissible window is estimate + three max blocks
+through estimate + ceil(2 * sample_rate) frames; overflow rejects.
+Absolute submissions outside the window or below the producer watermark
+reject; arrival submissions floor to the watermark, also subject to
+the horizon. Both use strict frame submission on the same producer
+queue. A receipt records actual scheduled frame and correction, never
+per-event execution; a consumer may still clamp or drop late events.
+Cancellation does not reset the watermark. Parameter requested values
+update only on successful admission. Payload/domain validation and
+clock/window rejection are distinct; legacy v1 keeps its own precedence.
+No command retry identity or negotiation is exposed yet.
+ Session queue kinds
 raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
 Unclassified queues have no HTTP adapter; mixed service adapters share
 one serialized primary queue. --midi-source requires a MIDI-only queue,

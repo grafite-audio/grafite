@@ -48,6 +48,28 @@ void expect_invalid(F&& operation)
     GRAFITE_CHECK(rejected);
 }
 
+void test_absolute_midi()
+{
+    ProcessingClock clock(48000);
+    ScheduledEventQueue queue(2);
+    TimedMidiInput input(clock, queue, 128);
+    const std::array<std::uint8_t, 3> note{0x90, 69, 100};
+    const std::array<std::uint8_t, 3> invalid{0x90, 69, 128};
+    GRAFITE_CHECK(!queue.producer_watermark());
+    GRAFITE_CHECK(input.submit_frame(100, invalid) == MidiSubmitResult::invalid_message);
+    GRAFITE_CHECK(!queue.producer_watermark());
+    GRAFITE_CHECK(input.submit_frame(100, note) == MidiSubmitResult::accepted);
+    GRAFITE_CHECK(input.submit_frame(99, note) == MidiSubmitResult::out_of_order);
+    GRAFITE_CHECK(input.submit_frame(101, note) == MidiSubmitResult::accepted);
+    GRAFITE_CHECK(input.submit_frame(102, note) == MidiSubmitResult::full);
+    GRAFITE_CHECK(queue.producer_watermark() == 101);
+    GRAFITE_CHECK(queue.discard_pending() == 2);
+    GRAFITE_CHECK(queue.producer_watermark() == 101);
+    GRAFITE_CHECK(input.submit_frame(100, note) == MidiSubmitResult::out_of_order);
+    queue.reset();
+    GRAFITE_CHECK(!queue.producer_watermark());
+}
+
 void test_mapping()
 {
     expect_invalid([] { ProcessingClock bad(0); });
@@ -345,6 +367,7 @@ void test_render_batch()
 int main()
 {
     test_mapping();
+    test_absolute_midi();
     test_concurrent_snapshots();
     test_midi();
     test_arrival_order();

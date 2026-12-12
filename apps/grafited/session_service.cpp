@@ -59,6 +59,11 @@ HttpResponse control_error(ControlError error)
     case E::emergency_unsupported: return http_error(409, "emergency_unsupported");
     case E::emergency_id_exhausted: return http_error(503, "emergency_request_id_exhausted");
     case E::mute_id_exhausted: return http_error(503, "mute_request_id_exhausted");
+    // Internal admission errors are not produced by legacy v1 commands.
+    case E::stale_generation: return http_error(409, "stale_generation");
+    case E::stale_clock_epoch: return http_error(409, "stale_clock_epoch");
+    case E::schedule_too_early: return http_error(422, "schedule_too_early");
+    case E::schedule_beyond_horizon: return http_error(422, "schedule_beyond_horizon");
     }
     throw std::logic_error("Unknown control error");
 }
@@ -362,6 +367,11 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
 #endif
         )
 {
+#ifdef GRAFITED_LOCAL_HTTP
+    // Independent of the discovery descriptor and bearer, including
+    // explicit-token mode. Generate before starting the processing owner.
+    SessionControl control(s, emergency, applied, mute, discovery::random_hex(16));
+#endif
     runtime::RuntimeSession<Driver> session(s.host(), std::move(driver));
     session.start();
     wait_for_clock(s.host(), [&] { return finished(session.driver()); });
@@ -374,9 +384,6 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               << " block=" << s.definition.processing.max_block_size
               << " input_buses=" << s.inputs.size()
               << " output_buses=" << s.outputs.size() << std::endl;
-#ifdef GRAFITED_LOCAL_HTTP
-    SessionControl control(s, emergency, applied, mute);
-#endif
     const auto loop = control_loop(o, s.host(), "grafited",
         [&] { return finished(session.driver()); },
         [](const auto& anchor) {

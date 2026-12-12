@@ -7,12 +7,14 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <string>
 
 namespace {
 using namespace grafite;
 using namespace grafite::daemon;
 using E = ControlError;
+const std::string generation(32, 'a');
 
 template<class T>
 void rejected(const ControlResult<T>& result, E expected)
@@ -52,7 +54,7 @@ void exercise(const std::string& path)
     const auto frames = s.definition.processing.max_block_size;
     SessionAppliedState applied(s, emergency, frames);
     SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
-    SessionControl control(s, emergency, applied, mute);
+    SessionControl control(s, emergency, applied, mute, generation);
     const ScalarAddress gain{"voice", "parameters", "master_gain"};
     const session::ParameterAddress key{"voice", "parameters", "master_gain"};
     const std::array<std::uint8_t, 3> note{0x90, 69, 100};
@@ -152,7 +154,7 @@ void native_ownership(const std::string& path)
     const auto frames = s.definition.processing.max_block_size;
     SessionAppliedState applied(s, emergency, frames);
     SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
-    SessionControl control(s, emergency, applied, mute);
+    SessionControl control(s, emergency, applied, mute, generation);
     const std::array<std::uint8_t, 3> note{0x90, 69, 100};
     const auto queues = control.queues();
     const auto& native = queue_named(queues, "keyboard");
@@ -170,12 +172,117 @@ void merged_ownership(const std::string& path)
     const auto frames = s.definition.processing.max_block_size;
     SessionAppliedState applied(s, emergency, frames);
     SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
-    SessionControl control(s, emergency, applied, mute);
+    SessionControl control(s, emergency, applied, mute, generation);
     const auto queues = control.queues();
     const auto& merged = queue_named(queues, "keyboard");
     GRAFITE_CHECK(merged.source == QueueSource::merged);
     GRAFITE_CHECK(merged.native_indices == std::vector<unsigned>({2, 7}));
     GRAFITE_CHECK(merged.midi_writable && merged.cancel_supported);
+}
+void check_error(const AdmissionOutcome& outcome, E error)
+{
+    GRAFITE_CHECK(std::holds_alternative<E>(outcome));
+    GRAFITE_CHECK(std::get<E>(outcome) == error);
+}
+
+void admission(const std::string& path)
+{
+    SessionRuntime s(path);
+    SessionEmergency emergency(s);
+    const auto frames = s.definition.processing.max_block_size;
+    SessionAppliedState applied(s, emergency, frames);
+    SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
+    SessionControl control(s, emergency, applied, mute, generation);
+    const auto caps = control.admission_capabilities();
+    GRAFITE_CHECK(caps.generation == generation && caps.clock_epoch == 1);
+    GRAFITE_CHECK(caps.lead_frames == 3 * frames && caps.horizon_frames == 96000);
+    const auto epoch = caps.clock_epoch;
+    const io::HostTime now = 1000000000;
+    const ScalarAddress gain{"voice", "parameters", "master_gain"};
+    const session::ParameterAddress key{"voice", "parameters", "master_gain"};
+    const auto command = [&](double value, std::optional<std::uint64_t> frame) {
+        return CommandEnvelope{generation, ParameterCommand{gain, value, {epoch, frame}}};
+    };
+    const auto note = [&](std::optional<std::uint64_t> frame) {
+        return CommandEnvelope{generation,
+            MidiCommand{"keyboard", {0x90, 69, 100}, 3, {epoch, frame}}};
+    };
+    const auto submit = [&](const CommandEnvelope& cmd) { return control.admit(cmd, now); };
+    check_error(submit(command(0.125, std::nullopt)), E::clock_unavailable);
+    auto stale = command(0.125, std::nullopt);
+    stale.generation = std::string(32, 'b');
+    check_error(submit(stale), E::stale_generation);
+    stale.generation = generation;
+    std::get<ParameterCommand>(stale.command).schedule.clock_epoch = epoch + 1;
+    check_error(submit(stale), E::stale_clock_epoch);
+    check_error(submit({std::string(32, 'b'), MuteCommand{true}}), E::stale_generation);
+    GRAFITE_CHECK(!control.status().mute.pending());
+    GRAFITE_CHECK(s.requested.at(key) == 0.04);
+
+    AudioBuffer audio(2, frames);
+    std::array<AudioBufferView, 1> outputs{audio.view()};
+    mute.begin_render_batch(now);
+    mute.process({}, outputs, frames);
+    mute.end_render_batch();
+    const auto anchor = s.host().clock().snapshot();
+    GRAFITE_CHECK(anchor && anchor->frame == 0 && anchor->host_time == now);
+
+    const auto min = caps.lead_frames, max = caps.horizon_frames;
+    check_error(submit(command(0.125, min - 1)), E::schedule_too_early);
+    check_error(submit(command(0.125, max + 1)), E::schedule_beyond_horizon);
+    check_error(submit(command(5.0, min)), E::parameter_out_of_range);
+    GRAFITE_CHECK(s.requested.at(key) == 0.04);
+    check_error(control.admit(command(0.125, min), now + 1000000001),
+                E::timestamp_out_of_range);
+
+    const auto first = std::get<TimedReceipt>(submit(command(0.125, min + frames)));
+    GRAFITE_CHECK(first.clock_epoch == epoch && first.scheduled_frame == min + frames &&
+                  first.adjustment_frames == 0);
+    check_error(submit(command(0.25, min)), E::out_of_order);
+    GRAFITE_CHECK(s.requested.at(key) == 0.125);
+    const auto corrected = std::get<TimedReceipt>(submit(command(0.25, std::nullopt)));
+    GRAFITE_CHECK(corrected.scheduled_frame == first.scheduled_frame &&
+                  corrected.adjustment_frames == frames);
+    const auto before = accepted(control.parameters("voice"));
+    GRAFITE_CHECK(master_gain(before).applied == 0.04 &&
+                  master_gain(before).requested == 0.25);
+
+    const auto queued = std::get<TimedReceipt>(submit(note(max)));
+    GRAFITE_CHECK(queued.scheduled_frame == max && queued.adjustment_frames == 0);
+    check_error(submit(note(min)), E::out_of_order);
+    auto invalid = note(max);
+    std::get<MidiCommand>(invalid.command).bytes[2] = 128;
+    check_error(submit(invalid), E::invalid_midi);
+    auto& midi_queue = *s.built.runtime.event_queues.at("keyboard");
+    GRAFITE_CHECK(midi_queue.producer_watermark() == max);
+    for (std::size_t i = 1; i < midi_queue.capacity(); ++i)
+        GRAFITE_CHECK(std::holds_alternative<TimedReceipt>(submit(note(max))));
+    check_error(submit(note(max)), E::queue_full);
+    GRAFITE_CHECK(midi_queue.producer_watermark() == max);
+    const auto cancellation = std::get<OperationReceipt>(
+        submit({generation, CancelCommand{"keyboard"}}));
+
+    for (unsigned i = 1; i <= 5; ++i) {
+        mute.begin_render_batch(now + static_cast<io::HostTime>(
+            i * frames * 1000000000ULL / 48000));
+        mute.process({}, outputs, frames);
+        mute.end_render_batch();
+    }
+    GRAFITE_CHECK(midi_queue.producer_watermark() == max);
+    const auto cancelled = accepted(control.cancel_state("keyboard"));
+    GRAFITE_CHECK(cancelled.completed_id == cancellation.request_id &&
+                  cancelled.discarded_events == midi_queue.capacity());
+    const auto after = accepted(control.parameters("voice"));
+    GRAFITE_CHECK(master_gain(after).applied == 0.25);
+    GRAFITE_CHECK(master_gain(before).applied == 0.04);
+
+    constexpr auto limit = std::numeric_limits<std::uint64_t>::max();
+    rejected(plan_schedule(limit - 1, 1, 2, {epoch, std::nullopt}, {}),
+             E::timestamp_out_of_range);
+    rejected(plan_schedule(100, 3, 10, {epoch, std::nullopt}, 111),
+             E::schedule_beyond_horizon);
+    const auto edge = accepted(plan_schedule(100, 3, 10, {epoch, 110}, {}));
+    GRAFITE_CHECK(edge.scheduled_frame == 110 && edge.adjustment_frames == 0);
 }
 } // namespace
 
@@ -185,4 +292,5 @@ int main(int argc, char** argv)
     exercise(argv[1]);
     native_ownership(argv[1]);
     merged_ownership(argv[1]);
+    admission(argv[1]);
 }

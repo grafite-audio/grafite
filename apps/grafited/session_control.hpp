@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -27,7 +30,9 @@ enum class ControlError {
     queue_full, out_of_order, clock_unavailable, timestamp_out_of_range,
     native_midi_owned, unknown_or_non_midi_queue,
     unknown_graph, unknown_module, unknown_queue, emergency_unsupported,
-    emergency_id_exhausted, mute_id_exhausted
+    emergency_id_exhausted, mute_id_exhausted,
+    stale_generation, stale_clock_epoch, schedule_too_early,
+    schedule_beyond_horizon
 };
 
 template<class T>
@@ -46,10 +51,29 @@ struct EmergencyState {
     bool pending() const noexcept { return request_id != completed_id; }
 };
 
-// Separate symbolic control address from the core's internal parameter ID.
-struct ScalarAddress {
-    std::string graph, input, key;
-};
+using AdmissionOutcome = std::variant<TimedReceipt, OperationReceipt, ControlError>;
+
+// Pure scheduling policy; estimate is not a receiver execution guarantee.
+[[nodiscard]] inline ControlResult<TimedReceipt> plan_schedule(
+    std::uint64_t estimate, std::uint64_t lead, std::uint64_t horizon,
+    const Schedule& schedule, std::optional<std::uint64_t> watermark)
+{
+    constexpr auto max = std::numeric_limits<std::uint64_t>::max();
+    if (lead > horizon || horizon > max - estimate)
+        return ControlError::timestamp_out_of_range;
+    const auto earliest = estimate + lead;
+    const auto latest = estimate + horizon;
+    if (schedule.frame) {
+        const auto frame = *schedule.frame;
+        if (frame < earliest) return ControlError::schedule_too_early;
+        if (frame > latest) return ControlError::schedule_beyond_horizon;
+        if (watermark && frame < *watermark) return ControlError::out_of_order;
+        return TimedReceipt{schedule.clock_epoch, frame, 0};
+    }
+    const auto frame = watermark ? std::max(earliest, *watermark) : earliest;
+    if (frame > latest) return ControlError::schedule_beyond_horizon;
+    return TimedReceipt{schedule.clock_epoch, frame, frame - earliest};
+}
 
 /// Non-owning, single control-owner facade over a fixed prepared session.
 /// All dependencies outlive the facade. No processing-side calls, locks,
@@ -59,12 +83,40 @@ public:
     using Mute = app::service::OutputMute;
 
     SessionControl(SessionRuntime& session, SessionEmergency& emergency,
-                   SessionAppliedState& applied, Mute& mute) noexcept
+                   SessionAppliedState& applied, Mute& mute,
+                   std::string generation)
         : session_(session), emergency_(emergency), applied_(applied),
-          mute_(mute) {}
+          mute_(mute), generation_(std::move(generation))
+    {
+        if (generation_.size() != 32 ||
+            !std::all_of(generation_.begin(), generation_.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            }))
+            throw std::invalid_argument("Invalid run generation");
+    }
 
     SessionControl(const SessionControl&) = delete;
     SessionControl& operator=(const SessionControl&) = delete;
+
+    [[nodiscard]] AdmissionCapabilities admission_capabilities() const
+    {
+        return {generation_, clock_epoch, lead_frames(), horizon_frames()};
+    }
+
+    [[nodiscard]] AdmissionOutcome admit(const CommandEnvelope& envelope)
+    {
+        return admit(envelope, io::monotonic_now());
+    }
+
+    // Explicit owner-side time for deterministic tests; never client time.
+    [[nodiscard]] AdmissionOutcome admit(const CommandEnvelope& envelope,
+                                         io::HostTime now)
+    {
+        if (envelope.generation != generation_) return ControlError::stale_generation;
+        return std::visit([&](const auto& command) {
+            return admit_one(command, now);
+        }, envelope.command);
+    }
 
     [[nodiscard]] ControlStatus status()
     {
@@ -166,18 +218,7 @@ public:
         FrameIndex adjustment = 0;
         const auto result = session_.set_parameter(
             {address.graph, address.input, address.key}, value, adjustment);
-        using R = io::ParameterSubmitResult;
-        switch (result) {
-        case R::accepted: return QueuedEvent{adjustment};
-        case R::unknown_id: return ControlError::unknown_parameter;
-        case R::out_of_range: return ControlError::parameter_out_of_range;
-        case R::full: return ControlError::queue_full;
-        case R::out_of_order: return ControlError::out_of_order;
-        case R::clock_unavailable: return ControlError::clock_unavailable;
-        case R::timestamp_out_of_range:
-            return ControlError::timestamp_out_of_range;
-        }
-        throw std::logic_error("Unknown parameter submission result");
+        return parameter_result(result, adjustment);
     }
 
     // The v1 adapter checks ownership before parsing its MIDI query, so
@@ -199,17 +240,7 @@ public:
         FrameIndex adjustment = 0;
         const auto result = session_.midi.at(queue)->submit_arrival(
             io::monotonic_now(), bytes, adjustment);
-        using R = io::MidiSubmitResult;
-        switch (result) {
-        case R::accepted: return QueuedEvent{adjustment};
-        case R::invalid_message: return ControlError::invalid_midi;
-        case R::full: return ControlError::queue_full;
-        case R::out_of_order: return ControlError::out_of_order;
-        case R::clock_unavailable: return ControlError::clock_unavailable;
-        case R::timestamp_out_of_range:
-            return ControlError::timestamp_out_of_range;
-        }
-        throw std::logic_error("Unknown MIDI submission result");
+        return midi_result(result, adjustment);
     }
 
     [[nodiscard]] ControlResult<OperationReceipt> request_mute(bool muted)
@@ -236,6 +267,124 @@ public:
     { return state(queue_slot(queue)); }
 
 private:
+    static constexpr std::uint64_t clock_epoch = 1;
+
+    std::uint64_t lead_frames() const noexcept
+    { return 3 * static_cast<std::uint64_t>(session_.definition.processing.max_block_size); }
+
+    std::uint64_t horizon_frames() const noexcept
+    {
+        return static_cast<std::uint64_t>(
+            std::ceil(2.0 * session_.definition.processing.sample_rate));
+    }
+
+    ControlResult<TimedReceipt> plan(const Schedule& schedule,
+                                     const event::ScheduledEventQueue& queue,
+                                     io::HostTime now)
+    {
+        if (schedule.clock_epoch != clock_epoch) return ControlError::stale_clock_epoch;
+        const auto& clock = session_.host().clock();
+        const auto anchor = clock.snapshot();
+        if (!anchor) return ControlError::clock_unavailable;
+        const auto estimate = clock.map(*anchor, now, 0);
+        if (!estimate) return ControlError::timestamp_out_of_range;
+        return plan_schedule(*estimate, lead_frames(), horizon_frames(),
+                             schedule, queue.producer_watermark());
+    }
+
+    AdmissionOutcome admit_one(const ParameterCommand& command, io::HostTime now)
+    {
+        if (command.schedule.clock_epoch != clock_epoch)
+            return ControlError::stale_clock_epoch;
+        const session::ParameterAddress address{
+            command.address.graph, command.address.input, command.address.key};
+        const auto found = session_.built.resolved.parameters.find(address);
+        const auto* queue = session_.built.resolved.parameter_queue(address);
+        if (found == session_.built.resolved.parameters.end() || !queue)
+            return ControlError::unknown_parameter;
+        if (!found->second.accepts(command.value))
+            return ControlError::parameter_out_of_range;
+        const auto planned = plan(command.schedule,
+            *session_.built.runtime.event_queues.at(queue->name), now);
+        if (const auto* error = std::get_if<ControlError>(&planned)) return *error;
+        const auto receipt = std::get<TimedReceipt>(planned);
+        const auto result = session_.set_parameter_frame(
+            address, command.value, receipt.scheduled_frame);
+        return admission_result(parameter_result(result, 0), receipt);
+    }
+
+    AdmissionOutcome admit_one(const MidiCommand& command, io::HostTime now)
+    {
+        if (command.schedule.clock_epoch != clock_epoch)
+            return ControlError::stale_clock_epoch;
+        if (const auto error = midi_access(command.queue)) return *error;
+        if (!command.size || command.size > command.bytes.size())
+            return ControlError::invalid_midi;
+        const auto planned = plan(command.schedule,
+            *session_.built.runtime.event_queues.at(command.queue), now);
+        if (const auto* error = std::get_if<ControlError>(&planned)) return *error;
+        const auto receipt = std::get<TimedReceipt>(planned);
+        const auto result = session_.midi.at(command.queue)->submit_frame(
+            receipt.scheduled_frame,
+            std::span<const std::uint8_t>(command.bytes.data(), command.size));
+        return admission_result(midi_result(result, 0), receipt);
+    }
+
+    AdmissionOutcome admit_one(const MuteCommand& command, io::HostTime)
+    { return operation_result(request_mute(command.muted)); }
+
+    AdmissionOutcome admit_one(const PanicCommand& command, io::HostTime)
+    { return operation_result(request_panic(command.graph, command.module)); }
+
+    AdmissionOutcome admit_one(const CancelCommand& command, io::HostTime)
+    { return operation_result(request_cancel(command.queue)); }
+
+    static ControlResult<QueuedEvent> parameter_result(
+        io::ParameterSubmitResult result, FrameIndex adjustment)
+    {
+        using R = io::ParameterSubmitResult;
+        switch (result) {
+        case R::accepted: return QueuedEvent{adjustment};
+        case R::unknown_id: return ControlError::unknown_parameter;
+        case R::out_of_range: return ControlError::parameter_out_of_range;
+        case R::full: return ControlError::queue_full;
+        case R::out_of_order: return ControlError::out_of_order;
+        case R::clock_unavailable: return ControlError::clock_unavailable;
+        case R::timestamp_out_of_range:
+            return ControlError::timestamp_out_of_range;
+        }
+        throw std::logic_error("Unknown parameter submission result");
+    }
+
+    static ControlResult<QueuedEvent> midi_result(
+        io::MidiSubmitResult result, FrameIndex adjustment)
+    {
+        using R = io::MidiSubmitResult;
+        switch (result) {
+        case R::accepted: return QueuedEvent{adjustment};
+        case R::invalid_message: return ControlError::invalid_midi;
+        case R::full: return ControlError::queue_full;
+        case R::out_of_order: return ControlError::out_of_order;
+        case R::clock_unavailable: return ControlError::clock_unavailable;
+        case R::timestamp_out_of_range:
+            return ControlError::timestamp_out_of_range;
+        }
+        throw std::logic_error("Unknown MIDI submission result");
+    }
+
+    static AdmissionOutcome admission_result(const ControlResult<QueuedEvent>& result,
+                                             TimedReceipt receipt)
+    {
+        if (const auto* error = std::get_if<ControlError>(&result)) return *error;
+        return receipt;
+    }
+
+    static AdmissionOutcome operation_result(const ControlResult<OperationReceipt>& result)
+    {
+        if (const auto* error = std::get_if<ControlError>(&result)) return *error;
+        return std::get<OperationReceipt>(result);
+    }
+
     static std::vector<BusDescriptor> describe_buses(
         const std::vector<session::AudioBinding>& bindings,
         const std::vector<ChannelCount>& widths)
@@ -296,6 +445,7 @@ private:
     SessionEmergency& emergency_;
     SessionAppliedState& applied_;
     Mute& mute_;
+    const std::string generation_;
 };
 
 } // namespace grafite::daemon

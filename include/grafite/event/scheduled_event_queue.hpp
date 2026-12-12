@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -73,6 +74,13 @@ public:
     std::size_t capacity() const noexcept
     {
         return entries_.size() - 1;
+    }
+
+    /// Serialized producer only. Survives drain and cancellation.
+    [[nodiscard]] std::optional<FrameIndex> producer_watermark() const noexcept
+    {
+        if (!has_last_) return std::nullopt;
+        return last_frame_;
     }
 
     /// Producer only. A rejection neither overwrites unread events nor

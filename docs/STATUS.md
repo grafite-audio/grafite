@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3b.1 `a6236e9e`, [48982866071](https://github.com/grafite-audio/grafite/actions/runs/48982866071), successful develop push |
+| Latest complete successful software CI | E3b.2 `a4004643`, [48983750036](https://github.com/grafite-audio/grafite/actions/runs/48983750036), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a and E3b.1 accepted; E3b.2 complete extraction gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3b accepted; E3c.1 admission/scheduling gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3b complete extraction. Then group E3c generation,
-command identity, admission and scheduling into coherent increments
-with explicit resource bounds and deterministic tests. Preserve v1
-behavior; no SDK, dynamic topology or transport dependency yet.
+Next: validate E3c.1 typed generation-scoped admission and scheduling.
+Then implement the bounded command-stream retry ledger (E3c.2) before
+exposing a new adapter. Preserve v1 behavior; no SDK, dynamic topology
+or transport dependency yet.
 
 ## Stabilization cycle evidence
 
@@ -155,7 +155,7 @@ regression tests added. The maintainer confirmed ALL CHECKS PASSED;
 develop CI [48982866071](https://github.com/grafite-audio/grafite/actions/runs/48982866071)
 succeeded at `a6236e9e`.
 
-## E3b.2 complete control extraction (gate pending)
+## E3b.2 complete control extraction (accepted)
 
 SessionControl now also owns status, session/bus/graph/module/queue
 and scalar discovery and requested/applied snapshots. Owning internal
@@ -167,7 +167,24 @@ responsibilities. The handler no longer receives the runtime or DSP
 decorators. Direct tests extend discovery, ownership and snapshot
 lifetime coverage; HTTP regressions extend read errors and metadata.
 No new test executable, expected 93 macOS / 99 ALSA Linux CTest tests
-(tools enabled). No assistant compilation or native trial claimed.
+(tools enabled). The maintainer confirmed ALL CHECKS PASSED; CI
+[48983750036](https://github.com/grafite-audio/grafite/actions/runs/48983750036)
+succeeded at `a4004643`. No assistant compilation or native trial claimed.
+
+## E3c.1 generation-scoped admission (gate pending)
+
+Internal typed command envelope and admission outcome; independent
+128-bit POSIX run generation including manual token mode, clock epoch
+1 scoped to the one-shot run, strict absolute/ordered arrival scheduling,
+actual accepted frame and correction, generation checks for emergency
+and mute operations. Minimum lead three maximum blocks; inclusive
+horizon ceil(2 * sample_rate) frames relative to a nominal estimate;
+existing clock mapping bounds extrapolation to one second. Producer
+watermark consulted only on its owner; strict MIDI frame submission
+shares existing decode/validation. Existing v1 paths unchanged. New
+contract is not reachable over HTTP yet; no retry ledger or wire
+negotiation. Direct deterministic tests extend existing executables;
+expected CTest count unchanged. No assistant compilation claimed.
 
 ## S0 build-cost baseline
 
