@@ -67,11 +67,13 @@ run_trial() {
     # The independent consumer project is relocated by installed_consumer.
     # Measure only its identical main.cpp target, not the extra S5a core test.
     local consumer="$build/package-tests/installed/build"
-    if [[ -d "$consumer" ]]; then
-        measure "B6 installed consumer clean build" \
-            cmake --build "$consumer" --target consumer --clean-first --parallel "$jobs"
-        printf 'consumer %s\n' "$(wc -c < "$consumer/consumer" | tr -d '[:space:]')"
+    if [[ ! -d "$consumer" ]]; then
+        echo "Missing installed consumer build: $consumer" >&2
+        return 1
     fi
+    measure "B6 installed consumer clean build" \
+        cmake --build "$consumer" --target consumer --clean-first --parallel "$jobs"
+    printf 'consumer %s\n' "$(wc -c < "$consumer/consumer" | tr -d '[:space:]')"
     rm -rf "$work/$trial-$label"
 }
 

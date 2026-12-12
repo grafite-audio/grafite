@@ -39,9 +39,9 @@ Configure the consumer with `-DCMAKE_PREFIX_PATH=/path/to/_install`.
 C++20 and the include directory propagate from the target. For source
 embedding, use `add_subdirectory(path/to/grafite)` and the same target.
 The session archive links core transitively. The pre-1.0 package matches
-the exact project version and checks target architecture; use a compatible
-compiler, standard library and build settings. No stable API or ABI is
-promised. Relative GNUInstallDirs destinations permit relocation.
+the exact project version and retains CMake's pointer-width check; use
+matching target architecture, compatible compiler, standard library and
+build settings. No stable API or ABI is promised. Relative GNUInstallDirs destinations permit relocation.
 Native backend headers/targets and applications are not part of this first
 portable install. The `installed_consumer` and `subproject_consumer`
 CTest regressions exercise both paths independently.

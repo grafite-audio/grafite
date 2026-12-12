@@ -125,9 +125,9 @@ propagate; project diagnostic flags do not. Relative GNUInstallDirs
 installs portable headers, the static archive, license and CMake
 config/export/version files; excludes native backend headers/targets,
 native compatibility shims, daemon, synth recipes, examples and tools.
-ExactVersion matching now checks architecture (no ARCH_INDEPENDENT);
-this is experimental 0.x matching, not a stable ABI or a guarantee of
-compiler/STL compatibility. CMake 3.16 supported; embedding defaults
+ExactVersion matching now retains CMake's pointer-width check (no
+ARCH_INDEPENDENT). This is experimental 0.x matching, not a stable ABI
+or a full target-architecture/compiler/STL compatibility check. CMake 3.16 supported; embedding defaults
 optional applications/tools and install OFF. The session archive is
 excluded from the default embedded build unless required by a target.
 Keep the unified repository and evaluate measurements before accepting
