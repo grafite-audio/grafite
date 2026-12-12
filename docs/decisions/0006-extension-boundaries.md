@@ -19,11 +19,12 @@ Proposed installable targets (names provisional except existing core):
 
 | Target | Responsibility | Dependencies |
 | --- | --- | --- |
-| grafite::core | Portable nodes, graphs, runtime, events, sessions | No mandatory transport, loader or application |
+| grafite::core | Portable nodes, graphs, runtime, events, typed session definitions | No mandatory transport, loader or application |
+| grafite::session (S5a candidate) | Compiled setup-side JSON codecs and migration | Core; no transport, backend or application |
 | grafite::client | Typed control SDK | Protocol/transport; no mandatory DSP core |
 | grafite::plugin_sdk | C ABI declarations and optional C++ authoring helpers | ABI headers; C++ helpers may use core headers privately |
 | grafite::plugin_host | Discovery, native loading, adaptation and lifetime | Core and platform loader; optional |
-| grafited | Central hosting and orchestration | Core, backend, service, optional plugin host |
+| grafited | Central hosting and orchestration | Core, session, backend, service, optional plugin host |
 
 Standalone applications may opt into plugin_host. Native backends
 remain optional components. Keep the current portable header-only
@@ -33,9 +34,9 @@ catalog. No dependency from core to an SDK, daemon or application.
 The shared in-tree service support is implementation code, not yet
 a stable public client SDK. Keep one repository while contracts evolve.
 
-Only grafite::core is currently installed; grafited is a source-build
-application and the other target names are planning constraints,
-not available CMake exports. See the [packaging reference](../architecture/extensions.md).
+S5a provisionally installs grafite::core and grafite::session; grafited
+is a source-build application. Client/plugin target names remain
+planning constraints, not available CMake exports. See the [packaging reference](../architecture/extensions.md).
 
 ## Client and resource design constraints
 

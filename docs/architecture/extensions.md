@@ -116,15 +116,22 @@ boundaries and control/resource transaction constraints are recorded in
 
 ## Packaging
 
-Portable CMake INTERFACE grafite_core / grafite::core is header-only;
-C++20 and portable include paths propagate, private diagnostic flags do
-not. Relative GNUInstallDirs installs portable headers, license and CMake
+Portable CMake INTERFACE grafite_core / grafite::core remains header-only.
+The S5a candidate adds static grafite_session / grafite::session, linking
+core publicly; JSON codecs and explicit migration are compiled once,
+not the DSP or SessionBuilder. The private JSON implementation lives
+under src/session and is not installed. C++20 and portable include paths
+propagate; project diagnostic flags do not. Relative GNUInstallDirs
+installs portable headers, the static archive, license and CMake
 config/export/version files; excludes native backend headers/targets,
 native compatibility shims, daemon, synth recipes, examples and tools.
-ExactVersion / ARCH_INDEPENDENT is experimental 0.x matching, not
-stable ABI. CMake 3.16 supported; embedding defaults optional targets
-and install OFF. Keep unified repository while interfaces evolve;
-extract consumers only after dependency/packaging contracts justify it.
+ExactVersion matching now checks architecture (no ARCH_INDEPENDENT);
+this is experimental 0.x matching, not a stable ABI or a guarantee of
+compiler/STL compatibility. CMake 3.16 supported; embedding defaults
+optional applications/tools and install OFF. The session archive is
+excluded from the default embedded build unless required by a target.
+Keep the unified repository and evaluate measurements before accepting
+the compiled component.
 See [embedding guide](../guides/embedding.md).
 
 The proposed installable client, plugin SDK and plugin host targets,

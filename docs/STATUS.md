@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S3 `f03451d1` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
+| Validated software baseline | S4 `28404a76` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S3 `f03451d1`, [48949827999](https://github.com/grafite-audio/grafite/actions/runs/48949827999), all eight jobs successful |
+| Latest complete successful software CI | S4 `28404a76`, [48953427489](https://github.com/grafite-audio/grafite/actions/runs/48953427489), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S3 accepted; S4 migration candidate pending validation |
-| Next milestone | Session and module contract stabilization; S4 explicit migration; S5 measured session-layer organization |
+| Current gate | S0–S4 accepted; S5a compiled codec experiment pending validation and measurements |
+| Next milestone | Session and module contract stabilization; S5 measured session-layer organization; S6 consolidation |
 
 ## Current acceptance
 
@@ -91,9 +91,20 @@ the shipped examples and integration fixtures, and adds regression
 coverage. Schema 1 is rejected by the normal reader. S3 passed the full
 local gate and all eight CI jobs after the zero-major diagnostic fix.
 S4 adds explicit schema-1 conversion, a non-overwriting CLI, historical
-fixtures and numerical/render equivalence regressions. S4 local and
-CI validation are pending. Expected standalone CTest configurations:
-92 macOS / 98 ALSA Linux (tools enabled).
+fixtures and numerical/render equivalence regressions. The maintainer
+confirmed the full local gate. S4 CI [48953427489](https://github.com/grafite-audio/grafite/actions/runs/48953427489)
+passed all eight jobs.
+Expected standalone CTest configurations: 92 macOS / 98 ALSA Linux
+(tools enabled).
+
+S5a is a reversible measured experiment: move the JSON codec and
+migration implementations into one static grafite::session archive
+depending on header-only grafite::core; keep SessionBuilder, typed
+definitions, file helpers and DSP unchanged. Independent installed
+and source consumers link the appropriate target. The package now
+contains architecture-specific code, so remove ARCH_INDEPENDENT.
+No final extraction decision until local/CI regression gates and
+paired Release measurements against S4 are available.
 
 ## S0 build-cost baseline
 
@@ -114,3 +125,16 @@ test_session_preset 918880; test_module_catalog 260736.
 CTest 90/90, 43.73 s. This is measured baseline evidence, not proof of
 the benefit of a static session library. Repeat comparable measurements
 after the schema stabilization; retain header-only DSP.
+
+## S5a comparison protocol
+
+Use tools/benchmark_session_build.sh with S4 `28404a76` and the S5a
+candidate, four parallel jobs, same machine/compiler/generator and
+standalone Release settings. Two paired trials by default, order
+reversed in the second trial. Compare clean build, no-op, public JSON
+header touch, SessionDefinition header touch and private parser touch.
+Record executable and static archive sizes separately; include a
+clean rebuild of the same installed consumer target after relocation.
+Full CTest runs verify both configurations. No performance claim until
+measurements are supplied. S0 remains historical context, not a
+controlled comparison with S5 because S1–S4 changed the workload.

@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "grafite/session/detail/json.hpp"
+#include "../../../src/session/json.hpp"
 #include "options.hpp"
 
 namespace grafite::app::service {

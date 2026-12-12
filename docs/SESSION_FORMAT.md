@@ -105,6 +105,8 @@ auto built = builder.build(definition); // existing SessionBuilder
 grafite::session::save_session("copy.session.json", definition);
 ```
 
+In the S5a compiled-codec candidate, link the CMake target grafite::session
+for JSON, file helpers and migration; it depends on grafite::core.
 The memory API is serialize_session(definition, JsonStyle) and
 deserialize_session(text, registry) (preferred for user-edited files)
 or deserialize_session(text) (lexical types); file helpers use

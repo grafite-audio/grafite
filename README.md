@@ -104,6 +104,7 @@ Embed the portable core from CMake:
 ```cmake
 find_package(grafite 0.1.0 CONFIG REQUIRED)
 target_link_libraries(my_audio_app PRIVATE grafite::core)
+# Use grafite::session instead for JSON session/preset codecs (S5a candidate).
 ```
 
 See the [embedding guide](docs/guides/embedding.md) for installation,

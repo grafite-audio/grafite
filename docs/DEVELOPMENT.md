@@ -250,7 +250,9 @@ implementation. This layout is descriptive, not an installed API contract.
 CMake defines the portable `grafite::core` interface target (the existing
 `grafite_core` target remains available in source builds). Standalone
 defaults are listed below. When embedded through add_subdirectory, tests,
-examples, native backends, daemon, synth and installation default to OFF.
+examples, tools, native backends, daemon, synth and installation default to OFF.
+S5a adds a static grafite::session target for JSON codecs and migration;
+embedded core-only consumers do not build it unless requested.
 
 - `GRAFITE_BUILD_TESTS` (default `ON`).
 - `GRAFITE_BUILD_EXAMPLES` (default `ON`).
@@ -260,7 +262,8 @@ examples, native backends, daemon, synth and installation default to OFF.
 - `GRAFITE_BUILD_ALSA` (default `OFF`, Linux only).
 - `GRAFITE_BUILD_DAEMON` (default `ON`, optional generic grafited executable).
 - `GRAFITE_BUILD_SYNTH` (default `ON`, independent standalone synth application).
-- `GRAFITE_INSTALL` (default `ON`, portable core package).
+- `GRAFITE_BUILD_TOOLS` (default `ON`, migration CLI).
+- `GRAFITE_INSTALL` (default `ON`, portable core and session package).
 
 Use [embedding](guides/embedding.md) for installed/source consumption,
 [native validation](guides/native-validation.md) for audio/MIDI and
@@ -272,9 +275,11 @@ HTTP/WebUI and hardware emergency checks, and
 
 Standalone builds enable installation by default. Embedded builds
 default to only the portable core; explicitly opt into other targets.
-Use the same grafite::core target in both modes. The first package
-installs portable headers and metadata, not native backend archives or
-grafited. Do not treat 0.x exact-version matching as a stable ABI.
+Use grafite::core for DSP-only consumers or grafite::session for codecs
+in either mode. The S5a package installs portable headers, a static
+session archive and metadata, not native backend archives or grafited.
+Use matching architecture and compatible compiler/STL settings; do not
+treat 0.x exact-version matching as a stable ABI.
 
 ```sh
 ctest --test-dir build-release --output-on-failure \
@@ -324,7 +329,8 @@ session::register_builtin_contracts remain supported. See
 tests/session/test_session_definition.cpp for complete construction,
 validation and actual sample-accurate rendering without a daemon.
 Run ctest -R '^session_definition$' in Debug and Release. The installed
-portable headers remain available through grafite::core.
+portable headers remain available through grafite::core; JSON and
+migration calls require linking grafite::session in S5a.
 
 For manual credentials see the [standalone guide](guides/standalone.md).
 Never store a token in a session or commit it to Git.

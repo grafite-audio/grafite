@@ -44,7 +44,14 @@ else()
     list(APPEND args "-DGRAFITE_SOURCE=${GRAFITE_SOURCE}")
 endif()
 
-# Copy the consumer outside the source checkout. It links only grafite::core.
+# An instrumented static archive needs the same sanitizer runtime in
+# the test executable. Do not export project diagnostic flags to users.
+if(NOT "${GRAFITE_CONSUMER_SANITIZER_FLAGS}" STREQUAL "")
+    list(APPEND args "-DCMAKE_CXX_FLAGS=${GRAFITE_CONSUMER_SANITIZER_FLAGS}")
+endif()
+
+# Copy both consumers outside the source checkout. One links only core,
+# the other links the session archive and its transitive core target.
 file(COPY "${GRAFITE_SOURCE}/tests/package/consumer/"
     DESTINATION "${root}/source")
 run_checked("${CMAKE_COMMAND}" -S "${root}/source"

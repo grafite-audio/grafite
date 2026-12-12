@@ -36,10 +36,11 @@ only when independent risky contracts require distinct validation.
 - Test deterministic read/write/migrate, old/new compatibility,
   malformed inputs, port/parameter semantics, presets and external
   consumers. Reassess schema version before any release.
-- Measure session layer compile time, incremental/clean build,
-  binary size and packaging cost. If justified, extract a compiled
-  static session component with private JSON implementation; keep DSP
-  core header-only. No stable shared-library ABI implied.
+- S5a candidate extracts only JSON codecs and migration into a static
+  session component with private JSON implementation. Measure clean and
+  incremental builds, binary sizes and external consumer cost against
+  S4. Accept, revise or revert based on evidence; keep DSP core header-only.
+  SessionBuilder extraction is a separate decision. No stable ABI implied.
 
 ### Control contract and independent Client SDK (E3)
 

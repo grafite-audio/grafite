@@ -41,6 +41,19 @@ target_compile_features(
 
 
 # -----------------------------------------------------------------------------
+# Setup-only compiled session codec (S5 measured candidate)
+# -----------------------------------------------------------------------------
+
+add_library(grafite_session STATIC src/session/session_codec.cpp)
+add_library(grafite::session ALIAS grafite_session)
+set_target_properties(grafite_session PROPERTIES
+    EXPORT_NAME session POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(grafite_session PUBLIC grafite_core)
+if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
+    set_target_properties(grafite_session PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
+
+# -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
 
@@ -197,11 +210,17 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(runtime_host tests/runtime/test_runtime_host.cpp)
     grafite_add_core_test(module_catalog tests/session/test_module_catalog.cpp)
     grafite_add_core_test(session_composition tests/session/test_composition.cpp)
+    target_link_libraries(test_session_composition PRIVATE grafite_session)
     grafite_add_core_test(session_voice_composition tests/session/test_voice_composition.cpp)
+    target_link_libraries(test_session_voice_composition PRIVATE grafite_session)
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
+    target_link_libraries(test_session_definition PRIVATE grafite_session)
     grafite_add_core_test(session_serialization tests/session/test_session_serialization.cpp)
+    target_link_libraries(test_session_serialization PRIVATE grafite_session)
     grafite_add_core_test(session_preset tests/session/test_preset.cpp)
+    target_link_libraries(test_session_preset PRIVATE grafite_session)
     grafite_add_core_test(schema_migration tests/session/test_schema_migration.cpp)
+    target_link_libraries(test_schema_migration PRIVATE grafite_session)
     set_tests_properties(schema_migration PROPERTIES TIMEOUT 60
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(session_preset PROPERTIES
@@ -332,7 +351,7 @@ endif()
 option(GRAFITE_BUILD_TOOLS "Build GRAFITE command-line tools" ${_grafite_standalone})
 if(GRAFITE_BUILD_TOOLS)
     add_executable(grafite_session_migrate tools/session_migrate.cpp)
-    target_link_libraries(grafite_session_migrate PRIVATE grafite_core)
+    target_link_libraries(grafite_session_migrate PRIVATE grafite_session)
     if(GRAFITE_BUILD_TESTS)
         add_test(NAME schema_migration_cli COMMAND ${CMAKE_COMMAND}
             "-DMIGRATOR=$<TARGET_FILE:grafite_session_migrate>"
@@ -576,13 +595,14 @@ if(GRAFITE_BUILD_DAEMON)
         apps/grafited/options.cpp
         apps/grafited/session_service.cpp)
     grafite_configure_service(grafited)
+    target_link_libraries(grafited PRIVATE grafite_session)
     if(TARGET grafite_coremidi)
         target_compile_definitions(grafited PRIVATE GRAFITED_COREMIDI)
         target_link_libraries(grafited PRIVATE grafite_coremidi)
     endif()
     if(GRAFITE_BUILD_TESTS)
         add_executable(test_session_sources tests/runtime/test_session_sources.cpp)
-        target_link_libraries(test_session_sources PRIVATE grafite_core Threads::Threads)
+        target_link_libraries(test_session_sources PRIVATE grafite_session Threads::Threads)
         add_test(NAME session_sources COMMAND test_session_sources
             ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
         set_tests_properties(session_sources PROPERTIES TIMEOUT 20)
@@ -700,8 +720,8 @@ if(GRAFITE_BUILD_TESTS AND UNIX AND (GRAFITE_BUILD_DAEMON OR GRAFITE_BUILD_SYNTH
     set_tests_properties(local_http_resilience PROPERTIES TIMEOUT 20)
 endif()
 
-# Portable, header-only package. Optional native backends and applications
-# remain source-build targets, not dependencies of the installed core.
+# Portable package: header-only core and compiled setup codec. Optional
+# native backends and applications remain source-build targets.
 if(GRAFITE_INSTALL)
     # Keep the exported package relocatable, and keep staged installation
     # inside its chosen prefix even when install directory overrides exist.
@@ -713,7 +733,8 @@ if(GRAFITE_INSTALL)
     endforeach()
     include(CMakePackageConfigHelpers)
     set(_grafite_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/grafite")
-    install(TARGETS grafite_core EXPORT grafiteTargets)
+    install(TARGETS grafite_core grafite_session EXPORT grafiteTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     install(DIRECTORY include/grafite DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
         FILES_MATCHING PATTERN "*.hpp"
         PATTERN "alsa" EXCLUDE
@@ -730,7 +751,7 @@ if(GRAFITE_INSTALL)
     write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
         VERSION "${PROJECT_VERSION}"
-        COMPATIBILITY ExactVersion ARCH_INDEPENDENT)
+        COMPATIBILITY ExactVersion)
     install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
@@ -740,6 +761,7 @@ endif()
 # Independent consumer projects validate both usage modes. Skip execution
 # when cross-compiling; the ordinary CTest suite also needs a runner.
 if(GRAFITE_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    string(JOIN " " _grafite_consumer_sanitizer_flags ${_grafite_sanitizer_link_flags})
     function(grafite_add_consumer_test mode)
         add_test(NAME ${mode}_consumer COMMAND ${CMAKE_COMMAND}
             "-DGRAFITE_MODE=${mode}"
@@ -752,6 +774,7 @@ if(GRAFITE_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
             "-DGRAFITE_CONFIG=$<CONFIG>"
             "-DGRAFITE_VERSION=${PROJECT_VERSION}"
             "-DGRAFITE_CTEST=${CMAKE_CTEST_COMMAND}"
+            "-DGRAFITE_CONSUMER_SANITIZER_FLAGS=${_grafite_consumer_sanitizer_flags}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/consumer_test.cmake")
         set_tests_properties(${mode}_consumer PROPERTIES TIMEOUT 180)
     endfunction()

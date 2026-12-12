@@ -8,7 +8,9 @@ and [STATUS](../STATUS.md). Future work belongs to the roadmap.
 
 ## Configuration and semantic identity
 
-The header-only grafite::session layer is setup-only. SessionDefinition
+The grafite::session layer is setup-only. S5a evaluates a compiled static
+codec/migration component; typed definitions and SessionBuilder remain
+header-only. SessionDefinition
 contains schema version, identity/label, ProcessSpec, graphs and intergraph
 audio routes, ordered logical input/output bindings and named ingress
 queues. Graphs declare modules, symbolic boundary ports, six typed link

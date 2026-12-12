@@ -24,17 +24,12 @@
 #include <variant>
 #include <vector>
 
-namespace grafite::session {
+#include "grafite/session/json_format.hpp"
 
-/// Syntax, schema or serialization error; never raised in audio processing.
-class SessionFormatError : public std::runtime_error {
-public:
-    using std::runtime_error::runtime_error;
-};
+namespace grafite::session {
 
 namespace detail {
 
-inline constexpr std::size_t max_document_bytes = 8 * 1024 * 1024;
 inline constexpr std::size_t max_string_bytes = 1024 * 1024;
 inline constexpr std::size_t max_values = 250000;
 inline constexpr std::size_t max_depth = 48;
