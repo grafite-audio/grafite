@@ -284,6 +284,165 @@ void admission(const std::string& path)
     const auto edge = accepted(plan_schedule(100, 3, 10, {epoch, 110}, {}));
     GRAFITE_CHECK(edge.scheduled_frame == 110 && edge.adjustment_frames == 0);
 }
+void ledger_policy()
+{
+    CommandLedger ledger;
+    constexpr std::int64_t now = 1000000000;
+    constexpr auto timeout = static_cast<std::int64_t>(
+        CommandLedger::limits.idle_timeout_ns);
+    const auto id = accepted(ledger.open(now)).stream_id;
+    const auto second = accepted(ledger.open(now)).stream_id;
+    GRAFITE_CHECK(id == 1 && second == 2);
+    unsigned calls = 0;
+    const auto invoke = [&]() -> AdmissionOutcome {
+        ++calls;
+        return OperationReceipt{calls};
+    };
+    const Command mute = MuteCommand{true};
+    const auto send = [&](std::uint64_t stream, std::uint64_t seq,
+                          const Command& c, std::int64_t time = 1000000000) {
+        return ledger.submit(stream, seq, c, time, invoke);
+    };
+    rejected(send(0, 1, mute), E::unknown_stream);
+    rejected(send(id, 0, mute), E::invalid_sequence);
+    rejected(send(id, 2, mute), E::sequence_gap);
+    rejected(send(id, 1, CancelCommand{std::string(129, 'a')}),
+             E::malformed_command);
+    rejected(send(id, 1, CancelCommand{"bad key"}), E::malformed_command);
+    rejected(send(id, 1, ParameterCommand{{"g", "i", "p"},
+        std::numeric_limits<double>::quiet_NaN(), {1, {}}}), E::malformed_command);
+    rejected(send(id, 1, MidiCommand{"q", {}, 4, {1, {}}}), E::malformed_command);
+    GRAFITE_CHECK(calls == 0);
+    const auto original = accepted(send(id, 1, mute));
+    GRAFITE_CHECK(original.stream_id == id && original.sequence == 1 &&
+                  !original.replayed && std::get<OperationReceipt>(original.outcome).request_id == 1);
+    const auto replay = accepted(send(id, 1, mute));
+    GRAFITE_CHECK(replay.replayed && std::get<OperationReceipt>(replay.outcome).request_id == 1);
+    rejected(send(id, 1, MuteCommand{false}), E::sequence_conflict);
+    GRAFITE_CHECK(calls == 1);
+
+    // Independent streams; canonical equality ignores unused MIDI bytes
+    // and treats signed floating zero as one numerical value.
+    Command midi = MidiCommand{"q", {0xc0, 12, 0}, 2, {1, 100}};
+    (void)accepted(send(second, 1, midi));
+    std::get<MidiCommand>(midi).bytes[2] = 77;
+    GRAFITE_CHECK(accepted(send(second, 1, midi)).replayed);
+    std::get<MidiCommand>(midi).schedule.frame = 101;
+    rejected(send(second, 1, midi), E::sequence_conflict);
+    Command scalar = ParameterCommand{{"g", "i", "p"}, -0.0, {1, {}}};
+    (void)accepted(send(second, 2, scalar));
+    std::get<ParameterCommand>(scalar).value = 0.0;
+    GRAFITE_CHECK(accepted(send(second, 2, scalar)).replayed);
+    GRAFITE_CHECK(calls == 3);
+
+    for (std::uint64_t n = 2; n <= CommandLedger::limits.retained_outcomes + 1; ++n)
+        (void)accepted(send(id, n, mute));
+    const auto before = calls;
+    rejected(send(id, 1, mute), E::outcome_expired);
+    GRAFITE_CHECK(accepted(send(id, 2, mute)).replayed);
+    GRAFITE_CHECK(calls == before);
+    GRAFITE_CHECK(accepted(ledger.close(second, now)));
+    rejected(send(second, 1, mute), E::unknown_stream);
+
+    // Exact expiry boundary; valid replay extends lifetime, rejected
+    // conflicts/gaps do not. Expired IDs never reopen on mutation.
+    GRAFITE_CHECK(accepted(send(id, 2, mute, now + timeout - 1)).replayed);
+    rejected(send(id, 2, MuteCommand{false}, now + timeout), E::sequence_conflict);
+    rejected(send(id, 2, mute, now + 2 * timeout - 1), E::unknown_stream);
+    const auto fresh = accepted(ledger.open(now + 2 * timeout)).stream_id;
+    GRAFITE_CHECK(fresh > second);
+    rejected(send(fresh, 2, mute, now + 2 * timeout), E::sequence_gap);
+
+    // An unexpected callback exception must not permit execution again.
+    const auto fail = [&]() -> AdmissionOutcome {
+        ++calls;
+        throw std::runtime_error("injected admission failure");
+    };
+    const auto fault = accepted(ledger.submit(fresh, 1, mute, now + 2 * timeout, fail));
+    check_error(fault.outcome, E::admission_indeterminate);
+    const auto after_failure = calls;
+    const auto retained = accepted(send(fresh, 1, mute, now + 2 * timeout));
+    GRAFITE_CHECK(retained.replayed);
+    check_error(retained.outcome, E::admission_indeterminate);
+    rejected(send(fresh, 2, mute, now + 2 * timeout), E::stream_faulted);
+    GRAFITE_CHECK(calls == after_failure);
+
+    CommandLedger full;
+    for (std::size_t i = 0; i < CommandLedger::limits.active_streams; ++i)
+        (void)accepted(full.open(now));
+    rejected(full.open(now), E::stream_limit);
+    GRAFITE_CHECK(accepted(full.open(now + timeout)).stream_id ==
+                  CommandLedger::limits.active_streams + 1);
+    CommandLedger exhausted(std::numeric_limits<std::uint64_t>::max() - 1);
+    GRAFITE_CHECK(accepted(exhausted.open(now)).stream_id ==
+                  std::numeric_limits<std::uint64_t>::max());
+    rejected(exhausted.open(now), E::stream_id_exhausted);
+}
+
+void sequenced_admission(const std::string& path)
+{
+    SessionRuntime s(path);
+    SessionEmergency emergency(s);
+    const auto frames = s.definition.processing.max_block_size;
+    SessionAppliedState applied(s, emergency, frames);
+    SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
+    SessionControl control(s, emergency, applied, mute, generation);
+    constexpr io::HostTime now = 1000000000;
+    const std::string stale(32, 'b');
+    rejected(control.open_stream(stale, now), E::stale_generation);
+    const auto id = accepted(control.open_stream(generation, now)).stream_id;
+    const auto other = accepted(control.open_stream(generation, now)).stream_id;
+    const auto epoch = control.admission_capabilities().clock_epoch;
+    const auto submit = [&](std::uint64_t stream, std::uint64_t n, Command c) {
+        return accepted(control.submit_sequenced(
+            {stream, n, {generation, std::move(c)}}, now));
+    };
+    const Command note = MidiCommand{"keyboard", {0x90, 69, 100}, 3, {epoch, {}}};
+    const auto no_clock = submit(id, 1, note);
+    check_error(no_clock.outcome, E::clock_unavailable);
+
+    AudioBuffer audio(2, frames);
+    std::array<AudioBufferView, 1> outputs{audio.view()};
+    mute.begin_render_batch(now);
+    mute.process({}, outputs, frames);
+    mute.end_render_batch();
+    const auto replay = submit(id, 1, note);
+    GRAFITE_CHECK(replay.replayed);
+    check_error(replay.outcome, E::clock_unavailable);
+    const auto receipt = submit(id, 2, note);
+    const auto duplicate = submit(id, 2, note);
+    GRAFITE_CHECK(duplicate.replayed);
+    GRAFITE_CHECK(std::get<TimedReceipt>(duplicate.outcome).scheduled_frame ==
+                  std::get<TimedReceipt>(receipt.outcome).scheduled_frame);
+    rejected(control.submit_sequenced({id, 3, {stale, note}}, now),
+             E::stale_generation);
+    rejected(control.close_stream(stale, id, now), E::stale_generation);
+
+    // Two accepted MIDI events from distinct streams, not three. A lost
+    // reply and replay cannot add a second publication.
+    (void)std::get<TimedReceipt>(submit(other, 1, note).outcome);
+    const Command cancel = CancelCommand{"keyboard"};
+    const auto op = submit(id, 3, cancel);
+    GRAFITE_CHECK(submit(id, 3, cancel).replayed);
+    const auto request_id = std::get<OperationReceipt>(op.outcome).request_id;
+    GRAFITE_CHECK(request_id == 1);
+    GRAFITE_CHECK(accepted(control.cancel_state("keyboard")).request_id == 1);
+    mute.begin_render_batch(now + 10000000);
+    mute.process({}, outputs, frames);
+    mute.end_render_batch();
+    const auto completed = accepted(control.cancel_state("keyboard"));
+    GRAFITE_CHECK(completed.completed_id == request_id &&
+                  completed.discarded_events == 2);
+    GRAFITE_CHECK(submit(id, 3, cancel).replayed);
+    GRAFITE_CHECK(accepted(control.cancel_state("keyboard")).request_id == request_id);
+
+    // Closing a stream does not cancel the queue or remove a graph.
+    (void)std::get<OperationReceipt>(submit(other, 2, MuteCommand{true}).outcome);
+    GRAFITE_CHECK(accepted(control.close_stream(generation, other, now)));
+    rejected(control.submit_sequenced({other, 2, {generation, MuteCommand{true}}}, now),
+             E::unknown_stream);
+    GRAFITE_CHECK(control.status().mute.requested_muted && control.graphs().size() == 1);
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -293,4 +452,6 @@ int main(int argc, char** argv)
     native_ownership(argv[1]);
     merged_ownership(argv[1]);
     admission(argv[1]);
+    ledger_policy();
+    sequenced_admission(argv[1]);
 }

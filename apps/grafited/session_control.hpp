@@ -11,11 +11,13 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <variant>
 
 #include "session_control_types.hpp"
+#include "command_ledger.hpp"
 #include "session_runtime.hpp"
 #include "session_applied_state.hpp"
 #include "session_emergency.hpp"
@@ -23,35 +25,14 @@
 
 namespace grafite::daemon {
 
-// Internal control-side outcomes. No HTTP status or wire encoding here.
-// These are not a public SDK or the versioned E3 protocol.
-enum class ControlError {
-    unknown_parameter, parameter_out_of_range, invalid_midi,
-    queue_full, out_of_order, clock_unavailable, timestamp_out_of_range,
-    native_midi_owned, unknown_or_non_midi_queue,
-    unknown_graph, unknown_module, unknown_queue, emergency_unsupported,
-    emergency_id_exhausted, mute_id_exhausted,
-    stale_generation, stale_clock_epoch, schedule_too_early,
-    schedule_beyond_horizon
-};
-
-template<class T>
-using ControlResult = std::variant<T, ControlError>;
-
 struct QueuedEvent {
     std::uint64_t adjustment_frames;
-};
-
-struct OperationReceipt {
-    std::uint64_t request_id;
 };
 
 struct EmergencyState {
     std::uint64_t request_id, completed_id, batches, discarded_events;
     bool pending() const noexcept { return request_id != completed_id; }
 };
-
-using AdmissionOutcome = std::variant<TimedReceipt, OperationReceipt, ControlError>;
 
 // Pure scheduling policy; estimate is not a receiver execution guarantee.
 [[nodiscard]] inline ControlResult<TimedReceipt> plan_schedule(
@@ -103,6 +84,47 @@ public:
         return {generation_, clock_epoch, lead_frames(), horizon_frames()};
     }
 
+    [[nodiscard]] static constexpr RetryLimits retry_limits() noexcept
+    { return CommandLedger::limits; }
+
+    [[nodiscard]] ControlResult<StreamRegistration> open_stream(
+        std::string_view generation)
+    { return open_stream(generation, io::monotonic_now()); }
+
+    [[nodiscard]] ControlResult<StreamRegistration> open_stream(
+        std::string_view generation, io::HostTime now)
+    {
+        if (generation != generation_) return ControlError::stale_generation;
+        return ledger_.open(now);
+    }
+
+    [[nodiscard]] ControlResult<bool> close_stream(
+        std::string_view generation, std::uint64_t id)
+    { return close_stream(generation, id, io::monotonic_now()); }
+
+    [[nodiscard]] ControlResult<bool> close_stream(
+        std::string_view generation, std::uint64_t id, io::HostTime now)
+    {
+        if (generation != generation_) return ControlError::stale_generation;
+        return ledger_.close(id, now);
+    }
+
+    [[nodiscard]] ControlResult<SequencedReceipt> submit_sequenced(
+        const SequencedCommand& command)
+    { return submit_sequenced(command, io::monotonic_now()); }
+
+    [[nodiscard]] ControlResult<SequencedReceipt> submit_sequenced(
+        const SequencedCommand& command, io::HostTime now)
+    {
+        if (command.envelope.generation != generation_)
+            return ControlError::stale_generation;
+        return ledger_.submit(command.stream_id, command.sequence,
+            command.envelope.command, now,
+            [&] { return admit(command.envelope, now); });
+    }
+
+    // Unsequenced internal primitive; new wire mutations must enter
+    // through submit_sequenced. Legacy v1 uses its existing paths.
     [[nodiscard]] AdmissionOutcome admit(const CommandEnvelope& envelope)
     {
         return admit(envelope, io::monotonic_now());
@@ -446,6 +468,7 @@ private:
     SessionAppliedState& applied_;
     Mute& mute_;
     const std::string generation_;
+    CommandLedger ledger_;
 };
 
 } // namespace grafite::daemon

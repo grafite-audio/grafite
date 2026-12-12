@@ -75,8 +75,27 @@ per-event execution; a consumer may still clamp or drop late events.
 Cancellation does not reset the watermark. Parameter requested values
 update only on successful admission. Payload/domain validation and
 clock/window rejection are distinct; legacy v1 keeps its own precedence.
-No command retry identity or negotiation is exposed yet.
- Session queue kinds
+The new internal sequenced submission path checks generation and an
+explicitly registered stream before admission. Stream IDs monotonically
+increase from one and never recur within the run. At most 32 streams
+retain 64 outcomes each in a preallocated ring; canonical keys follow
+the existing case-sensitive ASCII grammar (128 bytes maximum). Signed
+numeric zero is canonicalized; nonfinite values, invalid key grammar,
+and MIDI sizes outside 1..3 are malformed before sequence consumption.
+Valid size with invalid MIDI message is a domain rejection. Wire
+parsing and authentication precede this service; no new HTTP route or
+negotiation yet. A well-formed next sequence reserves its slot and is
+consumed before calling admission, including domain rejections. An
+exact replay returns the same outcome, not a new DSP submission.
+Conflicting payloads, gaps and evicted outcomes reject. Idle expiry
+after 120 seconds is lazy on ledger operations; successful registration,
+new admission (including rejection) and exact replay set activity.
+Invalid requests do not extend expiry. Close/expiry release only ledger
+state, not graphs, notes or queues. An unexpected admission exception
+retains an indeterminate outcome and faults the stream for new commands.
+No persistent execution guarantee; the ledger is not authentication.
+
+Session queue kinds
 raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
 Unclassified queues have no HTTP adapter; mixed service adapters share
 one serialized primary queue. --midi-source requires a MIDI-only queue,

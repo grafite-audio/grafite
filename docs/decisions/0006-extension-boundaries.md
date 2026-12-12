@@ -159,34 +159,41 @@ introduce implicit sorting or a new producer per client.
 
 ### Bounded retries
 
-Prefer server-issued command stream IDs scoped to the run generation,
-with monotonic sequence numbers and bounded retained outcomes. A stream
-is not an authentication principal or ownership lease. One outstanding
-mutation per stream initially; permit independent streams to interleave
-on the serialized control owner. Register streams explicitly; never
-create or reopen a stream in response to a mutation. Reject unknown,
-expired and stale streams before side effects. IDs must not be reused
-within a generation; exhaustion rejects rather than wraps.
+Use server-issued monotonic command stream IDs scoped to the run
+generation. A stream is not authentication or an ownership lease.
+One outstanding mutation per stream initially; independent streams
+interleave on the serialized control owner. Explicit registration,
+never implicit reopen; close or expire without graph/queue effects.
+IDs start at one and exhaust rather than wrap; no tombstone map.
 
-Candidate admission algorithm: start sequence at one, accept only the
-next sequence, retain a bounded canonical typed request and its terminal
-admission outcome, then advance the watermark. For a retained sequence,
-an identical request returns the original outcome without submission;
-a different request is a conflict. For a consumed sequence outside
-retention return outcome_expired, never execute again; a gap rejects.
-Define which validation failures consume a sequence; a well-formed
-next command reaching domain admission should record even a rejection.
-Malformed envelopes and pre-admission transport failures do not consume
-one. Reserve ledger capacity before side effects; no fallible allocation
-or serialization between side effect and recording the outcome.
-A lost response must not erase the ledger result. Bound active streams,
-retained outcomes, canonical payload size and idle expiry; specify
-limits, monotonic expiry and exhaustion tests in E3c. No unbounded
-tombstones: expired stream IDs are never implicitly registered again.
-Retry only the same generation, stream, sequence and command; a new
-stream after timeout cannot recover an uncertain old outcome. Restart
-invalidates all receipts; no persistent exactly-once or execution
-guarantee. Never automatically replay MIDI on reconnect.
+E3c.2 implements fixed bounds: 32 active streams, 64 retained outcomes
+per stream, 128 bytes per symbolic key, 120 seconds monotonic idle
+expiry, lazy reclamation on ledger calls. These are initial policy
+limits, not DSP limits. Exact canonical typed comparison uses bounded
+keys, normalized finite numeric zero and only active MIDI bytes, not
+a hash or raw JSON. Malformed commands (invalid key grammar, nonfinite
+value or impossible MIDI size) do not consume a sequence. Generation
+and stream errors, zero/gap/conflict/expired sequence likewise do not.
+A well-formed next sequence reserves a preallocated ring slot and
+advances the watermark before domain admission. Domain rejections
+consume the sequence; exact retained retries return the stored result
+without a new submission, even if a later retry could succeed. A
+consumed sequence outside retention returns outcome_expired, never
+reexecutes. Only new admitted-to-domain attempts and exact replays
+refresh existing stream activity. Unknown/expired streams reject;
+no implicit creation or reuse. Unexpected callback exceptions retain
+admission_indeterminate and fault the stream for further new commands;
+retained results remain readable through identical retries. No
+fallible allocation or serialization between side effect and recording.
+
+Retry only the same generation, stream, sequence and canonical command.
+A new stream after timeout cannot recover an uncertain old outcome.
+Restart invalidates all receipts; no persistent exactly-once or
+execution guarantee. Never automatically replay MIDI on reconnect.
+The new wire adapter must use sequenced admission, not the internal
+unsequenced primitive; v1 continues its legacy behavior. Registration
+itself is not retry-deduplicated and an abandoned stream can expire.
+Wire negotiation and registration/close response syntax remain E3d.
 
 ### Transport and SDK
 

@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3b.2 `a4004643`, [48983750036](https://github.com/grafite-audio/grafite/actions/runs/48983750036), successful develop push |
+| Latest complete successful software CI | E3c.1 `06d4db38`, [48988810238](https://github.com/grafite-audio/grafite/actions/runs/48988810238), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3b accepted; E3c.1 admission/scheduling gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c.1 accepted; E3c.2 retry ledger gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3c.1 typed generation-scoped admission and scheduling.
-Then implement the bounded command-stream retry ledger (E3c.2) before
-exposing a new adapter. Preserve v1 behavior; no SDK, dynamic topology
-or transport dependency yet.
+Next: validate E3c.2 bounded command streams and retry semantics.
+Then E3d: evaluate transport prototypes and choose the HTTP adapter;
+expose negotiation and a formal bounded wire contract. Preserve v1;
+no SDK or dynamic topology yet.
 
 ## Stabilization cycle evidence
 
@@ -171,7 +171,7 @@ No new test executable, expected 93 macOS / 99 ALSA Linux CTest tests
 [48983750036](https://github.com/grafite-audio/grafite/actions/runs/48983750036)
 succeeded at `a4004643`. No assistant compilation or native trial claimed.
 
-## E3c.1 generation-scoped admission (gate pending)
+## E3c.1 generation-scoped admission (accepted)
 
 Internal typed command envelope and admission outcome; independent
 128-bit POSIX run generation including manual token mode, clock epoch
@@ -184,7 +184,25 @@ watermark consulted only on its owner; strict MIDI frame submission
 shares existing decode/validation. Existing v1 paths unchanged. New
 contract is not reachable over HTTP yet; no retry ledger or wire
 negotiation. Direct deterministic tests extend existing executables;
-expected CTest count unchanged. No assistant compilation claimed.
+expected CTest count unchanged. The maintainer confirmed ALL CHECKS PASSED;
+CI [48988810238](https://github.com/grafite-audio/grafite/actions/runs/48988810238)
+succeeded at `06d4db38`. No assistant compilation claimed.
+
+## E3c.2 command stream ledger (gate pending)
+
+Run-scoped, server-issued monotonic stream IDs; 32 active streams,
+64 retained terminal outcomes per stream, 128-byte symbolic keys,
+120-second monotonic idle expiry. All record storage is preallocated.
+Generation, stream, sequence and canonical typed payload validation
+precede side effects. New well-formed next commands consume their
+sequence even on domain rejection; exact retries return the stored
+outcome, including rejection. Eviction, close, expiry, conflict, gaps
+and ID exhaustion cannot cause reexecution. Unexpected admission
+exceptions retain indeterminate outcome and fault the stream for new
+commands. Direct tests cover ledger policy, real MIDI cancellation
+count, retained errors and independent streams. No new HTTP routes;
+expected CTest count remains 93 macOS / 99 ALSA Linux (tools enabled).
+No assistant compilation or native trial claimed.
 
 ## S0 build-cost baseline
 

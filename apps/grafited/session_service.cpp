@@ -64,6 +64,17 @@ HttpResponse control_error(ControlError error)
     case E::stale_clock_epoch: return http_error(409, "stale_clock_epoch");
     case E::schedule_too_early: return http_error(422, "schedule_too_early");
     case E::schedule_beyond_horizon: return http_error(422, "schedule_beyond_horizon");
+    // Ledger outcomes remain internal until the new adapter is introduced.
+    case E::malformed_command: return http_error(400, "malformed_command");
+    case E::unknown_stream: return http_error(404, "unknown_stream");
+    case E::stream_limit: return http_error(429, "stream_limit");
+    case E::stream_id_exhausted: return http_error(503, "stream_id_exhausted");
+    case E::invalid_sequence: return http_error(400, "invalid_sequence");
+    case E::sequence_gap: return http_error(409, "sequence_gap");
+    case E::sequence_conflict: return http_error(409, "sequence_conflict");
+    case E::outcome_expired: return http_error(409, "outcome_expired");
+    case E::admission_indeterminate: return http_error(503, "admission_indeterminate");
+    case E::stream_faulted: return http_error(503, "stream_faulted");
     }
     throw std::logic_error("Unknown control error");
 }

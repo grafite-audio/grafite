@@ -15,6 +15,24 @@ namespace grafite::daemon {
 
 // Owning control-side values, independent of the wire and core types.
 // Internal only; the E3 protocol and public SDK are not defined here.
+// Internal control-side outcomes. No HTTP status or wire encoding here.
+// These are not a public SDK or the versioned E3 protocol.
+enum class ControlError {
+    unknown_parameter, parameter_out_of_range, invalid_midi,
+    queue_full, out_of_order, clock_unavailable, timestamp_out_of_range,
+    native_midi_owned, unknown_or_non_midi_queue,
+    unknown_graph, unknown_module, unknown_queue, emergency_unsupported,
+    emergency_id_exhausted, mute_id_exhausted,
+    stale_generation, stale_clock_epoch, schedule_too_early,
+    schedule_beyond_horizon, malformed_command, unknown_stream,
+    stream_limit, stream_id_exhausted, invalid_sequence, sequence_gap,
+    sequence_conflict, outcome_expired, admission_indeterminate,
+    stream_faulted
+};
+
+template<class T>
+using ControlResult = std::variant<T, ControlError>;
+
 struct MuteState {
     std::uint64_t request_id, completed_id;
     bool requested_muted, completed_muted;
@@ -121,6 +139,34 @@ struct CommandEnvelope {
 
 struct TimedReceipt {
     std::uint64_t clock_epoch, scheduled_frame, adjustment_frames;
+};
+
+struct OperationReceipt {
+    std::uint64_t request_id;
+};
+
+using AdmissionOutcome = std::variant<TimedReceipt, OperationReceipt, ControlError>;
+
+struct RetryLimits {
+    std::size_t active_streams, retained_outcomes, max_key_bytes;
+    std::uint64_t idle_timeout_ns;
+};
+
+struct StreamRegistration {
+    std::uint64_t stream_id;
+};
+
+struct SequencedCommand {
+    std::uint64_t stream_id, sequence;
+    CommandEnvelope envelope;
+};
+
+// Outer ControlResult reports stream/envelope errors; outcome is the
+// retained terminal admission result, including domain rejection.
+struct SequencedReceipt {
+    std::uint64_t stream_id, sequence;
+    bool replayed;
+    AdmissionOutcome outcome;
 };
 
 } // namespace grafite::daemon
