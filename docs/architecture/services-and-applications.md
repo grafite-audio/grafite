@@ -143,7 +143,7 @@ untrusted parent filesystems. Manual mode remains explicit; browser
 bootstrap is not yet implemented.
 
 HTTP/1.1 subset GET/POST, v1 empty body, opt-in JSON POST body on exact
-routes (no production opt-in yet), strict ASCII target/header grammar.
+routes (v2 stream open/close and commands only), strict ASCII target/header grammar.
 No transfer/content encoding, Expect, Upgrade, keepalive, pipelining,
 percent encoding or duplicate headers. Header 8192 bytes, body 8192,
 target 512, encoded response 65536 (cap before concatenation). JSON no-store and

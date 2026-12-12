@@ -23,6 +23,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
 
 #include "options.hpp"
 #include "grafite/runtime/runtime_host.hpp"
@@ -57,16 +58,17 @@ inline void install_handlers()
 #ifdef GRAFITED_LOCAL_HTTP
 inline void open_listener(std::optional<LocalHttp>& http,
                           const ServiceOptions& o, std::string_view service,
-                          PublicAsset asset = nullptr)
+                          PublicAsset asset = nullptr,
+                          JsonBodyRoute body_route = nullptr)
 {
     if (!o.listen) return;
     if (const char* token = std::getenv("GRAFITED_TOKEN")) {
         if (!valid_token(token))
             throw std::invalid_argument("GRAFITED_TOKEN must have 32..128 URL-safe characters");
         // Explicit legacy mode: never persist an operator-supplied token.
-        http.emplace(*o.listen, token, asset);
+        http.emplace(*o.listen, token, asset, body_route);
     } else {
-        http.emplace(*o.listen, discovery::random_hex(32), asset);
+        http.emplace(*o.listen, discovery::random_hex(32), asset, body_route);
         http->publish_discovery(service);
     }
 }
@@ -125,8 +127,16 @@ LoopResult control_loop(const ServiceOptions& o, const runtime::RuntimeHost& hos
 #ifdef GRAFITED_LOCAL_HTTP
         if (http) {
             try {
-                http->poll([&](auto method, auto target) {
-                    return request(*http, method, target, shutdown);
+                http->poll([&](auto method, auto target, auto body) {
+                    if constexpr (std::is_invocable_v<Request&, const LocalHttp&,
+                                      std::string_view, std::string_view,
+                                      std::string_view, bool&>)
+                        return request(*http, method, target, body, shutdown);
+                    else {
+                        if (!body.empty())
+                            return http_error(400, "request_body_not_supported");
+                        return request(*http, method, target, shutdown);
+                    }
                 }, shutdown);
             } catch (const std::exception& e) {
                 http->disable();

@@ -33,7 +33,8 @@ try {
     grafite::app::service::install_handlers();
 #ifdef GRAFITED_LOCAL_HTTP
     std::optional<grafite::app::service::LocalHttp> http;
-    grafite::app::service::open_listener(http, options, "grafited");
+    grafite::app::service::open_listener(http, options, "grafited", nullptr,
+                                         session_v2_body_route);
     return launch_session(options, http ? &*http : nullptr);
 #else
     return launch_session(options);

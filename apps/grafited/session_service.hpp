@@ -8,10 +8,18 @@
 #define GRAFITED_SESSION_SERVICE_HPP
 
 #include "options.hpp"
+#include <string_view>
 
 namespace grafite::app::service { class LocalHttp; }
 
 namespace grafite::daemon {
+
+// Exact routes eligible for a JSON POST body on the session listener.
+inline bool session_v2_body_route(std::string_view target) noexcept
+{
+    return target == "/v2/streams/open" || target == "/v2/streams/close" ||
+           target == "/v2/commands";
+}
 
 int launch_session(const Options& options
 #ifdef GRAFITED_LOCAL_HTTP

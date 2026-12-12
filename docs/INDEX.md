@@ -12,6 +12,7 @@ Start with the [README](../README.md) for installation and examples.
 | Native and offline I/O | [Backends](architecture/backends.md) |
 | Persistent definitions, templates and applied state | [Session](architecture/session.md) |
 | Application/service ownership, transport and protection | [Services and applications](architecture/services-and-applications.md) |
+| Versioned session control wire contract | [Control protocol](CONTROL_PROTOCOL.md) |
 | Provider registration and packaging | [Extensions](architecture/extensions.md) |
 | Terminology | [Glossary](GLOSSARY.md) |
 | JSON session/preset schema | [SESSION_FORMAT](SESSION_FORMAT.md) |

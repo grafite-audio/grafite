@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | `9b361513`, [48997398132](https://github.com/grafite-audio/grafite/actions/runs/48997398132), successful develop push (production unchanged) |
+| Latest complete successful software CI | E3d.1 `7d2de1d8`, [49001936569](https://github.com/grafite-audio/grafite/actions/runs/49001936569), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1 internal transport consolidation gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1 accepted; E3d.2a wire admission gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,9 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3d.1 internal transport consolidation (no new dependency).
-E3d.2 then exposes negotiation and formal bounded wire contract.
-Preserve v1; no SDK or dynamic topology yet. External transport probes
-are historical experiments, not required gates.
+Next: validate E3d.2a versioned capability and command admission routes.
+Then E3d.2b: bounded paginated resource/state reads and complete OpenAPI
+conformance. Preserve v1; no SDK or dynamic topology yet.
 
 ## Stabilization cycle evidence
 
@@ -222,7 +221,7 @@ no installation of Boost or MHD or matched benchmark is required.
 CI [48997398132](https://github.com/grafite-audio/grafite/actions/runs/48997398132)
 succeeded at `9b361513`. Local experimental validation was not performed.
 
-## E3d.1 internal transport consolidation (gate pending)
+## E3d.1 internal transport consolidation (accepted)
 
 Reuse LocalHttp single owner and bounded slots. Separate header parsing
 from exact body framing; opt-in JSON POST routes only, no production route
@@ -242,7 +241,21 @@ failed. Reset all injected fixture state at each socket scenario and
 assert the per-poll accept-attempt delta, retaining the exact budget
 check. Production transport unchanged by this correction. Repeat the
 full gate; the exact focused CTest name is local_http_resilience.
-No assistant compilation claimed.
+No assistant compilation claimed. Maintainer confirmed ALL CHECKS PASSED
+at `7d2de1d8`; CI [49001936569](https://github.com/grafite-audio/grafite/actions/runs/49001936569)
+succeeded.
+
+## E3d.2a wire admission (gate pending)
+
+Authenticated v2 capabilities, explicit stream open/close and sequenced
+commands on the existing listener. Protocol 1.0 independent of HTTP v2;
+exact decimal strings for 64-bit values, strict typed JSON schema checks,
+shared private bounded JSON parser with unchanged session limits/errors.
+Retained domain outcomes are receipts (202 queued/operation, 200 rejected
+or indeterminate); outer errors do not consume a new sequence. Fixed-size
+responses, no unbounded resource serialization yet. Extend both existing
+session HTTP tests; v1 regression unchanged. E3d.2b must add paginated
+reads and complete formal OpenAPI. No assistant compilation claimed.
 
 ## S0 build-cost baseline
 

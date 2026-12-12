@@ -26,6 +26,7 @@
 #ifdef GRAFITED_LOCAL_HTTP
 #include "../common/service/local_http.hpp"
 #include "../common/service/json.hpp"
+#include "session_v2.hpp"
 #endif
 #ifdef GRAFITED_COREAUDIO
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
@@ -146,9 +147,12 @@ std::vector<std::string_view> split(std::string_view text, char delimiter)
 
 HttpResponse request(std::string_view backend, SessionControl& control,
                      const LocalHttp& http,
-                     std::string_view method, std::string_view target, bool& shutdown)
+                     std::string_view method, std::string_view target,
+                     std::string_view body, bool& shutdown)
 {
     if (shutdown) return http_error(503, "shutting_down");
+    if (target.starts_with("/v2/")) return v2::request(control, method, target, body);
+    if (!body.empty()) return http_error(400, "request_body_not_supported");
     if (method == "POST" && target == "/v1/shutdown") {
         shutdown = true;
         return {202, "{\"stopping\":true}"};
@@ -401,9 +405,10 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
             if (anchor) std::cout << "session_frame=" << anchor->frame << std::endl;
         }
 #ifdef GRAFITED_LOCAL_HTTP
-        , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
+        , http, [&](const LocalHttp& transport, auto method, auto target,
+                      auto body, bool& shutdown) {
             return request(o.backend, control, transport,
-                           method, target, shutdown);
+                           method, target, body, shutdown);
         }
 #endif
         );

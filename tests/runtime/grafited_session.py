@@ -114,11 +114,15 @@ def exercise(binary, example, directory):
 
             port = wait_until(ready)
 
-            def request(path, method="GET", code=200, auth=True):
+            def request(path, method="GET", code=200, auth=True, payload=None):
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
                 try:
                     headers = {"Authorization": "Bearer " + token} if auth else {}
-                    connection.request(method, path, headers=headers)
+                    if payload is not None:
+                        headers["Content-Type"] = "application/json"
+                        if not isinstance(payload, (str, bytes)):
+                            payload = json.dumps(payload)
+                    connection.request(method, path, body=payload, headers=headers)
                     response = connection.getresponse()
                     body = json.loads(response.read())
                     require(response.status == code,
@@ -172,6 +176,66 @@ def exercise(binary, example, directory):
             wait_until(lambda: completed(mute_id, True))
             require(request("/v1/mute", "POST", 202)["request_id"] == mute_id,
                     "Repeated mute not idempotent")
+            # Versioned contract on the same listener. Avoid changing
+            # the v1 requested/applied baseline or emergency counters.
+            request("/v2/capabilities", code=401, auth=False)
+            caps = request("/v2/capabilities")
+            require(caps["protocol_version"] == "1.0" and
+                    caps["http_api_version"] == 2 and
+                    re.fullmatch(r"[0-9a-f]{32}", caps["generation"]) and
+                    caps["clock_epoch"] == "1" and
+                    caps["retry"]["retained_outcomes"] == 64,
+                    "Invalid v2 capabilities")
+            env2 = {"protocol_version": "1.0", "generation": caps["generation"]}
+            def post2(path, fields, code=200):
+                return request("/v2/" + path, "POST", code, payload={**env2, **fields})
+            require(post2("streams/open", {"protocol_version": "2.0"}, 409) ==
+                    {"error": "unsupported_protocol_version"}, "Version negotiation")
+            stale = "0" * 32 if caps["generation"] != "0" * 32 else "1" * 32
+            require(post2("streams/open", {"generation": stale}, 409) ==
+                    {"error": "stale_generation"}, "Stale generation accepted")
+            stream = post2("streams/open", {})
+            require(stream["next_sequence"] == "1", "Invalid sequence start")
+            sid = stream["stream_id"]
+            def submit(seq, command, code=202, **fields):
+                return post2("commands", {"stream_id": sid, "sequence": seq,
+                                          "command": command, **fields}, code)
+            cmd = {"type": "mute", "muted": True}
+            require(submit("2", cmd, 409) == {"error": "sequence_gap"}, "Gap accepted")
+            require(submit("01", cmd, 400) == {"error": "malformed_command"}, "Noncanonical ID")
+            require(submit(1, cmd, 400) == {"error": "malformed_command"}, "Numeric ID accepted")
+            require(submit("1", dict(cmd, extra=True), 400) ==
+                    {"error": "malformed_command"}, "Unknown field accepted")
+            require(request("/v2/commands", "POST", 400, payload=
+                            '{"sequence":"1","sequence":"2"}') ==
+                    {"error": "malformed_command"}, "Duplicate member accepted")
+            require(request("/v2/commands", "POST", 400, payload=b'{"x":"\xff"}') ==
+                    {"error": "malformed_command"}, "Invalid UTF-8 accepted")
+            first = submit("1", cmd)
+            require(first["outcome"] == {"kind": "operation", "request_id": str(mute_id)}
+                    and first["replayed"] is False, "Incorrect v2 operation receipt")
+            again = submit("1", cmd)
+            require(again == dict(first, replayed=True), "Retry changed receipt")
+            require(submit("1", {"type": "mute", "muted": False}, 409) ==
+                    {"error": "sequence_conflict"}, "Conflict accepted")
+            bad = {"type": "parameter", "graph": "voice", "input": control_input,
+                   "key": control_key, "value": 5000,
+                   "schedule": {"clock_epoch": caps["clock_epoch"], "frame": None}}
+            rejection = submit("2", bad, 200)
+            require(rejection["outcome"] == {"kind": "rejected", "error": "parameter_out_of_range"}
+                    and submit("2", bad, 200) == dict(rejection, replayed=True),
+                    "Domain rejection not retained")
+            # A real timed parameter command leaves the baseline unchanged.
+            good = dict(bad, value=0.04)
+            timed = submit("3", good)
+            require(timed["outcome"]["kind"] == "queued" and
+                    timed["outcome"]["clock_epoch"] == caps["clock_epoch"] and
+                    int(timed["outcome"]["scheduled_frame"]) >= 0 and
+                    submit("3", good) == dict(timed, replayed=True), "Timed receipt replay")
+            require(post2("streams/close", {"stream_id": sid}) == {"closed": True},
+                    "Stream close failed")
+            require(submit("3", good, 404) == {"error": "unknown_stream"}, "Closed stream replay")
+            request("/v1/mute", "POST", 400, payload={"muted": False})
             info = request("/v1/session")
             require(info["id"] == definition["id"] and
                     info["label"] == definition["label"] and
