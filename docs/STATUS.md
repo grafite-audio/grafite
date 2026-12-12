@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-12. Single rolling acceptance record. See
+Updated: 2026-12-13. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3d.1 `7d2de1d8`, [49001936569](https://github.com/grafite-audio/grafite/actions/runs/49001936569), successful develop push |
+| Latest complete successful software CI | E3d.2a `24225cc2`, [49002862419](https://github.com/grafite-audio/grafite/actions/runs/49002862419), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1 accepted; E3d.2a wire admission gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1–E3d.2a accepted; E3d.2b not started |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,9 +78,16 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3d.2a versioned capability and command admission routes.
-Then E3d.2b: bounded paginated resource/state reads and complete OpenAPI
-conformance. Preserve v1; no SDK or dynamic topology yet.
+Next: E3d.2b, generation-bound paginated discovery and state reads,
+bounded serialization and complete OpenAPI conformance. Start from
+validated software `24225cc2` and this documentation checkpoint.
+Read CONTROL_PROTOCOL.md and inspect the typed SessionControl read
+interfaces, session_v2.hpp and existing tests before implementation.
+Keep stable enumeration, publication sequence per snapshot page,
+strict limits and exact decimal strings; preserve v1, single control
+owner and the dependency-free transport. No SDK or dynamic topology
+yet. Main remains at the authorized S6 baseline; no promotion planned
+until E3 consolidation and explicit authorization.
 
 ## Stabilization cycle evidence
 
@@ -245,7 +252,7 @@ No assistant compilation claimed. Maintainer confirmed ALL CHECKS PASSED
 at `7d2de1d8`; CI [49001936569](https://github.com/grafite-audio/grafite/actions/runs/49001936569)
 succeeded.
 
-## E3d.2a wire admission (gate pending)
+## E3d.2a wire admission (accepted)
 
 Authenticated v2 capabilities, explicit stream open/close and sequenced
 commands on the existing listener. Protocol 1.0 independent of HTTP v2;
@@ -256,6 +263,10 @@ or indeterminate); outer errors do not consume a new sequence. Fixed-size
 responses, no unbounded resource serialization yet. Extend both existing
 session HTTP tests; v1 regression unchanged. E3d.2b must add paginated
 reads and complete formal OpenAPI. No assistant compilation claimed.
+Maintainer confirmed ALL CHECKS PASSED on 2026-12-13 at `24225cc2`;
+CI [49002862419](https://github.com/grafite-audio/grafite/actions/runs/49002862419)
+completed successfully in all eight jobs. E3d.2a is accepted.
+Development paused at this checkpoint, before E3d.2b.
 
 ## S0 build-cost baseline
 
