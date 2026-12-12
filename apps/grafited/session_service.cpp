@@ -94,6 +94,28 @@ HttpResponse control_response(const ControlResult<T>& result)
     return response(std::get<T>(result));
 }
 
+const char* queue_kind(QueueKind kind)
+{
+    switch (kind) {
+    case QueueKind::raw_midi: return "raw_midi";
+    case QueueKind::parameter: return "parameter";
+    case QueueKind::mixed: return "mixed";
+    case QueueKind::unclassified: return "unclassified";
+    }
+    throw std::logic_error("Unknown queue kind");
+}
+
+const char* queue_source(QueueSource source)
+{
+    switch (source) {
+    case QueueSource::service: return "service";
+    case QueueSource::none: return "none";
+    case QueueSource::native_midi: return "native_midi";
+    case QueueSource::merged: return "merged";
+    }
+    throw std::logic_error("Unknown queue source");
+}
+
 std::vector<std::string_view> split(std::string_view text, char delimiter)
 {
     std::vector<std::string_view> parts;
@@ -106,9 +128,8 @@ std::vector<std::string_view> split(std::string_view text, char delimiter)
     return parts;
 }
 
-HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
-                     SessionEmergency& emergency, SessionAppliedState& applied,
-                     SessionControl& control, const LocalHttp& http,
+HttpResponse request(std::string_view backend, SessionControl& control,
+                     const LocalHttp& http,
                      std::string_view method, std::string_view target, bool& shutdown)
 {
     if (shutdown) return http_error(503, "shutting_down");
@@ -121,21 +142,22 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     }
     auto out = json_stream();
     if (method == "GET" && target == "/v1/status") {
+        const auto status = control.status();
         out << "{\"api_version\":1,\"mode\":\"session\",\"running\":true,\"backend\":";
-        json_string(out, o.backend);
-        out << ",\"rate\":" << s.definition.processing.sample_rate
-            << ",\"max_block\":" << s.definition.processing.max_block_size
-            << ",\"graph_count\":" << s.host().graph_count()
+        json_string(out, backend);
+        out << ",\"rate\":" << status.sample_rate
+            << ",\"max_block\":" << status.max_block
+            << ",\"graph_count\":" << status.graph_count
             << ",\"target_kind\":\"requested\",\"global_panic\":false";
-        const auto gate = mute.state();
+        const auto& gate = status.mute;
         out << ",\"host_mute\":{\"supported\":true,\"requested_muted\":"
             << (gate.requested_muted ? "true" : "false")
             << ",\"completed_muted\":" << (gate.completed_muted ? "true" : "false")
             << ",\"pending\":" << (gate.pending() ? "true" : "false")
             << ",\"request_id\":" << gate.request_id
             << ",\"completed_id\":" << gate.completed_id << '}';
-        if (const auto anchor = s.host().clock().snapshot())
-            out << ",\"frame\":" << anchor->frame;
+        if (status.frame)
+            out << ",\"frame\":" << *status.frame;
         else out << ",\"frame\":null";
         const auto& stats = http.stats();
         out << ",\"http\":{\"accept_errors\":" << stats.accept_errors
@@ -147,33 +169,36 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
         return {200, out.str()};
     }
     if (method == "GET" && target == "/v1/session") {
-        out << "{\"id\":"; json_string(out, s.definition.identity.id);
-        out << ",\"label\":"; json_string(out, s.definition.identity.label);
-        out << ",\"schema_version\":" << s.definition.schema_version;
-        const auto buses = [&](const char* key, const auto& bindings, const auto& widths) {
+        const auto info = control.describe_session();
+        out << "{\"id\":"; json_string(out, info.id);
+        out << ",\"label\":"; json_string(out, info.label);
+        out << ",\"schema_version\":" << info.schema_version;
+        const auto buses = [&](const char* key, const auto& bindings) {
             out << ",\"" << key << "\":[";
-            for (std::size_t i = 0; i < bindings.size(); ++i) {
-                if (i) out << ',';
-                out << "{\"id\":"; json_string(out, bindings[i].identity.id);
-                out << ",\"graph\":"; json_string(out, bindings[i].endpoint.graph);
-                out << ",\"port\":"; json_string(out, bindings[i].endpoint.port);
-                out << ",\"channels\":" << widths[i] << '}';
+            bool first = true;
+            for (const auto& bus : bindings) {
+                if (!first) out << ',';
+                first = false;
+                out << "{\"id\":"; json_string(out, bus.id);
+                out << ",\"graph\":"; json_string(out, bus.graph);
+                out << ",\"port\":"; json_string(out, bus.port);
+                out << ",\"channels\":" << bus.channels << '}';
             }
             out << ']';
         };
-        buses("audio_inputs", s.definition.audio_inputs, s.inputs);
-        buses("audio_outputs", s.definition.audio_outputs, s.outputs);
+        buses("audio_inputs", info.audio_inputs);
+        buses("audio_outputs", info.audio_outputs);
         out << '}';
         return {200, out.str()};
     }
     if (method == "GET" && target == "/v1/graphs") {
         out << "{\"graphs\":[";
         bool first = true;
-        for (const auto& g : s.definition.graphs) {
+        for (const auto& g : control.graphs()) {
             if (!first) out << ',';
             first = false;
-            out << "{\"id\":"; json_string(out, g.identity.id);
-            out << ",\"label\":"; json_string(out, g.identity.label);
+            out << "{\"id\":"; json_string(out, g.id);
+            out << ",\"label\":"; json_string(out, g.label);
             out << '}';
         }
         out << "]}";
@@ -182,46 +207,36 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     if (method == "GET" && target == "/v1/queues") {
         out << "{\"queues\":[";
         bool first = true;
-        for (const auto& q : s.definition.event_inputs) {
+        for (const auto& q : control.queues()) {
             if (!first) out << ',';
             first = false;
-            out << "{\"id\":"; json_string(out, q.identity.id);
-            out << ",\"graph\":"; json_string(out, q.input.graph);
-            out << ",\"input\":"; json_string(out, q.input.port);
-            const auto capabilities =
-                s.built.resolved.event_input_capabilities(q.input);
-            const char* kind = capabilities.midi
-                ? (capabilities.parameter ? "mixed" : "raw_midi")
-                : (capabilities.parameter ? "parameter" : "unclassified");
+            out << "{\"id\":"; json_string(out, q.id);
+            out << ",\"graph\":"; json_string(out, q.graph);
+            out << ",\"input\":"; json_string(out, q.input);
             out << ",\"capacity\":" << q.capacity
-                << ",\"kind\":\"" << kind << "\""
+                << ",\"kind\":\"" << queue_kind(q.kind) << "\""
                 << ",\"capabilities\":{\"midi\":"
-                << (capabilities.midi ? "true" : "false")
+                << (q.midi ? "true" : "false")
                 << ",\"parameter\":"
-                << (capabilities.parameter ? "true" : "false") << "}";
-            const auto native = s.native_bindings.find(q.identity.id);
+                << (q.parameter ? "true" : "false") << "}";
             out << ",\"source\":{\"kind\":";
-            if (native != s.native_bindings.end()) {
-                json_string(out, "native_midi");
-                out << ",\"index\":" << native->second;
-            } else if (s.merged_bindings.count(q.identity.id)) {
-                json_string(out, "merged");
+            json_string(out, queue_source(q.source));
+            if (q.source == QueueSource::native_midi) {
+                out << ",\"index\":" << q.native_indices.at(0);
+            } else if (q.source == QueueSource::merged) {
                 out << ",\"indices\":[";
                 bool first_index = true;
-                for (const auto index : s.merged_indices(q.identity.id)) {
+                for (const auto index : q.native_indices) {
                     if (!first_index) out << ',';
                     first_index = false;
                     out << index;
                 }
                 out << ']';
-            } else {
-                json_string(out, (capabilities.midi || capabilities.parameter)
-                    ? "service" : "none");
             }
             out << "},\"midi_writable\":"
-                << (s.midi.count(q.identity.id) ? "true" : "false")
+                << (q.midi_writable ? "true" : "false")
                 << ",\"cancel_supported\":"
-                << (emergency.queues.at(q.identity.id)->supported() ? "true" : "false")
+                << (q.cancel_supported ? "true" : "false")
                 << '}';
         }
         out << "]}";
@@ -235,15 +250,16 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     const auto parts = split(path, '/');
     if (qmark == target.npos && parts.size() == 5 && parts[1] == "v1" &&
         parts[2] == "graphs" && parts[4] == "modules" && method == "GET") {
-        const auto group = emergency.modules.find(std::string(parts[3]));
-        if (group == emergency.modules.end()) return http_error(404, "unknown_graph");
+        const auto result = control.modules(std::string(parts[3]));
+        if (const auto* error = std::get_if<ControlError>(&result))
+            return control_error(*error);
         out << "{\"modules\":[";
         bool first = true;
-        for (const auto& [id, slot] : group->second) {
+        for (const auto& module : std::get<std::vector<ModuleDescriptor>>(result)) {
             if (!first) out << ',';
             first = false;
-            out << "{\"id\":"; json_string(out, id);
-            out << ",\"panic_supported\":" << (slot->supported() ? "true" : "false")
+            out << "{\"id\":"; json_string(out, module.id);
+            out << ",\"panic_supported\":" << (module.panic_supported ? "true" : "false")
                 << '}';
         }
         out << "]}";
@@ -267,30 +283,29 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     }
     if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "graphs" &&
         parts[4] == "parameters" && method == "GET" && qmark == target.npos) {
-        const std::string graph(parts[3]);
-        if (!s.built.runtime.bindings.graphs.count(graph))
-            return http_error(404, "unknown_graph");
-        const auto& snapshot = applied.read();
+        const auto result = control.parameters(std::string(parts[3]));
+        if (const auto* error = std::get_if<ControlError>(&result))
+            return control_error(*error);
+        const auto& snapshot = std::get<GraphParameters>(result);
         out << "{\"target_kind\":\"requested\",\"applied_sequence\":"
-            << snapshot.sequence << ",\"applied_frame_end\":";
-        if (snapshot.sequence) out << snapshot.frame_end;
+            << snapshot.applied_sequence << ",\"applied_frame_end\":";
+        if (snapshot.applied_frame_end) out << *snapshot.applied_frame_end;
         else out << "null";
         out << ",\"parameters\":[";
         bool first = true;
-        for (const auto& [address, d] : s.built.resolved.parameters) {
-            if (std::get<0>(address) != graph) continue;
+        for (const auto& d : snapshot.parameters) {
             if (!first) out << ',';
             first = false;
-            out << "{\"input\":"; json_string(out, std::get<1>(address));
+            out << "{\"input\":"; json_string(out, d.input);
             out << ",\"key\":"; json_string(out, d.key);
             out << ",\"label\":"; json_string(out, d.label);
             out << ",\"unit\":"; json_string(out, d.unit);
             out << ",\"minimum\":" << d.minimum << ",\"maximum\":" << d.maximum
                 << ",\"default\":" << d.default_value
-                << ",\"requested\":" << s.requested.at(address)
-                << ",\"writable\":" << (s.built.resolved.parameter_queue(address) != nullptr)
+                << ",\"requested\":" << d.requested
+                << ",\"writable\":" << d.writable
                 << ",\"applied\":";
-            if (const auto value = applied.value(snapshot, address)) out << *value;
+            if (d.applied) out << *d.applied;
             else out << "null";
             out << '}';
         }
@@ -360,7 +375,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               << " input_buses=" << s.inputs.size()
               << " output_buses=" << s.outputs.size() << std::endl;
 #ifdef GRAFITED_LOCAL_HTTP
-    SessionControl control(s, emergency, mute);
+    SessionControl control(s, emergency, applied, mute);
 #endif
     const auto loop = control_loop(o, s.host(), "grafited",
         [&] { return finished(session.driver()); },
@@ -369,7 +384,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         }
 #ifdef GRAFITED_LOCAL_HTTP
         , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
-            return request(o, s, mute, emergency, applied, control, transport,
+            return request(o.backend, control, transport,
                            method, target, shutdown);
         }
 #endif

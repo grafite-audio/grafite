@@ -148,6 +148,8 @@ def exercise(binary, example, directory):
                   "emergency_unsupported")
             error("/v1/graphs/missing/modules/synth/panic", 404, "unknown_graph")
             error("/v1/graphs/voice/modules/missing/panic", 404, "unknown_module")
+            error("/v1/graphs/missing/modules", 404, "unknown_graph", "GET")
+            error("/v1/graphs/missing/parameters", 404, "unknown_graph", "GET")
             status = request("/v1/status")
             require(status["mode"] == "session" and status["running"] and
                     status["graph_count"] == 2 and not status["global_panic"] and
@@ -172,6 +174,8 @@ def exercise(binary, example, directory):
                     "Repeated mute not idempotent")
             info = request("/v1/session")
             require(info["id"] == definition["id"] and
+                    info["label"] == definition["label"] and
+                    info["schema_version"] == definition["schema_version"] and
                     [x["channels"] for x in info["audio_outputs"]] == [2, 1] and
                     [x["channels"] for x in info["audio_inputs"]] == [1],
                     "Incorrect logical bus discovery")

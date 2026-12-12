@@ -47,8 +47,14 @@ emergency requests/state into typed results without HTTP or JSON.
 The v1 adapter retains request syntax, error mapping and response
 encoding; shutdown remains the control-loop lifecycle operation.
 SessionControl borrows prepared resources and is not a public SDK or
-a new producer. Discovery and general status reads still reside in the
-v1 handler. Session queue kinds
+a new producer. It also exposes owning typed status, session, bus,
+graph, module, queue and parameter descriptors; the HTTP handler does
+not receive runtime or DSP decorator references. Clock anchors remain
+observations, not DAC time. Parameter reads consume one existing
+applied snapshot and copy values on the control owner; requested
+targets are separate and successive reads need not share a sequence.
+Copies are bounded by existing startup limits, not a new paging or
+wire contract. Transport statistics remain adapter-local. Session queue kinds
 raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
 Unclassified queues have no HTTP adapter; mixed service adapters share
 one serialized primary queue. --midi-source requires a MIDI-only queue,

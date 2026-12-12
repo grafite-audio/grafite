@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3a `544ae718`, [48981190948](https://github.com/grafite-audio/grafite/actions/runs/48981190948), successful develop push |
+| Latest complete successful software CI | E3b.1 `a6236e9e`, [48982866071](https://github.com/grafite-audio/grafite/actions/runs/48982866071), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a accepted; E3b command extraction gate pending |
+| Current gate | S0–S6 consolidated; E3a and E3b.1 accepted; E3b.2 complete extraction gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3b command extraction, then extract discovery and
-published-state reads into typed control-side descriptors. Preserve v1
-behavior; no new wire protocol, SDK, dynamic topology or transport
-dependency in the extraction increments.
+Next: validate E3b complete extraction. Then group E3c generation,
+command identity, admission and scheduling into coherent increments
+with explicit resource bounds and deterministic tests. Preserve v1
+behavior; no SDK, dynamic topology or transport dependency yet.
 
 ## Stabilization cycle evidence
 
@@ -143,16 +143,31 @@ The maintainer confirmed ALL CHECKS PASSED; E3a push CI
 [48981190948](https://github.com/grafite-audio/grafite/actions/runs/48981190948)
 succeeded at `544ae718`.
 
-## E3b command extraction (gate pending)
+## E3b.1 command extraction (accepted)
 
 Internal SessionControl now owns typed MIDI/parameter submission,
 mute and scoped emergency request/state operations; the v1 adapter
 maps domain errors and receipts to the existing wire format. No change
 to the processing path, scheduling or queue ownership. Status and
 discovery serialization and shutdown lifecycle remain in the existing
-handler for the next coherent extraction. Direct session_control and
-v1 error regression tests added; expected 93 macOS / 99 ALSA Linux
-CTest tests (tools enabled). No local compilation claimed.
+handler at that checkpoint. Direct session_control and v1 error
+regression tests added. The maintainer confirmed ALL CHECKS PASSED;
+develop CI [48982866071](https://github.com/grafite-audio/grafite/actions/runs/48982866071)
+succeeded at `a6236e9e`.
+
+## E3b.2 complete control extraction (gate pending)
+
+SessionControl now also owns status, session/bus/graph/module/queue
+and scalar discovery and requested/applied snapshots. Owning internal
+DTOs contain no DSP or transport types. A parameter response consumes
+one snapshot, copies values, and distinguishes requested targets from
+published values. v1 retains ordering, spelling, nulls and response
+shape; transport statistics and shutdown remain adapter/lifecycle
+responsibilities. The handler no longer receives the runtime or DSP
+decorators. Direct tests extend discovery, ownership and snapshot
+lifetime coverage; HTTP regressions extend read errors and metadata.
+No new test executable, expected 93 macOS / 99 ALSA Linux CTest tests
+(tools enabled). No assistant compilation or native trial claimed.
 
 ## S0 build-cost baseline
 
