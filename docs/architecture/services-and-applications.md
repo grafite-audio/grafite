@@ -142,13 +142,17 @@ processes running with the same effective UID, privileged users or
 untrusted parent filesystems. Manual mode remains explicit; browser
 bootstrap is not yet implemented.
 
-HTTP/1.1 subset GET/POST, empty body, strict query syntax, no transfer
-encoding, keepalive, pipelining, percent encoding or duplicate headers.
-Header 8192 bytes, target 512, response 65536. JSON no-store and
+HTTP/1.1 subset GET/POST, v1 empty body, opt-in JSON POST body on exact
+routes (no production opt-in yet), strict ASCII target/header grammar.
+No transfer/content encoding, Expect, Upgrade, keepalive, pipelining,
+percent encoding or duplicate headers. Header 8192 bytes, body 8192,
+target 512, encoded response 65536 (cap before concatenation). JSON no-store and
 Connection: close. Eight fixed peer slots and backlog eight; rotating
 service order, one bounded recv (4096) and send (8192) per slot visit.
 Service existing peers before at most four admission attempts. Absolute
-250 ms header deadline, separate 1 s response deadline. At capacity,
+250 ms absolute request deadline including body, separate 1 s response
+deadline. Header parsed once and authenticated before remaining body;
+header_timeouts retains its legacy name and counts incomplete requests. At capacity,
 replace oldest empty peer at least 50 ms old only after accepting and
 configuring replacement; never evict partial or prepared response.
 Resource exhaustion backs admission off 50 ms without blocking.

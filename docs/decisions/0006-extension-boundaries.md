@@ -208,25 +208,31 @@ Preserve numeric loopback binding, exact Host/Origin checks and bearer
 authentication. Do not allow arbitrary proxy, redirect or remote URL
 handling to leak local credentials. No permissive CORS or public API.
 
-Prefer a mature HTTP implementation over expanding the handwritten
-parser. Compare Boost.Beast (explicit asynchronous I/O and parser
-limits), libmicrohttpd (external polling mode), and cpp-httplib
-(blocking/threaded server with configurable limits); libcurl is a
-candidate for the C++ client. Prototype the first two server models
-before selection; cpp-httplib remains a fallback if a bounded
-worker-to-owner admission bridge is warranted. Evaluate exact versions,
-licenses, minimum toolchains, dependency/export behavior, slow peers,
-absolute deadlines, fairness, shutdown and memory/compile costs.
-No dependency is selected or fetched by this decision. E3d.1
-standalone probes, initial Beast observations and unresolved comparison
-are documented in [transport experiments](../../develop/experiments/transport/README.md).
-The production adapter remains unchanged; Beast is a provisional preference,
-not an accepted dependency. An HTTP worker
-must not call an ingress producer or snapshot reader concurrently.
-Prefer one control-owner event loop; if a worker bridge is used,
-bound its queue, response lifetime and cancellation/admission races.
-Keep v1 regression coverage even if both adapters ultimately share
-one listener implementation. Do not assume two ports are required.
+Decision (maintainer, 2026-12-12): retain the internal LocalHttp
+transport for this deliberately narrow loopback-only protocol. Avoid
+mandatory third-party dependencies unless a substantial demonstrable
+correctness, security, performance, portability or sustainability
+benefit justifies them. Isolate optional dependencies behind private
+implementation boundaries. The [transport experiments](../../develop/experiments/transport/README.md)
+are historical evidence, not required gates; no Boost, MHD, cpp-httplib
+or libcurl dependency is selected. Revisit only if testing or scope
+shows a concrete need. No remote/public HTTP claim.
+
+Support one HTTP/1.1 request per connection, GET/POST, explicit JSON
+POST body opt-in on exact routes, 8 KiB header and 8 KiB body limits,
+strict decimal Content-Length, no transfer or content encoding,
+Expect, Upgrade, keepalive, pipelining, percent decoding or duplicate
+headers. Validate Host, Origin and authentication before receiving the
+remaining body. One absolute 250 ms request deadline covers both
+header and body; response deadline remains 1 s. Reject excess bytes
+already received; close the connection after one response and never
+dispatch a second message. Keep the existing single control owner,
+connection budgets and v1 empty-body handler. Strict ASCII request
+target/header subset; JSON UTF-8 validation belongs to the wire adapter.
+Test malformed framing, exact limits, fragmented input, slow peers,
+saturation and shutdown. Route-side bounded serialization and schema
+validation remain E3d.2. No worker bridge or second listener planned.
+Consider a dedicated fuzz harness before broader exposure.
 
 Use a language-neutral semantic reference and an OpenAPI description
 of the new HTTP adapter; derive conformance fixtures from those
@@ -239,7 +245,9 @@ The C++ client is an optional compiled target, static initially,
 without public or private DSP/session dependency. Check source and
 installed client-only builds, relocatable exports and transitive
 transport dependencies without imposing them on core/session consumers.
-The Python SDK uses the standard library initially; both clients
+Prefer a minimal bounded native-socket HTTP client for C++ (POSIX initially,
+Winsock later); no mandatory libcurl. The Python SDK uses the standard
+library initially; both clients
 implement the same semantic contract, not C++ bindings. Close/disconnect
 only releases client resources, never implicitly removes graphs,
 cancels notes or shuts down the daemon. A two-process demonstration

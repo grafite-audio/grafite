@@ -12,6 +12,9 @@ historical snapshots are evidence, not current requirements.
   milestone when isolation is justified.
   Never force-push, rewrite history, merge main, release/tag, discard
   local changes or pop/delete the safety stash without authorization.
+- Minimize mandatory third-party dependencies. Require a demonstrable
+  correctness, security, performance, portability or sustainability benefit;
+  isolate optional dependencies behind private implementation boundaries.
 - Group coherent changes and tests; preserve public contracts unless
   a deliberate change is agreed. Use English code and documentation.
 - Keep setup, processing ownership and lifetime explicit. Do not add

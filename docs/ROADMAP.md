@@ -31,7 +31,7 @@ The following increments are ordered gates, not release commitments.
 | E3a | Source inventory and architectural decisions; no runtime changes |
 | E3b | Transport-independent service extraction; direct domain tests and unchanged v1 regression suite |
 | E3c | Generation-scoped identity, capabilities, typed admission, explicit scheduling and bounded retry ledger; deterministic tests for stale, duplicate, lost and expired commands |
-| E3d.1 | Compare isolated Beast/MHD prototypes, absolute deadlines, fairness, dependency and build costs; select transport after matched measurements |
+| E3d.1 | Consolidate internal LocalHttp transport; opt-in bounded JSON bodies, strict framing, absolute deadlines and negative tests; no mandatory external library |
 | E3d.2 | Bounded JSON, pagination, formal OpenAPI adapter, authentication and compatibility tests |
 | E3e | Independent C++ and standard-library Python SDKs; external installed and source consumers, no DSP/session build or link requirement |
 | E3f | Two independent clients controlling a precomposed connected session; numerical proof of signal transfer and downstream control |

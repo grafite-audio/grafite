@@ -1,4 +1,8 @@
-# E3d transport experiments
+# E3d transport experiments (historical)
+
+Superseded by the maintainer's decision to retain internal LocalHttp.
+No external dependency is selected; these probes are optional historical
+experiments and no longer a required validation gate.
 
 These are isolated experimental programs, not installed targets, production
 servers or endpoints of grafited. No dependency is introduced into the main
