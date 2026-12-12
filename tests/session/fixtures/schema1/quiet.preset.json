@@ -1,0 +1,20 @@
+{
+  "format": "grafite.preset",
+  "schema_version": 1,
+  "identity": {
+    "id": "quiet",
+    "label": "Quiet"
+  },
+  "parameters": [
+    {
+      "input": "parameters",
+      "parameter": "gain",
+      "module": "gain",
+      "port": "parameters",
+      "type": "grafite.gain",
+      "contract_version": 1,
+      "unit": "ratio",
+      "value": 0.25
+    }
+  ]
+}

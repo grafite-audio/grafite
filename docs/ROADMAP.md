@@ -20,8 +20,9 @@ only when independent risky contracts require distinct validation.
 
 - Schema 2 candidate flattens id/label and uses structured connections
   with a reserved colon separator (not an expression DSL), while
-  retaining typed options and strict parsing. Validate S3 before S4:
-  implement an explicit converter for unreleased schema-1 files.
+  retaining typed options and strict parsing. S4 implements an explicit
+  converter for unreleased schema-1 files; validate migration and then
+  measure the session-layer packaging/compilation prototype.
 - Specify compatible major.minor module and voice contracts, exact
   version semantics, allowed additive changes and preset compatibility.
   Same-major newer minor may satisfy older requirements only if

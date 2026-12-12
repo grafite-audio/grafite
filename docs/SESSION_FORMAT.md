@@ -92,7 +92,7 @@ example "1.10" differs from "1.1". The schema number remains an
 integer. The direct C++ ModuleRegistry/SessionBuilder API retains
 exact type checking. Schema 2 is the current experimental canonical
 format; schema 1 and earlier prototypes are rejected by the normal
-reader. Explicit schema-1 conversion is the next stabilization step.
+reader. Use the explicit schema-1 migration tool described below.
 
 ## API and validation
 
@@ -114,8 +114,7 @@ incorrect types, missing required fields, invalid UTF-8, invalid number
 syntax and excess resource limits. Format errors have byte position
 (for syntax) or field/index context (for schema); file errors include
 the path. Schema migration must be explicit, not best-effort
-interpretation. The current reader accepts schema 2 only; S4 adds
-the explicit schema-1 converter.
+interpretation. The current reader accepts schema 2 only.
 
 Parsing alone does not guarantee a buildable graph. SessionBuilder
 checks identities, registered module contracts, symbolic references,
@@ -133,6 +132,47 @@ This is not a crash-durable transaction: no fsync, old metadata
 preservation or concurrent writer arbitration. Use trusted directories
 and local filesystems. Credentials and external audio assets remain
 outside the session file.
+
+## Explicit migration from schema 1
+
+Build the standalone command-line tool (GRAFITE_BUILD_TOOLS=ON by
+default for a standalone build):
+
+```sh
+cmake --build build-release --target grafite_session_migrate
+./build-release/grafite_session_migrate old.session.json new.session.json
+./build-release/grafite_session_migrate --builtins old.preset.json new.preset.json
+```
+
+Only schema-1 grafite.session and grafite.preset documents are accepted.
+The converter flattens identities, qualifies endpoints and preset
+receivers, converts positive integer contract versions N to "N.0",
+and inserts the explicit MIDI1 1.0 voice interface in polyphonic
+templates. It does not upgrade the semantic contract or materialize
+defaults. The original source is never edited. A complete staged output
+is published under a new name via a hard link; existing destinations
+(including the source) are rejected. This requires a trusted local
+filesystem supporting hard links; no fallback to destructive overwrite,
+no power-loss durability guarantee. The CLI is a build-tree tool, not
+yet an installed command.
+
+The optional --builtins flag validates constructor options against the
+built-in registry (including session-local composite descriptors).
+Without it the converter uses registry-independent lexical option
+validation; provider-specific decimal integer spellings may require
+the descriptor-aware C++ overload. External modules can be migrated
+using their actual registry with migrate_schema1(text, registry, style).
+Both memory overloads are in grafite/session/schema_migration.hpp.
+
+All original numeric tokens are preserved in the converted tree,
+including decimal spellings that represent exact int64 values only when
+interpreted using a descriptor. The output is structurally validated
+using the current strict codec but is not reserialized from decoded
+numeric variants. Object keys are sorted; optional empty fields and
+numeric spelling need not match the canonical serializer byte-for-byte.
+Normal build-time semantic validation remains required. Neither
+unknown fields, hybrid schemas nor older tagged prototypes are
+silently repaired.
 
 ## Initial parameter state and presets
 

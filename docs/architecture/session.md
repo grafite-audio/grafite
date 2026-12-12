@@ -121,7 +121,7 @@ of a session requirement or downgrade of a captured preset. with_preset returns 
 without changing the original or active runtime. No generic atomic
 live recall, event rescheduling,
 voice history or topology replacement is implied. Preset JSON uses
-format grafite.preset and its own schema version 1; shares bounded
+format grafite.preset and its own schema version 2; shares bounded
 parser and staged file I/O with sessions.
 
 ## Serialization boundary
@@ -130,6 +130,8 @@ The private UTF-8 JSON parser/writer is bounded and deterministic; parse
 and semantic validation are separate, no DSP construction or runtime
 I/O on audio thread. The authoritative limits, strict numeric conversion,
 schema and staged file replacement are in [SESSION_FORMAT.md](../SESSION_FORMAT.md).
+Explicit schema-1 migration is isolated in schema_migration.hpp and the
+build-tree CLI. The normal runtime reader remains schema-2-only.
 No untrusted factory sandbox, compatibility reader for unreleased tagged
 format, automatic migration or crash durability. Generic daemon policy
 limits are application-specific, not library schema guarantees.

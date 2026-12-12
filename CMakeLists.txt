@@ -201,6 +201,9 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     grafite_add_core_test(session_serialization tests/session/test_session_serialization.cpp)
     grafite_add_core_test(session_preset tests/session/test_preset.cpp)
+    grafite_add_core_test(schema_migration tests/session/test_schema_migration.cpp)
+    set_tests_properties(schema_migration PROPERTIES TIMEOUT 60
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(session_preset PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(session_definition PROPERTIES
@@ -325,6 +328,19 @@ endif()
 # -----------------------------------------------------------------------------
 # Offline audio example
 # -----------------------------------------------------------------------------
+
+option(GRAFITE_BUILD_TOOLS "Build GRAFITE command-line tools" ${_grafite_standalone})
+if(GRAFITE_BUILD_TOOLS)
+    add_executable(grafite_session_migrate tools/session_migrate.cpp)
+    target_link_libraries(grafite_session_migrate PRIVATE grafite_core)
+    if(GRAFITE_BUILD_TESTS)
+        add_test(NAME schema_migration_cli COMMAND ${CMAKE_COMMAND}
+            "-DMIGRATOR=$<TARGET_FILE:grafite_session_migrate>"
+            "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/schema1/gain.session.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/session/migration_cli.cmake")
+        set_tests_properties(schema_migration_cli PROPERTIES TIMEOUT 60)
+    endif()
+endif()
 
 option(GRAFITE_BUILD_EXAMPLES "Build GRAFITE examples" ${_grafite_standalone})
 

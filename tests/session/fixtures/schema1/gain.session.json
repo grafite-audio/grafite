@@ -1,0 +1,133 @@
+{
+  "format": "grafite.session",
+  "schema_version": 1,
+  "identity": {
+    "id": "gain_example",
+    "label": "Gain example"
+  },
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "graphs": [
+    {
+      "identity": {
+        "id": "processor",
+        "label": "Audio processor"
+      },
+      "modules": [
+        {
+          "identity": {
+            "id": "gain",
+            "label": "Input gain"
+          },
+          "type": "grafite.gain",
+          "contract_version": 1,
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.5
+          }
+        }
+      ],
+      "audio_inputs": [
+        {
+          "identity": {
+            "id": "in",
+            "label": "Input"
+          },
+          "channels": 1
+        }
+      ],
+      "audio_outputs": [
+        {
+          "identity": {
+            "id": "out",
+            "label": "Output"
+          },
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "parameters",
+          "label": "Parameters"
+        }
+      ],
+      "audio_input_connections": [
+        {
+          "source": "in",
+          "destination": {
+            "module": "gain",
+            "port": "audio"
+          }
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": {
+            "module": "gain",
+            "port": "audio"
+          },
+          "destination": "out"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "parameters",
+          "destination": {
+            "module": "gain",
+            "port": "parameters"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "input": "parameters",
+          "destination": {
+            "module": "gain",
+            "port": "parameters"
+          },
+          "parameter": "gain"
+        }
+      ]
+    }
+  ],
+  "audio_inputs": [
+    {
+      "identity": {
+        "id": "input",
+        "label": "Input"
+      },
+      "endpoint": {
+        "graph": "processor",
+        "port": "in"
+      }
+    }
+  ],
+  "audio_outputs": [
+    {
+      "identity": {
+        "id": "output",
+        "label": "Output"
+      },
+      "endpoint": {
+        "graph": "processor",
+        "port": "out"
+      }
+    }
+  ],
+  "event_inputs": [
+    {
+      "identity": {
+        "id": "control",
+        "label": "Control"
+      },
+      "input": {
+        "graph": "processor",
+        "port": "parameters"
+      },
+      "capacity": 256
+    }
+  ]
+}

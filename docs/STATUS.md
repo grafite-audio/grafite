@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S2 `00dfa82e` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
+| Validated software baseline | S3 `f03451d1` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S2 `00dfa82e`, [48946556107](https://github.com/grafite-audio/grafite/actions/runs/48946556107), all eight jobs successful |
+| Latest complete successful software CI | S3 `f03451d1`, [48949827999](https://github.com/grafite-audio/grafite/actions/runs/48949827999), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S2 accepted; S3 schema-2 candidate pending validation |
-| Next milestone | Session and module contract stabilization; S3 canonical schema; S4 explicit migration |
+| Current gate | S0–S3 accepted; S4 migration candidate pending validation |
+| Next milestone | Session and module contract stabilization; S4 explicit migration; S5 measured session-layer organization |
 
 ## Current acceptance
 
@@ -88,9 +88,12 @@ the existing voice interface and rejects unsupported references, also
 for unused templates. S2 local gate and all eight CI jobs succeeded.
 S3 switches the normal session and preset codecs to schema 2, converts
 the shipped examples and integration fixtures, and adds regression
-coverage. Schema 1 is rejected by the normal reader. The explicit
-converter and migration-equivalence tests are S4, still pending.
-S3 local and CI validation are pending.
+coverage. Schema 1 is rejected by the normal reader. S3 passed the full
+local gate and all eight CI jobs after the zero-major diagnostic fix.
+S4 adds explicit schema-1 conversion, a non-overwriting CLI, historical
+fixtures and numerical/render equivalence regressions. S4 local and
+CI validation are pending. Expected standalone CTest configurations:
+92 macOS / 98 ALSA Linux (tools enabled).
 
 ## S0 build-cost baseline
 
