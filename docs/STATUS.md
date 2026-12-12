@@ -10,10 +10,10 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S6 closeout `7e9de38a`, [48979884887](https://github.com/grafite-audio/grafite/actions/runs/48979884887), successful develop push |
+| Latest complete successful software CI | E3a `544ae718`, [48981190948](https://github.com/grafite-audio/grafite/actions/runs/48981190948), successful develop push |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 accepted; fast-forward to develop completed; S6 promoted to main; E3a design recorded, local documentation gate pending |
+| Current gate | S0–S6 consolidated; E3a accepted; E3b command extraction gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: E3b compatible control-service extraction, following the accepted
-E3a direction in [ADR 0006](decisions/0006-extension-boundaries.md).
-Preserve v1 behavior; no new wire protocol, SDK, dynamic topology or
-transport dependency in the extraction increment.
+Next: validate E3b command extraction, then extract discovery and
+published-state reads into typed control-side descriptors. Preserve v1
+behavior; no new wire protocol, SDK, dynamic topology or transport
+dependency in the extraction increments.
 
 ## Stabilization cycle evidence
 
@@ -126,7 +126,9 @@ Main was fast-forwarded to that exact commit with the expected old SHA;
 the remote main and develop heads were verified equal. PR #2 remains
 closed. The integrated feature branch is safe to remove after checking
 its expected head; the connector has no delete-ref operation, so local
-Git cleanup remains pending. No new local build or hardware trial was
+Git cleanup was initially pending. At E3b resumption GitHub returned
+404 (branch not found) for the integrated remote branch. Local branch
+cleanup is independent. No new local build or hardware trial was
 performed by the assistant.
 
 ## E3a design checkpoint
@@ -137,6 +139,20 @@ example client, CMake exports, CI and focused integration tests.
 The maintainer accepted the proposed direction. The refined design is
 recorded in ADR 0006; implementation, exact budgets, dependency selection
 and wire schema remain future gates. E3a changes documentation only.
+The maintainer confirmed ALL CHECKS PASSED; E3a push CI
+[48981190948](https://github.com/grafite-audio/grafite/actions/runs/48981190948)
+succeeded at `544ae718`.
+
+## E3b command extraction (gate pending)
+
+Internal SessionControl now owns typed MIDI/parameter submission,
+mute and scoped emergency request/state operations; the v1 adapter
+maps domain errors and receipts to the existing wire format. No change
+to the processing path, scheduling or queue ownership. Status and
+discovery serialization and shutdown lifecycle remain in the existing
+handler for the next coherent extraction. Direct session_control and
+v1 error regression tests added; expected 93 macOS / 99 ALSA Linux
+CTest tests (tools enabled). No local compilation claimed.
 
 ## S0 build-cost baseline
 

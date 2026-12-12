@@ -41,7 +41,14 @@ future events on shutdown.
 
 ## Generic control ownership
 
-All handlers run on the single control owner. Session queue kinds
+All handlers run on the single control owner. The internal SessionControl
+facade translates symbolic parameter/MIDI commands, mute and scoped
+emergency requests/state into typed results without HTTP or JSON.
+The v1 adapter retains request syntax, error mapping and response
+encoding; shutdown remains the control-loop lifecycle operation.
+SessionControl borrows prepared resources and is not a public SDK or
+a new producer. Discovery and general status reads still reside in the
+v1 handler. Session queue kinds
 raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
 Unclassified queues have no HTTP adapter; mixed service adapters share
 one serialized primary queue. --midi-source requires a MIDI-only queue,

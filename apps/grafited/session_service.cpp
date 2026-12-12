@@ -6,6 +6,7 @@
 
 #include "session_service.hpp"
 #include "session_runtime.hpp"
+#include "session_control.hpp"
 #include "session_emergency.hpp"
 #include "session_applied_state.hpp"
 #include "native_midi_sources.hpp"
@@ -38,35 +39,59 @@ namespace {
 using namespace grafite::app::service;
 
 #ifdef GRAFITED_LOCAL_HTTP
-HttpResponse accepted(FrameIndex adjustment)
+HttpResponse control_error(ControlError error)
+{
+    using E = ControlError;
+    switch (error) {
+    case E::unknown_parameter: return http_error(404, "unknown_or_unbound_parameter");
+    case E::parameter_out_of_range: return http_error(422, "parameter_out_of_range");
+    case E::invalid_midi: return http_error(422, "invalid_midi");
+    case E::queue_full: return http_error(429, "queue_full");
+    case E::out_of_order: return http_error(409, "out_of_order");
+    case E::clock_unavailable:
+    case E::timestamp_out_of_range:
+        return http_error(503, "clock_unavailable_or_out_of_range");
+    case E::native_midi_owned: return http_error(409, "native_midi_queue_owned");
+    case E::unknown_or_non_midi_queue: return http_error(404, "unknown_or_non_midi_queue");
+    case E::unknown_graph: return http_error(404, "unknown_graph");
+    case E::unknown_module: return http_error(404, "unknown_module");
+    case E::unknown_queue: return http_error(404, "unknown_queue");
+    case E::emergency_unsupported: return http_error(409, "emergency_unsupported");
+    case E::emergency_id_exhausted: return http_error(503, "emergency_request_id_exhausted");
+    case E::mute_id_exhausted: return http_error(503, "mute_request_id_exhausted");
+    }
+    throw std::logic_error("Unknown control error");
+}
+
+HttpResponse response(QueuedEvent event)
 {
     return {202, "{\"queued\":true,\"adjustment_frames\":" +
-                 std::to_string(adjustment) + "}"};
+                 std::to_string(event.adjustment_frames) + "}"};
 }
 
-HttpResponse parameter_result(io::ParameterSubmitResult r, FrameIndex adjustment)
+HttpResponse response(OperationReceipt receipt)
 {
-    using R = io::ParameterSubmitResult;
-    switch (r) {
-    case R::accepted: return accepted(adjustment);
-    case R::unknown_id: return http_error(404, "unknown_or_unbound_parameter");
-    case R::out_of_range: return http_error(422, "parameter_out_of_range");
-    case R::full: return http_error(429, "queue_full");
-    case R::out_of_order: return http_error(409, "out_of_order");
-    default: return http_error(503, "clock_unavailable_or_out_of_range");
-    }
+    return {202, "{\"queued\":true,\"request_id\":" +
+                 std::to_string(receipt.request_id) + "}"};
 }
 
-HttpResponse midi_result(io::MidiSubmitResult r, FrameIndex adjustment)
+HttpResponse response(EmergencyState state)
 {
-    using R = io::MidiSubmitResult;
-    switch (r) {
-    case R::accepted: return accepted(adjustment);
-    case R::invalid_message: return http_error(422, "invalid_midi");
-    case R::full: return http_error(429, "queue_full");
-    case R::out_of_order: return http_error(409, "out_of_order");
-    default: return http_error(503, "clock_unavailable_or_out_of_range");
-    }
+    auto out = json_stream();
+    out << "{\"supported\":true,\"request_id\":" << state.request_id
+        << ",\"completed_id\":" << state.completed_id
+        << ",\"pending\":" << (state.pending() ? "true" : "false")
+        << ",\"batches\":" << state.batches
+        << ",\"discarded_events\":" << state.discarded_events << '}';
+    return {200, out.str()};
+}
+
+template<class T>
+HttpResponse control_response(const ControlResult<T>& result)
+{
+    if (const auto* error = std::get_if<ControlError>(&result))
+        return control_error(*error);
+    return response(std::get<T>(result));
 }
 
 std::vector<std::string_view> split(std::string_view text, char delimiter)
@@ -83,7 +108,7 @@ std::vector<std::string_view> split(std::string_view text, char delimiter)
 
 HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
                      SessionEmergency& emergency, SessionAppliedState& applied,
-                     const LocalHttp& http,
+                     SessionControl& control, const LocalHttp& http,
                      std::string_view method, std::string_view target, bool& shutdown)
 {
     if (shutdown) return http_error(503, "shutting_down");
@@ -92,10 +117,7 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
         return {202, "{\"stopping\":true}"};
     }
     if (method == "POST" && (target == "/v1/mute" || target == "/v1/unmute")) {
-        const auto id = mute.request(target == "/v1/mute");
-        if (!id) return http_error(503, "mute_request_id_exhausted");
-        return {202, "{\"queued\":true,\"request_id\":" +
-                     std::to_string(*id) + "}"};
+        return control_response(control.request_mute(target == "/v1/mute"));
     }
     auto out = json_stream();
     if (method == "GET" && target == "/v1/status") {
@@ -211,22 +233,6 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     const auto query = qmark == target.npos ? std::string_view{} :
                        target.substr(qmark + 1);
     const auto parts = split(path, '/');
-    const auto operation = [&](SessionEmergency::Slot& slot) -> HttpResponse {
-        if (!slot.supported()) return http_error(409, "emergency_unsupported");
-        if (method == "POST") {
-            const auto id = emergency.request(slot);
-            if (!id) return http_error(503, "emergency_request_id_exhausted");
-            return {202, "{\"queued\":true,\"request_id\":" +
-                         std::to_string(*id) + "}"};
-        }
-        const auto state = slot.state();
-        out << "{\"supported\":true,\"request_id\":" << state.request_id
-            << ",\"completed_id\":" << state.completion.completed_id
-            << ",\"pending\":" << (state.pending() ? "true" : "false")
-            << ",\"batches\":" << state.completion.batches
-            << ",\"discarded_events\":" << state.completion.discarded_events << '}';
-        return {200, out.str()};
-    };
     if (qmark == target.npos && parts.size() == 5 && parts[1] == "v1" &&
         parts[2] == "graphs" && parts[4] == "modules" && method == "GET") {
         const auto group = emergency.modules.find(std::string(parts[3]));
@@ -246,17 +252,17 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     if (qmark == target.npos && (method == "GET" || method == "POST")) {
         if (parts.size() == 7 && parts[1] == "v1" && parts[2] == "graphs" &&
             parts[4] == "modules" && parts[6] == "panic") {
-            const auto group = emergency.modules.find(std::string(parts[3]));
-            if (group == emergency.modules.end()) return http_error(404, "unknown_graph");
-            const auto module = group->second.find(std::string(parts[5]));
-            if (module == group->second.end()) return http_error(404, "unknown_module");
-            return operation(*module->second);
+            const std::string graph(parts[3]), module(parts[5]);
+            if (method == "POST")
+                return control_response(control.request_panic(graph, module));
+            return control_response(control.panic_state(graph, module));
         }
         if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "queues" &&
             parts[4] == "cancel") {
-            const auto queue = emergency.queues.find(std::string(parts[3]));
-            if (queue == emergency.queues.end()) return http_error(404, "unknown_queue");
-            return operation(*queue->second);
+            const std::string queue(parts[3]);
+            if (method == "POST")
+                return control_response(control.request_cancel(queue));
+            return control_response(control.cancel_state(queue));
         }
     }
     if (parts.size() == 5 && parts[1] == "v1" && parts[2] == "graphs" &&
@@ -297,11 +303,9 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
             return http_error(400, "missing_value");
         try {
             const auto value = real_number(query.substr(6));
-            FrameIndex adjustment = 0;
-            const auto r = s.set_parameter(
+            return control_response(control.set_parameter(
                 {std::string(parts[3]), std::string(parts[5]), std::string(parts[6])},
-                value, adjustment);
-            return parameter_result(r, adjustment);
+                value));
         } catch (const std::invalid_argument&) {
             return http_error(400, "invalid_argument");
         }
@@ -309,11 +313,8 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
     if (method == "POST" && parts.size() == 5 && parts[1] == "v1" &&
         parts[2] == "queues" && parts[4] == "midi") {
         const std::string id(parts[3]);
-        if (s.native_bindings.count(id))
-            return http_error(409, "native_midi_queue_owned");
-        const auto found = s.midi.find(id);
-        if (found == s.midi.end())
-            return http_error(404, "unknown_or_non_midi_queue");
+        if (const auto error = control.midi_access(id))
+            return control_error(*error);
         // Explicit raw short messages, 1..3 decimal bytes. TimedMidiInput
         // validates status, length and data bytes. No SysEx or running status.
         if (!query.starts_with("bytes=")) return http_error(400, "missing_bytes");
@@ -325,11 +326,8 @@ HttpResponse request(const Options& o, SessionRuntime& s, OutputMute& mute,
             for (std::size_t i = 0; i < tokens.size(); ++i)
                 bytes[i] = static_cast<std::uint8_t>(
                     number(std::string(tokens[i]), 0, 255));
-            FrameIndex adjustment = 0;
-            const auto r = found->second->submit_arrival(io::monotonic_now(),
-                std::span<const std::uint8_t>(bytes.data(), tokens.size()),
-                adjustment);
-            return midi_result(r, adjustment);
+            return control_response(control.midi(id,
+                std::span<const std::uint8_t>(bytes.data(), tokens.size())));
         } catch (const std::invalid_argument&) {
             return http_error(400, "invalid_argument");
         }
@@ -361,6 +359,9 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
               << " block=" << s.definition.processing.max_block_size
               << " input_buses=" << s.inputs.size()
               << " output_buses=" << s.outputs.size() << std::endl;
+#ifdef GRAFITED_LOCAL_HTTP
+    SessionControl control(s, emergency, mute);
+#endif
     const auto loop = control_loop(o, s.host(), "grafited",
         [&] { return finished(session.driver()); },
         [](const auto& anchor) {
@@ -368,7 +369,7 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
         }
 #ifdef GRAFITED_LOCAL_HTTP
         , http, [&](const LocalHttp& transport, auto method, auto target, bool& shutdown) {
-            return request(o, s, mute, emergency, applied, transport,
+            return request(o, s, mute, emergency, applied, control, transport,
                            method, target, shutdown);
         }
 #endif

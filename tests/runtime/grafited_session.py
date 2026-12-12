@@ -135,6 +135,19 @@ def exercise(binary, example, directory):
             request("/synth.js", code=404)
             request("/v1/instruments", code=404)
             request("/v1/panic", method="POST", code=404)
+            # Preserve v1 error identifiers and validation precedence.
+            def error(path, status, identifier, method="POST"):
+                require(request(path, method, status) == {"error": identifier},
+                        "Changed v1 error: " + path)
+
+            error("/v1/queues/missing/midi", 404, "unknown_or_non_midi_queue")
+            error("/v1/queues/keyboard/midi", 400, "missing_bytes")
+            error("/v1/queues/keyboard/midi?bytes=144,69,128", 422, "invalid_midi")
+            error("/v1/queues/missing/cancel", 404, "unknown_queue")
+            error("/v1/queues/" + control_queue + "/cancel", 409,
+                  "emergency_unsupported")
+            error("/v1/graphs/missing/modules/synth/panic", 404, "unknown_graph")
+            error("/v1/graphs/voice/modules/missing/panic", 404, "unknown_module")
             status = request("/v1/status")
             require(status["mode"] == "session" and status["running"] and
                     status["graph_count"] == 2 and not status["global_panic"] and
