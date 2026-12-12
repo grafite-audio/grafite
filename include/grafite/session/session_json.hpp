@@ -293,7 +293,7 @@ inline ContractVersion decode_contract_version(const Json& value)
     };
     const ContractVersion version{part(std::string_view(text).substr(0, dot)),
                                   part(std::string_view(text).substr(dot + 1))};
-    if (!version) throw SessionFormatError("invalid zero contract major");
+    if (!version) throw SessionFormatError("invalid contract version: major must be positive");
     return version;
 }
 
@@ -325,7 +325,7 @@ Json encode(const T& value)
 {
     if constexpr (std::is_same_v<T, std::string>) return Json(value);
     else if constexpr (std::is_same_v<T, ContractVersion>) {
-        if (!value) throw SessionFormatError("invalid zero contract major");
+        if (!value) throw SessionFormatError("invalid contract version: major must be positive");
         return Json(version_string(value));
     }
     else if constexpr (std::is_same_v<T, Endpoint>)

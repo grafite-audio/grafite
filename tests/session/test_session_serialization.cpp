@@ -33,8 +33,11 @@ void reject(F f, std::string_view expected = {})
         f();
     } catch (const Exception& e) {
         rejected = true;
-        GRAFITE_CHECK(std::string_view(e.what()).find(expected) !=
-                      std::string_view::npos);
+        const auto actual = std::string_view(e.what());
+        const auto diagnostic = "Expected diagnostic substring: " +
+            std::string(expected) + "\nActual diagnostic: " + e.what();
+        GRAFITE_CHECK_MSG(actual.find(expected) != std::string_view::npos,
+                          diagnostic.c_str());
     }
     GRAFITE_CHECK(rejected);
 }
