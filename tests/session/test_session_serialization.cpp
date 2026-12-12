@@ -125,7 +125,9 @@ void round_trip()
 
     auto newer = d;
     newer.graphs[0].modules[0].contract_version = {1, 1};
-    reject([&] { (void)sess::serialize_session(newer); }, "schema 1");
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::serialize_session(newer);
+    }, "schema 1");
     GRAFITE_CHECK((decoded.graphs[0].modules[0].contract_version ==
                   sess::ContractVersion{7, 0}));
 
