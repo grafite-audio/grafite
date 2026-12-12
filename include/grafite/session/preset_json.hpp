@@ -20,8 +20,14 @@ template<> struct Codec<PresetValue> {
     {
         a("input", v.input);
         a("parameter", v.parameter);
-        a("module", v.module);
-        a("port", v.port);
+        if constexpr (std::is_same_v<A, ObjectWriter>) {
+            a("receiver", Endpoint{v.module, v.port});
+        } else {
+            Endpoint receiver;
+            a("receiver", receiver);
+            v.module = std::move(receiver.module);
+            v.port = std::move(receiver.port);
+        }
         a("type", v.type);
         a("contract_version", v.contract_version);
         a("unit", v.unit);
@@ -35,7 +41,7 @@ template<> struct Codec<PresetDefinition> {
     {
         a.literal("format", "grafite.preset");
         a("schema_version", v.schema_version);
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("parameters", v.parameters);
     }
 };
@@ -61,7 +67,14 @@ inline void check_preset(const PresetDefinition& preset)
 
 [[nodiscard]] inline PresetDefinition deserialize_preset(std::string_view text)
 {
-    auto preset = detail::decode<PresetDefinition>(detail::Parser(text).parse());
+    const auto json = detail::Parser(text).parse();
+    const auto& object = detail::as<detail::Json::Object>(json, "preset object");
+    if (detail::as<std::string>(detail::member(object, "format"), "format") !=
+        "grafite.preset") throw SessionFormatError("unexpected preset format");
+    if (detail::integral<std::uint32_t>(detail::member(object, "schema_version")) !=
+        current_preset_version)
+        throw SessionFormatError("unsupported preset schema version");
+    auto preset = detail::decode<PresetDefinition>(json);
     detail::check_preset(preset);
     return preset;
 }

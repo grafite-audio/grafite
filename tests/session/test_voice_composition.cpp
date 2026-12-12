@@ -103,11 +103,11 @@ void test_voice_composition()
         d = sess::deserialize_session(json, catalog.registry());
         GRAFITE_CHECK(sess::serialize_session(d) == json);
         GRAFITE_CHECK(sess::is_midi1_voice(d.composites[0].polyphony->voice_interface));
-        GRAFITE_CHECK(json.find("\"voice_interface\"") == std::string::npos);
+        GRAFITE_CHECK(json.find("\"voice_interface\"") != std::string::npos);
         const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
 
         // Reject unsupported IDs and versions before building even unused
-        // templates. Schema 1 may only persist the implied MIDI1 1.0.
+        // templates. Schema 2 persists the explicit MIDI1 1.0 reference.
         const auto reject_interface = [&](sess::VoiceInterface voice) {
             auto bad = d;
             bad.composites[0].polyphony->voice_interface = voice;

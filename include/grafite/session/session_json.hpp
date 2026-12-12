@@ -8,6 +8,7 @@
 #define GRAFITE_SESSION_SESSION_JSON_HPP
 
 #include <algorithm>
+#include <charconv>
 #include <set>
 #include <type_traits>
 
@@ -272,6 +273,50 @@ struct ObjectReader {
     std::set<std::string> consumed;
 };
 
+// Canonical decimal major.minor, no signs, whitespace or leading zeroes.
+inline ContractVersion decode_contract_version(const Json& value)
+{
+    const auto& text = as<std::string>(value, "contract version string");
+    const auto dot = text.find('.');
+    if (dot == std::string::npos || text.find('.', dot + 1) != std::string::npos)
+        throw SessionFormatError("invalid contract version");
+    const auto part = [](std::string_view digits) {
+        std::uint32_t number{};
+        if (digits.empty() || (digits.size() > 1 && digits.front() == '0') ||
+            digits.find_first_not_of("0123456789") != std::string_view::npos)
+            throw SessionFormatError("invalid contract version component");
+        const auto result = std::from_chars(digits.data(),
+                                            digits.data() + digits.size(), number);
+        if (result.ec != std::errc{} || result.ptr != digits.data() + digits.size())
+            throw SessionFormatError("contract version component out of range");
+        return number;
+    };
+    const ContractVersion version{part(std::string_view(text).substr(0, dot)),
+                                  part(std::string_view(text).substr(dot + 1))};
+    if (!version) throw SessionFormatError("invalid zero contract major");
+    return version;
+}
+
+inline std::string encode_endpoint(std::string_view owner, std::string_view port)
+{
+    if (!valid_key(owner) || !valid_key(port))
+        throw SessionFormatError("invalid endpoint key");
+    return std::string(owner) + ":" + std::string(port);
+}
+
+inline std::pair<std::string, std::string> decode_endpoint(const Json& value)
+{
+    const auto& text = as<std::string>(value, "endpoint string");
+    const auto colon = text.find(':');
+    if (colon == std::string::npos)
+        throw SessionFormatError("endpoint requires owner:port");
+    auto owner = text.substr(0, colon);
+    auto port = text.substr(colon + 1);
+    if (!valid_key(owner) || !valid_key(port))
+        throw SessionFormatError("invalid endpoint key");
+    return {std::move(owner), std::move(port)};
+}
+
 template<class T> struct IsVector : std::false_type {};
 template<class T, class A> struct IsVector<std::vector<T, A>> : std::true_type {};
 
@@ -280,12 +325,13 @@ Json encode(const T& value)
 {
     if constexpr (std::is_same_v<T, std::string>) return Json(value);
     else if constexpr (std::is_same_v<T, ContractVersion>) {
-        // Schema 1 encodes only the legacy positive integer major.
-        // Never silently discard a nonzero minor.
-        if (!value || value.minor != 0)
-            throw SessionFormatError("contract version not representable in schema 1");
-        return unsigned_number(value.major);
+        if (!value) throw SessionFormatError("invalid zero contract major");
+        return Json(version_string(value));
     }
+    else if constexpr (std::is_same_v<T, Endpoint>)
+        return Json(encode_endpoint(value.module, value.port));
+    else if constexpr (std::is_same_v<T, BoundaryEndpoint>)
+        return Json(encode_endpoint(value.graph, value.port));
     else if constexpr (std::is_same_v<T, ModuleConfig>) return encode_config(value);
     else if constexpr (std::is_same_v<T, double>) return real(value);
     else if constexpr (std::is_integral_v<T> && std::is_unsigned_v<T>)
@@ -314,10 +360,12 @@ T decode(const Json& value, const ModuleRegistry* registry)
 {
     if constexpr (std::is_same_v<T, std::string>)
         return as<std::string>(value, "string");
-    else if constexpr (std::is_same_v<T, ContractVersion>) {
-        const auto major = integral<std::uint32_t>(value);
-        if (!major) throw SessionFormatError("invalid zero contract major");
-        return ContractVersion{major, 0};
+    else if constexpr (std::is_same_v<T, ContractVersion>)
+        return decode_contract_version(value);
+    else if constexpr (std::is_same_v<T, Endpoint> ||
+                       std::is_same_v<T, BoundaryEndpoint>) {
+        auto [owner, port] = decode_endpoint(value);
+        return T{std::move(owner), std::move(port)};
     }
     else if constexpr (std::is_same_v<T, ModuleConfig>) return decode_config(value);
     else if constexpr (std::is_same_v<T, double>) return floating(value);
@@ -357,7 +405,7 @@ template<> struct Codec<ModuleDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("type", v.type);
         a("contract_version", v.contract_version);
         a.config("config", v.type, v.config);
@@ -368,26 +416,8 @@ template<> struct Codec<AudioBoundary> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("channels", v.channels);
-    }
-};
-
-template<> struct Codec<Endpoint> {
-    template<class A, class V>
-    static void fields(A& a, V& v)
-    {
-        a("module", v.module);
-        a("port", v.port);
-    }
-};
-
-template<> struct Codec<BoundaryEndpoint> {
-    template<class A, class V>
-    static void fields(A& a, V& v)
-    {
-        a("graph", v.graph);
-        a("port", v.port);
     }
 };
 
@@ -423,7 +453,7 @@ template<> struct Codec<GraphDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a.optional("modules", v.modules);
         a.optional("audio_inputs", v.audio_inputs);
         a.optional("audio_outputs", v.audio_outputs);
@@ -440,14 +470,22 @@ template<> struct Codec<GraphDefinition> {
     }
 };
 
+template<> struct Codec<VoiceInterface> {
+    template<class A, class V>
+    static void fields(A& a, V& v)
+    {
+        a("type", v.type);
+        a("version", v.version);
+        if (!is_midi1_voice(v))
+            throw SessionFormatError("unsupported voice interface");
+    }
+};
+
 template<> struct Codec<PolyphonyDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        // Schema 1 implies exactly MIDI1 1.0; never silently lose an
-        // unsupported reference when writing a C++ definition.
-        if (!is_midi1_voice(v.voice_interface))
-            throw SessionFormatError("voice interface not representable in schema 1");
+        a("voice_interface", v.voice_interface);
         a("voices", v.voices);
         a("reserve", v.reserve);
         a("channels", v.channels);
@@ -476,7 +514,7 @@ template<> struct Codec<AudioBinding> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("endpoint", v.endpoint);
     }
 };
@@ -485,7 +523,7 @@ template<> struct Codec<EventQueue> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("input", v.input);
         a("capacity", v.capacity);
     }
@@ -518,7 +556,7 @@ template<> struct Codec<SessionDefinition> {
     {
         a.literal("format", "grafite.session");
         a("schema_version", v.schema_version);
-        a("identity", v.identity);
+        Codec<Identity>::fields(a, v.identity);
         a("processing", v.processing);
         a("graphs", v.graphs);
         a.optional("composites", v.composites);

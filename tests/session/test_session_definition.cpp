@@ -342,7 +342,7 @@ void session_test(const ModuleRegistry& registry,
         mutate(candidate);
         reject([&] { (void)builder.build(candidate); }, expected);
     };
-    invalid([](auto& x) { x.schema_version = 2; }, "schema");
+    invalid([](auto& x) { x.schema_version = 1; }, "schema");
     invalid([](auto& x) { x.identity.id = "bad/id"; }, "invalid key");
     invalid([](auto& x) { x.processing.sample_rate =
         std::numeric_limits<double>::quiet_NaN(); }, "processing");

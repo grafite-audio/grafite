@@ -124,10 +124,14 @@ void round_trip()
     GRAFITE_CHECK(std::get<std::string>(config.at("label")).size() == 3);
 
     auto newer = d;
-    newer.graphs[0].modules[0].contract_version = {1, 1};
-    reject<sess::SessionFormatError>([&] {
-        (void)sess::serialize_session(newer);
-    }, "schema 1");
+    newer.graphs[0].modules[0].contract_version = {1, 10};
+    const auto versioned = sess::serialize_session(newer, sess::JsonStyle::compact);
+    GRAFITE_CHECK(versioned.find("\"contract_version\":\"1.10\"") != std::string::npos);
+    GRAFITE_CHECK((sess::deserialize_session(versioned).graphs[0].modules[0]
+                   .contract_version == sess::ContractVersion{1, 10}));
+    GRAFITE_CHECK(compact.find("\"identity\"") == std::string::npos);
+    GRAFITE_CHECK(compact.find("\"module_a:audio\"") != std::string::npos);
+    GRAFITE_CHECK(compact.find("\"graph_a:out\"") != std::string::npos);
     GRAFITE_CHECK((decoded.graphs[0].modules[0].contract_version ==
                   sess::ContractVersion{7, 0}));
 
@@ -152,18 +156,18 @@ void malformed()
     parse_bad("");
     parse_bad(valid + "{}");
     parse_bad("[" + valid + "]");
-    parse_bad(replace_one(valid, "\"schema_version\":1", "\"schema_version\":2"),
+    parse_bad(replace_one(valid, "\"schema_version\":2", "\"schema_version\":1"),
               "unsupported session schema");
-    parse_bad(replace_one(valid, "\"schema_version\":1", "\"schema_version\":0"));
-    parse_bad(replace_one(valid, "\"schema_version\":1",
+    parse_bad(replace_one(valid, "\"schema_version\":2", "\"schema_version\":0"));
+    parse_bad(replace_one(valid, "\"schema_version\":2",
                           "\"schema_version\":4294967296"));
-    parse_bad(replace_one(valid, "\"schema_version\":1", "\"schema_version\":1.0"));
-    parse_bad(replace_one(valid, "\"schema_version\":1", "\"schema_version\":01"));
-    parse_bad(replace_one(valid, "\"schema_version\":1", "\"schema_version\":-1"));
-    parse_bad(replace_one(valid, "\"schema_version\":1",
-                          "\"schema_version\":1,\"schema_version\":1"), "duplicate");
-    parse_bad(replace_one(valid, "\"schema_version\":1",
-                          "\"schema_version\":1,\"unexpected\":null"), "unknown");
+    parse_bad(replace_one(valid, "\"schema_version\":2", "\"schema_version\":2.0"));
+    parse_bad(replace_one(valid, "\"schema_version\":2", "\"schema_version\":01"));
+    parse_bad(replace_one(valid, "\"schema_version\":2", "\"schema_version\":-1"));
+    parse_bad(replace_one(valid, "\"schema_version\":2",
+                          "\"schema_version\":2,\"schema_version\":2"), "duplicate");
+    parse_bad(replace_one(valid, "\"schema_version\":2",
+                          "\"schema_version\":2,\"unexpected\":null"), "unknown");
     parse_bad(replace_one(valid, "\"graphs\":[]", "\"graphs\":{}"), "graphs");
     parse_bad(replace_one(valid, "\"graphs\":[]", "\"graphs\":[{}]"), "[0]");
     parse_bad(replace_one(valid, "\"graphs\":[],", ""), "graphs");
@@ -202,6 +206,24 @@ void malformed()
     parse_bad(replace_one(complete, "\"level\":1.0",
                           "\"level\":{\"real\":1}"), "option");
 
+    for (const auto* bad : {"1", "0.0", "01.0", "1.01", "1.", ".1",
+                            "1.0.0", "+1.0", "1.-1", "1. 0",
+                            "4294967296.0", "1.4294967296"})
+        parse_bad(replace_one(complete, "\"contract_version\":\"7.0\"",
+                    std::string("\"contract_version\":\"") + bad + "\""),
+                  "contract version");
+    parse_bad(replace_one(complete, "\"contract_version\":\"7.0\"",
+                          "\"contract_version\":7"), "contract version");
+    for (const auto* bad : {"module_a", ":audio", "module_a:",
+                            "module_a:audio:extra", "bad/id:audio", "a: b"})
+        parse_bad(replace_one(complete, "\"module_a:audio\"",
+                    std::string("\"") + bad + "\""), "endpoint");
+    parse_bad(replace_one(complete, "\"module_a:audio\"",
+                          "{\"module\":\"module_a\",\"port\":\"audio\"}"),
+              "endpoint");
+    parse_bad(replace_one(valid, "\"id\":\"test\"",
+                          "\"identity\":{\"id\":\"test\"}"), "id");
+
     // Exhaustion bounds are enforced before schema decoding.
     parse_bad(std::string(49, '[') + "0" + std::string(49, ']'), "structure limit");
     parse_bad(std::string(8 * 1024 * 1024 + 1, ' '), "document size");
@@ -212,9 +234,9 @@ void malformed()
     parse_bad(many, "structure limit");
     parse_bad(std::string(129, '1'), "number size");
 
-    d.schema_version = 2;
-    reject<sess::SessionFormatError>([&] { (void)sess::serialize_session(d); }, "schema");
     d.schema_version = 1;
+    reject<sess::SessionFormatError>([&] { (void)sess::serialize_session(d); }, "schema");
+    d.schema_version = 2;
     d.identity.label = "\xc0\xaf";
     reject<sess::SessionFormatError>([&] { (void)sess::serialize_session(d); }, "UTF-8");
     d.identity.label = "";

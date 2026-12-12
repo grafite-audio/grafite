@@ -1,10 +1,8 @@
 {
   "format": "grafite.session",
-  "schema_version": 1,
-  "identity": {
-    "id": "gain_example",
-    "label": "Gain example"
-  },
+  "schema_version": 2,
+  "id": "gain_example",
+  "label": "Gain example",
   "processing": {
     "sample_rate": 48000,
     "max_block_size": 512,
@@ -12,18 +10,14 @@
   },
   "graphs": [
     {
-      "identity": {
-        "id": "processor",
-        "label": "Audio processor"
-      },
+      "id": "processor",
+      "label": "Audio processor",
       "modules": [
         {
-          "identity": {
-            "id": "gain",
-            "label": "Input gain"
-          },
+          "id": "gain",
+          "label": "Input gain",
           "type": "grafite.gain",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "channels": 1,
             "initial_gain": 0.5
@@ -32,19 +26,15 @@
       ],
       "audio_inputs": [
         {
-          "identity": {
-            "id": "in",
-            "label": "Input"
-          },
+          "id": "in",
+          "label": "Input",
           "channels": 1
         }
       ],
       "audio_outputs": [
         {
-          "identity": {
-            "id": "out",
-            "label": "Output"
-          },
+          "id": "out",
+          "label": "Output",
           "channels": 1
         }
       ],
@@ -57,37 +47,25 @@
       "audio_input_connections": [
         {
           "source": "in",
-          "destination": {
-            "module": "gain",
-            "port": "audio"
-          }
+          "destination": "gain:audio"
         }
       ],
       "audio_output_connections": [
         {
-          "source": {
-            "module": "gain",
-            "port": "audio"
-          },
+          "source": "gain:audio",
           "destination": "out"
         }
       ],
       "event_input_connections": [
         {
           "source": "parameters",
-          "destination": {
-            "module": "gain",
-            "port": "parameters"
-          }
+          "destination": "gain:parameters"
         }
       ],
       "parameters": [
         {
           "input": "parameters",
-          "destination": {
-            "module": "gain",
-            "port": "parameters"
-          },
+          "destination": "gain:parameters",
           "parameter": "gain"
         }
       ]
@@ -95,38 +73,23 @@
   ],
   "audio_inputs": [
     {
-      "identity": {
-        "id": "input",
-        "label": "Input"
-      },
-      "endpoint": {
-        "graph": "processor",
-        "port": "in"
-      }
+      "id": "input",
+      "label": "Input",
+      "endpoint": "processor:in"
     }
   ],
   "audio_outputs": [
     {
-      "identity": {
-        "id": "output",
-        "label": "Output"
-      },
-      "endpoint": {
-        "graph": "processor",
-        "port": "out"
-      }
+      "id": "output",
+      "label": "Output",
+      "endpoint": "processor:out"
     }
   ],
   "event_inputs": [
     {
-      "identity": {
-        "id": "control",
-        "label": "Control"
-      },
-      "input": {
-        "graph": "processor",
-        "port": "parameters"
-      },
+      "id": "control",
+      "label": "Control",
+      "input": "processor:parameters",
       "capacity": 256
     }
   ]

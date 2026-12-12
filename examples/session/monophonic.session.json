@@ -1,10 +1,8 @@
 {
   "format": "grafite.session",
-  "schema_version": 1,
-  "identity": {
-    "id": "mono_voice",
-    "label": "Independent monophonic example"
-  },
+  "schema_version": 2,
+  "id": "mono_voice",
+  "label": "Independent monophonic example",
   "processing": {
     "sample_rate": 48000,
     "max_block_size": 512,
@@ -12,41 +10,33 @@
   },
   "graphs": [
     {
-      "identity": {
-        "id": "voice",
-        "label": "Monophonic voice"
-      },
+      "id": "voice",
+      "label": "Monophonic voice",
       "modules": [
         {
-          "identity": {
-            "id": "notes",
-            "label": ""
-          },
+          "id": "notes",
+          "label": "",
           "type": "grafite.midi_note_controller",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "channel": 0
           }
         },
         {
-          "identity": {
-            "id": "osc",
-            "label": ""
-          },
+          "id": "osc",
+          "label": "",
           "type": "grafite.oscillator",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "channels": 2,
             "waveform": "sine"
           }
         },
         {
-          "identity": {
-            "id": "envelope",
-            "label": ""
-          },
+          "id": "envelope",
+          "label": "",
           "type": "grafite.adsr",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "attack": 0.01,
             "decay": 0.1,
@@ -55,23 +45,19 @@
           }
         },
         {
-          "identity": {
-            "id": "vca",
-            "label": ""
-          },
+          "id": "vca",
+          "label": "",
           "type": "grafite.vca",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "channels": 2
           }
         },
         {
-          "identity": {
-            "id": "level",
-            "label": ""
-          },
+          "id": "level",
+          "label": "",
           "type": "grafite.gain",
-          "contract_version": 1,
+          "contract_version": "1.0",
           "config": {
             "channels": 2,
             "initial_gain": 0.05,
@@ -81,10 +67,8 @@
       ],
       "audio_outputs": [
         {
-          "identity": {
-            "id": "stereo",
-            "label": ""
-          },
+          "id": "stereo",
+          "label": "",
           "channels": 2
         }
       ],
@@ -104,160 +88,86 @@
       ],
       "audio_connections": [
         {
-          "source": {
-            "module": "notes",
-            "port": "frequency"
-          },
-          "destination": {
-            "module": "osc",
-            "port": "frequency"
-          }
+          "source": "notes:frequency",
+          "destination": "osc:frequency"
         },
         {
-          "source": {
-            "module": "notes",
-            "port": "gate"
-          },
-          "destination": {
-            "module": "envelope",
-            "port": "gate"
-          }
+          "source": "notes:gate",
+          "destination": "envelope:gate"
         },
         {
-          "source": {
-            "module": "notes",
-            "port": "kill"
-          },
-          "destination": {
-            "module": "envelope",
-            "port": "kill"
-          }
+          "source": "notes:kill",
+          "destination": "envelope:kill"
         },
         {
-          "source": {
-            "module": "osc",
-            "port": "audio"
-          },
-          "destination": {
-            "module": "vca",
-            "port": "audio"
-          }
+          "source": "osc:audio",
+          "destination": "vca:audio"
         },
         {
-          "source": {
-            "module": "envelope",
-            "port": "envelope"
-          },
-          "destination": {
-            "module": "vca",
-            "port": "gain"
-          }
+          "source": "envelope:envelope",
+          "destination": "vca:gain"
         },
         {
-          "source": {
-            "module": "vca",
-            "port": "audio"
-          },
-          "destination": {
-            "module": "level",
-            "port": "audio"
-          }
+          "source": "vca:audio",
+          "destination": "level:audio"
         }
       ],
       "audio_output_connections": [
         {
-          "source": {
-            "module": "level",
-            "port": "audio"
-          },
+          "source": "level:audio",
           "destination": "stereo"
         }
       ],
       "event_input_connections": [
         {
           "source": "midi",
-          "destination": {
-            "module": "notes",
-            "port": "midi"
-          }
+          "destination": "notes:midi"
         },
         {
           "source": "level",
-          "destination": {
-            "module": "level",
-            "port": "parameters"
-          }
+          "destination": "level:parameters"
         },
         {
           "source": "envelope",
-          "destination": {
-            "module": "envelope",
-            "port": "parameters"
-          }
+          "destination": "envelope:parameters"
         }
       ],
       "parameter_buses": [
         {
           "input": "level",
-          "destination": {
-            "module": "level",
-            "port": "parameters"
-          }
+          "destination": "level:parameters"
         },
         {
           "input": "envelope",
-          "destination": {
-            "module": "envelope",
-            "port": "parameters"
-          }
+          "destination": "envelope:parameters"
         }
       ]
     }
   ],
   "audio_outputs": [
     {
-      "identity": {
-        "id": "main",
-        "label": ""
-      },
-      "endpoint": {
-        "graph": "voice",
-        "port": "stereo"
-      }
+      "id": "main",
+      "label": "",
+      "endpoint": "voice:stereo"
     }
   ],
   "event_inputs": [
     {
-      "identity": {
-        "id": "keyboard",
-        "label": ""
-      },
-      "input": {
-        "graph": "voice",
-        "port": "midi"
-      },
+      "id": "keyboard",
+      "label": "",
+      "input": "voice:midi",
       "capacity": 256
     },
     {
-      "identity": {
-        "id": "level_control",
-        "label": ""
-      },
-      "input": {
-        "graph": "voice",
-        "port": "level"
-      },
+      "id": "level_control",
+      "label": "",
+      "input": "voice:level",
       "capacity": 64
     },
     {
-      "identity": {
-        "id": "envelope_control",
-        "label": ""
-      },
-      "input": {
-        "graph": "voice",
-        "port": "envelope"
-      },
+      "id": "envelope_control",
+      "label": "",
+      "input": "voice:envelope",
       "capacity": 64
     }
   ],

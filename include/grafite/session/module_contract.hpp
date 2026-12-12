@@ -51,8 +51,8 @@ inline void require_key(std::string_view key, std::string_view context)
 enum class PortKind { audio_input, audio_output, event_input, event_output };
 
 /// A semantic contract version, independent of provider and file revisions.
-/// The one-argument constructor preserves source compatibility during the
-/// schema-1 transition: legacy integer N denotes N.0.
+/// The one-argument constructor retains source compatibility with
+/// legacy C++ integer major versions: N denotes N.0.
 struct ContractVersion {
     std::uint32_t major = 1;
     std::uint32_t minor = 0;

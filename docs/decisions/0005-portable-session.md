@@ -15,8 +15,8 @@ with session; automatic live mutation during load. Rejected for portability,
 safety and lifecycle reasons.
 
 Consequences: separate schema, provider, contract, protocol and future
-ABI versions. Current exact integer contract version is not a promise
-of stable versioning policy. Planned compact JSON, compatible major.minor,
-named voice contract, machine-local host configuration and protected
-runtime descriptor require deliberate implementation and migration
-decisions. See [session](../architecture/session.md) and [roadmap](../ROADMAP.md).
+ABI versions. Schema 2 introduces compact symbolic JSON, major.minor
+module versions with explicit provider compatibility, and a named
+voice contract. Machine-local host configuration and protected runtime
+descriptor remain separate. The schema is experimental until migration
+and stabilization gates are complete; no stable ABI is implied. See [session](../architecture/session.md) and [roadmap](../ROADMAP.md).

@@ -40,44 +40,44 @@ def exercise(binary, example, directory):
     # Add a different graph with a different bus width and a zero-filled
     # input, proving that the server does not assume a synth topology.
     definition["graphs"].append({
-        "identity": {"id": "monitor", "label": "Mono monitor"},
-        "modules": [{"identity": {"id": "gain"}, "type": "grafite.gain",
-                     "contract_version": 1, "config": {"initial_gain": 0.5}}],
-        "audio_inputs": [{"identity": {"id": "in"}, "channels": 1}],
-        "audio_outputs": [{"identity": {"id": "out"}, "channels": 1}],
+        "id": "monitor", "label": "Mono monitor",
+        "modules": [{"id": "gain", "type": "grafite.gain",
+                     "contract_version": "1.0", "config": {"initial_gain": 0.5}}],
+        "audio_inputs": [{"id": "in", "channels": 1}],
+        "audio_outputs": [{"id": "out", "channels": 1}],
         "event_inputs": [{"id": "midi"}, {"id": "orphan"}],
         "event_input_connections": [
             {"source": "midi",
-             "destination": {"module": "gain", "port": "parameters"}}],
+             "destination": "gain:parameters"}],
         "audio_input_connections": [
-            {"source": "in", "destination": {"module": "gain", "port": "audio"}}],
+            {"source": "in", "destination": "gain:audio"}],
         "audio_output_connections": [
-            {"source": {"module": "gain", "port": "audio"}, "destination": "out"}]
+            {"source": "gain:audio", "destination": "out"}]
     })
     definition["audio_inputs"] = [
-        {"identity": {"id": "capture"}, "endpoint": {"graph": "monitor", "port": "in"}}]
+        {"id": "capture", "endpoint": "monitor:in"}]
     definition["audio_outputs"].append(
-        {"identity": {"id": "monitor"}, "endpoint": {"graph": "monitor", "port": "out"}})
+        {"id": "monitor", "endpoint": "monitor:out"})
     # A misleading port name, an unexposed parameter receiver and an
     # unconnected input must not create raw MIDI ingress.
     definition["event_inputs"].extend([
-        {"identity": {"id": "not_midi"},
-         "input": {"graph": "monitor", "port": "midi"}, "capacity": 16},
-        {"identity": {"id": "unused"},
-         "input": {"graph": "monitor", "port": "orphan"}, "capacity": 16}
+        {"id": "not_midi",
+         "input": "monitor:midi", "capacity": 16},
+        {"id": "unused",
+         "input": "monitor:orphan", "capacity": 16}
     ])
     # A second independent MIDI-capable ingress exercises source identity
     # uniqueness without needing a connected physical device.
     monitor = definition["graphs"][-1]
-    monitor["modules"].append({"identity": {"id": "notes"},
+    monitor["modules"].append({"id": "notes",
                               "type": "grafite.midi_note_controller",
-                              "contract_version": 1})
+                              "contract_version": "1.0"})
     monitor["event_inputs"].append({"id": "notes"})
     monitor["event_input_connections"].append({
-        "source": "notes", "destination": {"module": "notes", "port": "midi"}})
+        "source": "notes", "destination": "notes:midi"})
     definition["event_inputs"].append({
-        "identity": {"id": "other_midi"},
-        "input": {"graph": "monitor", "port": "notes"}, "capacity": 16})
+        "id": "other_midi",
+        "input": "monitor:notes", "capacity": 16})
     source.write_text(json.dumps(definition), encoding="utf-8")
     # Reject bad ownership plans without opening any native devices.
     for options, message in [
@@ -158,7 +158,7 @@ def exercise(binary, example, directory):
             require(request("/v1/mute", "POST", 202)["request_id"] == mute_id,
                     "Repeated mute not idempotent")
             info = request("/v1/session")
-            require(info["id"] == definition["identity"]["id"] and
+            require(info["id"] == definition["id"] and
                     [x["channels"] for x in info["audio_outputs"]] == [2, 1] and
                     [x["channels"] for x in info["audio_inputs"]] == [1],
                     "Incorrect logical bus discovery")
@@ -293,7 +293,7 @@ def exercise(binary, example, directory):
             require(len(gain_state) == 1 and gain_state[0]["value"] == 0.125,
                     "Saved state did not capture applied target")
             def buses(document):
-                return [(b["identity"]["id"], b["endpoint"])
+                return [(b["id"], b["endpoint"])
                         for b in document["audio_outputs"]]
             require(buses(state) == buses(definition), "Bus order changed on save")
             if polyphonic:

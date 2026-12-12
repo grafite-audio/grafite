@@ -188,10 +188,10 @@ void actual_targets(const sess::SessionBuilder& builder)
         (void)sess::deserialize_session(text);
     });
     auto malformed = text;
-    auto pos = malformed.find("\"schema_version\": 1");
+    auto pos = malformed.find("\"schema_version\": 2");
     GRAFITE_CHECK(pos != std::string::npos);
-    malformed.replace(pos, std::string("\"schema_version\": 1").size(),
-                      "\"schema_version\": 2");
+    malformed.replace(pos, std::string("\"schema_version\": 2").size(),
+                      "\"schema_version\": 1");
     reject<sess::SessionFormatError>([&] { (void)sess::deserialize_preset(malformed); });
 }
 
@@ -215,7 +215,12 @@ void versioned_presets(const ModuleRegistry& registry)
     auto newer = old;
     newer.parameters[0].contract_version = {1, 2};
     reject([&] { (void)sess::with_preset(d, builder, "second", newer); });
-    reject<sess::SessionFormatError>([&] { (void)sess::serialize_preset(newer); });
+    const auto encoded = sess::serialize_preset(newer);
+    const auto decoded = sess::deserialize_preset(encoded);
+    GRAFITE_CHECK((decoded.parameters[0].contract_version ==
+                   sess::ContractVersion{1, 2}));
+    GRAFITE_CHECK(encoded.find("\"receiver\": \"gain:parameters\"") != std::string::npos);
+    GRAFITE_CHECK(sess::serialize_preset(decoded) == encoded);
     sess::ModuleContracts exact;
     exact.add({"grafite.gain", {1, 2}, {"audio"}, {"audio"}, {"parameters"}, {}});
     const sess::SessionBuilder exact_builder(registry, exact);

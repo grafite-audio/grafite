@@ -6,10 +6,10 @@ state, device indices or credentials. Use the conventional extension
 .json (for example lead.session.json). See
 [the gain example](../examples/session/gain.session.json).
 
-## Schema 1
+## Schema 2
 
 A document contains format (exactly "grafite.session"), schema_version
-(integer 1), identity, processing and graphs. Optional root arrays are
+(integer 2), id, optional label, processing and graphs. Optional root arrays are
 audio_connections, audio_inputs, audio_outputs and event_inputs.
 Object members may be reordered. Array order is preserved and may
 affect execution construction or logical bus order. The serializer
@@ -17,7 +17,8 @@ sorts object keys and omits empty optional members; output is stable
 for the same definition. Readable (two-space indentation) is the
 default; compact mode changes whitespace only.
 
-An identity contains id (required) and label (optional, defaults empty).
+An identity is represented by flat id (required) and label (optional,
+defaults empty) fields of its containing object; there is no identity wrapper.
 IDs are case-sensitive machine keys of 1–128 ASCII characters, starting
 with a letter or underscore, followed by letters, digits, underscores,
 hyphens or dots. Labels are editable UTF-8 text.
@@ -25,24 +26,33 @@ hyphens or dots. Labels are editable UTF-8 text.
 Processing contains sample_rate (number), max_block_size (unsigned
 integer) and max_events_per_port (unsigned integer).
 
-Each graph contains identity and optional arrays:
+Each graph contains id, optional label and optional arrays:
 
 | Field | Element |
 | --- | --- |
-| modules | identity, type, contract_version, optional config |
-| audio_inputs, audio_outputs | identity, channels |
-| event_inputs, event_outputs | identity |
+| modules | id, optional label, type, contract_version, optional config |
+| audio_inputs, audio_outputs | id, optional label, channels |
+| event_inputs, event_outputs | id, optional label |
 | audio_connections, event_connections | source and destination module endpoints |
 | audio_input_connections, event_input_connections | source boundary ID, destination module endpoint |
 | audio_output_connections, event_output_connections | source module endpoint, destination boundary ID |
 | parameters | input boundary ID, destination event input endpoint, parameter key |
 | parameter_buses | input boundary ID, destination event input endpoint |
 
-A module endpoint has module and port fields, both symbolic IDs.
-A root boundary endpoint has graph and port fields. Intergraph audio
-connections have source and destination boundary endpoints. Root audio
-bindings have identity and endpoint. Event queues have identity, input
-(boundary endpoint) and capacity (unsigned integer).
+A module endpoint is the string "module:port"; a root boundary endpoint
+is "graph:port". Each component must be a valid symbolic ID, with exactly
+one colon. A graph-local unqualified boundary remains an ordinary ID.
+Intergraph audio connections have source and destination boundary
+endpoints. Root audio bindings have id, optional label and endpoint.
+Event queues have id, optional label, input (boundary endpoint) and
+capacity (unsigned integer). The link category determines port direction
+and kind; a string is not an expression or a path language.
+
+For example, a module-to-module audio connection is:
+
+```json
+{"source": "osc:audio", "destination": "amp:audio"}
+```
 
 Configuration options are ordinary JSON numbers or strings, keyed by
 the registered constructor option name. For instance:
@@ -76,12 +86,13 @@ zero. Finite doubles use classic-locale max_digits10 precision.
 Round trips without a registry preserve variant types. Omitted options
 remain omitted and resolve to contract defaults at build time.
 Incompatible changes to defaults require a new module contract.
-Schema 1 stores positive integer major versions only (N means N.0).
-A nonzero minor cannot be serialized until the coordinated schema
-migration; writing it is rejected rather than silently truncated.
-The direct C++ ModuleRegistry/SessionBuilder API retains exact type
-checking. Schema version 1 is an unreleased prototype; the earlier experimental
-tagged representation is not read.
+Contract versions are strings "major.minor", each a decimal uint32
+without signs, whitespace or leading zeroes, with major > 0. For
+example "1.10" differs from "1.1". The schema number remains an
+integer. The direct C++ ModuleRegistry/SessionBuilder API retains
+exact type checking. Schema 2 is the current experimental canonical
+format; schema 1 and earlier prototypes are rejected by the normal
+reader. Explicit schema-1 conversion is the next stabilization step.
 
 ## API and validation
 
@@ -102,8 +113,9 @@ The parser rejects unknown and duplicate members, unsupported versions,
 incorrect types, missing required fields, invalid UTF-8, invalid number
 syntax and excess resource limits. Format errors have byte position
 (for syntax) or field/index context (for schema); file errors include
-the path. No migration is implemented in schema 1. Future supported
-migrations must be explicit, not best-effort interpretation.
+the path. Schema migration must be explicit, not best-effort
+interpretation. The current reader accepts schema 2 only; S4 adds
+the explicit schema-1 converter.
 
 Parsing alone does not guarantee a buildable graph. SessionBuilder
 checks identities, registered module contracts, symbolic references,
@@ -141,20 +153,20 @@ use constructor defaults. These are configuration targets, not
 persisted queued events or transient signal state.
 
 Presets are independent JSON documents with format grafite.preset,
-schema_version 1, identity and a nonempty parameters array. Each
-element has input, parameter, module, port, type, contract_version,
-unit and value. For example:
+schema_version 2, id, optional label and a nonempty parameters array.
+Each element has input, parameter, receiver ("module:port"), type,
+contract_version, unit and value. For example:
 
 ```json
 {
   "format": "grafite.preset",
-  "schema_version": 1,
-  "identity": {"id": "quiet", "label": "Quiet"},
+  "schema_version": 2,
+  "id": "quiet", "label": "Quiet",
   "parameters": [
     {
       "input": "parameters", "parameter": "gain",
-      "module": "gain", "port": "parameters",
-      "type": "grafite.gain", "contract_version": 1,
+      "receiver": "gain:parameters",
+      "type": "grafite.gain", "contract_version": "1.0",
       "unit": "ratio", "value": 0.25
     }
   ]
@@ -162,8 +174,10 @@ unit and value. For example:
 ```
 
 The graph is selected by the caller when recalling. Receiver identity,
-type, version, port, unit and target range must match; omitted entries
-are unchanged. Use load_preset/save_preset (preset_file.hpp) or
+type, port, unit and target range must match. The target definition
+must require the same major and at least the preset's minor, and the
+resolved provider must support the preset's contract explicitly.
+Omitted entries are unchanged. Use load_preset/save_preset (preset_file.hpp) or
 serialize_preset/deserialize_preset (preset_json.hpp). with_preset
 returns a validated session definition copy; build it for recall.
 capture_applied_state and capture_applied_preset require quiescence;
@@ -183,7 +197,7 @@ Fixed child options belong to the template, not the instance. Templates
 may reference other templates in any declaration order. Types must be
 unique and must not shadow provider types. Cycles, wrong versions and
 nonempty composite options reject. Each instantiation owns a fresh child
-graph. Schema version 1 remains an additive prototype format.
+graph. Local composite contract versions remain exact.
 The registry-aware reader uses private descriptor-only placeholders for
 local types and does not invoke factories. SessionBuilder validates and
 owns an augmented setup registry without changing the provider catalog.
@@ -195,11 +209,9 @@ ambiguous fan-out or unsupported inspection returns no target.
 
 A local composite type can declare a `polyphony` object alongside its
 `graph`. This selects PolyphonicVoiceNode rather than CompositeNode.
-Schema 1 implicitly selects the named voice interface
-`grafite.voice.midi1` version `1.0`. The setup-side reference is explicit;
-other interface types/versions cannot be written in schema 1. An explicit
-`voice_interface` JSON member is reserved for the next schema, not
-accepted by the strict schema-1 reader.
+Schema 2 requires a `voice_interface` object containing type and version.
+Only `grafite.voice.midi1` version `1.0` is supported. Missing or
+unsupported references reject; there is no implicit fallback.
 The graph describes ONE voice; its six mono audio input IDs must be
 `frequency`, `gate`, `velocity`, `wheel`, `bend`, `sustain` (unused
 controls need not be connected). Outputs must be `audio` (configured
@@ -214,6 +226,7 @@ The object contains all of these typed fields:
 
 ```json
 {
+  "voice_interface": {"type": "grafite.voice.midi1", "version": "1.0"},
   "voices": 8, "reserve": 2, "channels": 2, "channel": 0,
   "master_gain": 0.1, "bend_range": 2.0,
   "smoothing_seconds": 0.0, "mix": "capacity",

@@ -19,7 +19,7 @@
 
 namespace grafite::session {
 
-inline constexpr std::uint32_t current_preset_version = 1;
+inline constexpr std::uint32_t current_preset_version = 2;
 
 /// Graph-local persistent parameter plus the semantic receiver contract.
 /// Graph identity is intentionally absent: apply to a compatible graph

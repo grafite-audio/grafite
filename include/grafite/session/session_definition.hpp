@@ -34,7 +34,7 @@
 
 namespace grafite::session {
 
-inline constexpr std::uint32_t current_schema_version = 1;
+inline constexpr std::uint32_t current_schema_version = 2;
 
 struct Identity {
     std::string id;

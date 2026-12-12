@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S1 `9e29b8bd` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
+| Validated software baseline | S2 `00dfa82e` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S1 `9e29b8bd`, [48945644296](https://github.com/grafite-audio/grafite/actions/runs/48945644296), all eight jobs successful |
+| Latest complete successful software CI | S2 `00dfa82e`, [48946556107](https://github.com/grafite-audio/grafite/actions/runs/48946556107), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0 and S1 accepted; S2 candidate pending validation |
-| Next milestone | Session and module contract stabilization; S2 voice contract; S3–S4 canonical schema and migration |
+| Current gate | S0–S2 accepted; S3 schema-2 candidate pending validation |
+| Next milestone | Session and module contract stabilization; S3 canonical schema; S4 explicit migration |
 
 ## Current acceptance
 
@@ -85,8 +85,12 @@ The maintainer accepted the design direction and supplied the S0
 benchmark. S1 introduces versioned semantic module contracts; the maintainer
 confirmed the full local gate and all eight CI jobs succeeded. S2 names
 the existing voice interface and rejects unsupported references, also
-for unused templates. Schema 1 remains unchanged on disk until the
-coordinated migration; S2 local and CI validation are pending.
+for unused templates. S2 local gate and all eight CI jobs succeeded.
+S3 switches the normal session and preset codecs to schema 2, converts
+the shipped examples and integration fixtures, and adds regression
+coverage. Schema 1 is rejected by the normal reader. The explicit
+converter and migration-equivalence tests are S4, still pending.
+S3 local and CI validation are pending.
 
 ## S0 build-cost baseline
 

@@ -20,10 +20,10 @@ kind/direction, bus IDs per direction. Declaration order preserved.
 No numeric runtime ID, credential, active voice, native source or buffer
 belongs to portable session/preset. No bitwise equivalence for arbitrary
 reordered topology. See [format reference](../SESSION_FORMAT.md) for
-schema, parsing/serialization and file guarantees; exact positive
-integer schema-1 persistence maps to major.0; the setup-side
-contract is now a major.minor value. Schema 1 rejects nonzero minors
-on write rather than losing version information.
+schema, parsing/serialization and file guarantees. Schema 2 uses flat
+identity fields, qualified symbolic endpoint strings and major.minor
+contract strings. The C++ identities and endpoint structures remain
+typed. The normal reader accepts schema 2 only.
 
 ModuleContracts maps stable names to configured typed port indices;
 complete port counts and unambiguous parameter keys/IDs must match
@@ -71,9 +71,9 @@ through voice buses; direct-only exposure/target forwarding rejects
 ambiguity. The setup reference is VoiceInterface in voice_interface.hpp;
 only grafite.voice.midi1 1.0 is supported, independently of the outer
 module contract. Unknown types and all other versions reject before
-factory construction, including unused templates. Schema 1 implies
-this exact interface; the writer rejects any other reference rather
-than dropping it. A future schema will persist it explicitly.
+factory construction, including unused templates. Schema 2 requires
+the explicit voice interface reference; the reader and writer reject
+unsupported references.
 Configured nodes advertise input capabilities; graph/composite propagation
 is described in [control](events-and-control.md). Session JSON unchanged
 by startup native and merged bindings.
@@ -138,7 +138,7 @@ limits are application-specific, not library schema guarantees.
 
 | Guaranteed | Not guaranteed |
 | --- | --- |
-| Stable symbolic addressing and exact contract version checks | Frozen schema/ABI or automatic migrations |
+| Stable symbolic addressing and declared contract compatibility | Frozen schema/ABI or automatic migrations |
 | Private setup candidates and structural budgets | Resource safety of arbitrary external factories |
 | Initial parameter events and quiescent applied capture | Atomic live preset recall, queued = applied, transient state persistence |
 | Session-local typed hierarchy | Live replacement, arbitrary voice interface or native hardware binding in JSON |
