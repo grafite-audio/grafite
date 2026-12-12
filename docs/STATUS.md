@@ -9,11 +9,11 @@ for detailed E2c1–E2c4 evidence.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E2c4b `89d94c2` (develop); maintainer confirms tests and validation passed on macOS |
-| main | `5e432fe`; promotion pending explicit authorization |
-| Latest complete successful software CI | Documentation closeout `0bfc72bc`, [48155665441](https://github.com/grafite-audio/grafite/actions/runs/48155665441), all eight jobs successful; identical software to E2c4b |
+| main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
+| Latest complete successful software CI | Accepted checkpoint `d11b3fb0`, [48942112117](https://github.com/grafite-audio/grafite/actions/runs/48942112117), all eight jobs successful; identical software to E2c4b |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E2c4 locally accepted and complete applicable CI passed; eligible for authorized fast-forward |
+| Current gate | E2c4 closed; S0 design review and build-cost baseline pending before implementation |
 | Next milestone | Session and module contract stabilization; design review before incompatible implementation |
 
 ## Current acceptance
@@ -30,9 +30,11 @@ hardware or full local transcript claimed by the assistant. The complete closeou
 passed 8/8; E2c4a [48150704762](https://github.com/grafite-audio/grafite/actions/runs/48150704762)
 passed 7/8 with macOS Debug cancelled. On 2026-12-12, GitHub comparison
 confirmed no changes after `0bfc72bc`, no divergence from main (39
-commits ahead), and only Markdown changes after E2c4b. This acceptance
-record itself is documentation only. No new local or hardware tests
-were performed.
+commits ahead), and only Markdown changes after E2c4b. The subsequent acceptance record `d11b3fb0` also passed all eight jobs
+and changed only Markdown. With maintainer authorization, main was
+fast-forwarded to that exact commit; GitHub confirmed identical branch
+heads immediately after promotion. No new local or hardware tests were
+performed.
 
 ## Closing review
 
@@ -77,6 +79,6 @@ Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 session/extension reference, then inspect actual HEAD. The next
 cycle addresses compact canonical session JSON, migration policy,
 versioned module/voice contracts and measured session-layer build
-cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12; main promotion still requires
-explicit authorization, and incompatible implementation requires a
-review of the proposed design.
+cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12 and authorized E2c4 promotion.
+Incompatible implementation requires a review of the proposed design;
+compile-time baseline measurements remain pending.
