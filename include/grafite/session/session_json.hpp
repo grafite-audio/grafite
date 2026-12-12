@@ -444,6 +444,10 @@ template<> struct Codec<PolyphonyDefinition> {
     template<class A, class V>
     static void fields(A& a, V& v)
     {
+        // Schema 1 implies exactly MIDI1 1.0; never silently lose an
+        // unsupported reference when writing a C++ definition.
+        if (!is_midi1_voice(v.voice_interface))
+            throw SessionFormatError("voice interface not representable in schema 1");
         a("voices", v.voices);
         a("reserve", v.reserve);
         a("channels", v.channels);

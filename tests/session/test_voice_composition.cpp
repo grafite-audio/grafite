@@ -48,6 +48,7 @@ sess::SessionDefinition definition()
     voice.event_input_connections = {{"envelope", {"env", "parameters"}}};
     voice.parameter_buses = {{"envelope", {"env", "parameters"}}};
     sess::PolyphonyDefinition p;
+    p.voice_interface = {std::string(sess::midi1_voice_type), {1, 0}};
     p.voices = 2;
     p.reserve = 1;
     p.channels = 1;
@@ -101,9 +102,42 @@ void test_voice_composition()
         const auto json = sess::serialize_session(d);
         d = sess::deserialize_session(json, catalog.registry());
         GRAFITE_CHECK(sess::serialize_session(d) == json);
+        GRAFITE_CHECK(sess::is_midi1_voice(d.composites[0].polyphony->voice_interface));
+        GRAFITE_CHECK(json.find("\"voice_interface\"") == std::string::npos);
         const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
 
+        // Reject unsupported IDs and versions before building even unused
+        // templates. Schema 1 may only persist the implied MIDI1 1.0.
+        const auto reject_interface = [&](sess::VoiceInterface voice) {
+            auto bad = d;
+            bad.composites[0].polyphony->voice_interface = voice;
+            reject([&] { (void)builder.resolve(bad); });
+            bool rejected = false;
+            try { (void)sess::serialize_session(bad); }
+            catch (const sess::SessionFormatError&) { rejected = true; }
+            GRAFITE_CHECK(rejected);
+            auto unused = d.composites[0];
+            unused.type = "local.unused";
+            unused.polyphony->voice_interface = voice;
+            bad = d;
+            bad.composites.push_back(std::move(unused));
+            reject([&] { (void)builder.resolve(bad); });
+        };
+        reject_interface({"grafite.voice.mpe", {1, 0}});
+        reject_interface({"", {1, 0}});
+        reject_interface({std::string(sess::midi1_voice_type), {0, 0}});
+        reject_interface({std::string(sess::midi1_voice_type), {1, 1}});
+        reject_interface({std::string(sess::midi1_voice_type), {2, 0}});
         auto bad = d;
+        bad.composites[0].graph.audio_inputs[0].channels = 2;
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.composites[0].graph.audio_inputs.pop_back();
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
+        bad.composites[0].graph.event_outputs.push_back({"out", ""});
+        reject([&] { (void)builder.resolve(bad); });
+        bad = d;
         bad.composites[0].polyphony->voices = 0;
         reject([&] { (void)builder.resolve(bad); });
         bad = d;

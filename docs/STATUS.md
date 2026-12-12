@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E2c4b `89d94c2` (develop); maintainer confirms tests and validation passed on macOS |
+| Validated software baseline | S1 `9e29b8bd` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | Accepted checkpoint `d11b3fb0`, [48942112117](https://github.com/grafite-audio/grafite/actions/runs/48942112117), all eight jobs successful; identical software to E2c4b |
+| Latest complete successful software CI | S1 `9e29b8bd`, [48945644296](https://github.com/grafite-audio/grafite/actions/runs/48945644296), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0 accepted; S1 candidate on feature/session-contract-stabilization, pending validation |
-| Next milestone | Session and module contract stabilization; S1 module versions; S2 voice contract; S3–S4 canonical schema and migration |
+| Current gate | S0 and S1 accepted; S2 candidate pending validation |
+| Next milestone | Session and module contract stabilization; S2 voice contract; S3–S4 canonical schema and migration |
 
 ## Current acceptance
 
@@ -82,9 +82,11 @@ cycle addresses compact canonical session JSON, migration policy,
 versioned module/voice contracts and measured session-layer build
 cost; no SDK or ABI freeze before those decisions. The maintainer resumed on 2026-12-12 and authorized E2c4 promotion.
 The maintainer accepted the design direction and supplied the S0
-benchmark. S1 starts the versioned semantic contract; schema 1 remains
-unchanged on disk until the coordinated migration. S1 local and CI
-validation are pending.
+benchmark. S1 introduces versioned semantic module contracts; the maintainer
+confirmed the full local gate and all eight CI jobs succeeded. S2 names
+the existing voice interface and rejects unsupported references, also
+for unused templates. Schema 1 remains unchanged on disk until the
+coordinated migration; S2 local and CI validation are pending.
 
 ## S0 build-cost baseline
 

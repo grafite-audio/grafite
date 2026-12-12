@@ -195,6 +195,11 @@ ambiguous fan-out or unsupported inspection returns no target.
 
 A local composite type can declare a `polyphony` object alongside its
 `graph`. This selects PolyphonicVoiceNode rather than CompositeNode.
+Schema 1 implicitly selects the named voice interface
+`grafite.voice.midi1` version `1.0`. The setup-side reference is explicit;
+other interface types/versions cannot be written in schema 1. An explicit
+`voice_interface` JSON member is reserved for the next schema, not
+accepted by the strict schema-1 reader.
 The graph describes ONE voice; its six mono audio input IDs must be
 `frequency`, `gate`, `velocity`, `wheel`, `bend`, `sustain` (unused
 controls need not be connected). Outputs must be `audio` (configured

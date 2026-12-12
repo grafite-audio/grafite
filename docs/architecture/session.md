@@ -68,7 +68,12 @@ and RT reset requirements in [DSP](dsp.md). A candidate child is compiled
 and checked for RT reset before publication; pool preparation revalidates
 each slot. Public parameter IDs generated from symbolic keys, translated
 through voice buses; direct-only exposure/target forwarding rejects
-ambiguity. Current interface is fixed in schema, not a named contract yet.
+ambiguity. The setup reference is VoiceInterface in voice_interface.hpp;
+only grafite.voice.midi1 1.0 is supported, independently of the outer
+module contract. Unknown types and all other versions reject before
+factory construction, including unused templates. Schema 1 implies
+this exact interface; the writer rejects any other reference rather
+than dropping it. A future schema will persist it explicitly.
 Configured nodes advertise input capabilities; graph/composite propagation
 is described in [control](events-and-control.md). Session JSON unchanged
 by startup native and merged bindings.

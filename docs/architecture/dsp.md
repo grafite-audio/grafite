@@ -125,10 +125,17 @@ centers bend, clears wheel and releases unpressed sustained notes.
 A stale physical release after CC120/123 cannot be distinguished from
 a new occurrence by MIDI 1.0. No automatic lost-message recovery.
 
-PolyphonicVoiceNode is an ordinary DSP node, owning independent
+PolyphonicVoiceNode implements the voice interface grafite.voice.midi1
+1.0 for declarative sessions; the C++ VoiceGraphPorts factory has the
+same contract. It is an ordinary DSP node, owning independent
 CompiledGraphs built by a factory in prepare(). The pool owns six mono
 sampled inputs (frequency Hz, gate, velocity, wheel, normalized bend,
 sustain), N-channel audio output and mono completion output per voice.
+Frequency includes pitch bend (do not apply it twice); gate is 1 for
+active and 0 for releasing, velocity is note-on velocity / 127, wheel
+is CC1 / 127, bend is normalized [-1, 1], sustain is 0 or 1. The
+controls are held over each rendered event-delimited segment. No event
+outputs belong to this voice interface.
 Unused controls may be left unconnected; both outputs must be connected.
 Additional explicitly declared parameter input buses are described below. Child graphs must
 explicitly guarantee that after completion their output remains silent

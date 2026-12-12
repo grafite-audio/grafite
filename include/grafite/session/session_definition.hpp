@@ -30,6 +30,7 @@
 #include "grafite/runtime/runtime_definition.hpp"
 #include "grafite/event/parameter_event.hpp"
 #include "grafite/session/module_contract.hpp"
+#include "grafite/session/voice_interface.hpp"
 
 namespace grafite::session {
 
@@ -97,6 +98,7 @@ struct PolyphonyDefinition {
     std::string mix = "capacity";
     double steal_seconds = 0;
     double overlap_seconds = 0.010;
+    VoiceInterface voice_interface{};
 };
 
 /// A session-local module type with fixed constructor configuration.
@@ -496,6 +498,7 @@ private:
 
     static void validate_polyphony(const PolyphonyDefinition& p)
     {
+        require_voice_interface(p.voice_interface);
         if (!p.voices || p.voices > dsp::VoiceAllocator::max_voices ||
             p.reserve > dsp::PolyphonicVoiceNode::max_reserve_voices ||
             !p.channels || p.channel > 15 ||
@@ -526,11 +529,11 @@ private:
                 throw std::invalid_argument(std::string("Invalid voice boundary: ") +
                                             name);
         };
-        if (recipe.audio_inputs.size() != 6 || recipe.audio_outputs.size() != 2 ||
+        if (recipe.audio_inputs.size() != midi1_voice_inputs.size() ||
+            recipe.audio_outputs.size() != midi1_voice_outputs.size() ||
             !recipe.event_outputs.empty())
             throw std::invalid_argument("Invalid voice boundary counts");
-        for (const auto* name : {"frequency", "gate", "velocity", "wheel",
-                                 "bend", "sustain"})
+        for (const auto* name : midi1_voice_inputs)
             require_audio(recipe.audio_inputs, name, 1);
         require_audio(recipe.audio_outputs, "audio", p.channels);
         require_audio(recipe.audio_outputs, "complete", 1);
@@ -563,7 +566,7 @@ private:
             buses.push_back(std::move(bus));
         }
         // Validate even unused voice templates against the current spec.
-        for (const auto* name : {"audio", "complete"}) {
+        for (const auto* name : midi1_voice_outputs) {
             const auto id = probe.bindings.audio_outputs.at(name);
             const auto& links = probe.graph->audio_output_connections();
             if (std::none_of(links.begin(), links.end(), [&](const auto& link) {
