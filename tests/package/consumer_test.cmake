@@ -50,12 +50,32 @@ if(NOT "${GRAFITE_CONSUMER_SANITIZER_FLAGS}" STREQUAL "")
     list(APPEND args "-DCMAKE_CXX_FLAGS=${GRAFITE_CONSUMER_SANITIZER_FLAGS}")
 endif()
 
-# Copy both consumers outside the source checkout. One links only core,
-# the other links the session archive and its transitive core target.
+# Copy consumers outside the source checkout. Configure a separate
+# core-only project first, then the session consumer project. The latter
+# retains its historical build directory for the B6 benchmark.
 file(COPY "${GRAFITE_SOURCE}/tests/package/consumer/"
     DESTINATION "${root}/source")
 run_checked("${CMAKE_COMMAND}" -S "${root}/source"
-    -B "${root}/build" ${args})
+    -B "${root}/core-build" ${args} -DGRAFITE_CORE_ONLY_CONSUMER=ON)
+run_checked("${CMAKE_COMMAND}" --build "${root}/core-build" ${config_args})
+if(GRAFITE_MODE STREQUAL "subproject")
+    file(GLOB_RECURSE session_archives
+        "${root}/core-build/*grafite_session.a"
+        "${root}/core-build/*grafite_session.lib")
+    if(session_archives)
+        message(FATAL_ERROR "Core-only embedding built the session archive")
+    endif()
+endif()
+execute_process(COMMAND "${GRAFITE_CTEST}" ${ctest_config} --output-on-failure
+    WORKING_DIRECTORY "${root}/core-build"
+    RESULT_VARIABLE core_code OUTPUT_VARIABLE core_out ERROR_VARIABLE core_err)
+if(NOT "${core_code}" STREQUAL "0")
+    message(FATAL_ERROR "Core consumer failed: ${core_out}\n${core_err}")
+endif()
+message(STATUS "${core_out}")
+
+run_checked("${CMAKE_COMMAND}" -S "${root}/source"
+    -B "${root}/build" ${args} -DGRAFITE_CORE_ONLY_CONSUMER=OFF)
 run_checked("${CMAKE_COMMAND}" --build "${root}/build" ${config_args})
 execute_process(COMMAND "${GRAFITE_CTEST}" ${ctest_config} --output-on-failure
     WORKING_DIRECTORY "${root}/build"

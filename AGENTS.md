@@ -20,7 +20,8 @@ historical snapshots are evidence, not current requirements.
 - Use always-active test checks in Debug and Release. Run full
   software checks, diff whitespace check, relevant focused tests,
   and record CI and local/hardware evidence separately. Never
-  claim unrun tests passed.
+  claim unrun tests passed. Keep local reports and logs in the ignored
+  develop/output/ directory, not the home directory.
 - Update the authoritative contract when behavior changes; record
   validation once in STATUS and archive closed milestones. Avoid
   duplicating milestone narratives across docs. Add ADRs only for

@@ -12,35 +12,14 @@ commitment or a frozen numbering scheme.
 The shared-ingress, emergency control, applied-state publication and
 local host/discovery cycle is implemented and locally accepted. See
 [STATUS](STATUS.md) for the closing CI gate and historical evidence.
-Resume with session/contract stabilization only after the checkpoint
-is explicitly closed. Group coherent verifiable milestones; split
-only when independent risky contracts require distinct validation.
-
-### Session and module contract stabilization
-
-- Schema 2 candidate flattens id/label and uses structured connections
-  with a reserved colon separator (not an expression DSL), while
-  retaining typed options and strict parsing. S4 implements an explicit
-  converter for unreleased schema-1 files; validate migration and then
-  measure the session-layer packaging/compilation prototype.
-- Specify compatible major.minor module and voice contracts, exact
-  version semantics, allowed additive changes and preset compatibility.
-  Same-major newer minor may satisfy older requirements only if
-  defaults, units, ports and semantics remain compatible; reject older
-  provider minor or incompatible major. Distinguish provider release,
-  module/voice contract, ABI, session schema and control protocol.
-- Name/version the existing voice interface first, including units,
-  reset, completion and lifecycle semantics. Future MPE/percussion/
-  sampler interfaces may require additional allocation/control policies;
-  no universal arbitrary voice engine upfront.
-- Test deterministic read/write/migrate, old/new compatibility,
-  malformed inputs, port/parameter semantics, presets and external
-  consumers. Reassess schema version before any release.
-- S5a candidate extracts only JSON codecs and migration into a static
-  session component with private JSON implementation. Measure clean and
-  incremental builds, binary sizes and external consumer cost against
-  S4. Accept, revise or revert based on evidence; keep DSP core header-only.
-  SessionBuilder extraction is a separate decision. No stable ABI implied.
+Session/contract stabilization S0–S5 is accepted; finish S6 local/CI
+closeout and integrate the dedicated branch before E3. Group coherent
+verifiable milestones; split only when independent risky contracts
+require distinct validation. Current schema, compatibility, voice and
+package contracts are in the architecture references and acceptance
+evidence in STATUS. Reassess schema version before any release; future
+MPE/percussion/sampler interfaces and any further SessionBuilder
+extraction require independent justification. No stable ABI implied.
 
 ### Control contract and independent Client SDK (E3)
 

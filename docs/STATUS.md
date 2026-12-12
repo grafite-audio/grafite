@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S4 `28404a76` on feature/session-contract-stabilization; maintainer confirms full local gate passed |
+| Validated software baseline | S5 `5358a261` on feature/session-contract-stabilization; maintainer confirms full local gate and paired benchmark passed |
 | main | `d11b3fb0`; authorized fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | S4 `28404a76`, [48953427489](https://github.com/grafite-audio/grafite/actions/runs/48953427489), all eight jobs successful |
+| Latest complete successful software CI | S5 `5358a261`, [48954577332](https://github.com/grafite-audio/grafite/actions/runs/48954577332), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S4 accepted; S5a compiled codec experiment pending validation and measurements |
-| Next milestone | Session and module contract stabilization; S5 measured session-layer organization; S6 consolidation |
+| Current gate | S0–S5 accepted; S6 packaging/documentation closeout pending local and CI gate |
+| Next milestone | S6 consolidation, then E3 control contract and independent Client SDK |
 
 ## Current acceptance
 
@@ -97,14 +97,15 @@ passed all eight jobs.
 Expected standalone CTest configurations: 92 macOS / 98 ALSA Linux
 (tools enabled).
 
-S5a is a reversible measured experiment: move the JSON codec and
-migration implementations into one static grafite::session archive
-depending on header-only grafite::core; keep SessionBuilder, typed
-definitions, file helpers and DSP unchanged. Independent installed
-and source consumers link the appropriate target. The package now
-contains architecture-specific code, so remove ARCH_INDEPENDENT.
-No final extraction decision until local/CI regression gates and
-paired Release measurements against S4 are available.
+S5a moved the JSON codec and migration into the static grafite::session
+archive depending on header-only grafite::core; SessionBuilder, typed
+definitions, file helpers and DSP remain header-only. The maintainer
+confirmed the complete local gate, all eight CI jobs succeeded and the
+paired Release benchmark completed successfully. S5c accepts this
+boundary based on the measurements below. S6 strengthens independent
+core-only consumer configuration/build and exercises migration from
+an external consumer; it aligns current references and prepares the
+closeout. S6 has not yet passed the new local or CI gate.
 
 ## S0 build-cost baseline
 
@@ -126,15 +127,52 @@ CTest 90/90, 43.73 s. This is measured baseline evidence, not proof of
 the benefit of a static session library. Repeat comparable measurements
 after the schema stabilization; retain header-only DSP.
 
-## S5a comparison protocol
+## S5 paired build-cost evidence and decision
 
-Use tools/benchmark_session_build.sh with S4 `28404a76` and the S5a
-candidate, four parallel jobs, same machine/compiler/generator and
-standalone Release settings. Two paired trials by default, order
-reversed in the second trial. Compare clean build, no-op, public JSON
-header touch, SessionDefinition header touch and private parser touch.
-Record executable and static archive sizes separately; include a
-clean rebuild of the same installed consumer target after relocation.
-Full CTest runs verify both configurations. No performance claim until
-measurements are supplied. S0 remains historical context, not a
-controlled comparison with S5 because S1–S4 changed the workload.
+Maintainer-supplied grafite-s5a-benchmark.log, S4
+`28404a769062dc1ebc8fb4a96d4528b9ee148652` vs S5a
+`5358a261d9a48e20d440b68282db84cc1e40a46a`. Mac17,8 ARM64,
+18 logical CPUs, 24 GiB, Apple Clang 21.0.0, CMake 4.5.1,
+Unix Makefiles, Release, four jobs, two paired trials with reversed
+order, fresh archived sources. All four CTest runs 92/92.
+No new physical hardware tests. S0 is historical context, not a
+controlled comparison with S5 due to S1–S4 workload changes.
+
+| Wall seconds | S4 trial 1 / 2 | S5a trial 1 / 2 | S4 mean | S5a mean | Change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B1 clean | 35.92 / 35.09 | 33.19 / 33.39 | 35.505 | 33.29 | -6.2% |
+| B2 no-op | 0.93 / 0.92 | 0.95 / 0.90 | 0.925 | 0.925 | 0.0% |
+| B3 public JSON header | 15.41 / 15.40 | 14.10 / 14.07 | 15.405 | 14.085 | -8.6% |
+| B4 SessionDefinition header | 11.92 / 11.86 | 14.04 / 12.90 | 11.89 | 13.47 | +13.3% |
+| B5 private parser | 18.25 / 14.03 | 9.80 / 5.84 | 16.14 | 7.82 | -51.5% |
+| B6 installed consumer | 4.86 / 4.80 | 4.09 / 4.13 | 4.83 | 4.11 | -14.9% |
+| Full CTest (not DSP benchmark) | 45.35 / 44.65 | 46.64 / 45.97 | 45.00 | 46.305 | +2.9% |
+
+| Binary bytes (identical between trials) | S4 | S5a |
+| --- | ---: | ---: |
+| grafited | 1066776 | 1130744 |
+| grafite_synth | 704080 | 704080 |
+| grafite_session_migrate | 444664 | 511592 |
+| test_session_definition | 902888 | 971864 |
+| test_session_serialization | 533816 | 604120 |
+| test_session_preset | 938832 | 988448 |
+| test_module_catalog | 278128 | 278128 |
+| test_schema_migration | 904728 | 907048 |
+| consumer | 883448 | 933320 |
+| libgrafite_session.a | n/a | 469280 |
+
+Decision: retain the compiled codec/migration boundary. The modest clean
+build gain is below the orienting 10–20% goal, but private implementation
+changes and installed consumers benefit consistently. Accept the measured
+binary-size increases (e.g. daemon +6.0%, CLI +15.1%) and slower
+SessionDefinition rebuilds. B5 still rebuilds in-tree host configuration
+users that share the private parser; it is not a single-TU rebuild.
+Only two trials on one machine; no statistical or cross-platform speed
+guarantee, no DSP performance inference. CTest includes different consumer
+work and is not a like-for-like DSP benchmark. Do not extract SessionBuilder
+without separate justification and measurements. Keep one repository.
+S6 adds packaging regressions after these exact measured commits.
+
+The reproducible command and local output convention are in DEVELOPMENT.
+Keep the full raw log locally, not in Git; the numerical summary here
+is the rolling acceptance evidence.

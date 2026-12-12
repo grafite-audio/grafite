@@ -230,6 +230,7 @@ modifications, force-update or pop a safety stash.
 include/grafite/      Portable public core, control, DSP, event, I/O,
                       runtime, session and backend declarations
 src/backend/          Compiled native ALSA and CoreMIDI sources
+src/session/          Compiled session/preset codec and private JSON
 apps/common/          Internal synthesis recipes and service infrastructure
 apps/grafited/        Generic headless session host
 apps/synth/           Independent standalone synth and browser UI
@@ -251,7 +252,7 @@ CMake defines the portable `grafite::core` interface target (the existing
 `grafite_core` target remains available in source builds). Standalone
 defaults are listed below. When embedded through add_subdirectory, tests,
 examples, tools, native backends, daemon, synth and installation default to OFF.
-S5a adds a static grafite::session target for JSON codecs and migration;
+The static grafite::session target provides JSON codecs and migration;
 embedded core-only consumers do not build it unless requested.
 
 - `GRAFITE_BUILD_TESTS` (default `ON`).
@@ -276,7 +277,7 @@ HTTP/WebUI and hardware emergency checks, and
 Standalone builds enable installation by default. Embedded builds
 default to only the portable core; explicitly opt into other targets.
 Use grafite::core for DSP-only consumers or grafite::session for codecs
-in either mode. The S5a package installs portable headers, a static
+in either mode. The package installs portable headers, a static
 session archive and metadata, not native backend archives or grafited.
 Use matching architecture and compatible compiler/STL settings; do not
 treat 0.x exact-version matching as a stable ABI.
@@ -286,12 +287,30 @@ ctest --test-dir build-release --output-on-failure \
     -R '^(installed_consumer|subproject_consumer)$'
 ```
 
-These tests configure separate projects and execute a sample-accurate
-gain/event regression. The install test stages and relocates its
+These tests configure separate core-only and session consumers and
+execute sample-accurate gain/event and external migration regressions. The install test stages and relocates its
 prefix inside the build directory (no sudo or system install).
 For manual install, follow the [embedding guide](guides/embedding.md). Keep install directory settings
 relative for relocatable packages. Test names remain stable even where
 simple declarations share grafite_add_core_test.
+
+## Local benchmark reports
+
+Keep generated reports and diagnostic logs under the Git-ignored
+develop/output/ directory, not in the home directory or tracked docs.
+Run from the repository root; the script builds source archives in
+temporary directories and removes only its own temporary workspace.
+
+```sh
+mkdir -p develop/output/benchmarks
+set -o pipefail
+bash tools/benchmark_session_build.sh 28404a76 5358a261 4 2 \
+    2>&1 | tee develop/output/benchmarks/grafite-s5a-benchmark.log
+```
+
+Record exact refs, compiler, configuration, trials and changes in STATUS.
+The above reproduces S5's historical comparison; substitute explicit
+refs for future experiments. Keep the raw report local.
 
 ## Code conventions
 
@@ -330,7 +349,7 @@ tests/session/test_session_definition.cpp for complete construction,
 validation and actual sample-accurate rendering without a daemon.
 Run ctest -R '^session_definition$' in Debug and Release. The installed
 portable headers remain available through grafite::core; JSON and
-migration calls require linking grafite::session in S5a.
+migration calls require linking grafite::session.
 
 For manual credentials see the [standalone guide](guides/standalone.md).
 Never store a token in a session or commit it to Git.

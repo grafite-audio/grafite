@@ -8,9 +8,9 @@ and [STATUS](../STATUS.md). Future work belongs to the roadmap.
 
 ## Configuration and semantic identity
 
-The grafite::session layer is setup-only. S5a evaluates a compiled static
-codec/migration component; typed definitions and SessionBuilder remain
-header-only. SessionDefinition
+The session layer is setup-only. The static grafite::session target
+provides the compiled codec and migration; typed definitions and
+SessionBuilder remain header-only in grafite::core. SessionDefinition
 contains schema version, identity/label, ProcessSpec, graphs and intergraph
 audio routes, ordered logical input/output bindings and named ingress
 queues. Graphs declare modules, symbolic boundary ports, six typed link
@@ -132,8 +132,8 @@ The private UTF-8 JSON parser/writer is bounded and deterministic; parse
 and semantic validation are separate, no DSP construction or runtime
 I/O on audio thread. The authoritative limits, strict numeric conversion,
 schema and staged file replacement are in [SESSION_FORMAT.md](../SESSION_FORMAT.md).
-Explicit schema-1 migration is isolated in schema_migration.hpp and the
-build-tree CLI. The normal runtime reader remains schema-2-only.
+Explicit schema-1 migration is exposed by schema_migration.hpp,
+implemented in the compiled codec, and available via the build-tree CLI. The normal runtime reader remains schema-2-only.
 No untrusted factory sandbox, compatibility reader for unreleased tagged
 format, automatic migration or crash durability. Generic daemon policy
 limits are application-specific, not library schema guarantees.

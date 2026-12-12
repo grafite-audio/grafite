@@ -47,6 +47,11 @@ flowchart TD
     style SDK stroke-dasharray: 5 5
 ```
 
+The package exposes header-only grafite::core and a static setup-side
+grafite::session codec/migration target depending publicly on core.
+Core-only applications do not link the archive. See the
+[packaging reference](architecture/extensions.md).
+
 Core must not depend on native backends, service transport, daemon,
 client SDK or UI. Standalone and orchestrated clients are independent
 application models. Central hosting gives a unified routing/scheduling

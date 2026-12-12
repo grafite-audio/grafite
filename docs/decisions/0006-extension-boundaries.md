@@ -15,12 +15,12 @@ mutation on registration. Rejected for ABI portability, trust and lifetime.
 
 ## Planned installable target boundaries
 
-Proposed installable targets (names provisional except existing core):
+Current and planned installable targets (client/plugin names provisional):
 
 | Target | Responsibility | Dependencies |
 | --- | --- | --- |
 | grafite::core | Portable nodes, graphs, runtime, events, typed session definitions | No mandatory transport, loader or application |
-| grafite::session (S5a candidate) | Compiled setup-side JSON codecs and migration | Core; no transport, backend or application |
+| grafite::session | Compiled setup-side JSON codecs and migration | Core; no transport, backend or application |
 | grafite::client | Typed control SDK | Protocol/transport; no mandatory DSP core |
 | grafite::plugin_sdk | C ABI declarations and optional C++ authoring helpers | ABI headers; C++ helpers may use core headers privately |
 | grafite::plugin_host | Discovery, native loading, adaptation and lifetime | Core and platform loader; optional |
@@ -34,9 +34,12 @@ catalog. No dependency from core to an SDK, daemon or application.
 The shared in-tree service support is implementation code, not yet
 a stable public client SDK. Keep one repository while contracts evolve.
 
-S5a provisionally installs grafite::core and grafite::session; grafited
+The package installs grafite::core and grafite::session; grafited
 is a source-build application. Client/plugin target names remain
 planning constraints, not available CMake exports. See the [packaging reference](../architecture/extensions.md).
+The 2026-12-12 S5 decision retains the compiled setup-side codec after
+paired build-cost measurements (STATUS); no stable C++ ABI is implied.
+SessionBuilder remains header-only.
 
 ## Client and resource design constraints
 

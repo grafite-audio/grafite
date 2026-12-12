@@ -2,8 +2,8 @@
 
 [Architecture](../ARCHITECTURE.md) · [Packaging contract](../architecture/extensions.md)
 
-The portable core remains header-only. The S5a candidate adds an optional
-consumer dependency on the static grafite::session codec archive. Neither
+The portable core remains header-only. Consumers using JSON codecs or
+schema migration link the static grafite::session archive instead. Neither
 has a daemon, GUI or platform SDK dependency. Build optional native backends
 from the source repository for now.
 
