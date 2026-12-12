@@ -104,6 +104,24 @@ void test_voice_composition()
         GRAFITE_CHECK(sess::serialize_session(d) == json);
         GRAFITE_CHECK(sess::is_midi1_voice(d.composites[0].polyphony->voice_interface));
         GRAFITE_CHECK(json.find("\"voice_interface\"") != std::string::npos);
+        const auto compact = sess::serialize_session(d, sess::JsonStyle::compact);
+        const auto reject_json = [&](const std::string& before,
+                                     const std::string& after) {
+            auto bad = compact;
+            const auto pos = bad.find(before);
+            GRAFITE_CHECK(pos != std::string::npos);
+            bad.replace(pos, before.size(), after);
+            bool rejected = false;
+            try { (void)sess::deserialize_session(bad, catalog.registry()); }
+            catch (const sess::SessionFormatError&) { rejected = true; }
+            GRAFITE_CHECK(rejected);
+        };
+        const std::string voice = "\"voice_interface\":{\"type\":"
+            "\"grafite.voice.midi1\",\"version\":\"1.0\"}";
+        reject_json("," + voice, "");
+        reject_json(voice, "\"voice_interface\":{}");
+        reject_json("\"grafite.voice.midi1\"", "\"grafite.voice.other\"");
+        reject_json("\"version\":\"1.0\"", "\"version\":\"1.1\"");
         const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
 
         // Reject unsupported IDs and versions before building even unused

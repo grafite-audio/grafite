@@ -181,6 +181,22 @@ void actual_targets(const sess::SessionBuilder& builder)
     const auto text = sess::serialize_preset(preset);
     const auto roundtrip = sess::deserialize_preset(text);
     GRAFITE_CHECK(sess::serialize_preset(roundtrip) == text);
+    const auto compact = sess::serialize_preset(preset, sess::JsonStyle::compact);
+    const auto reject_json = [&](const std::string& before,
+                                 const std::string& after) {
+        auto bad = compact;
+        const auto pos = bad.find(before);
+        GRAFITE_CHECK(pos != std::string::npos);
+        bad.replace(pos, before.size(), after);
+        reject<sess::SessionFormatError>([&] {
+            (void)sess::deserialize_preset(bad);
+        });
+    };
+    reject_json("\"receiver\":\"gain:parameters\"",
+                "\"module\":\"gain\",\"port\":\"parameters\"");
+    reject_json("\"gain:parameters\"", "\"gain:parameters:extra\"");
+    reject_json("\"contract_version\":\"1.0\"", "\"contract_version\":1");
+    reject_json("\"contract_version\":\"1.0\"", "\"contract_version\":\"01.0\"");
     reject<sess::SessionFormatError>([&] {
         (void)sess::deserialize_preset(sess::serialize_session(d));
     });

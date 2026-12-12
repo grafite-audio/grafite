@@ -129,6 +129,19 @@ void round_trip()
     GRAFITE_CHECK(versioned.find("\"contract_version\":\"1.10\"") != std::string::npos);
     GRAFITE_CHECK((sess::deserialize_session(versioned).graphs[0].modules[0]
                    .contract_version == sess::ContractVersion{1, 10}));
+    newer.graphs[0].modules[0].contract_version = {4294967295U, 4294967295U};
+    const auto max_version = sess::deserialize_session(sess::serialize_session(newer));
+    GRAFITE_CHECK((max_version.graphs[0].modules[0].contract_version ==
+                   sess::ContractVersion{4294967295U, 4294967295U}));
+    newer.graphs[0].modules[0].contract_version = {0, 0};
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::serialize_session(newer);
+    }, "contract");
+    auto bad_endpoint = d;
+    bad_endpoint.graphs[0].audio_connections[0].source.port = "audio:extra";
+    reject<sess::SessionFormatError>([&] {
+        (void)sess::serialize_session(bad_endpoint);
+    }, "endpoint");
     GRAFITE_CHECK(compact.find("\"identity\"") == std::string::npos);
     GRAFITE_CHECK(compact.find("\"module_a:audio\"") != std::string::npos);
     GRAFITE_CHECK(compact.find("\"graph_a:out\"") != std::string::npos);
