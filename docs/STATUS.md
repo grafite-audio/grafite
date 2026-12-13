@@ -372,7 +372,13 @@ wire-shaped output and isolated standalone status/shutdown. Obsolete
 example local_control/local_discovery helpers removed. New packaging
 and discovery gates; offline wheel test required on one CI job and
 optional locally if build tooling absent. No daemon/DSP/synth changes.
-Local/CI acceptance pending; no assistant build claimed.
+Initial CI [49112106489](https://github.com/grafite-audio/grafite/actions/runs/49112106489)
+passed all six Linux jobs, including mandatory wheel acceptance, but both
+macOS jobs failed the copied-source Python import-origin check (temporary
+directory path not canonicalized). The maintainer's local gate stopped at
+git diff --check because cmake/Install.cmake had a blank line at EOF.
+Correct both issues without changing SDK behavior. Full local/CI acceptance
+pending; no assistant build claimed.
 
 ## S0 build-cost baseline
 

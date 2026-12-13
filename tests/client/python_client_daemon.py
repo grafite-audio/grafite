@@ -34,7 +34,7 @@ def main():
             # Exercise the actual relocated installation, not a source fallback.
             package_root = Path(sys.argv[3]).resolve()
         else:
-            package_root = Path(root)
+            package_root = Path(root).resolve()
             shutil.copytree(package, package_root / "grafite_client",
                             ignore=shutil.ignore_patterns("__pycache__"))
         sys.path.insert(0, str(package_root))

@@ -51,4 +51,3 @@ if(GRAFITE_INSTALL)
         "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
         DESTINATION "${_grafite_package_dir}")
 endif()
-
