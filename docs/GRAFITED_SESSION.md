@@ -40,8 +40,9 @@ unset GRAFITED_TOKEN
 
 Use ALSA on Linux, or null for silent processing with native MIDI. Repeat
 --midi-source=QUEUE:INDEX for distinct queues and distinct source indices.
-The binding is exclusive: HTTP MIDI to that queue returns 409. Other
-queues remain under the serialized service owner. Unknown, unclassified,
+The binding is exclusive: a sequenced HTTP v2 MIDI command to that
+queue returns a retained rejected receipt (HTTP 200, native_midi_owned).
+Other queues remain under the serialized service owner. Unknown, unclassified,
 parameter-only and mixed queues cannot use the exclusive binding.
 Mixed queues remain usable by the virtual service. For explicit shared
 ownership use --merge-midi-source=QUEUE:INDEX instead. It retains the
@@ -144,7 +145,8 @@ The example sessionctl.py launcher and installed grafite-sessionctl
 use the independent Python SDK, which uses only the standard library
 and the public local HTTP protocol. No DSP/session build or link is
 needed. The SDK negotiates v2, discovers instances, enumerates pages
-and the CLI uses a one-shot command stream. See the [client guide](guides/client.md).
+and the CLI uses a one-shot command stream. See the [client guide](guides/client.md)
+and [Python API](api/client-python.md) / [C++ API](api/client-cpp.md).
 CLI list commands
 return pages with their own snapshot metadata; mutations print receipts
 and return nonzero for rejected/indeterminate outcomes. No blind retry

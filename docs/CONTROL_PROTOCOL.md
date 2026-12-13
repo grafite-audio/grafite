@@ -5,7 +5,9 @@ independent of GRAFITE software, session schema, module contracts and
 runtime generation. Admission and generation-bound discovery/state reads
 are implemented. See [OpenAPI 3.1.1](openapi/control-v2.json) for the HTTP
 schema; this document specifies semantic guarantees. This is not a
-frozen public SDK or remote API.
+frozen public SDK or remote API. For application development, use the
+[client guide](guides/client.md), [C++ API reference](api/client-cpp.md)
+or [Python API reference](api/client-python.md).
 
 ## Transport and negotiation
 
@@ -19,7 +21,7 @@ GET /v2/capabilities returns protocol_version "1.0", http_api_version 2,
 generation (32 lowercase hex digits), clock_epoch, lead_frames,
 horizon_frames, sample_rate, max_block, clock_anchor_frame (nullable),
 retry limits, max_body_bytes, max_response_body_bytes, default_page_size,
-max_page_size, metadata_bytes, command_types, scheduling, state_polling
+max_page_size, metadata_bytes, command_types, scheduling, state_polling,
 sequenced_retry and graceful_shutdown. The anchor is an observation, not an
 execution or DAC position. Clients must verify the advertised version
 and generation before mutation; unknown versions reject, no downgrade

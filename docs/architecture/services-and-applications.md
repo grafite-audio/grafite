@@ -101,8 +101,9 @@ Session queue kinds
 raw_midi/parameter/mixed/unclassified reflect actual graph capabilities.
 Unclassified queues have no HTTP adapter; mixed service adapters share
 one serialized primary queue. --midi-source requires a MIDI-only queue,
-replaces service MIDI producer with exclusive native source (HTTP MIDI
-409). --merge-midi-source retains the primary service queue and adds
+replaces service MIDI producer with exclusive native source (v2 MIDI
+commands receive a retained domain rejection, native_midi_owned).
+--merge-midi-source retains the primary service queue and adds
 independent native queues, supports MIDI-capable mixed inputs. Source
 indices globally unique within startup plan; exclusive/merged conflict
 rejects; no live bind/hotplug. Service source precedes ascending native

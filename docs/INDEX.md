@@ -13,7 +13,9 @@ Start with the [README](../README.md) for installation and examples.
 | Persistent definitions, templates and applied state | [Session](architecture/session.md) |
 | Application/service ownership, transport and protection | [Services and applications](architecture/services-and-applications.md) |
 | Versioned session control wire contract | [Control protocol](CONTROL_PROTOCOL.md) |
-| Independent C++ and Python client SDKs | [Client guide](guides/client.md) |
+| Independent client SDK installation, examples and workflow | [Client guide](guides/client.md) |
+| Public C++ client API | [C++ client reference](api/client-cpp.md) |
+| Public Python client API | [Python client reference](api/client-python.md) |
 | Provider registration and packaging | [Extensions](architecture/extensions.md) |
 | Terminology | [Glossary](GLOSSARY.md) |
 | JSON session/preset schema | [SESSION_FORMAT](SESSION_FORMAT.md) |

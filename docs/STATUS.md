@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3e.2 `0c1bd85`; maintainer confirms full local gate passed |
+| Validated software baseline | E3e.3 `c645f222`; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3e.2 `0c1bd85`, [49110090759](https://github.com/grafite-audio/grafite/actions/runs/49110090759), all eight jobs successful |
+| Latest complete successful software CI | E3e.3 `c645f222`, [49120501437](https://github.com/grafite-audio/grafite/actions/runs/49120501437), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e.1–E3e.2 accepted; E3e.3 packaging/parity gate pending |
-| Next milestone | E3 control contract and independent Client SDK |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f not started |
+| Next milestone | E3f independent multi-client numerical demonstration |
 
 ## Current acceptance
 
@@ -78,9 +78,15 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3e.3 client-only installation/source consumers, wheel,
-read parity, secure local discovery and SDK-based CLI. After acceptance
-review E3e, then E3f numerical proof using two independent processes.
+Next: E3f numerical proof using two independent application processes
+(C++ and Python) controlling a precomposed connected session. Start
+from validated software `c645f222` and the E3e documentation closeout.
+Use the independent SDKs, not internal session/runtime control or raw
+HTTP shortcuts. Inspect the existing offline/null backend, signal
+capture and routing facilities before choosing a measurable harness.
+Prove actual upstream-to-downstream audio transfer and the numerical
+effect of downstream control; discovery or admission alone is insufficient.
+Read the [client guide](guides/client.md) and public API references.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
@@ -357,7 +363,7 @@ changes to DSP or service. Maintainer confirmed ALL CHECKS PASSED at
 `0c1bd85`; CI [49110090759](https://github.com/grafite-audio/grafite/actions/runs/49110090759)
 succeeded in all eight jobs.
 
-## E3e.3 packaging and SDK parity (gate pending)
+## E3e.3 packaging and SDK parity (accepted)
 
 GRAFITE_CLIENT_ONLY configures only the client archive (no core/session
 or application targets). Client-only CMake package, relocatable exports,
@@ -377,8 +383,50 @@ passed all six Linux jobs, including mandatory wheel acceptance, but both
 macOS jobs failed the copied-source Python import-origin check (temporary
 directory path not canonicalized). The maintainer's local gate stopped at
 git diff --check because cmake/Install.cmake had a blank line at EOF.
-Correct both issues without changing SDK behavior. Full local/CI acceptance
-pending; no assistant build claimed.
+Corrected both issues at `c645f222` without changing SDK behavior.
+Maintainer confirmed ALL CHECKS PASSED on 2026-12-13. Corrective CI
+[49120501437](https://github.com/grafite-audio/grafite/actions/runs/49120501437)
+completed successfully in all eight jobs, including the mandatory
+offline wheel acceptance step on Linux GCC Release. No assistant build
+or additional hardware test claimed.
+
+## E3e closing review (accepted)
+
+Inspected both public interfaces, client implementation and transport,
+discovery trust/lifetime, stream state machine, read DTOs, CLI delegation,
+CMake install/export logic and external consumer/wheel regression gates.
+No blocking issue identified within the documented synchronous local
+contract. Functional parity does not require identical signatures or
+exception classes: Python iterates typed pages; C++ exposes explicit
+offsets. Python discovery can raise built-in RuntimeError/OSError;
+timeout units and bounds differ. Treat these as documented language
+differences, not exact error-surface parity. Public API/ABI still
+experimental; broader invalid-input normalization and hostile-peer
+fuzzing can be reviewed before a stable API freeze. Do not equate
+CI sanitizer success with complete security or RT certification.
+
+The client-only test builds an independent producer, verifies installed
+header/archive inventory, relocates the prefix and builds source and
+installed external consumers with no core/session targets or link
+dependencies; the full gate includes real-daemon tests. The Python
+wheel test checks pure wheel contents, no Requires-Dist, console entry
+point, relocated import and real-daemon behavior. The two independent
+client smoke scenarios are not proof of actual intergraph audio
+transfer or independent processes cooperating in a single session:
+that remains E3f.
+
+Expanded the user-facing [client guide](guides/client.md) into a complete
+getting-started and usage guide, with separate
+[C++ API reference](api/client-cpp.md) and
+[Python API reference](api/client-python.md). Documented install and
+source consumption, typed methods/DTOs, stream ownership, exact retry,
+uncertain lifecycle, timing and completion semantics, CLI and
+troubleshooting. Corrected stale native-exclusive MIDI HTTP status
+references; generic v2 returns a retained domain rejection instead.
+Reviewed signatures against current public source; new prose snippets
+are not independently compiled/executed in this documentation review.
+No source, API, tests, package version or wire changes. E3f not started;
+main stays at the authorized S6 baseline.
 
 ## S0 build-cost baseline
 

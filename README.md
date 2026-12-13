@@ -111,7 +111,10 @@ See the [embedding guide](docs/guides/embedding.md) for installation,
 add_subdirectory and independent consumer configuration.
 Applications controlling an existing daemon can instead link `grafite::client`
 or install the pure Python `grafite-client` package from this checkout.
-See the [client guide](docs/guides/client.md) for client-only builds.
+See the [client guide](docs/guides/client.md) for client-only builds,
+external application examples and lifecycle/error handling. The
+[C++ API](docs/api/client-cpp.md) and [Python API](docs/api/client-python.md)
+references list public types and methods.
 
 ## Documentation
 
