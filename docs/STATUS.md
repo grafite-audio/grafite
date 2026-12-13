@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3f.2 `1d81780`; full local gate and numerical demonstration passed |
-| main | E3e promotion checkpoint d246d211; retain until authorized promotion |
-| Latest complete successful software CI | E3f.2 `1d81780`, [49166353399](https://github.com/grafite-audio/grafite/actions/runs/49166353399), all eight jobs successful |
+| Validated software baseline | E3g `bb6336b`; full local closing gate passed; E3f numerical proof at `1d81780` |
+| main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
+| Latest complete successful software CI | E3g `bb6336b`, [49169656720](https://github.com/grafite-audio/grafite/actions/runs/49169656720), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3f accepted; E3g cross-milestone review complete, closing gate pending |
-| Next milestone | E3g final local and CI gate; authorized consolidation only after acceptance |
+| Current gate | S0–S6 and E3a–E3g accepted; authorized E3 consolidation checkpoint |
+| Next milestone | Agree the next application milestone; no implementation started |
 
 ## Current acceptance
 
@@ -80,16 +80,20 @@ Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
 E3f is complete: E3f.1 capture at `f88f03c1`, E3f.2 independent
 multi-client numerical proof at `1d81780`, and the E3f.3 documentation
-closeout. E3g cross-milestone review is complete; validate its
-test/documentation-only changes with the full local and CI gate, then
-consolidate only with explicit maintainer authorization. Do not start
-the next functional milestone before E3g. Keep the existing independent SDK, single processing owner,
+closeout. E3g review and the final local/CI gates are accepted.
+The maintainer authorized consolidation in main and ending the
+development session on 2026-12-13. Verify actual branch heads before
+resuming. Agree the next functional milestone before implementation.
+One candidate is a playable monophonic subtractive synthesizer client
+using a precomposed daemon session, existing DSP modules and the
+independent SDK; scope and sequencing are not yet approved.
+Keep the existing independent SDK, single processing owner,
 precomposed topology and standalone synth contracts.
 Read the [client guide](guides/client.md) and public API references.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
-standalone synth API. Main is to retain the authorized E3e checkpoint
+standalone synth API. Main is to retain the authorized E3 checkpoint
 until the next explicitly authorized promotion. No release or tag.
 
 ## Stabilization cycle evidence
@@ -530,7 +534,7 @@ files in local diagnostics, not Git. No code change in E3f.3. See
 [reproducible example](../examples/multi_client/README.md).
 E3g remains the final cross-milestone review and promotion gate.
 
-## E3g cross-milestone review (closing gate pending)
+## E3g cross-milestone review (accepted)
 
 Reviewed E3 against ADR 0006, the current architecture and development
 contracts, and the accepted evidence at `1d81780`. E3f.3 documentation
@@ -559,7 +563,18 @@ normal and ASan+UBSan CI to prevent silent omission when optional
 interpreter/target detection fails, and explicitly enable the client.
 The multi-client verifier now requires exactly four delivered events
 rather than at least four. No production DSP, daemon, SDK, package
-export, protocol or session-format change; final local/CI gate pending.
+export, protocol or session-format change. The maintainer confirmed
+ALL CHECKS PASSED on 2026-12-13 at `bb6336bb0b3d1778ccf1f25a0e5e63f7eac33ffb`.
+CI [49169656720](https://github.com/grafite-audio/grafite/actions/runs/49169656720)
+passed all eight jobs; the required E3 inventory check passed in all six
+ordinary jobs and ASan+UBSan, and mandatory offline wheel acceptance
+passed in Linux GCC Release. No new local transcript or native hardware
+measurements supplied for this final gate. The maintainer explicitly
+authorized fast-forward consolidation in main. Pre-promotion comparison
+showed main `d246d211` as ancestor of develop `bb6336b`, four ahead
+and zero behind. The promotion target adds this Markdown-only acceptance
+record; verify actual refs after promotion. No tag, release, history
+rewrite, branch deletion or stash operation.
 
 The schema test validates the exercised messages against the supported
 OpenAPI JSON Schema subset, not arbitrary schemas or all possible wire
