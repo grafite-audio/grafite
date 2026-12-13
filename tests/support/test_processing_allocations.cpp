@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "processing_probe.hpp"
+#include "../../apps/grafited/signal_capture.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -93,7 +94,7 @@ int main()
     }
     GRAFITE_CHECK(counts.allocations == 2 && counts.deallocations == 2);
 
-    grafite::test::exercise_processing([](auto&& process) {
+    auto measured = [](auto&& process) {
         {
             Scope scope;
             process();
@@ -102,5 +103,19 @@ int main()
                           "C++ allocation during processing");
         GRAFITE_CHECK_MSG(counts.deallocations == 0,
                           "C++ deallocation during processing");
-    });
+    };
+    grafite::test::exercise_processing(measured);
+
+    using namespace grafite;
+    grafite::test::GainFixture fixture(0.5);
+    ExecutionDomain domain(std::move(fixture.graph).compile(grafite::test::probe_spec));
+    runtime::RuntimeHost host(std::move(domain),
+        {{{1}, fixture.input}}, {{{1}, fixture.output}});
+    daemon::SignalCapture capture(host, host.processor(), {1}, 80);
+    AudioBuffer input(1, 64), output(1, 64);
+    std::array<ConstAudioBufferView, 1> in{input.view()};
+    std::array<AudioBufferView, 1> out{output.view()};
+    for (FrameCount n : {64, 17, 0, 32})
+        measured([&] { capture.process(in, out, n); });
+    GRAFITE_CHECK(capture.captured_frames() == 80 && capture.invalid_blocks() == 0);
 }

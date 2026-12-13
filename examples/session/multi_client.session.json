@@ -1,0 +1,161 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "multi_client",
+  "label": "Connected independent controllers",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "graphs": [
+    {
+      "id": "effect",
+      "label": "effect",
+      "modules": [
+        {
+          "id": "gain",
+          "label": "gain",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 1,
+            "smoothing_seconds": 0
+          }
+        }
+      ],
+      "audio_inputs": [
+        {
+          "id": "in",
+          "channels": 1
+        }
+      ],
+      "audio_input_connections": [
+        {
+          "source": "in",
+          "destination": "gain:audio"
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "out",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "parameters"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "gain:audio",
+          "destination": "out"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "parameters",
+          "destination": "gain:parameters"
+        }
+      ],
+      "parameters": [
+        {
+          "input": "parameters",
+          "destination": "gain:parameters",
+          "parameter": "gain"
+        }
+      ]
+    },
+    {
+      "id": "source",
+      "label": "source",
+      "modules": [
+        {
+          "id": "lfo",
+          "type": "grafite.lfo",
+          "contract_version": "1.0",
+          "config": {
+            "initial_rate": 80
+          }
+        },
+        {
+          "id": "gain",
+          "label": "gain",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.25,
+            "smoothing_seconds": 0
+          }
+        }
+      ],
+      "audio_connections": [
+        {
+          "source": "lfo:signal",
+          "destination": "gain:audio"
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "out",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "parameters"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "gain:audio",
+          "destination": "out"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "parameters",
+          "destination": "gain:parameters"
+        }
+      ],
+      "parameters": [
+        {
+          "input": "parameters",
+          "destination": "gain:parameters",
+          "parameter": "gain"
+        }
+      ]
+    }
+  ],
+  "audio_connections": [
+    {
+      "source": "source:out",
+      "destination": "effect:in"
+    }
+  ],
+  "audio_outputs": [
+    {
+      "id": "reference",
+      "endpoint": "source:out"
+    },
+    {
+      "id": "processed",
+      "endpoint": "effect:out"
+    }
+  ],
+  "event_inputs": [
+    {
+      "id": "source_control",
+      "input": "source:parameters",
+      "capacity": 256
+    },
+    {
+      "id": "effect_control",
+      "input": "effect:parameters",
+      "capacity": 256
+    }
+  ]
+}

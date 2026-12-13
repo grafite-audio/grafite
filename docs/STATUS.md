@@ -9,12 +9,12 @@ for detailed E2c1–E2c4 evidence.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E3e.3 `c645f222`; maintainer confirms full local gate passed |
-| main | E3e promotion target: this checkpoint; maintainer authorized fast-forward on 2026-12-13 |
+| main | E3e promotion checkpoint d246d211; retain until authorized promotion |
 | Latest complete successful software CI | E3e.3 `c645f222`, [49120501437](https://github.com/grafite-audio/grafite/actions/runs/49120501437), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f not started |
-| Next milestone | E3f independent multi-client numerical demonstration |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 implemented, validation pending |
+| Next milestone | Validate E3f.1; then E3f.2 independent multi-client numerical demonstration |
 
 ## Current acceptance
 
@@ -78,7 +78,8 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: E3f numerical proof using two independent application processes
+First validate the E3f.1 diagnostic capture and connected session.
+Next: E3f.2 numerical proof using two independent application processes
 (C++ and Python) controlling a precomposed connected session. Start
 from validated software `c645f222` and the E3e documentation closeout.
 Use the independent SDKs, not internal session/runtime control or raw
@@ -445,6 +446,18 @@ was still in progress at the promotion preflight; no new software changes are in
 in this acceptance record. Promote this documentation checkpoint by
 fast-forward only, keeping both remote branch heads identical. No force
 push, new release, tag, or E3f implementation.
+
+## E3f.1 signal observation (validation pending)
+
+Optional null-only raw output capture decorator, fixed 16 MiB sample
+budget, contiguous frame-zero prefix, lossless float32 little-endian
+export after synchronous stop. No protocol, SDK, session schema or
+native backend change. Connected source/effect fixture with reversed
+declaration order, explicit independent parameter queues, two mono
+outputs and known sine/gain baseline. Add deterministic and threaded
+capture checks, daemon capture regression, allocation probe extension
+and targeted TSan coverage. No multi-client proof yet. Local and CI
+validation pending; do not advance to E3f.2 before both gates pass.
 
 ## S0 build-cost baseline
 

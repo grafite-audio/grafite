@@ -657,6 +657,11 @@ if(GRAFITE_BUILD_DAEMON)
         target_link_libraries(grafited PRIVATE grafite_coremidi)
     endif()
     if(GRAFITE_BUILD_TESTS)
+        add_executable(test_signal_capture tests/runtime/test_signal_capture.cpp)
+        target_link_libraries(test_signal_capture PRIVATE grafite_session Threads::Threads)
+        add_test(NAME signal_capture COMMAND test_signal_capture
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/multi_client.session.json)
+        set_tests_properties(signal_capture PROPERTIES TIMEOUT 20)
         add_executable(test_session_sources tests/runtime/test_session_sources.cpp)
         target_link_libraries(test_session_sources PRIVATE grafite_session Threads::Threads)
         add_test(NAME session_sources COMMAND test_session_sources
@@ -680,6 +685,11 @@ if(GRAFITE_BUILD_DAEMON)
         if(UNIX)
             find_package(Python3 QUIET COMPONENTS Interpreter)
             if(Python3_Interpreter_FOUND)
+                add_test(NAME grafited_capture COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_capture.py
+                    $<TARGET_FILE:grafited>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/multi_client.session.json)
+                set_tests_properties(grafited_capture PROPERTIES TIMEOUT 60)
                 add_test(NAME grafited_session_http
                     COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/grafited_session.py

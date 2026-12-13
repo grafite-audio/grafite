@@ -25,6 +25,46 @@ local CLI or host configuration policy, not portable session data. Synth-specifi
 --gain, --instruments, --channel and --cc-map belong to grafite_synth
 and are not accepted by grafited.
 
+### Bounded null-backend diagnostic capture (experimental)
+
+Use a fresh destination directory under an existing trusted local parent
+and specify both options. The directory is created only after processing
+stops; existing destinations are rejected, not overwritten.
+
+```sh
+mkdir -p develop/output/diagnostics
+./build-release/grafited --backend=null --no-listen --no-midi --seconds=1 \
+    --session=examples/session/multi_client.session.json \
+    --capture-dir=develop/output/diagnostics/multi-client-baseline \
+    --capture-frames=12000
+```
+
+The optional private processor decorator observes raw logical output buses
+before output protection and host mute. It preallocates at most 16 MiB of
+sample storage and captures a contiguous prefix from DSP frame zero. No
+file I/O, allocation, locks or new threads are added to the processing
+path. Capture capacity does not stop the daemon; when full, subsequent
+samples are not retained. The capture is exported after driver stop/join.
+A failed or interrupted run need not produce a capture. This is diagnostic
+data, not a recording or streaming API.
+
+The new directory contains samples.f32le (IEEE float32 little-endian,
+frame-interleaved in declared output bus/channel order, no clipping or
+nonfinite replacement) and capture.json (version 1, sample rate, bus
+IDs/widths, first_frame, capacity_frames, captured_frames, processed_frames,
+truncated and invalid_blocks). Reject invalid_blocks != 0, incomplete
+measurement windows, unexpected byte lengths and nonfinite samples before
+numerical interpretation. Truncated means processing advanced beyond the
+requested capture capacity, not that retained frames were overwritten.
+The format is experimental and is independent of the session and HTTP
+contracts. A capture does not establish hardware or acoustic output.
+
+The example declares the effect graph before the source graph and routes
+the source's 80 Hz LFO through a source gain (0.25) to a downstream gain
+(1.0). Both mono output buses expose the same signal at baseline; their
+expected RMS over an integral number of periods is 0.25/sqrt(2).
+Independent application control and its numerical proof follow in E3f.2.
+
 ### Event source binding
 
 List compiled native MIDI sources, then bind a source index to a named

@@ -11,6 +11,7 @@
 #include "session_applied_state.hpp"
 #include "native_midi_sources.hpp"
 #include "session_null_driver.hpp"
+#include "signal_capture.hpp"
 #include "../common/audio_meter.hpp"
 #include "../common/service/lifecycle.hpp"
 #include "../common/service/output_mute.hpp"
@@ -164,7 +165,11 @@ int launch_session(const Options& o
     SessionEmergency emergency(s);
     SessionAppliedState applied(s, emergency,
         static_cast<FrameCount>(std::ceil(0.05 * spec.sample_rate)));
-    app::Meter meter(applied);
+    std::unique_ptr<SignalCapture> capture;
+    if (o.capture_dir)
+        capture = std::make_unique<SignalCapture>(
+            s.host(), applied, s.outputs, *o.capture_frames);
+    app::Meter meter(capture ? static_cast<io::AudioProcessor&>(*capture) : applied);
     io::OutputProtectionProcessor protection(meter, o.protect_output);
     OutputMute mute(protection, spec.max_block_size,
         static_cast<FrameCount>(std::ceil(0.005 * spec.sample_rate)),
@@ -172,7 +177,14 @@ int launch_session(const Options& o
     if (o.backend == "null") {
         return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<SessionNullDriver>(mute, s.inputs, s.outputs, spec),
-            [](const auto&) { return false; }, [](const auto&) { return true; }
+            [](const auto&) { return false; }, [&](const auto&) {
+                if (!capture) return true;
+                std::vector<std::string> ids;
+                for (const auto& bus : s.definition.audio_outputs)
+                    ids.push_back(bus.identity.id);
+                capture->write(*o.capture_dir, ids);
+                return capture->invalid_blocks() == 0;
+            }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
 #endif
