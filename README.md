@@ -113,6 +113,9 @@ Applications controlling an existing daemon can instead link `grafite::client`
 or install the pure Python `grafite-client` package from this checkout.
 See the [client guide](docs/guides/client.md) for client-only builds,
 external application examples and lifecycle/error handling. The
+[connected multi-client demonstration](examples/multi_client/README.md)
+verifies actual signal transfer and scheduled control using independent
+C++ and Python applications and one daemon. The
 [C++ API](docs/api/client-cpp.md) and [Python API](docs/api/client-python.md)
 references list public types and methods.
 

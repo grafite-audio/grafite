@@ -63,7 +63,10 @@ The example declares the effect graph before the source graph and routes
 the source's 80 Hz LFO through a source gain (0.25) to a downstream gain
 (1.0). Both mono output buses expose the same signal at baseline; their
 expected RMS over an integral number of periods is 0.25/sqrt(2).
-Independent application control and its numerical proof follow in E3f.2.
+The [independent multi-client demonstration](../examples/multi_client/README.md)
+uses this fixture and verifies scheduled upstream/downstream gain changes
+and graph persistence after one client exits. It is a raw DSP proof,
+not an acoustic or hardware timing test.
 
 ### Event source binding
 

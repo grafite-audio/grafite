@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3f.1 `f88f03c1`; maintainer confirms full local gate passed |
+| Validated software baseline | E3f.2 `1d81780`; full local gate and numerical demonstration passed |
 | main | E3e promotion checkpoint d246d211; retain until authorized promotion |
-| Latest complete successful software CI | E3f.1 `f88f03c1`, [49164838210](https://github.com/grafite-audio/grafite/actions/runs/49164838210), all eight jobs successful |
+| Latest complete successful software CI | E3f.2 `1d81780`, [49166353399](https://github.com/grafite-audio/grafite/actions/runs/49166353399), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 accepted; E3f.2 implemented, validation pending |
-| Next milestone | Validate E3f.2; then E3f.3 review and reproducible documentation |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 and E3f.2 accepted; E3f.3 review and documentation complete |
+| Next milestone | E3g overall review, final software/packaging gate and authorized consolidation |
 
 ## Current acceptance
 
@@ -78,15 +78,13 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-E3f.1 diagnostic capture and connected session are accepted at `f88f03c1`.
-Next: validate E3f.2 numerical proof using two independent application
-processes (C++ and Python) controlling the precomposed connected session.
-After local and CI acceptance, perform E3f.3 review and documentation.
-Use the independent SDKs, not internal session/runtime control or raw
-HTTP shortcuts. Inspect the existing offline/null backend, signal
-capture and routing facilities before choosing a measurable harness.
-Prove actual upstream-to-downstream audio transfer and the numerical
-effect of downstream control; discovery or admission alone is insufficient.
+E3f is complete: E3f.1 capture at `f88f03c1`, E3f.2 independent
+multi-client numerical proof at `1d81780`, and the E3f.3 documentation
+closeout. Next: E3g overall E3 architectural, software and packaging
+review, final local and CI gate, then consolidation only with explicit
+maintainer authorization. Do not start the next functional milestone
+before E3g. Keep the existing independent SDK, single processing owner,
+precomposed topology and standalone synth contracts.
 Read the [client guide](guides/client.md) and public API references.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
@@ -461,7 +459,7 @@ and targeted TSan coverage. Maintainer confirmed ALL CHECKS PASSED on
 completed successfully in all eight jobs. No assistant compilation or
 native hardware test claimed.
 
-## E3f.2 independent multi-client demonstration (validation pending)
+## E3f.2 independent multi-client demonstration (accepted)
 
 Independent C++ source and Python effect controllers use only their
 public SDKs. A separate stdlib coordinator launches one daemon and both
@@ -471,8 +469,66 @@ baseline/control phases, whole-capture sine and sample-wise transfer
 checks, strict receipt frames, and source-client exit before continued
 effect control. CTest multi_client_demo exercises the same runnable
 example; existing SDK packaging tests remain. No DSP, capture, wire or
-SDK changes. Local and CI validation pending; record measured results
-only after execution. E3f.3 follows acceptance.
+SDK changes. Maintainer confirmed ALL CHECKS PASSED on 2026-12-13
+at `1d81780bec92376a30c03c5cdb56947af498725c`. Local macOS Debug and
+Release each reported 101 passed, zero failed, one optional wheel test
+skipped (102 registered). Focused Debug 4/4, focused verbose Release
+demo passed in 6.12 s, Python development tests 4/4, web controller PASS,
+clean synchronized develop. Full CTest wall times 54.15 s Debug and
+55.23 s Release (not a DSP performance benchmark). CI
+[49166353399](https://github.com/grafite-audio/grafite/actions/runs/49166353399)
+completed successfully in all eight jobs; mandatory offline wheel
+acceptance passed on Linux GCC Release. TSan covers selected concurrency
+targets including signal_capture, not the multiprocess demo itself.
+
+## E3f.3 numerical evidence and closing review
+
+Maintainer-supplied macOS Release CTest transcript and independent
+metrics.json, same validated software `1d81780`, 2026-12-13. Both
+runs use the 48 kHz, 512-frame maximum block, 80 Hz sine, two mono buses,
+zero gain smoothing and 12000-frame measurement windows (20 periods).
+Standalone captured 268288 frames (536576 samples, 5.589333 s of DSP
+timeline); verbose CTest captured 278528 frames. Both report maximum
+absolute sample error 1.4801896375260526e-08 against the 1e-6 threshold.
+Four delivered events, zero late/dropped events, nonfinite samples,
+output clipping, output replacement or invalid blocks; healthy=1.
+Stream assignment differs: CTest source/effect 2/1, standalone 1/2.
+No generation reuse or registration-order dependence assumed.
+
+| Phase | Gain A | Gain B | Standalone RMS A | Standalone RMS B | Measured B/A |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 0.25 | 1 | 0.176776695 | 0.176776695 | 1 |
+| Attenuate effect | 0.25 | 0.5 | 0.176776695 | 0.088388347 | 0.5 |
+| Raise source | 0.5 | 0.5 | 0.353553390 | 0.176776695 | 0.5 |
+| Zero effect | 0.5 | 0 | 0.353553390 | 0 | 0 |
+| Restore effect | 0.5 | 0.25 | 0.353553390 | 0.088388347 | 0.25 |
+
+Both runs report zero RMS and maximum transfer error in all five stable
+windows. Standalone source RMS relative error approximately 2.48e-9.
+Standalone scheduled transition frames 66150, 127950, 190950, 253350;
+all equal 150 modulo 600, and each controlled measurement begins 512
+frames after its transition. The final window ends at frame 265862,
+within the acquired prefix. The coordinator checks every captured
+frame against the expected sine and gain relation, including transitions,
+not only window statistics. The source stream explicitly closes and its
+process exits before the zero and restore phases; the effect client
+then explicitly shuts down the daemon.
+
+Reviewed the private capture's bounds/owner lifetime, float32 export,
+controller SDK dependency boundaries, strict frame receipts, independent
+process identities, orchestrator cleanup/timeouts and numerical verifier.
+The demo uses a single control owner and DSP execution domain, not
+concurrent independent engines. Its commands are coordinated and
+sequential; it is not a contention or simultaneous admission stress test.
+Null-backend observations do not establish native hardware timing,
+acoustic output, latency bounds, hard real-time guarantees, client
+authorization or live topology changes. No blocking issue found within
+E3f's scope. Review based on supplied reports and source inspection;
+raw binary samples were not independently reanalyzed or reproduced
+by the assistant. Keep raw logs, generation/PID values and capture
+files in local diagnostics, not Git. No code change in E3f.3. See
+[reproducible example](../examples/multi_client/README.md).
+E3g remains the final cross-milestone review and promotion gate.
 
 ## S0 build-cost baseline
 
