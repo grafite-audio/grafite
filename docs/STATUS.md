@@ -8,12 +8,12 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | S6 `afdc2c2a` on develop; maintainer confirms full local gate passed |
+| Validated software baseline | E3d.2b `bb4c716`; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3d.2a `24225cc2`, [49002862419](https://github.com/grafite-audio/grafite/actions/runs/49002862419), all eight jobs successful |
+| Latest complete successful software CI | E3d.2b `bb4c716`, [49103633562](https://github.com/grafite-audio/grafite/actions/runs/49103633562), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1–E3d.2a accepted; E3d.2b gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1–E3d.2b accepted; E3d closing review, legacy retirement decision pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,12 +78,13 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3d.2b reads, pagination, bounded encoding and wire
-contract against the complete gate. Then E3e independent SDKs only
-once accepted. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
-Preserve v1, single control owner and dependency-free transport.
-Main remains at the authorized S6 baseline; no promotion until E3
-consolidation and explicit authorization.
+Next: resolve the generic daemon HTTP v1 retirement proposal below
+before starting independent SDK work. E3d.2b is locally and CI accepted.
+Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json. Preserve the
+single control owner, dependency-free transport and standalone synth API.
+Do not remove the generic legacy adapter until the maintainer authorizes
+that incompatible development change. Main remains at the authorized S6
+baseline; no promotion until E3 consolidation and explicit authorization.
 
 ## Stabilization cycle evidence
 
@@ -267,7 +268,7 @@ The documentation checkpoint `31e33c92` also passed CI
 [49042494057](https://github.com/grafite-audio/grafite/actions/runs/49042494057),
 all eight jobs.
 
-## E3d.2b discovery and state (gate pending)
+## E3d.2b discovery and state (accepted)
 
 Generation-bound reads on the existing listener; page windows of 16
 (default), up to 64; 60 KiB JSON response budget, explicit omission of
@@ -278,8 +279,39 @@ JSON and standard-library response schema checks. Existing integration
 scenarios exercise all five command types, strict explicit scheduling,
 replays, state, paging and v1 regression. Direct control tests exercise
 window selection, pre-publication pages and escaped-byte page shortening.
-No DSP or mandatory dependency
-change. Full local/CI validation pending; no assistant build claimed.
+No DSP or mandatory dependency change. Maintainer confirmed ALL CHECKS
+PASSED on 2026-12-13 at `bb4c716`; CI [49103633562](https://github.com/grafite-audio/grafite/actions/runs/49103633562)
+completed successfully in all eight jobs. No assistant build claimed.
+
+## E3d closing review (legacy decision pending)
+
+Source and contract review confirms 13 v2 operations, 37 schema
+components and 235 local references resolving in OpenAPI JSON; all
+ControlError identifiers appear in the error schema. This is a structural
+review, not full external OpenAPI validation, fuzzing, RT or security
+certification. Before SDK implementation, clarify method mismatch/error
+status policy and distinguish the schema checker's UTF-8 byte limit and
+uint64 semantic checks from standard JSON Schema constraints.
+
+The maintainer raised the question of retaining HTTP v1 during
+pre-release development. Proposal, not yet approved: retire the generic
+session daemon's v1 adapter before E3e. Its legacy unsequenced writes
+bypass generation, retry and strict scheduling policy; full-list reads
+and duplicated wire encoding impose avoidable maintenance. Retain the
+separate standalone synth protocol and WebUI. In-tree generic consumers
+are sessionctl.py, discovery/session tests and documented examples;
+external consumer usage is not established by the repository audit.
+
+If approved, migrate the generic CLI and tests to v2, preserve explicit
+graceful shutdown/save and backend/transport diagnostics with a documented
+generation-bound lifecycle endpoint and status fields, remove obsolete
+adapter-only paths, preserve behavioral coverage and verify retired
+routes reject. Do not equate stream close with daemon shutdown or allow
+blind retries across generations. Keep protocol 1.0 / HTTP v2 names.
+Update OpenAPI, authoritative references and roadmap with the approved
+scope. Validate the coherent transition before E3e; do not remove shared
+transport helpers, core ingress APIs or standalone synth functionality
+merely because their route prefix is v1. No source changes in this review.
 
 ## S0 build-cost baseline
 
