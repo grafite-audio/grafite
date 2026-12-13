@@ -1,7 +1,7 @@
 # Generic session hosting in grafited
 
 For the versioned independent-client API, see [Control protocol v2](CONTROL_PROTOCOL.md).
-The v1 examples below remain supported.
+The generic daemon supports only HTTP v2; standalone synth retains its separate API.
 
 The required --session=FILE path is independent of the standalone synth. The daemon loads local trusted UTF-8 session definitions,
 registers the nine built-in module contracts, constructs a fresh runtime
@@ -81,7 +81,7 @@ intergraph routes, 128 queues (16384 entries each; 131072 total) and
 2048 initial targets. These are not a complete untrusted-factory
 sandbox or memory/CPU budget. Only trusted local input is supported.
 
-## Local HTTP v1
+## Local HTTP v2
 
 ```sh
 unset GRAFITED_TOKEN
@@ -93,61 +93,26 @@ unset GRAFITED_TOKEN
 On Linux select --backend=alsa (and optionally --pcm=NAME). For silent
 tests select null. With no explicit GRAFITED_TOKEN, sessionctl.py discovers
 and authenticates automatically from another terminal. The generic service
-does not provide a synth WebUI. Routes use the
-same loopback-only bearer authentication, Host/Origin checks, empty
-request body and response limits as the existing transport.
+does not provide a synth WebUI. The only generic control interface is
+HTTP v2, with loopback-only bearer authentication, Host/Origin checks,
+bounded JSON bodies and generation-bound reads. See
+[CONTROL_PROTOCOL](CONTROL_PROTOCOL.md) and its OpenAPI schema for
+the exact endpoint, request and receipt contracts.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | /v1/status | Session mode, backend, clock frame, graph count, transport counters |
-| GET | /v1/session | Session identity and ordered logical audio buses |
-| GET | /v1/graphs | Graph identities/labels |
-| GET | /v1/graphs/GRAPH/modules | Module IDs and explicit panic_supported |
-| GET/POST | /v1/graphs/GRAPH/modules/MODULE/panic | Inspect/request supported module Panic |
-| GET/POST | /v1/queues/QUEUE/cancel | Inspect/request MIDI-only ingress cancellation |
-| GET | /v1/queues | Bound event queues, capacity, graph/input, control kind |
-| GET | /v1/graphs/GRAPH/parameters | Descriptor metadata, requested and applied targets, writable flag, snapshot frame |
-| POST | /v1/graphs/GRAPH/parameters/INPUT/KEY?value=VALUE | Queue parameter update |
-| POST | /v1/queues/QUEUE/midi?bytes=144,69,100 | Queue raw MIDI short message |
-| POST | /v1/mute | Request latched host output mute |
-| POST | /v1/unmute | Request explicit host output restoration |
-| POST | /v1/shutdown | Stop and save if requested |
+Keys are case-sensitive symbolic IDs. 202 indicates admission, not
+applied state. Commands use an explicit generation, registered stream
+and sequence; both ordered arrival and strict absolute-frame
+scheduling are supported. Requested targets change only on admission.
+Queue discovery reports midi and parameter capabilities, kind, source,
+native_indices, midi_writable and cancel_supported. Native-owned
+queues reject service MIDI; merged inputs remain writable. Complete
+short MIDI messages only, no SysEx or running status. No global Panic,
+HTTP file load/save, live graph replacement, remote access or dynamic
+plugin loading. Paged discovery uses a 60 KiB JSON budget.
 
-Keys are the existing case-sensitive ASCII symbolic IDs. 202 indicates
-queued, not applied. Timing uses the shared processing clock with
-three-block lead and explicit arrival-order correction. Rejected
-commands do not change requested targets. Requested values start from
-constructor defaults/initial overrides, and never claim to be a live
-DSP snapshot. The service owner submits only into its primary queues;
-each native binding has its own exclusive producer.
-Queue discovery includes capabilities (midi and parameter booleans)
-resolved from the actual receiver contracts and graph boundaries.
-The retained kind values parameter and raw_midi describe exclusive
-support; mixed means both, and unclassified means neither. A queue
-without exposed parameters is not automatically MIDI-capable.
-Only advertised operations are accepted; unknown or non-MIDI queues
-return 404 for MIDI writes. MIDI indicates short MIDI 1.0 family
-support, not support for every message. Discovery also includes source
-(kind service, native_midi with index, merged with sorted indices, or
-none) and midi_writable. Merged inputs remain HTTP MIDI writable. A
-native-owned queue retains MIDI capability but rejects HTTP MIDI with
-409. HTTP accepts complete short messages, not SysEx or running status.
-No global Panic endpoint; for the
-example, CC120 reaches the MIDI controller's kill output and ADSR.
-A generic client must know its receiver semantics. There is no HTTP
-file load/save, live graph replacement, public remote access or dynamic
-plugin loading. Large discovery responses remain subject to the 64 KiB encoded HTTP
-response limit (including headers), checked after serialization. The
-request cap is 8 KiB and the target cap 512 bytes. The current service
-schedules on arrival, not a client-specified absolute frame. See
-[ADR 0006](decisions/0006-extension-boundaries.md) for the planned
-control contract; it is not part of the current v1 API.
-
-Manual HTTP requests below require starting a separate manual-mode
-listener (stop any existing instance on port 8765 first). Generate an
-explicit random token in the server terminal and set the same value in
-the client terminal. Do not mix the automatic-mode launch above with
-these manual credentials. Keep playback gain low initially.
+For manual mode, generate a random token in the server terminal and
+set the same value in the client terminal. Do not mix automatic
+discovery and explicit credentials. Keep playback gain low initially.
 
 ```sh
 export GRAFITED_TOKEN="$(openssl rand -hex 32)"
@@ -155,18 +120,13 @@ export GRAFITED_TOKEN="$(openssl rand -hex 32)"
     --session=examples/session/monophonic.session.json
 ```
 
+A direct capability read requires only the bearer; subsequent reads
+include the advertised generation. Use sessionctl for full command
+envelopes and stream registration.
+
 ```sh
-BASE=http://127.0.0.1:8765/v1
-curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs"
-curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/graphs/voice/parameters"
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
-    "$BASE/queues/keyboard/midi?bytes=144,69,100"
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
-    "$BASE/graphs/voice/parameters/level/gain?value=0.02"
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
-    "$BASE/queues/keyboard/midi?bytes=128,69,0"
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" \
-    "$BASE/shutdown"
+curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" \
+    http://127.0.0.1:8765/v2/capabilities
 ```
 
 The monophonic and polyphonic examples are entirely declarative.
@@ -182,7 +142,11 @@ synth is not required to implement a second mode. See
 
 The example sessionctl.py and its local_discovery.py helper use only
 Python's standard library and the public local HTTP protocol. They do
-not import or link GRAFITE.
+not import or link GRAFITE. The private local_control.py helper negotiates
+v2, enumerates pages and uses a one-shot command stream. CLI list commands
+return pages with their own snapshot metadata; mutations print receipts
+and return nonzero for rejected/indeterminate outcomes. No blind retry
+on uncertain submission. Shutdown is generation-bound.
 
 ```sh
 python3 examples/session/sessionctl.py --port 8765 graphs
@@ -211,9 +175,10 @@ volume low. See local discovery below.
 
 ## Host output mute
 
-Authenticated POST /v1/mute and /v1/unmute return 202 with queued and
-request_id. GET /v1/status includes host_mute: supported, requested_muted,
-completed_muted, pending, request_id, completed_id. A matching completed_id
+Submit a sequenced mute command with muted=true or false. A successful
+receipt includes an operation request_id. GET /v2/status with generation
+includes host_mute: requested_muted, completed_muted, pending, request_id,
+completed_id. A matching completed_id
 with pending=false acknowledges the latest target at the end of a
 software processing block, not device playback. The block in which
 attenuation finishes may contain nonzero ramp samples before reaching
@@ -233,21 +198,22 @@ Existing audio in device buffers is not cancelled. A new service
 instance starts unmuted; mute is not persisted in session JSON.
 
 ```sh
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/mute"
-curl -fsS -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/status"
-curl -fsS -X POST -H "Authorization: Bearer $GRAFITED_TOKEN" "$BASE/unmute"
+python3 examples/session/sessionctl.py mute
+python3 examples/session/sessionctl.py status
+python3 examples/session/sessionctl.py unmute
 ```
 
 ## Scoped emergency operations
 
-GET /v1/graphs/GRAPH/modules advertises panic_supported per prepared
-top-level module. GET /v1/queues adds cancel_supported (MIDI-only,
-including native-exclusive and merged inputs). Authenticated POST to
-a supported /panic or /cancel route returns 202 and request_id; GET
-the same route for supported, request_id, completed_id, pending,
-batches and discarded_events (cumulative, zero for module Panic).
-Unknown resources return 404; known unsupported resources return 409.
-No query or body is accepted for these routes. Request IDs are scoped
+GET /v2/graphs/GRAPH/modules advertises panic_supported per prepared
+top-level module. GET /v2/queues includes cancel_supported (MIDI-only,
+including native-exclusive and merged inputs). Submit panic or cancel
+through /v2/commands. A successful operation receipt returns request_id.
+Generation-bound GET on the scoped /panic or /cancel state route returns
+request_id, completed_id, pending, batches and discarded_events
+(cumulative, zero for module Panic). Unknown resources and unsupported
+operations are retained domain rejections for commands; corresponding
+state reads return 404 or 409. Request IDs are scoped
 to one operation/resource/run. Requests captured together may coalesce;
 completion of a newer ID covers earlier IDs, not individual executions.
 Completion acknowledges the end of the DSP block, not device playback.
@@ -272,8 +238,8 @@ universal output silence is required.
 
 ## Applied parameter snapshots
 
-GET /v1/graphs/GRAPH/parameters retains target_kind=requested and all
-existing descriptor/requested/writable fields. It additionally returns
+GET /v2/graphs/GRAPH/parameters returns paged descriptor, requested,
+writable and applied fields. Each page additionally returns
 applied_sequence (zero until first publication), applied_frame_end
 (exclusive processing frame, null before publication), and applied for
 each exposed scalar. Applied is a validated receiver target or null

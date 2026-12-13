@@ -34,6 +34,7 @@ The following increments are ordered gates, not release commitments.
 | E3d.1 | Consolidate internal LocalHttp transport; opt-in bounded JSON bodies, strict framing, absolute deadlines and negative tests; no mandatory external library |
 | E3d.2a | Versioned capabilities, bounded JSON command admission and stream lifecycle on the native listener; v1 regression |
 | E3d.2b | Generation-bound paginated discovery and state reads, bounded serialization and complete formal OpenAPI conformance |
+| E3d.3 | Retire generic daemon HTTP v1; migrate CLI, lifecycle/diagnostics and behavioral tests to v2; preserve standalone synth API |
 | E3e | Independent C++ and standard-library Python SDKs; external installed and source consumers, no DSP/session build or link requirement |
 | E3f | Two independent clients controlling a precomposed connected session; numerical proof of signal transfer and downstream control |
 | E3g | Review, complete software gate, packaging, documentation and authorized consolidation |

@@ -64,8 +64,12 @@ def check(value, schema):
                 check(value[key], child)
     if "pattern" in schema and re.fullmatch(schema["pattern"], value) is None:
         raise ValueError("pattern")
-    if "maxLength" in schema and len(value.encode("utf-8")) > schema["maxLength"]:
+    if "maxLength" in schema and len(value) > schema["maxLength"]:
         raise ValueError("string length")
+    # GRAFITE metadata has an additional UTF-8 byte limit, not a
+    # JSON Schema maxLength interpretation.
+    if schema.get("maxLength") == 1024 and len(value.encode("utf-8")) > 1024:
+        raise ValueError("wire metadata byte limit")
     for key, compare in (("minimum", lambda a, b: a >= b),
                          ("maximum", lambda a, b: a <= b),
                          ("minItems", lambda a, b: len(a) >= b),

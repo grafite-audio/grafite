@@ -44,9 +44,8 @@ SessionBuilder remains header-only.
 ## Client and resource design constraints
 
 The current standard-library sessionctl.py client
-is a working example, not a reusable SDK. Its narrow empty-body
-request grammar and fixed response limits are unsuitable for arbitrary
-graph upload as-is. Extend the protocol deliberately with bounded
+is a working example, not a reusable SDK. The narrow local protocol
+is not intended for arbitrary graph upload. Extend the protocol deliberately with bounded
 bodies, validation, structured errors, pagination and explicit
 capability/version negotiation when required. Retain the deliberately narrow native HTTP implementation as decided
 below; revisit if scope or evidence justifies an external library.
@@ -98,9 +97,9 @@ RuntimeHost has fixed domain membership and a one-shot driver session.
 The 2026-12-12 E3a inventory found that the generic daemon's
 session_service.cpp combines routing, validation, operation semantics
 and JSON. Extract a server-side control service with typed inputs,
-descriptors and results before introducing new wire behavior. A v1
-adapter maps existing operations and error identifiers without changing
-their observable behavior. Keep the existing standalone handler and
+descriptors and results before introducing new wire behavior. During
+E3b–E3d.2 the v1 adapter mapped existing operations and error identifiers
+without changing their observable behavior; E3d.3 retires it. Keep the existing standalone handler and
 transport working; no new public protocol library is required for
 the extraction. Direct domain tests supplement existing HTTP tests.
 
@@ -112,8 +111,10 @@ future plugin ABI. Negotiate a mutually supported semantic version
 and explicit capabilities; unsupported major, missing required
 capability or unavailable operation must reject before mutation.
 Minor extensions must preserve existing meanings and required fields.
-Keep v1 unchanged; design a new adapter version for incompatible
-wire changes, with a single domain implementation behind both.
+During the transition preserve v1 as a regression reference; use a new
+adapter version for incompatible wire changes. Decision (2026-12-13):
+retire the generic development-only v1 adapter before E3e, retaining
+HTTP v2 / protocol 1.0 and the separate standalone synth API.
 
 Persistent resource addresses remain symbolic and case-sensitive:
 graph, graph/module, graph/input/parameter key, or queue ID.
@@ -148,7 +149,7 @@ is justified; the SDK must expose this limitation explicitly.
 
 Offer arrival scheduling with disclosed lead and actual accepted frame,
 and strict absolute-frame scheduling in the current clock epoch.
-Preserve existing arrival-based ordered correction for v1. The new
+Preserve ordered arrival correction. The
 absolute-frame path must reject stale clock, out-of-range horizon and
 regressive queue order rather than silently reorder. Define late
 admission and late delivery separately; a valid enqueue can still be
@@ -191,7 +192,9 @@ A new stream after timeout cannot recover an uncertain old outcome.
 Restart invalidates all receipts; no persistent exactly-once or
 execution guarantee. Never automatically replay MIDI on reconnect.
 The new wire adapter must use sequenced admission, not the internal
-unsequenced primitive; v1 continues its legacy behavior. Registration
+unsequenced primitive. The retired generic v1 no longer bypasses the
+ledger; shutdown is an explicit generation-bound lifecycle request,
+not a DSP command. Registration
 itself is not retry-deduplicated and an abandoned stream can expire.
 Wire negotiation and registration/close response syntax are specified
 in [CONTROL_PROTOCOL](../CONTROL_PROTOCOL.md).
@@ -228,7 +231,7 @@ remaining body. One absolute 250 ms request deadline covers both
 header and body; response deadline remains 1 s. Reject excess bytes
 already received; close the connection after one response and never
 dispatch a second message. Keep the existing single control owner,
-connection budgets and v1 empty-body handler. Strict ASCII request
+connection budgets and standalone empty-body handler. Strict ASCII request
 target/header subset; JSON UTF-8 validation belongs to the wire adapter.
 Test malformed framing, exact limits, fragmented input, slow peers,
 saturation and shutdown. The v2 adapter bounds JSON parsing and

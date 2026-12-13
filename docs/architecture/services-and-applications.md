@@ -44,8 +44,8 @@ future events on shutdown.
 All handlers run on the single control owner. The internal SessionControl
 facade translates symbolic parameter/MIDI commands, mute and scoped
 emergency requests/state into typed results without HTTP or JSON.
-The v1 adapter retains request syntax, error mapping and response
-encoding; shutdown remains the control-loop lifecycle operation.
+The generic v2 adapter is the sole wire interface; explicit generation-bound
+shutdown remains the control-loop lifecycle operation outside the command ledger.
 SessionControl borrows prepared resources and is not a public SDK or
 a new producer. It also exposes owning typed status, session, bus,
 graph, module, queue and parameter descriptors; the HTTP handler does
@@ -53,11 +53,11 @@ not receive runtime or DSP decorator references. Clock anchors remain
 observations, not DAC time. Parameter reads consume one existing
 applied snapshot and copy values on the control owner; requested
 targets are separate and successive reads need not share a sequence.
-Legacy copies are bounded by startup limits. v2 reads copy only the
+v2 reads copy only the
 requested page with bounded descriptive metadata and JSON output.
 Transport statistics remain adapter-local. See [control protocol](../CONTROL_PROTOCOL.md).
 
-The internal generation-scoped admission path is separate from v1.
+The generation-scoped admission path is the sole generic wire mutation path.
 A POSIX run generates 128 random bits before starting processing,
 independent of discovery and bearer authentication (including explicit
 token mode). The one-shot clock epoch is 1, scoped to this generation.
@@ -76,7 +76,7 @@ queue. A receipt records actual scheduled frame and correction, never
 per-event execution; a consumer may still clamp or drop late events.
 Cancellation does not reset the watermark. Parameter requested values
 update only on successful admission. Payload/domain validation and
-clock/window rejection are distinct; legacy v1 keeps its own precedence.
+clock/window rejection are distinct.
 The new internal sequenced submission path checks generation and an
 explicitly registered stream before admission. Stream IDs monotonically
 increase from one and never recur within the run. At most 32 streams
@@ -144,8 +144,9 @@ processes running with the same effective UID, privileged users or
 untrusted parent filesystems. Manual mode remains explicit; browser
 bootstrap is not yet implemented.
 
-HTTP/1.1 subset GET/POST, v1 empty body, opt-in JSON POST body on exact
-routes (v2 stream open/close and commands only), strict ASCII target/header grammar.
+HTTP/1.1 subset GET/POST, standalone empty body, opt-in JSON POST body on exact
+routes (generic v2 stream open/close, commands and shutdown), strict ASCII
+target/header grammar.
 No transfer/content encoding, Expect, Upgrade, keepalive, pipelining,
 percent encoding or duplicate headers. Header 8192 bytes, body 8192,
 target 512, encoded response 65536 (cap before concatenation). JSON no-store and

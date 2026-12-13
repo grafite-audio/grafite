@@ -228,7 +228,8 @@ inline HttpResponse capabilities(SessionControl& control)
         << ",\"metadata_bytes\":" << metadata_budget
         << ",\"command_types\":[\"parameter\",\"midi\",\"mute\",\"panic\",\"cancel\"]"
         << ",\"scheduling\":[\"arrival\",\"absolute_frame\"]"
-        << ",\"state_polling\":true,\"sequenced_retry\":true}";
+        << ",\"state_polling\":true,\"sequenced_retry\":true"
+        << ",\"graceful_shutdown\":true}";
     return {200, out.str()};
 }
 
@@ -259,15 +260,14 @@ inline HttpResponse receipt(const SequencedReceipt& r, std::string_view gen)
 }
 
 inline HttpResponse request(SessionControl& control, std::string_view method,
-                            std::string_view target, std::string_view body)
+                            std::string_view target, std::string_view body,
+                            const ServiceDiagnostics& diagnostics, bool& shutdown)
 {
     if (target == "/v2/capabilities")
         return method == "GET" ? capabilities(control)
                                : http_error(405, "method_not_allowed");
-    if (!session_v2_body_route(target)) {
-        if (method == "GET") return read_request(control, target);
-        return http_error(404, "unknown_endpoint");
-    }
+    if (!session_v2_body_route(target))
+        return read_request(control, method, target, diagnostics);
     if (method != "POST") return http_error(405, "method_not_allowed");
     try {
         const auto tree = grafite::detail::json::Parser<WireError>(body, json_limits).parse();
@@ -275,6 +275,16 @@ inline HttpResponse request(SessionControl& control, std::string_view method,
         if (str(o, "protocol_version") != protocol_version)
             return http_error(409, "unsupported_protocol_version");
         const auto& gen = generation(o);
+        if (target == "/v2/shutdown") {
+            exact(o, {"protocol_version", "generation"});
+            if (gen != control.admission_capabilities().generation)
+                return http_error(409, "stale_generation");
+            // Prepare the bounded response before making the lifecycle
+            // transition. The existing loop drains it and then stops.
+            HttpResponse response{202, "{\"stopping\":true}"};
+            shutdown = true;
+            return response;
+        }
         if (target == "/v2/streams/open") {
             exact(o, {"protocol_version", "generation"});
             const auto result = control.open_stream(gen);

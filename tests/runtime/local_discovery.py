@@ -37,6 +37,7 @@ def exercise(binary, service, example, client, root):
     command = [binary, "--host=" + str(config)]
     if service == "grafited":
         command.append("--session=" + str(example))
+    status_path = "/v2/capabilities" if service == "grafited" else "/v1/status"
     processes = []
     logs = []
 
@@ -81,7 +82,7 @@ def exercise(binary, service, example, client, root):
         require(cli("status")["running"], "Automatic authentication failed")
         conn = http.client.HTTPConnection("127.0.0.1", one["port"], timeout=3)
         try:
-            conn.request("GET", "/v1/status")
+            conn.request("GET", status_path)
             require(conn.getresponse().status == 401, "Unauthenticated access")
         finally:
             conn.close()
@@ -95,7 +96,7 @@ def exercise(binary, service, example, client, root):
                 "Instance credentials reused")
         conn = http.client.HTTPConnection("127.0.0.1", two["port"], timeout=3)
         try:
-            conn.request("GET", "/v1/status",
+            conn.request("GET", status_path,
                          headers={"Authorization": "Bearer " + secret})
             require(conn.getresponse().status == 401,
                     "Credential accepted by another instance")

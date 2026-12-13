@@ -9,6 +9,7 @@ import re
 import sys
 
 from local_discovery import instances, public_info, select
+from local_control import LocalSession, request
 
 
 def key(value):
@@ -31,20 +32,6 @@ def real(value):
     return x
 
 
-def request(port, token, method, path):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-    try:
-        conn.request(method, "/v1/" + path,
-                     headers={"Authorization": "Bearer " + token})
-        response = conn.getresponse()
-        body = json.loads(response.read(65537))
-        if not 200 <= response.status < 300:
-            raise RuntimeError("HTTP {}: {}".format(response.status, body))
-        return body
-    finally:
-        conn.close()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int)
@@ -52,9 +39,11 @@ def main():
     parser.add_argument("--service", choices=("grafited", "grafite_synth"),
                         default="grafited")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "session", "graphs", "queues", "shutdown",
+    for name in ("status", "session", "graphs", "queues", "buses", "capabilities", "shutdown",
                  "instances", "mute", "unmute"):
         sub.add_parser(name)
+    modules = sub.add_parser("modules")
+    modules.add_argument("graph", type=key)
     params = sub.add_parser("parameters")
     params.add_argument("graph", type=key)
     update = sub.add_parser("set")
@@ -87,26 +76,42 @@ def main():
     except (OSError, ValueError, RuntimeError) as e:
         print("sessionctl: {}".format(e), file=sys.stderr)
         return 1
-    method, path = "GET", args.command
-    if args.command == "parameters":
-        path = "graphs/{}/parameters".format(args.graph)
-    elif args.command == "set":
-        method = "POST"
-        # Scientific notation may contain '+'; the narrow protocol
-        # accepts raw numeric arguments rather than percent encoding.
-        path = "graphs/{}/parameters/{}/{}?value={}".format(
-            args.graph, args.input, args.parameter, repr(args.value))
-    elif args.command == "midi":
-        if len(args.bytes) > 3:
-            parser.error("expected a MIDI short message of 1..3 bytes")
-        method = "POST"
-        path = "queues/{}/midi?bytes={}".format(
-            args.queue, ",".join(str(x) for x in args.bytes))
-    elif args.command in ("shutdown", "mute", "unmute"):
-        method = "POST"
     try:
-        print(json.dumps(request(port, token, method, path),
-                         ensure_ascii=False, indent=2))
+        if args.service == "grafite_synth":
+            if args.command not in ("status", "shutdown"):
+                parser.error("standalone supports status, instances and shutdown")
+            method = "POST" if args.command == "shutdown" else "GET"
+            result = request(port, token, method, "/v1/" + args.command)
+        else:
+            session = LocalSession(port, token)
+            if args.command == "capabilities":
+                result = session.capabilities
+            elif args.command == "shutdown":
+                result = session.shutdown()
+            elif args.command in ("graphs", "buses", "queues", "modules", "parameters"):
+                path = args.command
+                if args.command in ("modules", "parameters"):
+                    path = "graphs/{}/{}".format(args.graph, args.command)
+                result = {"generation": session.generation, "pages": session.pages(path)}
+            elif args.command in ("set", "midi", "mute", "unmute"):
+                schedule = {"clock_epoch": session.capabilities["clock_epoch"], "frame": None}
+                if args.command == "set":
+                    command = {"type": "parameter", "graph": args.graph, "input": args.input,
+                               "key": args.parameter, "value": args.value, "schedule": schedule}
+                elif args.command == "midi":
+                    if len(args.bytes) > 3:
+                        parser.error("expected a MIDI short message of 1..3 bytes")
+                    command = {"type": "midi", "queue": args.queue,
+                               "bytes": args.bytes, "schedule": schedule}
+                else:
+                    command = {"type": "mute", "muted": args.command == "mute"}
+                result = session.submit_once(command)
+                if result["outcome"]["kind"] not in ("queued", "operation"):
+                    print(json.dumps(result, indent=2))
+                    return 1
+            else:
+                result = session.read(args.command)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, RuntimeError, http.client.HTTPException) as e:
         print("sessionctl: {}".format(e), file=sys.stderr)
         return 1

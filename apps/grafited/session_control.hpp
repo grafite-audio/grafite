@@ -123,8 +123,8 @@ public:
             [&] { return admit(command.envelope, now); });
     }
 
-    // Unsequenced internal primitive; new wire mutations must enter
-    // through submit_sequenced. Legacy v1 uses its existing paths.
+    // Unsequenced internal primitive for direct domain validation;
+    // every generic wire command enters through submit_sequenced.
     [[nodiscard]] AdmissionOutcome admit(const CommandEnvelope& envelope)
     {
         return admit(envelope, io::monotonic_now());
@@ -301,8 +301,8 @@ public:
         return parameter_result(result, adjustment);
     }
 
-    // The v1 adapter checks ownership before parsing its MIDI query, so
-    // retain that precedence. Submission itself always rechecks access.
+    // Internal ownership check shared by arrival and strict admission.
+    // Wire mutations always enter through submit_sequenced.
     [[nodiscard]] std::optional<ControlError> midi_access(
         const std::string& queue) const
     {

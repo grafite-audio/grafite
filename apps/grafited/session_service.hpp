@@ -18,7 +18,7 @@ namespace grafite::daemon {
 inline bool session_v2_body_route(std::string_view target) noexcept
 {
     return target == "/v2/streams/open" || target == "/v2/streams/close" ||
-           target == "/v2/commands";
+           target == "/v2/commands" || target == "/v2/shutdown";
 }
 
 int launch_session(const Options& options

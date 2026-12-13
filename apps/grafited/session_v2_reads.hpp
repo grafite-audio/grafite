@@ -318,7 +318,17 @@ inline HttpResponse read_error(ControlError e)
     }
 }
 
-inline HttpResponse read_request(SessionControl& control, std::string_view target)
+// Adapter-owned observations; never expose LocalHttp or backend objects
+// to the transport-neutral control facade.
+struct ServiceDiagnostics {
+    std::string_view backend;
+    std::uint64_t accept_errors, resource_backoffs, configure_errors;
+    std::uint64_t idle_evictions, header_timeouts, response_timeouts;
+};
+
+inline HttpResponse read_request(SessionControl& control, std::string_view method,
+                                 std::string_view target,
+                                 const ServiceDiagnostics& diagnostics)
 {
     try {
         const auto mark = target.find('?');
@@ -333,6 +343,7 @@ inline HttpResponse read_request(SessionControl& control, std::string_view targe
                            path == "/v2/queues" || modules || parameters;
         if (!paged && !panic && !cancel && path != "/v2/status" && path != "/v2/session")
             return http_error(404, "unknown_endpoint");
+        if (method != "GET") return http_error(405, "method_not_allowed");
         if (mark == target.npos) throw ReadError("missing query");
         const auto q = query(target.substr(mark + 1));
         const auto c = control.admission_capabilities();
@@ -375,7 +386,15 @@ inline HttpResponse read_request(SessionControl& control, std::string_view targe
                 << ",\"schema_version\":" << s.schema_version;
         } else {
             const auto s = control.status();
-            out << ",\"sample_rate\":"; finite(out, s.sample_rate);
+            out << ",\"running\":true,\"mode\":\"session\",\"backend\":";
+            text(out, diagnostics.backend);
+            out << ",\"http\":{\"accept_errors\":"; quoted(out, diagnostics.accept_errors);
+            out << ",\"resource_backoffs\":"; quoted(out, diagnostics.resource_backoffs);
+            out << ",\"configure_errors\":"; quoted(out, diagnostics.configure_errors);
+            out << ",\"idle_evictions\":"; quoted(out, diagnostics.idle_evictions);
+            out << ",\"header_timeouts\":"; quoted(out, diagnostics.header_timeouts);
+            out << ",\"response_timeouts\":"; quoted(out, diagnostics.response_timeouts);
+            out << "},\"sample_rate\":"; finite(out, s.sample_rate);
             out << ",\"max_block\":"; quoted(out, s.max_block);
             out << ",\"graph_count\":" << s.graph_count
                 << ",\"clock_epoch\":"; quoted(out, c.clock_epoch);

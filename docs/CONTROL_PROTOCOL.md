@@ -13,18 +13,23 @@ Use numeric IPv4 loopback, the existing listener and bearer token.
 All routes require authentication; Host/Origin checks and absolute
 deadlines apply. See [services](architecture/services-and-applications.md).
 One request per connection. JSON POST bodies are enabled on the exact
-three mutation routes below. Content-Type application/json and a
+four POST routes below. Content-Type application/json and a
 canonical Content-Length are required for nonempty bodies.
 GET /v2/capabilities returns protocol_version "1.0", http_api_version 2,
 generation (32 lowercase hex digits), clock_epoch, lead_frames,
 horizon_frames, sample_rate, max_block, clock_anchor_frame (nullable),
 retry limits, max_body_bytes, max_response_body_bytes, default_page_size,
 max_page_size, metadata_bytes, command_types, scheduling, state_polling
-and sequenced_retry. The anchor is an observation, not an
+sequenced_retry and graceful_shutdown. The anchor is an observation, not an
 execution or DAC position. Clients must verify the advertised version
 and generation before mutation; unknown versions reject, no downgrade
 or automatic replay. All POSTs require protocol_version and generation.
-There is no v2 shutdown route.
+POST /v2/shutdown is an explicit lifecycle operation outside the command
+ledger. It requires the exact protocol_version and generation fields and
+returns 202 {"stopping":true} on acceptance. The service drains prepared
+responses, stops and saves if configured and healthy. Acceptance is not
+proof of successful stop or save. Never replay shutdown automatically
+across generations; a lost response leaves the outcome uncertain.
 
 All 64-bit wire counters/IDs/frames are canonical unsigned decimal
 JSON strings (0 or nonzero digit followed by digits, <= uint64 max).
@@ -44,6 +49,7 @@ Requests have exact fields; member order is irrelevant.
 | POST | /v2/streams/open | none |
 | POST | /v2/streams/close | stream_id |
 | POST | /v2/commands | stream_id, sequence, command |
+| POST | /v2/shutdown | none (explicit lifecycle request) |
 
 Open returns 200 with generation, stream_id, next_sequence "1".
 Registration is not deduplicated; a lost response may leave an abandoned
@@ -105,7 +111,7 @@ follow the symbolic grammar. No stream registration is needed for reads.
 
 | GET path | Shape |
 | --- | --- |
-| /v2/status | generation, clock anchor, rate, block, graph count, host mute |
+| /v2/status | generation, clock anchor, rate, block, graph count, host mute, running, mode, backend, HTTP counters |
 | /v2/session | generation, identity, label, schema version |
 | /v2/buses | paged input then output buses in declaration order |
 | /v2/graphs | paged graphs in declaration order |
@@ -146,9 +152,14 @@ Operation IDs are per resource; mute supersession and emergency prefix
 coalescing retain their existing semantics. Unknown resources return
 404; unsupported emergency state returns 409 emergency_unsupported.
 
-v1 remains available with its original response shapes and empty-body
-mutations, without retry identity. No third-party dependency is introduced.
+The generic daemon's development-only v1 adapter was retired in E3d.3;
+its routes return 404 unknown_endpoint when authenticated. Recognized
+v2 routes with a wrong GET/POST method return 405 method_not_allowed
+(subject to transport framing checks). The standalone synth retains its
+separate v1 API. No third-party dependency is introduced.
 The OpenAPI JSON is checked against real v2 responses using a deliberately
 limited standard-library schema checker; it is not a general OpenAPI
-validator. Byte limits, uint64 upper bound, query grammar, ordering and
+validator. JSON Schema maxLength counts characters; the checker also
+enforces the GRAFITE UTF-8 byte budget and exact uint64 upper bound.
+Byte limits, query grammar, ordering and
 retry/RT semantics additionally require behavioral tests.

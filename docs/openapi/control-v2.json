@@ -1748,6 +1748,134 @@
           }
         }
       }
+    },
+    "/v2/shutdown": {
+      "post": {
+        "operationId": "shutdown",
+        "description": "Generation-bound explicit service lifecycle request. Not a sequenced DSP command. Acceptance is not confirmation of successful stop/save.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Stopping accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShutdownResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2357,6 +2485,9 @@
           },
           "sequenced_retry": {
             "const": true
+          },
+          "graceful_shutdown": {
+            "const": true
           }
         },
         "required": [
@@ -2378,7 +2509,8 @@
           "command_types",
           "scheduling",
           "state_polling",
-          "sequenced_retry"
+          "sequenced_retry",
+          "graceful_shutdown"
         ],
         "additionalProperties": false
       },
@@ -2442,6 +2574,18 @@
           },
           "host_mute": {
             "$ref": "#/components/schemas/MuteState"
+          },
+          "running": {
+            "const": true
+          },
+          "mode": {
+            "const": "session"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "http": {
+            "$ref": "#/components/schemas/HttpDiagnostics"
           }
         },
         "required": [
@@ -2451,7 +2595,11 @@
           "graph_count",
           "clock_epoch",
           "clock_anchor_frame",
-          "host_mute"
+          "host_mute",
+          "running",
+          "mode",
+          "backend",
+          "http"
         ],
         "additionalProperties": false
       },
@@ -2997,6 +3145,50 @@
           "batches",
           "discarded_events",
           "pending"
+        ],
+        "additionalProperties": false
+      },
+      "HttpDiagnostics": {
+        "type": "object",
+        "properties": {
+          "accept_errors": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "resource_backoffs": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "configure_errors": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "idle_evictions": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "header_timeouts": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "response_timeouts": {
+            "$ref": "#/components/schemas/U64"
+          }
+        },
+        "required": [
+          "accept_errors",
+          "resource_backoffs",
+          "configure_errors",
+          "idle_evictions",
+          "header_timeouts",
+          "response_timeouts"
+        ],
+        "additionalProperties": false
+      },
+      "ShutdownResponse": {
+        "type": "object",
+        "properties": {
+          "stopping": {
+            "const": true
+          }
+        },
+        "required": [
+          "stopping"
         ],
         "additionalProperties": false
       }
