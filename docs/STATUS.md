@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3e.3 `c645f222`; maintainer confirms full local gate passed |
+| Validated software baseline | E3f.1 `f88f03c1`; maintainer confirms full local gate passed |
 | main | E3e promotion checkpoint d246d211; retain until authorized promotion |
-| Latest complete successful software CI | E3e.3 `c645f222`, [49120501437](https://github.com/grafite-audio/grafite/actions/runs/49120501437), all eight jobs successful |
+| Latest complete successful software CI | E3f.1 `f88f03c1`, [49164838210](https://github.com/grafite-audio/grafite/actions/runs/49164838210), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 implemented, validation pending |
-| Next milestone | Validate E3f.1; then E3f.2 independent multi-client numerical demonstration |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 accepted; E3f.2 implemented, validation pending |
+| Next milestone | Validate E3f.2; then E3f.3 review and reproducible documentation |
 
 ## Current acceptance
 
@@ -78,10 +78,10 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-First validate the E3f.1 diagnostic capture and connected session.
-Next: E3f.2 numerical proof using two independent application processes
-(C++ and Python) controlling a precomposed connected session. Start
-from validated software `c645f222` and the E3e documentation closeout.
+E3f.1 diagnostic capture and connected session are accepted at `f88f03c1`.
+Next: validate E3f.2 numerical proof using two independent application
+processes (C++ and Python) controlling the precomposed connected session.
+After local and CI acceptance, perform E3f.3 review and documentation.
 Use the independent SDKs, not internal session/runtime control or raw
 HTTP shortcuts. Inspect the existing offline/null backend, signal
 capture and routing facilities before choosing a measurable harness.
@@ -447,7 +447,7 @@ in this acceptance record. Promote this documentation checkpoint by
 fast-forward only, keeping both remote branch heads identical. No force
 push, new release, tag, or E3f implementation.
 
-## E3f.1 signal observation (validation pending)
+## E3f.1 signal observation (accepted)
 
 Optional null-only raw output capture decorator, fixed 16 MiB sample
 budget, contiguous frame-zero prefix, lossless float32 little-endian
@@ -456,8 +456,23 @@ native backend change. Connected source/effect fixture with reversed
 declaration order, explicit independent parameter queues, two mono
 outputs and known sine/gain baseline. Add deterministic and threaded
 capture checks, daemon capture regression, allocation probe extension
-and targeted TSan coverage. No multi-client proof yet. Local and CI
-validation pending; do not advance to E3f.2 before both gates pass.
+and targeted TSan coverage. Maintainer confirmed ALL CHECKS PASSED on
+2026-12-13 at `f88f03c1`. CI [49164838210](https://github.com/grafite-audio/grafite/actions/runs/49164838210)
+completed successfully in all eight jobs. No assistant compilation or
+native hardware test claimed.
+
+## E3f.2 independent multi-client demonstration (validation pending)
+
+Independent C++ source and Python effect controllers use only their
+public SDKs. A separate stdlib coordinator launches one daemon and both
+processes, checks generation/stream identities, schedules through the
+clients and measures frame-aligned raw output after shutdown. Five
+baseline/control phases, whole-capture sine and sample-wise transfer
+checks, strict receipt frames, and source-client exit before continued
+effect control. CTest multi_client_demo exercises the same runnable
+example; existing SDK packaging tests remain. No DSP, capture, wire or
+SDK changes. Local and CI validation pending; record measured results
+only after execution. E3f.3 follows acceptance.
 
 ## S0 build-cost baseline
 

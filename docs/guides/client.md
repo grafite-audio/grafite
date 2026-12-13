@@ -454,7 +454,14 @@ a CLI invocation is a new command, not recovery of a lost receipt.
 | CMake cannot find client component | Correct prefix, ensure client enabled, use matching build architecture |
 | Python import fails | Activate the intended environment or set the appropriate PYTHONPATH |
 
-## 7. Further reference
+## 7. Connected multi-client demonstration
+
+The [multi-client example](../../examples/multi_client/README.md) runs
+independent C++ and Python controllers against one connected session and
+verifies actual signal transfer using the daemon's bounded diagnostic
+capture. It requires no native audio device or new SDK dependencies.
+
+## 8. Further reference
 
 - [C++ public API](../api/client-cpp.md) and
   [Python public API](../api/client-python.md).

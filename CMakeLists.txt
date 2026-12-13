@@ -652,6 +652,11 @@ if(GRAFITE_BUILD_DAEMON)
         apps/grafited/session_service.cpp)
     grafite_configure_service(grafited)
     target_link_libraries(grafited PRIVATE grafite_session)
+    if(TARGET grafite_client AND (GRAFITE_BUILD_EXAMPLES OR GRAFITE_BUILD_TESTS))
+        add_executable(grafite_source_controller
+            examples/multi_client/source_controller.cpp)
+        target_link_libraries(grafite_source_controller PRIVATE grafite::client)
+    endif()
     if(TARGET grafite_coremidi)
         target_compile_definitions(grafited PRIVATE GRAFITED_COREMIDI)
         target_link_libraries(grafited PRIVATE grafite_coremidi)
@@ -714,6 +719,13 @@ if(GRAFITE_BUILD_DAEMON)
                         $<TARGET_FILE:test_cpp_client> $<TARGET_FILE:grafited>
                         ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                     set_tests_properties(cpp_client_daemon PROPERTIES TIMEOUT 30)
+                endif()
+                if(TARGET grafite_source_controller)
+                    add_test(NAME multi_client_demo COMMAND ${Python3_EXECUTABLE}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/examples/multi_client/run_demo.py
+                        --daemon $<TARGET_FILE:grafited>
+                        --source $<TARGET_FILE:grafite_source_controller>)
+                    set_tests_properties(multi_client_demo PROPERTIES TIMEOUT 90)
                 endif()
                 add_test(NAME grafited_discovery
                     COMMAND ${Python3_EXECUTABLE}
