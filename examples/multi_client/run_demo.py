@@ -135,7 +135,7 @@ def verify_capture(directory, phases, transitions, log):
     stats_line = re.search(r"^grafited stopped mode=session (.+)$", log, re.M)
     require(stats_line is not None, "missing final daemon diagnostics")
     stats = dict(re.findall(r"(\w+)=([^\s]+)", stats_line.group(1)))
-    require(int(stats["frames"]) == count and int(stats["events_delivered"]) >= 4
+    require(int(stats["frames"]) == count and int(stats["events_delivered"]) == 4
             and stats["healthy"] == "1", stats)
     for name in ("events_late", "events_dropped", "nonfinite", "output_clipped",
                  "output_nonfinite_replaced", "mute_invalid_blocks",

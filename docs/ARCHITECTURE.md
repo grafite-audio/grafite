@@ -25,8 +25,8 @@ are separate. See [documentation index](INDEX.md),
 
 ## Levels and dependencies
 
-Arrows represent use/dependency, not audio flow. The dashed SDK node
-and dashed protocol edge denote the planned public SDK integration.
+Solid arrows represent build/use dependencies, not audio flow. Dashed
+protocol edges represent runtime communication, not link dependencies.
 
 ```mermaid
 flowchart TD
@@ -42,15 +42,19 @@ flowchart TD
     Runtime --> IO
     Runtime --> Core[Core / DSP / events]
     IO --> Core
-    Client[Independent client] --> SDK[Client SDK - planned]
-    SDK -. control protocol .-> Daemon
-    style SDK stroke-dasharray: 5 5
+    CppApp[C++ application] --> CppSDK[grafite::client]
+    PyApp[Python application] --> PySDK[grafite_client]
+    CppSDK -. HTTP v2 .-> Daemon
+    PySDK -. HTTP v2 .-> Daemon
 ```
 
 The package exposes header-only grafite::core and a static setup-side
 grafite::session codec/migration target depending publicly on core.
-Core-only applications do not link the archive. See the
-[packaging reference](architecture/extensions.md).
+Core-only applications do not link the archive. Independent clients
+use the optional static grafite::client or the pure Python SDK; neither
+requires the DSP core or session codec. See the
+[packaging reference](architecture/extensions.md) and
+[client guide](guides/client.md).
 
 Core must not depend on native backends, service transport, daemon,
 client SDK or UI. Standalone and orchestrated clients are independent
@@ -86,8 +90,9 @@ show command, clock and state-publication relationships.
 
 ```mermaid
 flowchart TD
-    Client[Local client] --> HTTP[Authenticated loopback HTTP]
-    HTTP --> Owner[Serialized service owner]
+    Client[Local client SDK] --> HTTP[Authenticated loopback HTTP v2]
+    HTTP --> Owner[SessionControl / serialized service owner]
+    Owner --- Ledger[Bounded CommandLedger]
     Owner --> Q0[Primary SPSC queue]
     Native1[Native MIDI source] --> Q1[Dedicated SPSC queue]
     Native2[Other native source] --> Q2[Dedicated SPSC queue]
@@ -103,6 +108,7 @@ flowchart TD
         Merge --> DSP[Compiled graphs / DSP]
         DSP --> Applied[SessionAppliedState]
         Applied --> Meter[Raw meter]
+        Applied -. optional null-only tap .-> Capture[Bounded raw capture]
         Meter --> Protect[Optional output protection]
         Protect --> Mute
     end
@@ -135,8 +141,11 @@ Separate queues are required for independent producers; the primary
 queue can serve MIDI and parameter adapters on the same owner.
 Generic applied scalar targets are captured after DSP on a bounded
 sample-domain cadence; specialized node snapshots remain optional.
-Requested, applied and effective values are distinct. All live reads
-use published snapshots on the control owner. See
+Requested, applied and effective values are distinct. All live DSP reads
+use published snapshots on the control owner. The optional diagnostic
+capture retains raw logical output samples before protection and mute,
+and exports only after the driver stops. The command ledger retains
+admission outcomes, not DSP execution acknowledgements. See
 [events and control](architecture/events-and-control.md) and
 [service contracts](architecture/services-and-applications.md).
 

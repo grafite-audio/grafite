@@ -33,7 +33,7 @@ The following increments are ordered gates, not release commitments.
 | E3c | Generation-scoped identity, capabilities, typed admission, explicit scheduling and bounded retry ledger; deterministic tests for stale, duplicate, lost and expired commands |
 | E3d.1 | Consolidate internal LocalHttp transport; opt-in bounded JSON bodies, strict framing, absolute deadlines and negative tests; no mandatory external library |
 | E3d.2a | Versioned capabilities, bounded JSON command admission and stream lifecycle on the native listener; v1 regression |
-| E3d.2b | Generation-bound paginated discovery and state reads, bounded serialization and complete formal OpenAPI conformance |
+| E3d.2b | Generation-bound paginated discovery and state reads, bounded serialization, OpenAPI contract and exercised message-schema conformance |
 | E3d.3 | Retire generic daemon HTTP v1; migrate CLI, lifecycle/diagnostics and behavioral tests to v2; preserve standalone synth API |
 | E3e.1 | Independent standard-library Python source SDK; typed commands/receipts, explicit stream retry and real-daemon tests |
 | E3e.2 | Independent compiled C++ client, private native POSIX transport, typed control and parity tests |
@@ -41,12 +41,13 @@ The following increments are ordered gates, not release commitments.
 | E3f | Two independent clients controlling a precomposed connected session; numerical proof of signal transfer and downstream control |
 | E3g | Review, complete software gate, packaging, documentation and authorized consolidation |
 
-Start E3b on develop. Isolate a later incompatible transition only if
-justified. Preserve mute, scoped Panic/cancellation and single-producer
-ownership. Polling first; SSE only after a bounded fan-out design.
-Browser bootstrap, dynamic topology, remote authorization, plugin ABI,
-and native hardware acceptance remain separate work. The initial SDK
-does not require changing the standalone synth.
+Use STATUS for actual E3 acceptance and the next gate. Preserve mute,
+scoped Panic/cancellation and single-producer ownership. Polling first;
+SSE only after a bounded fan-out design. Browser bootstrap, dynamic
+topology, remote authorization, plugin ABI and native hardware acceptance
+remain separate work. Independent SDKs do not require changing the
+standalone synth. Reassess the next functional milestone after E3g;
+the following ecosystem candidates are not a committed order.
 
 ### Application consolidation and ecosystem
 

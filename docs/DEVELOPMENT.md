@@ -123,8 +123,10 @@ ctest --test-dir build-asan --output-on-failure
 For TSan configure build-tsan with GRAFITE_ENABLE_TSAN=ON alone.
 CI exercises the portable event_ingress, timed_midi_input,
 midi_packet_input, state_publication, shared_voice_parameters,
-runtime_host, grafited_panic, output_mute and session_sources tests. ASan+UBSan CI runs the normal instrumented suite
-with ALSA null devices. TSan cannot certify absence of races outside
+runtime_host, grafited_panic, output_mute, session_sources and
+signal_capture tests. ASan+UBSan CI runs the normal instrumented suite
+including the multiprocess demo, with ALSA null devices. TSan does not
+run that whole demo. TSan cannot certify absence of races outside
 executed paths; report runtime startup failures rather than treating
 them as passing tests.
 
@@ -449,6 +451,8 @@ test count so an empty selection is not mistaken for success.
 | Host mute and scoped emergency | `^(output_mute\|session_sources\|grafited_panic)$` | Heterogeneous buses, exact ramps, invalid/zero blocks, reversal/idempotence/supersession, full queues, continued DSP, explicit module capability, coalesced requests, future-prefix cancellation, preserved watermark/targets, concurrent accepted-versus-cancelled accounting |
 | Published DSP state | `^(state_publication\|shared_voice_parameters\|runtime_host\|session_sources)$` | Prepared read-only bindings, invalid IDs, sealed setup, coherent sample-frame snapshots, future targets, cadence and unavailable initial values, mute continuity and concurrent reads |
 | Internal session control | `^session_control$` | Direct typed submission, rejection, ownership, mute, scoped emergency receipts/state, resource descriptors, owned applied snapshots, generation/epoch checks, bounded scheduling, receipts, cancellation watermark, retry deduplication, expiry, conflict, retention and real queue non-reexecution without HTTP |
+| Independent client SDKs | `^((cpp\|python)_client(_daemon)?\|client_only_consumer\|python_client_wheel)$` | Typed reads/receipts, explicit exact retry, framing/deadlines, independent source and relocated installed consumers, offline wheel acceptance |
+| Signal observation and multi-client control | `^(signal_capture\|grafited_capture\|multi_client_demo)$` | Bounded raw capture, quiescent export, actual independent processes, frame-aligned sine/transfer verification and graph persistence after stream close |
 | Generic daemon | `^grafited_(session_smoke\|polyphonic_session_smoke\|session_http\|polyphonic_session_http\|requires_session\|discovery)$` | Mono/poly plus monitor graph, note/parameter output, save/reload, capability/source discovery and invalid plans, authenticated emergency and applied target acknowledgement boundaries |
 | Standalone and HTTP/WebUI | `^(grafited_(self_test\|multigraph_self_test\|null_smoke\|local_http\|web_controller\|panic\|output_protection_off\|reject_conflicting_producers)\|local_http_resilience)$` | Independent instruments, self-tests, protocol/auth/Host/Origin checks, bounded peers/timeouts, scoped/global standalone Panic and UI behavior |
 | Local host and discovery | `^(host_config\|grafited_discovery\|grafite_synth_discovery)$` | Strict schema, typed fields, UID/name ambiguity, index bounds, ALSA requested sizes, CLI overrides before enumeration, private permissions, cross-instance credential isolation, crash/stale/restart, explicit token compatibility |
@@ -458,9 +462,14 @@ alternatives, not Markdown cell separators. The two HTTP integrations
 and discovery tests require Python; frontend checks require Node.js.
 Run `node tests/runtime/grafited_web.cjs` explicitly and
 `python3 -m unittest discover -s tools/tests` as in the full gate.
-TSan includes event ingress, runtime_host, grafited_panic, output_mute
-and session_sources; consult the diagnostic build policy and actual CI
-workflow for the complete target list.
+TSan includes event ingress, runtime_host, grafited_panic, output_mute,
+session_sources and signal_capture; consult the actual CI workflow for
+the complete target list. Normal and ASan+UBSan CI explicitly enable
+the C++ client and check the CTest inventory for required E3 tests
+before running the suite; the wheel test may skip locally, but its
+mandatory Linux GCC Release gate may not skip. A successful aggregate
+CTest exit alone does not establish that every optional test was
+registered.
 
 Additional manual checks belong in the operational guides, not a new
 regression heading per increment:

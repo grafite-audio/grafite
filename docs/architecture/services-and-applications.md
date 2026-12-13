@@ -172,7 +172,7 @@ errors fatal; eventual unsuccessful exit for requested transport failure,
 reported separately. No socket thread or RT network work. See service
 code and [daemon API](../GRAFITED_SESSION.md) for resource-specific routes.
 
-## Output protection and profiling
+## Output protection, capture and profiling
 
 OutputProtectionProcessor is optional outer decorator forwarding render
 batch hooks. Validate writable layout, replace NaN/Inf with zero, hard
@@ -182,6 +182,15 @@ samples, replacements and invalid blocks after stop. Service defaults on
 inside protection boundary: nonfinite raw values still mark unhealthy.
 No limiter, acoustic safety or loudness guarantee. Offline graph values
 unmodified unless explicitly wrapped.
+
+Optional SignalCapture is a private null-backend-only decorator inside
+the raw meter/protection/mute boundary, after applied-state publication.
+It preallocates at most 16 MiB of sample storage, retains a contiguous
+frame-zero prefix without overwriting it, and exports raw float32
+little-endian logical output buses only after synchronous stop/join.
+No live reads, stream transport or extra processing thread. See the
+[daemon guide](../GRAFITED_SESSION.md#bounded-null-backend-diagnostic-capture-experimental)
+for the experimental CLI and export format.
 
 ProcessingProfiler records bounded elapsed-time samples plus whole-run
 totals and maxima, per-call nominal frame budgets, and over-budget counts.

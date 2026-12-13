@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E3f.2 `1d81780`, [49166353399](https://github.com/grafite-audio/grafite/actions/runs/49166353399), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e accepted; E3e closing review complete; E3f.1 and E3f.2 accepted; E3f.3 review and documentation complete |
-| Next milestone | E3g overall review, final software/packaging gate and authorized consolidation |
+| Current gate | S0–S6 consolidated; E3a–E3f accepted; E3g cross-milestone review complete, closing gate pending |
+| Next milestone | E3g final local and CI gate; authorized consolidation only after acceptance |
 
 ## Current acceptance
 
@@ -80,10 +80,10 @@ Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
 E3f is complete: E3f.1 capture at `f88f03c1`, E3f.2 independent
 multi-client numerical proof at `1d81780`, and the E3f.3 documentation
-closeout. Next: E3g overall E3 architectural, software and packaging
-review, final local and CI gate, then consolidation only with explicit
-maintainer authorization. Do not start the next functional milestone
-before E3g. Keep the existing independent SDK, single processing owner,
+closeout. E3g cross-milestone review is complete; validate its
+test/documentation-only changes with the full local and CI gate, then
+consolidate only with explicit maintainer authorization. Do not start
+the next functional milestone before E3g. Keep the existing independent SDK, single processing owner,
 precomposed topology and standalone synth contracts.
 Read the [client guide](guides/client.md) and public API references.
 The maintainer approved the incompatible development transition on
@@ -529,6 +529,47 @@ by the assistant. Keep raw logs, generation/PID values and capture
 files in local diagnostics, not Git. No code change in E3f.3. See
 [reproducible example](../examples/multi_client/README.md).
 E3g remains the final cross-milestone review and promotion gate.
+
+## E3g cross-milestone review (closing gate pending)
+
+Reviewed E3 against ADR 0006, the current architecture and development
+contracts, and the accepted evidence at `1d81780`. E3f.3 documentation
+commit `974a7e6` passed CI
+[49168083420](https://github.com/grafite-audio/grafite/actions/runs/49168083420)
+in all eight jobs. The review inspected the control facade and ledger,
+v2 adapter and schema regression, scheduling/watermarks, lifecycle and
+publication boundaries, SDK receipt/transport behavior, packaging
+exports and independent consumer gates, capture and multiprocess demo.
+No blocking production-code regression identified within the trusted
+local, fixed-topology, serial execution contract.
+
+| Area | Disposition |
+| --- | --- |
+| Architecture | Keep core/session/client dependency separation and one repository; no plugin ABI or live topology mutation |
+| Admission | Retain generation/epoch identity, bounded exact-retry ledger, strict frame scheduling; no execution acknowledgement inference |
+| Transport | Retain bounded loopback HTTP and same-UID discovery; no remote or per-client authorization guarantee |
+| SDKs and packaging | Retain independent C++ and Python distribution; no stable ABI or identical language error surface implied |
+| Numerical demonstration | Accepted sample-domain routing and scheduling evidence; sequential commands, not contention or hardware validation |
+| Verification | Keep full Debug/Release and ASan+UBSan gates, targeted TSan, wheel and consumer tests |
+
+Closing corrections: current architecture diagrams now show implemented
+SDKs and diagnostic capture; ADR/roadmap wording and development
+regression matrix reflect E3. Require the exact E3 CTest inventory in
+normal and ASan+UBSan CI to prevent silent omission when optional
+interpreter/target detection fails, and explicitly enable the client.
+The multi-client verifier now requires exactly four delivered events
+rather than at least four. No production DSP, daemon, SDK, package
+export, protocol or session-format change; final local/CI gate pending.
+
+The schema test validates the exercised messages against the supported
+OpenAPI JSON Schema subset, not arbitrary schemas or all possible wire
+inputs. Deferred: broader hostile-peer fuzzing and error normalization,
+native hardware and Windows acceptance, simultaneous client contention,
+dynamic ownership/transactions, per-command applied acknowledgements,
+plugin ABI and multicore scheduling. These require separate scope and
+evidence; do not expand E3g into those milestones. Review is static and
+evidence-based, not a new independent build, raw-sample replay, exhaustive
+security assessment or real-time certification.
 
 ## S0 build-cost baseline
 

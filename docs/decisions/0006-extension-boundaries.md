@@ -1,7 +1,9 @@
 # ADR 0006 — Extension and control boundaries
 
-Status: accepted architectural direction (2026-12-08), detailed SDK,
-ABI and dynamic orchestration remain proposals, not implemented contracts.
+Status: accepted architectural direction (2026-12-08), with the local
+control protocol, independent SDKs and precomposed-session demonstration
+implemented in E3. Public SDKs are experimental; native plugin ABI
+and dynamic orchestration remain proposals.
 
 Context: independently developed applications, client SDKs and module
 providers require stable dependency boundaries without freezing immature
@@ -15,7 +17,8 @@ mutation on registration. Rejected for ABI portability, trust and lifetime.
 
 ## Planned installable target boundaries
 
-Current and planned installable targets (client/plugin names provisional):
+Current and planned component boundaries (plugin target names provisional;
+grafited remains a source-build application):
 
 | Target | Responsibility | Dependencies |
 | --- | --- | --- |
@@ -337,8 +340,9 @@ Prototype external trusted native provider and compare CLAP/LV2 before
 freezing a narrow C ABI with optional C++ wrappers. Measure numerical,
 event offsets, allocations, teardown, bad metadata/ABI, duplicate
 registration and candidate rollback; test macOS/Linux, document Windows.
-SDK first verifies two independent clients and actual signal transfer
-in a precomposed connected session. Dynamic orchestration then adds
+E3f verifies two independent clients and actual signal transfer
+in a precomposed connected session; see the [example](../../examples/multi_client/README.md)
+and acceptance record in STATUS. Future dynamic orchestration adds
 ownership, revision-checked stopped transactions, conflict handling and
 bounded live handover/retirement with explicit generations and state
 policy. No initial live unload or native fault isolation. See
