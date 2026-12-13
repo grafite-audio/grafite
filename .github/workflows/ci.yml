@@ -47,6 +47,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
+      - name: Prepare optional Python wheel build tools
+        if: runner.os == 'Linux' && matrix.toolchain.compiler == 'gcc' && matrix.build_type == 'Release'
+        run: python3 -m pip install 'setuptools>=61' wheel
+
       - name: Configure CMake
         env:
           CXX: ${{ matrix.toolchain.cxx }}
@@ -67,6 +71,12 @@ jobs:
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
 
+      - name: Require offline Python wheel acceptance
+        if: runner.os == 'Linux' && matrix.toolchain.compiler == 'gcc' && matrix.build_type == 'Release'
+        env:
+          GRAFITE_REQUIRE_WHEEL_TEST: '1'
+        run: ctest --test-dir build --output-on-failure --no-tests=error -R '^python_client_wheel$'
+
       - name: Run Python development tests
         run: python3 -m unittest discover -s tools/tests
 
@@ -79,7 +89,7 @@ jobs:
           cmake -S . -B build-host-only -DCMAKE_BUILD_TYPE=Release \
             -DGRAFITE_BUILD_TESTS=OFF -DGRAFITE_BUILD_EXAMPLES=OFF \
             -DGRAFITE_BUILD_DAEMON=ON -DGRAFITE_BUILD_SYNTH=OFF \
-            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_INSTALL=OFF
+            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_BUILD_CLIENT=OFF -DGRAFITE_INSTALL=OFF
           cmake --build build-host-only --parallel 2
           test ! -e build-host-only/grafite_synth
           ./build-host-only/grafited --backend=null --seconds=1 \
@@ -87,7 +97,7 @@ jobs:
           cmake -S . -B build-synth-only -DCMAKE_BUILD_TYPE=Release \
             -DGRAFITE_BUILD_TESTS=OFF -DGRAFITE_BUILD_EXAMPLES=OFF \
             -DGRAFITE_BUILD_DAEMON=OFF -DGRAFITE_BUILD_SYNTH=ON \
-            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_INSTALL=OFF
+            -DGRAFITE_BUILD_ALSA=OFF -DGRAFITE_BUILD_CLIENT=OFF -DGRAFITE_INSTALL=OFF
           cmake --build build-synth-only --parallel 2
           test ! -e build-synth-only/grafited
           ./build-synth-only/grafite_synth --self-test

@@ -1,10 +1,12 @@
 """POSIX local service discovery; never print or persist bearer credentials."""
 
 import errno
-import json
 import os
 import re
 import stat
+from dataclasses import dataclass
+
+from ._transport import decode
 
 
 def directory():
@@ -16,11 +18,13 @@ def directory():
     return path
 
 
-def instances(service):
+def records(service):
     # Manual token mode does not need POSIX discovery or fcntl.
     if os.name != "posix":
         raise RuntimeError("Automatic local discovery requires POSIX")
     import fcntl
+    if service not in ("grafited", "grafite_synth"):
+        raise ValueError("unknown local service")
 
     pattern = re.compile(re.escape(service) + r"-([0-9a-f]{32})\.json")
     try:
@@ -70,14 +74,14 @@ def instances(service):
                 if len(data) > 4096:
                     raise RuntimeError("Oversized runtime descriptor")
                 try:
-                    item = json.loads(data)
-                except (ValueError, UnicodeError):
+                    item = decode(data)
+                except RuntimeError:
                     # Do not expose malformed file contents in diagnostics.
                     raise RuntimeError("Malformed runtime descriptor") from None
                 if (not isinstance(item, dict) or type(item.get("version")) is not int
                         or item["version"] != 1 or item.get("service") != service
                         or item.get("instance") != match.group(1)
-                        or type(item.get("pid")) is not int or item["pid"] <= 0
+                        or type(item.get("pid")) is not int or not 1 <= item["pid"] <= 2**64-1
                         or type(item.get("port")) is not int
                         or not 1 <= item["port"] <= 65535
                         or not isinstance(item.get("token"), str)
@@ -91,8 +95,13 @@ def instances(service):
     return found
 
 
-def select(service, port=None, instance=None):
-    candidates = [item for item in instances(service)
+def select_record(service, port=None, instance=None):
+    if port is not None and (type(port) is not int or not 1 <= port <= 65535):
+        raise ValueError("invalid port")
+    if instance is not None and (not isinstance(instance, str) or
+                                 not re.fullmatch(r"[0-9a-f]{32}", instance)):
+        raise ValueError("invalid instance ID")
+    candidates = [item for item in records(service)
                   if (port is None or item["port"] == port)
                   and (instance is None or item["instance"] == instance)]
     if not candidates:
@@ -104,3 +113,16 @@ def select(service, port=None, instance=None):
 
 def public_info(item):
     return {key: item[key] for key in ("service", "instance", "pid", "port")}
+
+
+@dataclass(frozen=True)
+class LocalInstance:
+    instance: str
+    pid: int
+    port: int
+
+
+def discover():
+    """List live generic services without returning bearer credentials."""
+    return tuple(LocalInstance(r["instance"], r["pid"], r["port"])
+                 for r in records("grafited"))

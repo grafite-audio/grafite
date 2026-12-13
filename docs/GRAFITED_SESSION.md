@@ -134,16 +134,18 @@ The full standalone prototype runs in the independent grafite_synth
 application, with its existing native MIDI, overlap, state publication,
 emergency control and frontend behavior. Generic daemon-backed
 declarative polyphony is available. Independent orchestrated
-applications may use the future client SDK; the standalone
+applications use the independent client SDKs; the standalone
 synth is not required to implement a second mode. See
 [extension architecture](architecture/extensions.md).
 
 ## Independent Python client
 
-The example sessionctl.py and its local_discovery.py helper use only
-Python's standard library and the public local HTTP protocol. They do
-not import or link GRAFITE. The private local_control.py helper negotiates
-v2, enumerates pages and uses a one-shot command stream. CLI list commands
+The example sessionctl.py launcher and installed grafite-sessionctl
+use the independent Python SDK, which uses only the standard library
+and the public local HTTP protocol. No DSP/session build or link is
+needed. The SDK negotiates v2, discovers instances, enumerates pages
+and the CLI uses a one-shot command stream. See the [client guide](guides/client.md).
+CLI list commands
 return pages with their own snapshot metadata; mutations print receipts
 and return nonzero for rejected/indeterminate outcomes. No blind retry
 on uncertain submission. Shutdown is generation-bound.

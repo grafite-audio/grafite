@@ -1,8 +1,8 @@
 """Drive the compiled C++ client with a scripted peer or real daemon."""
 import json
 import os
+from pathlib import Path
 import re
-import secrets
 import socket
 import subprocess
 import sys
@@ -144,12 +144,52 @@ def fake_tests(binary):
         scripted(binary, "framing", [("/v2/capabilities", bad)])
     scripted(binary, "truncated", [("/v2/capabilities", encoded(CAPS)[:-3])])
     scripted(binary, "deadline", [("/v2/capabilities", None)])
+    discovery_tests(binary)
+
+
+def discovery_tests(binary):
+    import fcntl
+    with tempfile.TemporaryDirectory() as root:
+        path = Path(root) / "runtime"
+        env = dict(os.environ, GRAFITE_RUNTIME_DIR=str(path))
+        env.pop("GRAFITED_TOKEN", None)
+
+        def run(mode, environment=env):
+            result = subprocess.run([binary, mode, "0"], env=environment, timeout=5)
+            require(result.returncode == 0, "discovery test failed: " + mode)
+
+        run("discover-empty")
+        path.mkdir(mode=0o700)
+        files = []
+        for digit, port in (("a", 8765), ("b", 8766)):
+            name = path / ("grafited-" + digit * 32 + ".json")
+            name.write_text(json.dumps({"version": 1, "service": "grafited",
+                                         "instance": digit * 32, "pid": 42,
+                                         "port": port, "token": TOKEN}), encoding="utf-8")
+            name.chmod(0o600)
+            files.append(name)
+        run("discover-empty")
+        with files[0].open("rb") as first, files[1].open("rb") as second:
+            fcntl.flock(first, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            run("discover-ambiguous")
+        files[0].chmod(0o644)
+        run("discover-invalid")
+        files[0].unlink()
+        files[0].symlink_to(files[1])
+        run("discover-invalid")
+        files[0].unlink()
+        alias = Path(root) / "alias"
+        alias.symlink_to(path, target_is_directory=True)
+        run("discover-invalid", dict(env, GRAFITE_RUNTIME_DIR=str(alias)))
+        path.chmod(0o755)
+        run("discover-invalid")
 
 
 def live_test(binary, daemon, fixture):
-    token = secrets.token_hex(32)
-    env = dict(os.environ, GRAFITED_TOKEN=token)
-    with tempfile.TemporaryFile() as log:
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryFile() as log:
+        env = dict(os.environ, GRAFITE_RUNTIME_DIR=str(Path(root) / "runtime"))
+        env.pop("GRAFITED_TOKEN", None)
         proc = subprocess.Popen(
             [daemon, "--backend=null", "--session=" + fixture, "--listen=0"],
             env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -165,7 +205,7 @@ def live_test(binary, daemon, fixture):
                 time.sleep(0.02)
             else:
                 raise RuntimeError("daemon startup timeout")
-            result = subprocess.run([binary, "live", port], env=env, timeout=15)
+            result = subprocess.run([binary, "discover-live", port], env=env, timeout=15)
             require(result.returncode == 0 and proc.wait(timeout=5) == 0, "live test failed")
         finally:
             if proc.poll() is None:

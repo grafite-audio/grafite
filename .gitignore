@@ -2,6 +2,9 @@
 /build/
 /build-*/
 /_install/
+/_install-*/
+/dist/
+*.egg-info/
 # Local benchmark reports (including old untracked report directories)
 /tools/output/
 /develop/output/

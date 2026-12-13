@@ -36,16 +36,17 @@ a stable public client SDK. Keep one repository while contracts evolve.
 
 The package installs grafite::core and grafite::session; grafited
 is a source-build application. E3e.2 exports the optional static
-grafite::client target on POSIX. Client-only packaging follows E3e.3;
-plugin targets remain planning constraints. See the [packaging reference](../architecture/extensions.md).
+grafite::client target on POSIX. E3e.3 adds a client-only configuration,
+independent Python distribution and external consumer tests; plugin
+targets remain planning constraints. See the [packaging reference](../architecture/extensions.md).
 The 2026-12-12 S5 decision retains the compiled setup-side codec after
 paired build-cost measurements (STATUS); no stable C++ ABI is implied.
 SessionBuilder remains header-only.
 
 ## Client and resource design constraints
 
-The current standard-library sessionctl.py client
-is a working example, not a reusable SDK. The narrow local protocol
+The standard-library sessionctl.py launcher now delegates generic
+control operations to the independent Python SDK. The narrow local protocol
 is not intended for arbitrary graph upload. Extend the protocol deliberately with bounded
 bodies, validation, structured errors, pagination and explicit
 capability/version negotiation when required. Retain the deliberately narrow native HTTP implementation as decided

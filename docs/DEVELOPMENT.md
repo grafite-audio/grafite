@@ -264,7 +264,9 @@ embedded core-only consumers do not build it unless requested.
 - `GRAFITE_BUILD_DAEMON` (default `ON`, optional generic grafited executable).
 - `GRAFITE_BUILD_SYNTH` (default `ON`, independent standalone synth application).
 - `GRAFITE_BUILD_TOOLS` (default `ON`, migration CLI).
-- `GRAFITE_INSTALL` (default `ON`, portable core and session package).
+- `GRAFITE_BUILD_CLIENT` (default `ON` in top-level POSIX builds, optional compiled client).
+- `GRAFITE_CLIENT_ONLY` (default `OFF`; configure only the client SDK, no DSP/session targets).
+- `GRAFITE_INSTALL` (default `ON`, selected portable package components).
 
 Use [embedding](guides/embedding.md) for installed/source consumption,
 [native validation](guides/native-validation.md) for audio/MIDI and
@@ -278,18 +280,25 @@ Standalone builds enable installation by default. Embedded builds
 default to only the portable core; explicitly opt into other targets.
 Use grafite::core for DSP-only consumers or grafite::session for codecs
 in either mode. The package installs portable headers, a static
-session archive and metadata, not native backend archives or grafited.
+session archive, optional client archive and Python package, and metadata,
+not native backend archives or grafited. Client-only mode installs only
+client headers/archive, package metadata and Python source.
 Use matching architecture and compatible compiler/STL settings; do not
 treat 0.x exact-version matching as a stable ABI.
 
 ```sh
 ctest --test-dir build-release --output-on-failure \
-    -R '^(installed_consumer|subproject_consumer)$'
+    -R '^(installed_consumer|subproject_consumer|client_only_consumer|python_client_wheel)$'
 ```
 
 These tests configure separate core-only and session consumers and
 execute sample-accurate gain/event and external migration regressions. The install test stages and relocates its
 prefix inside the build directory (no sudo or system install).
+The client-only test additionally configures a fresh producer and two
+external consumers with no DSP/session target. The pure Python wheel test
+is offline and optional locally when packaging tools are absent; the Linux
+GCC Release CI job requires it. Follow the [client guide](guides/client.md)
+for independent client installation.
 For manual install, follow the [embedding guide](guides/embedding.md). Keep install directory settings
 relative for relocatable packages. Test names remain stable even where
 simple declarations share grafite_add_core_test.
@@ -392,7 +401,7 @@ synth options remain there. Historical test names are retained.
 
 GRAFITE_BUILD_DAEMON and GRAFITE_BUILD_SYNTH are independent options,
 both enabled in standalone builds and disabled in subproject defaults.
-Set both OFF for core-only packaging. grafited requires --session;
+Set both OFF (and GRAFITE_BUILD_CLIENT OFF) for core/session-only packaging. grafited requires --session;
 grafite_synth retains the previous synth flags, WebUI and self-tests.
 Automatic discovery is the default with --listen and no explicit token.
 Use the same explicitly configured token/port only for manual mode.

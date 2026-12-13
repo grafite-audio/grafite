@@ -146,6 +146,14 @@ struct EmergencyState {
     bool pending;
 };
 
+// POSIX discovery lists metadata only; bearer credentials remain private.
+struct LocalInstance {
+    std::string instance;
+    std::uint64_t pid;
+    unsigned port;
+};
+std::vector<LocalInstance> discover();
+
 namespace detail { struct Connection; struct StreamState; }
 
 class CommandStream {
@@ -178,6 +186,9 @@ public:
     // to a new generation automatically. The token is not exposed by the API.
     Client(unsigned port, std::string token,
            std::chrono::milliseconds timeout = std::chrono::seconds(3));
+    static Client connect_local(std::optional<unsigned> port = std::nullopt,
+                                std::optional<std::string> instance = std::nullopt,
+                                std::chrono::milliseconds timeout = std::chrono::seconds(3));
     Client(const Client&) noexcept = default;
     Client& operator=(const Client&) noexcept = default;
 

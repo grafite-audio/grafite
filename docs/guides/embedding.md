@@ -45,3 +45,5 @@ build settings. No stable API or ABI is promised. Relative GNUInstallDirs destin
 Native backend headers/targets and applications are not part of this first
 portable install. The `installed_consumer` and `subproject_consumer`
 CTest regressions exercise both paths independently.
+
+For clients that only control an existing daemon, use [the independent client guide](client.md) and GRAFITE_CLIENT_ONLY instead of building the portable DSP package.

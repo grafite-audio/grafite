@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grafite-client"
+version = "0.1.0"
+description = "Independent local GRAFITE control SDK"
+readme = "docs/guides/client.md"
+requires-python = ">=3.8"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.scripts]
+grafite-sessionctl = "grafite_client.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+packages = ["grafite_client"]

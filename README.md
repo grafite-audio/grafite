@@ -109,6 +109,9 @@ target_link_libraries(my_audio_app PRIVATE grafite::core)
 
 See the [embedding guide](docs/guides/embedding.md) for installation,
 add_subdirectory and independent consumer configuration.
+Applications controlling an existing daemon can instead link `grafite::client`
+or install the pure Python `grafite-client` package from this checkout.
+See the [client guide](docs/guides/client.md) for client-only builds.
 
 ## Documentation
 
@@ -117,7 +120,8 @@ add_subdirectory and independent consumer configuration.
 | [Documentation index](docs/INDEX.md) | All reference and guide entry points |
 | [Architecture](docs/ARCHITECTURE.md) | Dependencies, ownership, diagrams and subsystem references |
 | [Session format](docs/SESSION_FORMAT.md) | JSON and presets |
-| [Generic daemon](docs/GRAFITED_SESSION.md) | CLI, native binding and HTTP v1 |
+| [Generic daemon](docs/GRAFITED_SESSION.md) | CLI, native binding and HTTP v2 |
+| [Independent client SDKs](docs/guides/client.md) | C++, Python, discovery and client-only packaging |
 | [Standalone synth](docs/guides/standalone.md) | Interactive controls and browser UI |
 | [Development](docs/DEVELOPMENT.md) | Contribution, build and test workflow |
 | [Roadmap](docs/ROADMAP.md) | Planned milestones |

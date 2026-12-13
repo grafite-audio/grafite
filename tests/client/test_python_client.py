@@ -1,4 +1,5 @@
 """Independent SDK state-machine and actual socket framing tests."""
+from copy import copy, deepcopy
 import json
 from pathlib import Path
 import socket
@@ -15,6 +16,7 @@ from grafite_client import (
     Schedule, TransportError, UncertainSubmission,
 )
 from grafite_client._transport import Transport
+from cpp_client_driver import CAPS
 
 GEN = "a" * 32
 TOKEN = "b" * 64
@@ -24,8 +26,7 @@ class Scripted:
     def __init__(self):
         self.calls = []
         self.responses = [
-            (200, {"generation": GEN, "protocol_version": "1.0",
-                   "http_api_version": 2, "sequenced_retry": True, "clock_epoch": "1"}),
+            (200, deepcopy(CAPS)),
             (200, {"generation": GEN, "stream_id": "1", "next_sequence": "1"}),
         ]
 
@@ -48,6 +49,24 @@ class StreamTests(unittest.TestCase):
         with patch("grafite_client.client.Transport", return_value=self.wire):
             self.client = Client(8765, TOKEN)
         self.stream = self.client.open_stream()
+
+    def test_stream_copy_and_capabilities(self):
+        for f in (copy, deepcopy):
+            with self.assertRaises(TypeError):
+                f(self.stream)
+        self.assertEqual(self.client.capabilities.clock_epoch, 1)
+        self.assertEqual(self.client.capabilities.command_types[0], "parameter")
+
+    def test_malformed_typed_reads(self):
+        for bad in (
+            {"id": "a", "label": "", "label_omitted": True},
+            {"id": "invalid/key", "label": None, "label_omitted": True},
+            {"id": "a", "label": "è" * 600, "label_omitted": False},
+        ):
+            self.wire.responses.append((200, {"generation": GEN, "offset": 0, "total": 1,
+                                             "items": [bad], "next_offset": None}))
+            with self.assertRaises(ProtocolError):
+                list(self.client.graphs())
 
     def test_exact_retry_and_sequence(self):
         self.wire.responses += [
@@ -130,12 +149,14 @@ class StreamTests(unittest.TestCase):
     def test_pages_use_returned_offset(self):
         self.wire.responses += [
             (200, {"generation": GEN, "offset": 0, "total": 3,
-                   "items": [{"id": "a"}], "next_offset": 1}),
+                   "items": [{"id": "a", "label": None, "label_omitted": True}], "next_offset": 1}),
             (200, {"generation": GEN, "offset": 1, "total": 3,
-                   "items": [{"id": "b"}, {"id": "c"}], "next_offset": None}),
+                   "items": [{"id": "b", "label": "", "label_omitted": False}, {"id": "c", "label": "C", "label_omitted": False}], "next_offset": None}),
         ]
         pages = list(self.client.graphs(limit=3))
-        self.assertEqual([p["offset"] for p in pages], [0, 1])
+        self.assertEqual([p.offset for p in pages], [0, 1])
+        self.assertIsNone(pages[0].items[0].label)
+        self.assertEqual(pages[1].items[0].label, "")
         self.assertIn("&offset=1&limit=3", self.wire.calls[-1][1])
         self.wire.responses.append((200, {"generation": GEN, "offset": 0, "total": 2,
                                          "items": [], "next_offset": 0}))

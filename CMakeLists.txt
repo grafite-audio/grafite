@@ -18,6 +18,48 @@ option(GRAFITE_INSTALL "Install portable GRAFITE CMake package"
     ${_grafite_standalone})
 include(GNUInstallDirs)
 
+option(GRAFITE_CLIENT_ONLY "Configure only the independent control SDK" OFF)
+
+# -----------------------------------------------------------------------------
+# Independent control SDK (POSIX initially)
+# -----------------------------------------------------------------------------
+
+set(_grafite_client_default OFF)
+if(UNIX AND (_grafite_standalone OR GRAFITE_CLIENT_ONLY))
+    set(_grafite_client_default ON)
+endif()
+option(GRAFITE_BUILD_CLIENT "Build independent C++ control client" ${_grafite_client_default})
+if(GRAFITE_BUILD_CLIENT)
+    if(NOT UNIX)
+        message(FATAL_ERROR "The C++ client currently requires POSIX sockets")
+    endif()
+    add_library(grafite_client STATIC src/client/client.cpp src/client/transport.cpp
+        src/client/discovery.cpp)
+    add_library(grafite::client ALIAS grafite_client)
+    set_target_properties(grafite_client PROPERTIES
+        EXPORT_NAME client POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(grafite_client PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_compile_features(grafite_client PUBLIC cxx_std_20)
+    if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
+        set_target_properties(grafite_client PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endif()
+endif()
+
+if(GRAFITE_CLIENT_ONLY)
+    if(NOT TARGET grafite_client)
+        message(FATAL_ERROR "Client-only mode requires GRAFITE_BUILD_CLIENT on POSIX")
+    endif()
+    if(GRAFITE_INSTALL)
+        include(cmake/Install.cmake)
+    endif()
+    if(_grafite_warning_flags OR _grafite_sanitizer_flags)
+        grafite_apply_diagnostics()
+    endif()
+    return()
+endif()
+
 # -----------------------------------------------------------------------------
 # Core library
 # -----------------------------------------------------------------------------
@@ -51,32 +93,6 @@ set_target_properties(grafite_session PROPERTIES
 target_link_libraries(grafite_session PUBLIC grafite_core)
 if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
     set_target_properties(grafite_session PROPERTIES EXCLUDE_FROM_ALL TRUE)
-endif()
-
-# -----------------------------------------------------------------------------
-# Independent control SDK (POSIX initially)
-# -----------------------------------------------------------------------------
-
-set(_grafite_client_default OFF)
-if(UNIX AND _grafite_standalone)
-    set(_grafite_client_default ON)
-endif()
-option(GRAFITE_BUILD_CLIENT "Build independent C++ control client" ${_grafite_client_default})
-if(GRAFITE_BUILD_CLIENT)
-    if(NOT UNIX)
-        message(FATAL_ERROR "The C++ client currently requires POSIX sockets")
-    endif()
-    add_library(grafite_client STATIC src/client/client.cpp src/client/transport.cpp)
-    add_library(grafite::client ALIAS grafite_client)
-    set_target_properties(grafite_client PROPERTIES
-        EXPORT_NAME client POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(grafite_client PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-    target_compile_features(grafite_client PUBLIC cxx_std_20)
-    if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
-        set_target_properties(grafite_client PROPERTIES EXCLUDE_FROM_ALL TRUE)
-    endif()
 endif()
 
 # -----------------------------------------------------------------------------
@@ -778,50 +794,8 @@ if(GRAFITE_BUILD_TESTS AND UNIX AND (GRAFITE_BUILD_DAEMON OR GRAFITE_BUILD_SYNTH
     set_tests_properties(local_http_resilience PROPERTIES TIMEOUT 20)
 endif()
 
-# Portable package: header-only core and compiled setup codec. Optional
-# native backends and applications remain source-build targets.
 if(GRAFITE_INSTALL)
-    # Keep the exported package relocatable, and keep staged installation
-    # inside its chosen prefix even when install directory overrides exist.
-    foreach(_dir CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_LIBDIR
-                 CMAKE_INSTALL_DATADIR)
-        if(IS_ABSOLUTE "${${_dir}}" OR "${${_dir}}" MATCHES "(^|/)\\.\\.(/|$)")
-            message(FATAL_ERROR "${_dir} must be relative to the install prefix")
-        endif()
-    endforeach()
-    include(CMakePackageConfigHelpers)
-    set(_grafite_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/grafite")
-    install(TARGETS grafite_core grafite_session EXPORT grafiteTargets
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-    install(DIRECTORY include/grafite DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
-        FILES_MATCHING PATTERN "*.hpp"
-        PATTERN "client" EXCLUDE
-        PATTERN "alsa" EXCLUDE
-        PATTERN "coreaudio" EXCLUDE
-        PATTERN "coremidi" EXCLUDE
-        PATTERN "coreaudio_input_backend.hpp" EXCLUDE
-        PATTERN "coreaudio_output_backend.hpp" EXCLUDE)
-    if(TARGET grafite_client)
-        install(TARGETS grafite_client EXPORT grafiteTargets
-            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-        install(DIRECTORY include/grafite/client
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/grafite"
-            FILES_MATCHING PATTERN "*.hpp")
-    endif()
-    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/grafite")
-    install(EXPORT grafiteTargets NAMESPACE grafite::
-        DESTINATION "${_grafite_package_dir}")
-    configure_package_config_file(cmake/grafiteConfig.cmake.in
-        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfig.cmake"
-        INSTALL_DESTINATION "${_grafite_package_dir}")
-    write_basic_package_version_file(
-        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
-        VERSION "${PROJECT_VERSION}"
-        COMPATIBILITY ExactVersion)
-    install(FILES
-        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfig.cmake"
-        "${CMAKE_CURRENT_BINARY_DIR}/grafiteConfigVersion.cmake"
-        DESTINATION "${_grafite_package_dir}")
+    include(cmake/Install.cmake)
 endif()
 
 # Independent consumer projects validate both usage modes. Skip execution
@@ -848,6 +822,34 @@ if(GRAFITE_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
         grafite_add_consumer_test(installed)
     endif()
     grafite_add_consumer_test(subproject)
+    if(TARGET grafite_client AND Python3_Interpreter_FOUND)
+        set(_client_daemon "")
+        if(TARGET grafited)
+            set(_client_daemon "$<TARGET_FILE:grafited>")
+        endif()
+        add_test(NAME client_only_consumer COMMAND ${CMAKE_COMMAND}
+            "-DGRAFITE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}"
+            "-DGRAFITE_BUILD=${CMAKE_CURRENT_BINARY_DIR}"
+            "-DGRAFITE_GENERATOR=${CMAKE_GENERATOR}"
+            "-DGRAFITE_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+            "-DGRAFITE_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+            "-DGRAFITE_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DGRAFITE_CONFIG=$<CONFIG>"
+            "-DGRAFITE_VERSION=${PROJECT_VERSION}"
+            "-DGRAFITE_CTEST=${CMAKE_CTEST_COMMAND}"
+            "-DGRAFITE_PYTHON=${Python3_EXECUTABLE}"
+            "-DGRAFITE_DAEMON=${_client_daemon}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/package/client_consumer_test.cmake")
+        set_tests_properties(client_only_consumer PROPERTIES TIMEOUT 180)
+        if(TARGET grafited)
+            add_test(NAME python_client_wheel COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/python_client_wheel.py
+                $<TARGET_FILE:grafited>
+                ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+            set_tests_properties(python_client_wheel PROPERTIES
+                TIMEOUT 120 SKIP_RETURN_CODE 77)
+        endif()
+    endif()
 endif()
 
 # Apply internal diagnostics to concrete targets, not the public interface.

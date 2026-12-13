@@ -8,12 +8,12 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3e.1 `81954d3`; maintainer confirms full local gate passed |
+| Validated software baseline | E3e.2 `0c1bd85`; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3e.1 `81954d3`, [49108996808](https://github.com/grafite-audio/grafite/actions/runs/49108996808), successful (standard and sanitizer jobs) |
+| Latest complete successful software CI | E3e.2 `0c1bd85`, [49110090759](https://github.com/grafite-audio/grafite/actions/runs/49110090759), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e.1 accepted; E3e.2 C++ client gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e.1–E3e.2 accepted; E3e.3 packaging/parity gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,8 +78,9 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3e.2 independent C++ SDK, then E3e.3 packaging,
-client-only installed/source consumers and Python read parity.
+Next: validate E3e.3 client-only installation/source consumers, wheel,
+read parity, secure local discovery and SDK-based CLI. After acceptance
+review E3e, then E3f numerical proof using two independent processes.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
@@ -343,7 +344,7 @@ orchestrated client. Maintainer confirmed ALL CHECKS PASSED at `81954d3`;
 CI [49108996808](https://github.com/grafite-audio/grafite/actions/runs/49108996808)
 succeeded.
 
-## E3e.2 independent C++ SDK (gate pending)
+## E3e.2 independent C++ SDK (accepted)
 
 Optional static grafite::client target, POSIX numeric-loopback HTTP with
 absolute deadline, bounded framing, private shared JSON parser, no core
@@ -352,7 +353,26 @@ pages; move-only stream with retained exact request and explicit retry.
 Export in the existing package when enabled; client-only installation,
 external consumer gates, Python typed-read parity and CLI integration
 remain E3e.3. Scripted socket peer and real-daemon tests added. No
-changes to DSP or service; full local/CI gate pending.
+changes to DSP or service. Maintainer confirmed ALL CHECKS PASSED at
+`0c1bd85`; CI [49110090759](https://github.com/grafite-audio/grafite/actions/runs/49110090759)
+succeeded in all eight jobs.
+
+## E3e.3 packaging and SDK parity (gate pending)
+
+GRAFITE_CLIENT_ONLY configures only the client archive (no core/session
+or application targets). Client-only CMake package, relocatable exports,
+independent installed and source consumers and Python install under
+share/grafite/python. Pure Python wheel metadata and CLI entry point;
+setuptools/wheel are optional build tools, not runtime dependencies.
+Python read DTOs mirror C++ with exact integers, nullable metadata and
+immutable pages. POSIX discovery on both clients, token-free public
+metadata, validation of uid/mode/no-follow/liveness; explicit endpoint
+remains supported. CLI delegates generic v2 operations to SDK, preserves
+wire-shaped output and isolated standalone status/shutdown. Obsolete
+example local_control/local_discovery helpers removed. New packaging
+and discovery gates; offline wheel test required on one CI job and
+optional locally if build tooling absent. No daemon/DSP/synth changes.
+Local/CI acceptance pending; no assistant build claimed.
 
 ## S0 build-cost baseline
 

@@ -147,10 +147,31 @@ int main(int argc, char** argv)
 {
     try {
         require(argc == 3, "expected mode and port");
-        const auto* token = std::getenv("GRAFITED_TOKEN");
-        require(token != nullptr, "missing bearer");
         const auto port = static_cast<unsigned>(std::stoul(argv[2]));
         const std::string mode(argv[1]);
+        if (mode == "discover-empty") {
+            require(discover().empty(), "stale or absent discovery record");
+            throws<ClientError>([] { (void)Client::connect_local(); });
+            return 0;
+        }
+        if (mode == "discover-invalid") {
+            throws<ClientError>([] { (void)discover(); });
+            return 0;
+        }
+        if (mode == "discover-ambiguous") {
+            require(discover().size() == 2, "expected two live records");
+            throws<ClientError>([] { (void)Client::connect_local(); });
+            return 0;
+        }
+        if (mode == "discover-live") {
+            const auto instances = discover();
+            require(instances.size() == 1 && instances[0].port == port, "discovery");
+            auto c = Client::connect_local(port, instances[0].instance);
+            live(c);
+            return 0;
+        }
+        const auto* token = std::getenv("GRAFITED_TOKEN");
+        require(token != nullptr, "missing bearer");
         if (mode == "framing") {
             throws<ProtocolError>([&] { Client c(port, token); });
         } else if (mode == "deadline" || mode == "truncated") {

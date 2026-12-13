@@ -141,8 +141,13 @@ See [embedding guide](../guides/embedding.md).
 The optional static grafite::client target now implements the independent
 local control SDK on POSIX and is exported when enabled. It links neither
 core nor session; the private parser is compiled into the archive. The
-full installed package still includes core/session; client-only packaging
-and independent consumer validation remain E3e.3. The planned plugin SDK
+full installed package includes core/session; GRAFITE_CLIENT_ONLY=ON
+configures only the client target and installs no DSP/session headers
+or archive. Both source and installed client-only consumers are tested.
+Python package grafite_client is independently installable via its
+pure Python wheel; no DSP or C++ runtime dependency. CMake also stages
+it under the configured datadir/grafite/python when client is enabled.
+See [client guide](../guides/client.md). The planned plugin SDK
 and plugin host boundaries remain in
 [ADR 0006](../decisions/0006-extension-boundaries.md#planned-installable-target-boundaries).
 

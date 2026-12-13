@@ -4,7 +4,6 @@ No DSP/session imports. One caller owns a Client and its CommandStream.
 The client never reconnects or automatically repeats a mutation.
 """
 
-from copy import deepcopy
 from dataclasses import dataclass
 import json
 import math
@@ -12,9 +11,11 @@ import re
 from typing import Optional, Tuple, Union
 
 from ._transport import ClientError, ProtocolError, RemoteError, Transport, TransportError
+from . import _reads
+from ._discovery import select_record
 
 
-MAX_U64 = 2**64 - 1
+MAX_U64 = _reads.MAX_U64
 
 
 def _key(value):
@@ -29,11 +30,7 @@ def _u64(value):
     return str(value)
 
 
-def _decimal(value):
-    if (not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", value)
-            or int(value) > MAX_U64):
-        raise ProtocolError("invalid uint64")
-    return int(value)
+_decimal = _reads.decimal
 
 
 def _exact(value, keys):
@@ -41,10 +38,7 @@ def _exact(value, keys):
         raise ProtocolError("unexpected response fields")
 
 
-def _integer(value, minimum, maximum):
-    if type(value) is not int or not minimum <= value <= maximum:
-        raise ProtocolError("invalid bounded integer")
-    return value
+_integer = _reads.integer
 
 
 def _encode(value):
@@ -189,28 +183,27 @@ class Client:
     def __init__(self, port, token, timeout=3.0):
         self._transport = Transport(port, token, timeout)
         status, caps = self._transport.request("GET", "/v2/capabilities")
-        generation = caps.get("generation")
-        if (status != 200 or caps.get("protocol_version") != "1.0"
-                or type(caps.get("http_api_version")) is not int or caps["http_api_version"] != 2
-                or not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
-                or caps.get("sequenced_retry") is not True):
+        if status != 200:
             raise ProtocolError("unsupported control contract")
-        self._generation = generation
-        self._clock_epoch = _decimal(caps.get("clock_epoch"))
-        self._capabilities = caps
+        self._capabilities = _reads.capabilities(caps)
+
+    @classmethod
+    def connect_local(cls, port=None, instance=None, timeout=3.0):
+        record = select_record("grafited", port, instance)
+        return cls(record["port"], record["token"], timeout)
 
     @property
     def generation(self):
-        return self._generation
+        return self._capabilities.generation
 
     @property
     def clock_epoch(self):
-        return self._clock_epoch
+        return self._capabilities.clock_epoch
 
     @property
     def capabilities(self):
-        """Independent copy of the original negotiation response."""
-        return deepcopy(self._capabilities)
+        """Immutable original negotiation observation."""
+        return self._capabilities
 
     def arrival(self):
         return Schedule(self.clock_epoch)
@@ -236,18 +229,19 @@ class Client:
         return data
 
     def status(self):
-        return self._read("status")
+        return _reads.status(self._read("status"))
 
     def session(self):
-        return self._read("session")
+        return _reads.session(self._read("session"))
 
     def panic_state(self, graph, module):
-        return self._read("graphs/{}/modules/{}/panic".format(_key(graph), _key(module)))
+        return _reads.emergency(self._read(
+            "graphs/{}/modules/{}/panic".format(_key(graph), _key(module))))
 
     def cancel_state(self, queue):
-        return self._read("queues/{}/cancel".format(_key(queue)))
+        return _reads.emergency(self._read("queues/{}/cancel".format(_key(queue))))
 
-    def _pages(self, path, maximum, limit):
+    def _pages(self, path, maximum, limit, decoder, parameters=False):
         if type(limit) is not int or not 1 <= limit <= 64:
             raise ValueError("invalid page limit")
         offset, total = 0, None
@@ -269,25 +263,33 @@ class Client:
             elif (type(nxt) is not int or not items or nxt != offset + len(items)
                   or nxt >= total):
                 raise ProtocolError("invalid next offset")
-            yield page
+            decoded = tuple(decoder(item) for item in items)
+            args = (self.generation, offset, total, decoded, nxt)
+            if parameters:
+                yield _reads.ParameterPage(*args, _decimal(page.get("applied_sequence")),
+                                           _reads.optional(_decimal)(
+                                               _reads.field(page, "applied_frame_end")))
+            else:
+                yield _reads.Page(*args)
             if nxt is None:
                 return
             offset = nxt
 
     def graphs(self, limit=16):
-        return self._pages("graphs", 32, limit)
+        return self._pages("graphs", 32, limit, _reads.graph)
 
     def buses(self, limit=16):
-        return self._pages("buses", 64, limit)
+        return self._pages("buses", 64, limit, _reads.bus)
 
     def queues(self, limit=16):
-        return self._pages("queues", 128, limit)
+        return self._pages("queues", 128, limit, _reads.queue)
 
     def modules(self, graph, limit=16):
-        return self._pages("graphs/{}/modules".format(_key(graph)), 256, limit)
+        return self._pages("graphs/{}/modules".format(_key(graph)), 256, limit, _reads.module)
 
     def parameters(self, graph, limit=16):
-        return self._pages("graphs/{}/parameters".format(_key(graph)), 2048, limit)
+        return self._pages("graphs/{}/parameters".format(_key(graph)), 2048, limit,
+                           _reads.scalar, parameters=True)
 
     def open_stream(self):
         status, data = self._transport.request("POST", "/v2/streams/open", self._envelope())
@@ -318,6 +320,12 @@ class CommandStream:
         self._pending = None
         self._faulted = False
         self._closed = False
+
+    def __copy__(self):
+        raise TypeError("CommandStream cannot be copied")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("CommandStream cannot be copied")
 
     @property
     def stream_id(self):
