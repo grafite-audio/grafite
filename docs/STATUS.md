@@ -9,7 +9,7 @@ for detailed E2c1–E2c4 evidence.
 | --- | --- |
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E3e.3 `c645f222`; maintainer confirms full local gate passed |
-| main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
+| main | E3e promotion target: this checkpoint; maintainer authorized fast-forward on 2026-12-13 |
 | Latest complete successful software CI | E3e.3 `c645f222`, [49120501437](https://github.com/grafite-audio/grafite/actions/runs/49120501437), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
@@ -90,8 +90,8 @@ Read the [client guide](guides/client.md) and public API references.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
-standalone synth API. Main remains at the authorized S6
-baseline; no promotion until E3 consolidation and explicit authorization.
+standalone synth API. Main is to retain the authorized E3e checkpoint
+until the next explicitly authorized promotion. No release or tag.
 
 ## Stabilization cycle evidence
 
@@ -425,8 +425,26 @@ troubleshooting. Corrected stale native-exclusive MIDI HTTP status
 references; generic v2 returns a retained domain rejection instead.
 Reviewed signatures against current public source; new prose snippets
 are not independently compiled/executed in this documentation review.
-No source, API, tests, package version or wire changes. E3f not started;
-main stays at the authorized S6 baseline.
+No source, API, tests, package version or wire changes. E3f not started.
+
+## E3e promotion and branch cleanup
+
+On 2026-12-13 the maintainer explicitly authorized consolidation in main
+before E3f. GitHub confirmed only main and develop remain remotely;
+main `7e9de38a` is an ancestor of develop `e116fb40` (19 commits ahead,
+zero behind). The six obsolete local branch tips supplied by the
+maintainer are all ancestors of develop: `9e0df30`, `e41884a`,
+`55f8bcf`, `76b2a01`, `c4c1150`, `55c418d`. Safe local branch deletion
+with git branch -d is appropriate after synchronization; the assistant
+has no access to the local worktree or stash. Retain the stash.
+
+The validated software remains `c645f222` (local full gate and CI 8/8).
+The E3e closeout `e116fb40` changes only Markdown. Its CI
+[49122263286](https://github.com/grafite-audio/grafite/actions/runs/49122263286)
+was still in progress at the promotion preflight; no new software changes are included
+in this acceptance record. Promote this documentation checkpoint by
+fast-forward only, keeping both remote branch heads identical. No force
+push, new release, tag, or E3f implementation.
 
 ## S0 build-cost baseline
 
