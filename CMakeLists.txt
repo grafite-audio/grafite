@@ -61,6 +61,12 @@ option(GRAFITE_BUILD_TESTS "Build GRAFITE tests" ${_grafite_standalone})
 
 if(GRAFITE_BUILD_TESTS)
     enable_testing()
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME python_client COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/test_python_client.py)
+        set_tests_properties(python_client PROPERTIES TIMEOUT 20)
+    endif()
 
     # Keep target names, CTest names and source paths stable. Specialized
     # targets with extra dependencies or arguments retain explicit setup.
@@ -636,6 +642,12 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                 set_tests_properties(grafited_polyphonic_session_http PROPERTIES TIMEOUT 40)
+                add_test(NAME python_client_daemon
+                    COMMAND ${Python3_EXECUTABLE} -I
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/python_client_daemon.py
+                    $<TARGET_FILE:grafited>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+                set_tests_properties(python_client_daemon PROPERTIES TIMEOUT 30)
                 add_test(NAME grafited_discovery
                     COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/local_discovery.py

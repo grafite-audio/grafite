@@ -8,12 +8,12 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3d.2b `bb4c716`; maintainer confirms full local gate passed |
+| Validated software baseline | E3d.3 `cd88c2f`; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3d.2b `bb4c716`, [49103633562](https://github.com/grafite-audio/grafite/actions/runs/49103633562), all eight jobs successful |
+| Latest complete successful software CI | E3d.3 `cd88c2f`, [49107841166](https://github.com/grafite-audio/grafite/actions/runs/49107841166), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d.1–E3d.2b accepted; E3d.3 legacy retirement gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d accepted; E3e.1 Python client gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,7 +78,8 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3d.3 generic daemon legacy retirement before E3e.
+Next: validate E3e.1 independent Python source SDK, then E3e.2 C++
+client and E3e.3 packaging/consumer parity.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
@@ -312,7 +313,7 @@ scope. Validate the coherent transition before E3e; do not remove shared
 transport helpers, core ingress APIs or standalone synth functionality
 merely because their route prefix is v1. No source changes in this review.
 
-## E3d.3 legacy retirement (gate pending)
+## E3d.3 legacy retirement (accepted)
 
 Generic v1 wire adapter removed; authenticated retired routes return 404.
 Generation-bound v2 shutdown outside the command ledger; existing graceful
@@ -323,7 +324,22 @@ discovery tests migrated, including legacy rejection, wrong method,
 stale shutdown, requested/applied targets, MIDI, emergency and saved state.
 OpenAPI and current references updated. Direct domain arrival helpers and
 checks retained internally pending SDK review, not exposed by HTTP.
-Local and CI gates pending; no assistant build claimed.
+Maintainer confirmed ALL CHECKS PASSED at `cd88c2f`; CI
+[49107841166](https://github.com/grafite-audio/grafite/actions/runs/49107841166)
+succeeded. E3d accepted. No assistant build claimed.
+
+## E3e.1 Python source SDK (gate pending)
+
+Independent package under python/grafite_client, standard library only.
+Typed command and receipt objects, generation-bound discovery pages,
+explicit stream registration/close and immutable pending request with
+explicit exact retry; no automatic reconnect or replay. Bounded numeric
+loopback HTTP transport with one absolute deadline. Single caller owns
+client/stream; no implicit shutdown. Read descriptors remain wire-shaped
+mappings at this stage; validate parity and packaging before E3e closure.
+Standalone synth remains unchanged through E3; application consolidation
+follows E3g, retaining a direct core reference and considering a distinct
+orchestrated client. Full local/CI gate pending.
 
 ## S0 build-cost baseline
 
