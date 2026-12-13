@@ -3,8 +3,9 @@
 The Python source package is under `python/grafite_client`. It uses
 only Python 3.8+ standard library and does not import the daemon,
 session codec, DSP or the example CLI. The public surface is
-experimental until E3e packaging/parity acceptance. C++ and installed
-consumer support follow in E3e.2/E3e.3.
+experimental until E3e packaging/parity acceptance. C++ source and
+basic installed target support are now available; client-only packaging
+and external consumer validation follow in E3e.3.
 
 Launch a local daemon with an explicit bearer as documented in
 [GRAFITED_SESSION](../GRAFITED_SESSION.md). From a separate process:
@@ -60,3 +61,49 @@ synchronous and not thread-safe; do not share a stream between callers.
 Do not use these calls inside an audio callback.
 
 See [control protocol](../CONTROL_PROTOCOL.md) for all wire semantics.
+
+## C++ SDK
+
+On POSIX, the optional static target `grafite::client` is enabled by
+default in a top-level build. For embedding, enable GRAFITE_BUILD_CLIENT
+before add_subdirectory. It has no dependency on grafite::core,
+grafite::session, native audio or the daemon. The existing full install
+exports the client target when enabled; client-only installs and
+external consumer tests follow in E3e.3.
+
+```cmake
+set(GRAFITE_BUILD_CLIENT ON CACHE BOOL "")
+add_subdirectory(path/to/grafite grafite)
+target_link_libraries(my_app PRIVATE grafite::client)
+```
+
+```cpp
+#include <grafite/client/client.hpp>
+#include <cstdlib>
+#include <iostream>
+
+int main()
+{
+    using namespace grafite::client;
+    const auto* token = std::getenv("GRAFITED_TOKEN");
+    if (!token) return 1;
+    Client client(8765, token);
+    auto stream = client.open_stream();
+    const auto r = stream.submit(Parameter{
+        "voice", "parameters", "master_gain", 0.125, client.arrival()});
+    if (const auto* q = std::get_if<Queued>(&r.outcome))
+        std::cout << q->scheduled_frame << '\n';
+    stream.close();
+}
+```
+
+C++ read methods return typed DTOs and individual pages; follow
+next_offset until null, preserving each parameter page's applied
+sequence/frame. A null label/unit represents omitted metadata, not
+an empty string. Capabilities is the original negotiation observation.
+Stream handles are move-only, keep their connection alive, and never
+perform network operations in their destructor. UncertainSubmission,
+retry(), abandon(), RemoteError and Indeterminate have the same
+semantics as Python. The transport uses nonblocking POSIX sockets
+with poll and a single absolute deadline; no public socket/JSON types,
+mandatory third-party library, Winsock support or RT-call guarantee.

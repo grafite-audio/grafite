@@ -35,8 +35,9 @@ The shared in-tree service support is implementation code, not yet
 a stable public client SDK. Keep one repository while contracts evolve.
 
 The package installs grafite::core and grafite::session; grafited
-is a source-build application. Client/plugin target names remain
-planning constraints, not available CMake exports. See the [packaging reference](../architecture/extensions.md).
+is a source-build application. E3e.2 exports the optional static
+grafite::client target on POSIX. Client-only packaging follows E3e.3;
+plugin targets remain planning constraints. See the [packaging reference](../architecture/extensions.md).
 The 2026-12-12 S5 decision retains the compiled setup-side codec after
 paired build-cost measurements (STATUS); no stable C++ ABI is implied.
 SessionBuilder remains header-only.

@@ -54,6 +54,32 @@ if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
 endif()
 
 # -----------------------------------------------------------------------------
+# Independent control SDK (POSIX initially)
+# -----------------------------------------------------------------------------
+
+set(_grafite_client_default OFF)
+if(UNIX AND _grafite_standalone)
+    set(_grafite_client_default ON)
+endif()
+option(GRAFITE_BUILD_CLIENT "Build independent C++ control client" ${_grafite_client_default})
+if(GRAFITE_BUILD_CLIENT)
+    if(NOT UNIX)
+        message(FATAL_ERROR "The C++ client currently requires POSIX sockets")
+    endif()
+    add_library(grafite_client STATIC src/client/client.cpp src/client/transport.cpp)
+    add_library(grafite::client ALIAS grafite_client)
+    set_target_properties(grafite_client PROPERTIES
+        EXPORT_NAME client POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(grafite_client PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_compile_features(grafite_client PUBLIC cxx_std_20)
+    if(NOT _grafite_standalone AND NOT GRAFITE_INSTALL)
+        set_target_properties(grafite_client PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    endif()
+endif()
+
+# -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
 
@@ -66,6 +92,14 @@ if(GRAFITE_BUILD_TESTS)
         add_test(NAME python_client COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/test_python_client.py)
         set_tests_properties(python_client PROPERTIES TIMEOUT 20)
+        if(TARGET grafite_client)
+            add_executable(test_cpp_client tests/client/cpp_client.cpp)
+            target_link_libraries(test_cpp_client PRIVATE grafite::client)
+            add_test(NAME cpp_client COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/cpp_client_driver.py
+                $<TARGET_FILE:test_cpp_client>)
+            set_tests_properties(cpp_client PROPERTIES TIMEOUT 30)
+        endif()
     endif()
 
     # Keep target names, CTest names and source paths stable. Specialized
@@ -648,6 +682,13 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                 set_tests_properties(python_client_daemon PROPERTIES TIMEOUT 30)
+                if(TARGET test_cpp_client)
+                    add_test(NAME cpp_client_daemon COMMAND ${Python3_EXECUTABLE}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/cpp_client_driver.py
+                        $<TARGET_FILE:test_cpp_client> $<TARGET_FILE:grafited>
+                        ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+                    set_tests_properties(cpp_client_daemon PROPERTIES TIMEOUT 30)
+                endif()
                 add_test(NAME grafited_discovery
                     COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime/local_discovery.py
@@ -754,11 +795,19 @@ if(GRAFITE_INSTALL)
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     install(DIRECTORY include/grafite DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
         FILES_MATCHING PATTERN "*.hpp"
+        PATTERN "client" EXCLUDE
         PATTERN "alsa" EXCLUDE
         PATTERN "coreaudio" EXCLUDE
         PATTERN "coremidi" EXCLUDE
         PATTERN "coreaudio_input_backend.hpp" EXCLUDE
         PATTERN "coreaudio_output_backend.hpp" EXCLUDE)
+    if(TARGET grafite_client)
+        install(TARGETS grafite_client EXPORT grafiteTargets
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+        install(DIRECTORY include/grafite/client
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/grafite"
+            FILES_MATCHING PATTERN "*.hpp")
+    endif()
     install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/grafite")
     install(EXPORT grafiteTargets NAMESPACE grafite::
         DESTINATION "${_grafite_package_dir}")

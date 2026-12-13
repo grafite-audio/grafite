@@ -8,12 +8,12 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3d.3 `cd88c2f`; maintainer confirms full local gate passed |
+| Validated software baseline | E3e.1 `81954d3`; maintainer confirms full local gate passed |
 | main | `7e9de38a`; authorized S6 fast-forward completed on 2026-12-12 |
-| Latest complete successful software CI | E3d.3 `cd88c2f`, [49107841166](https://github.com/grafite-audio/grafite/actions/runs/49107841166), all eight jobs successful |
+| Latest complete successful software CI | E3e.1 `81954d3`, [49108996808](https://github.com/grafite-audio/grafite/actions/runs/49108996808), successful (standard and sanitizer jobs) |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d accepted; E3e.1 Python client gate pending |
+| Current gate | S0–S6 consolidated; E3a–E3c accepted; E3d and E3e.1 accepted; E3e.2 C++ client gate pending |
 | Next milestone | E3 control contract and independent Client SDK |
 
 ## Current acceptance
@@ -78,8 +78,8 @@ documentation checks and detailed acceptance evidence.
 
 Read this checkpoint, AGENTS, ROADMAP, ADR 0006 and the relevant
 service/control/session references, then inspect actual develop HEAD.
-Next: validate E3e.1 independent Python source SDK, then E3e.2 C++
-client and E3e.3 packaging/consumer parity.
+Next: validate E3e.2 independent C++ SDK, then E3e.3 packaging,
+client-only installed/source consumers and Python read parity.
 The maintainer approved the incompatible development transition on
 2026-12-13. Read CONTROL_PROTOCOL.md and docs/openapi/control-v2.json.
 Preserve the single control owner, dependency-free transport and
@@ -328,7 +328,7 @@ Maintainer confirmed ALL CHECKS PASSED at `cd88c2f`; CI
 [49107841166](https://github.com/grafite-audio/grafite/actions/runs/49107841166)
 succeeded. E3d accepted. No assistant build claimed.
 
-## E3e.1 Python source SDK (gate pending)
+## E3e.1 Python source SDK (accepted)
 
 Independent package under python/grafite_client, standard library only.
 Typed command and receipt objects, generation-bound discovery pages,
@@ -339,7 +339,20 @@ client/stream; no implicit shutdown. Read descriptors remain wire-shaped
 mappings at this stage; validate parity and packaging before E3e closure.
 Standalone synth remains unchanged through E3; application consolidation
 follows E3g, retaining a direct core reference and considering a distinct
-orchestrated client. Full local/CI gate pending.
+orchestrated client. Maintainer confirmed ALL CHECKS PASSED at `81954d3`;
+CI [49108996808](https://github.com/grafite-audio/grafite/actions/runs/49108996808)
+succeeded.
+
+## E3e.2 independent C++ SDK (gate pending)
+
+Optional static grafite::client target, POSIX numeric-loopback HTTP with
+absolute deadline, bounded framing, private shared JSON parser, no core
+or session link dependency. Typed commands, receipts, descriptors and
+pages; move-only stream with retained exact request and explicit retry.
+Export in the existing package when enabled; client-only installation,
+external consumer gates, Python typed-read parity and CLI integration
+remain E3e.3. Scripted socket peer and real-daemon tests added. No
+changes to DSP or service; full local/CI gate pending.
 
 ## S0 build-cost baseline
 
