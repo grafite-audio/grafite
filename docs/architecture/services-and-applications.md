@@ -53,8 +53,9 @@ not receive runtime or DSP decorator references. Clock anchors remain
 observations, not DAC time. Parameter reads consume one existing
 applied snapshot and copy values on the control owner; requested
 targets are separate and successive reads need not share a sequence.
-Copies are bounded by existing startup limits, not a new paging or
-wire contract. Transport statistics remain adapter-local.
+Legacy copies are bounded by startup limits. v2 reads copy only the
+requested page with bounded descriptive metadata and JSON output.
+Transport statistics remain adapter-local. See [control protocol](../CONTROL_PROTOCOL.md).
 
 The internal generation-scoped admission path is separate from v1.
 A POSIX run generates 128 random bits before starting processing,
@@ -62,7 +63,8 @@ independent of discovery and bearer authentication (including explicit
 token mode). The one-shot clock epoch is 1, scoped to this generation.
 A typed command envelope selects a symbolic parameter, MIDI queue,
 mute, module Panic or queue cancellation; stale generation rejects all
-commands, stale clock epoch rejects timed commands. No new HTTP route.
+commands, stale clock epoch rejects timed commands. The v2 adapter
+exposes this admission contract.
 For timing, map one clock observation to the control owner's monotonic
 receipt time with zero lead and existing one-second extrapolation
 bound. The inclusive admissible window is estimate + three max blocks
@@ -83,8 +85,8 @@ the existing case-sensitive ASCII grammar (128 bytes maximum). Signed
 numeric zero is canonicalized; nonfinite values, invalid key grammar,
 and MIDI sizes outside 1..3 are malformed before sequence consumption.
 Valid size with invalid MIDI message is a domain rejection. Wire
-parsing and authentication precede this service; no new HTTP route or
-negotiation yet. A well-formed next sequence reserves its slot and is
+parsing and authentication precede this service; v2 capabilities,
+stream lifecycle and sequenced submission expose it. A well-formed next sequence reserves its slot and is
 consumed before calling admission, including domain rejections. An
 exact replay returns the same outcome, not a new DSP submission.
 Conflicting payloads, gaps and evicted outcomes reject. Idle expiry
@@ -149,7 +151,7 @@ percent encoding or duplicate headers. Header 8192 bytes, body 8192,
 target 512, encoded response 65536 (cap before concatenation). JSON no-store and
 Connection: close. Eight fixed peer slots and backlog eight; rotating
 service order, one bounded recv (4096) and send (8192) per slot visit.
-Service existing peers before at most four admission attempts. Absolute
+Service existing peers before at most four admission attempts.
 250 ms absolute request deadline including body, separate 1 s response
 deadline. Header parsed once and authenticated before remaining body;
 header_timeouts retains its legacy name and counts incomplete requests. At capacity,

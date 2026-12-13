@@ -53,6 +53,29 @@ struct BusDescriptor {
     std::uint64_t channels;
 };
 
+struct ReadWindow {
+    std::size_t offset = 0;
+    std::size_t limit = static_cast<std::size_t>(-1);
+    std::size_t metadata_bytes = static_cast<std::size_t>(-1);
+};
+
+template<class T>
+struct ResourcePage {
+    std::size_t total = 0;
+    std::vector<T> items;
+};
+
+struct DirectedBusDescriptor {
+    BusDescriptor bus;
+    bool input;
+};
+
+struct SessionIdentity {
+    std::string id, label;
+    std::uint64_t schema_version;
+    bool label_omitted = false;
+};
+
 struct SessionDescriptor {
     std::string id, label;
     std::uint64_t schema_version;
@@ -61,6 +84,7 @@ struct SessionDescriptor {
 
 struct GraphDescriptor {
     std::string id, label;
+    bool label_omitted = false;
 };
 
 struct ModuleDescriptor {
@@ -88,12 +112,14 @@ struct ScalarDescriptor {
     double minimum, maximum, default_value, requested;
     bool writable;
     std::optional<double> applied;
+    bool label_omitted = false, unit_omitted = false;
 };
 
 struct GraphParameters {
     std::uint64_t applied_sequence;
     std::optional<std::uint64_t> applied_frame_end;
     std::vector<ScalarDescriptor> parameters;
+    std::size_t total = 0;
 };
 
 // Opaque 128-bit run identifier; epoch is scoped to the one-shot run.

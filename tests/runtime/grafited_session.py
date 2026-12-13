@@ -11,6 +11,8 @@ import sys
 import tempfile
 import time
 
+import control_v2_schema
+
 
 def require(condition, message):
     if not condition:
@@ -40,7 +42,7 @@ def exercise(binary, example, directory):
     # Add a different graph with a different bus width and a zero-filled
     # input, proving that the server does not assume a synth topology.
     definition["graphs"].append({
-        "id": "monitor", "label": "Mono monitor",
+        "id": "monitor", "label": "M" * 1100,
         "modules": [{"id": "gain", "type": "grafite.gain",
                      "contract_version": "1.0", "config": {"initial_gain": 0.5}}],
         "audio_inputs": [{"id": "in", "channels": 1}],
@@ -124,7 +126,13 @@ def exercise(binary, example, directory):
                             payload = json.dumps(payload)
                     connection.request(method, path, body=payload, headers=headers)
                     response = connection.getresponse()
-                    body = json.loads(response.read())
+                    raw = response.read(65537)
+                    body = json.loads(raw)
+                    if path.startswith("/v2/"):
+                        require(len(raw) <= 61440, "v2 response budget exceeded")
+                        control_v2_schema.response(path, method, response.status, body)
+                        if method == "POST" and response.status < 300:
+                            control_v2_schema.request(path, json.loads(payload))
                     require(response.status == code,
                             "{} {}: expected {}, got {} {}".format(
                                 method, path, code, response.status, body))
@@ -268,6 +276,103 @@ def exercise(binary, example, directory):
                 ident = request(panic_path, "POST", 202)["request_id"]
                 require(wait_until(lambda: emergency_complete(panic_path, ident))["batches"] == 1,
                         "Module panic acknowledgement missing")
+            # All read paths are generation-bound and schema-checked.
+            def read2(path, extra="", code=200, auth=True):
+                return request("/v2/" + path + "?generation=" + caps["generation"] +
+                               extra, code=code, auth=auth)
+            require(read2("status")["host_mute"]["completed_id"] == str(mute_id),
+                    "v2 mute completion")
+            require(read2("session")["id"] == definition["id"], "v2 session identity")
+            require(read2("graphs", auth=False, code=401) == {"error": "unauthorized"},
+                    "v2 read authentication")
+            require(request("/v2/graphs", code=400) == {"error": "invalid_query"},
+                    "Missing generation")
+            require(request("/v2/graphs?generation=" + stale, code=409) ==
+                    {"error": "stale_generation"}, "Stale read")
+            for query in ("&limit=0", "&limit=65", "&offset=01", "&offset=-1",
+                          "&limit=1&limit=2", "&unexpected=1", "&"):
+                require(read2("graphs", query, 400) == {"error": "invalid_query"},
+                        "Invalid pagination accepted: " + query)
+            require(read2("graphs", "&offset=3", 400) == {"error": "invalid_offset"},
+                    "Invalid offset accepted")
+            require(read2("status", "&limit=1", 400) == {"error": "invalid_query"},
+                    "Paging on scalar endpoint")
+            require(read2("graphs/missing/modules", code=404) ==
+                    {"error": "unknown_graph"}, "Unknown graph")
+            require(read2("graphs/monitor/modules/gain/panic", code=409) ==
+                    {"error": "emergency_unsupported"}, "Unsupported panic")
+            def enumerate2(path):
+                items, offset = [], 0
+                total = None
+                while True:
+                    p = read2(path, "&limit=1&offset=" + str(offset))
+                    require(p["generation"] == caps["generation"] and p["offset"] == offset,
+                            "Incorrect page identity")
+                    if total is None:
+                        total = p["total"]
+                    require(p["total"] == total and len(p["items"]) <= 1,
+                            "Unstable enumeration")
+                    items.extend(p["items"])
+                    if p["next_offset"] is None:
+                        require(len(items) == total, "Incomplete enumeration")
+                        return items
+                    require(p["next_offset"] == offset + len(p["items"]) and p["items"],
+                            "No page progress")
+                    offset = p["next_offset"]
+            graphs2 = enumerate2("graphs")
+            require([g["id"] for g in graphs2] == ["voice", "monitor"],
+                    "Graph page order")
+            require(graphs2[1]["label"] is None and graphs2[1]["label_omitted"],
+                    "Oversized label not explicitly omitted")
+            require(request("/v1/graphs")["graphs"][1]["label"] == "M" * 1100,
+                    "Legacy label altered")
+            end = read2("graphs", "&offset=2")
+            require(end["items"] == [] and end["next_offset"] is None, "End page")
+            require([b["direction"] for b in enumerate2("buses")] ==
+                    ["input", "output", "output"], "Bus page order")
+            require(enumerate2("graphs/voice/modules") == modules, "Module page order")
+            require(enumerate2("graphs/monitor/parameters") == [], "Empty parameters")
+            params = enumerate2("graphs/voice/parameters")
+            require(any(p["key"] == control_key and p["requested"] == 0.04
+                        for p in params), "v2 parameter descriptors")
+            page = read2("graphs/voice/parameters")
+            require(int(page["applied_sequence"]) > 0 and
+                    int(page["applied_frame_end"]) > 0, "Missing publication metadata")
+            require({q["id"]: q["kind"] for q in enumerate2("queues")} ==
+                    {q["id"]: q["kind"] for q in request("/v1/queues")["queues"]},
+                    "Queue page discovery")
+
+            # Exercise remaining v2 command kinds and explicit scheduling.
+            sid = post2("streams/open", {})["stream_id"]
+            cap_now = request("/v2/capabilities")
+            future = int(cap_now["clock_anchor_frame"]) + int(cap_now["sample_rate"])
+            midi2 = {"type": "midi", "queue": "other_midi", "bytes": [144, 60, 100],
+                     "schedule": {"clock_epoch": caps["clock_epoch"], "frame": "0"}}
+            require(submit("1", midi2, 200)["outcome"]["error"] == "schedule_too_early",
+                    "Strict late scheduling")
+            midi2["schedule"]["frame"] = str(future)
+            accepted = submit("2", midi2)
+            require(accepted["outcome"]["scheduled_frame"] == str(future) and
+                    accepted["outcome"]["adjustment_frames"] == "0" and
+                    submit("2", midi2) == dict(accepted, replayed=True),
+                    "Explicit frame receipt")
+            cancel2 = {"type": "cancel", "queue": "other_midi"}
+            c2 = submit("3", cancel2)
+            require(submit("3", cancel2) == dict(c2, replayed=True), "Cancel replay")
+            wait_until(lambda: read2("queues/other_midi/cancel")["completed_id"] ==
+                       c2["outcome"]["request_id"])
+            panic2 = {"type": "panic", "graph": "voice" if polyphonic else "monitor",
+                      "module": "synth" if polyphonic else "gain"}
+            p2 = submit("4", panic2, 202 if polyphonic else 200)
+            require(submit("4", panic2, 202 if polyphonic else 200) ==
+                    dict(p2, replayed=True), "Panic replay")
+            if polyphonic:
+                wait_until(lambda: read2("graphs/voice/modules/synth/panic")["completed_id"]
+                           == p2["outcome"]["request_id"])
+            else:
+                require(p2["outcome"]["error"] == "emergency_unsupported",
+                        "Unsupported panic receipt")
+            post2("streams/close", {"stream_id": sid})
             discovery = request("/v1/queues")["queues"]
             queues = {q["id"]: q["kind"] for q in discovery}
             expected_queues = {"keyboard": "raw_midi", control_queue: "parameter",

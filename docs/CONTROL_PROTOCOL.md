@@ -2,9 +2,10 @@
 
 Semantic protocol **1.0**, HTTP adapter **v2**. These versions are
 independent of GRAFITE software, session schema, module contracts and
-runtime generation. E3d.2a implements admission only; resource discovery
-and paginated state reads and complete OpenAPI follow in E3d.2b.
-This is not a frozen public SDK or remote API.
+runtime generation. Admission and generation-bound discovery/state reads
+are implemented. See [OpenAPI 3.1.1](openapi/control-v2.json) for the HTTP
+schema; this document specifies semantic guarantees. This is not a
+frozen public SDK or remote API.
 
 ## Transport and negotiation
 
@@ -17,7 +18,9 @@ canonical Content-Length are required for nonempty bodies.
 GET /v2/capabilities returns protocol_version "1.0", http_api_version 2,
 generation (32 lowercase hex digits), clock_epoch, lead_frames,
 horizon_frames, sample_rate, max_block, clock_anchor_frame (nullable),
-retry limits and max_body_bytes. The anchor is an observation, not an
+retry limits, max_body_bytes, max_response_body_bytes, default_page_size,
+max_page_size, metadata_bytes, command_types, scheduling, state_polling
+and sequenced_retry. The anchor is an observation, not an
 execution or DAC position. Clients must verify the advertised version
 and generation before mutation; unknown versions reject, no downgrade
 or automatic replay. All POSTs require protocol_version and generation.
@@ -92,7 +95,60 @@ Examples (substitute advertised generation and stream ID):
 {"protocol_version":"1.0","generation":"0123456789abcdef0123456789abcdef","stream_id":"1","sequence":"1","command":{"type":"parameter","graph":"voice","input":"parameters","key":"master_gain","value":0.04,"schedule":{"clock_epoch":"1","frame":null}}}
 ```
 
-All E3d.2a response objects have fixed fields and bounded strings;
-resource lists are not yet exposed via v2. v1 remains available with its
-original response shapes and empty-body mutations, without retry identity.
-No third-party dependency is introduced.
+## Discovery and state reads
+
+Except capabilities, GET routes require generation=<advertised generation>
+as a query field. No request body or percent encoding. Unknown, duplicate,
+missing or malformed query fields reject with 400 invalid_query; stale
+generation rejects with 409 stale_generation. Case-sensitive path keys
+follow the symbolic grammar. No stream registration is needed for reads.
+
+| GET path | Shape |
+| --- | --- |
+| /v2/status | generation, clock anchor, rate, block, graph count, host mute |
+| /v2/session | generation, identity, label, schema version |
+| /v2/buses | paged input then output buses in declaration order |
+| /v2/graphs | paged graphs in declaration order |
+| /v2/graphs/{graph}/modules | paged modules in lexical key order |
+| /v2/graphs/{graph}/parameters | paged scalar descriptors in input/key order |
+| /v2/queues | paged queues in declaration order |
+| /v2/graphs/{graph}/modules/{module}/panic | scoped emergency completion |
+| /v2/queues/{queue}/cancel | scoped emergency completion |
+
+Only list routes accept offset (default 0) and limit (default 16, 1–64),
+canonical nonnegative decimal query integers. Offset greater than total
+returns 400 invalid_offset; offset equal to total is an empty final page.
+Each page contains generation, offset, total, items and next_offset
+(integer or null). Continue with the returned offset, not offset+limit:
+the response budget can shorten a page. Stable enumeration for one run;
+there is no cursor state or frozen snapshot held by the service.
+
+The JSON response budget is 61440 bytes (HTTP encoded limit 65536).
+Descriptors are copied only for the requested window. Labels and units
+longer than 1024 UTF-8 bytes are returned as null with label_omitted or
+unit_omitted=true; no truncation or modification of stored metadata.
+Empty strings are distinct from omitted metadata. Identifiers remain
+complete. An omitted unit must not be interpreted as dimensionless.
+Escaped items have an independent 16384-byte bound; serialization
+checks the byte budget before appending, reserves page closure and
+returns 500 response_too_large if even one item cannot fit or cannot
+be represented. Numeric fields must be finite.
+
+Parameter pages include applied_sequence and applied_frame_end
+(decimal strings, frame nullable). One publication per page; sequence
+zero means no applied publication and applied values are null.
+Requested values are control-side state, not part of the publication.
+Different pages may refer to different publications. Do not infer
+per-command execution from snapshot equality or elapsed frame count.
+Mute completion is observed via status; scoped panic/cancel completion
+includes request_id, completed_id, pending, batches, discarded_events.
+Operation IDs are per resource; mute supersession and emergency prefix
+coalescing retain their existing semantics. Unknown resources return
+404; unsupported emergency state returns 409 emergency_unsupported.
+
+v1 remains available with its original response shapes and empty-body
+mutations, without retry identity. No third-party dependency is introduced.
+The OpenAPI JSON is checked against real v2 responses using a deliberately
+limited standard-library schema checker; it is not a general OpenAPI
+validator. Byte limits, uint64 upper bound, query grammar, ordering and
+retry/RT semantics additionally require behavioral tests.

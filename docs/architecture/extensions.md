@@ -119,9 +119,10 @@ boundaries and control/resource transaction constraints are recorded in
 Portable CMake INTERFACE grafite_core / grafite::core remains header-only.
 The static grafite_session / grafite::session target links
 core publicly; JSON codecs and explicit migration are compiled once,
-not the DSP or SessionBuilder. The private JSON implementation lives
-under src/session and is not installed. In-tree host configuration also
-uses this private parser without linking the session archive. C++20 and
+not the DSP or SessionBuilder. The private JSON syntax parser lives
+under src/common, session-specific serialization under src/session;
+neither is installed. In-tree host configuration and v2 control use
+the private parser without requiring a session archive for parsing. C++20 and
 portable include paths
 propagate; project diagnostic flags do not. Relative GNUInstallDirs
 installs portable headers, the static archive, license and CMake

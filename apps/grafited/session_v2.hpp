@@ -14,6 +14,7 @@
 #include "../common/service/local_http.hpp"
 #include "session_control.hpp"
 #include "session_service.hpp"
+#include "session_v2_reads.hpp"
 
 namespace grafite::daemon::v2 {
 
@@ -220,7 +221,14 @@ inline HttpResponse capabilities(SessionControl& control)
         << ",\"retained_outcomes\":" << limits.retained_outcomes
         << ",\"max_key_bytes\":" << limits.max_key_bytes
         << ",\"idle_timeout_ns\":\"" << limits.idle_timeout_ns
-        << "\"},\"max_body_bytes\":" << json_limits.document_bytes << '}';
+        << "\"},\"max_body_bytes\":" << json_limits.document_bytes
+        << ",\"max_response_body_bytes\":" << response_budget
+        << ",\"default_page_size\":" << default_page
+        << ",\"max_page_size\":" << max_page
+        << ",\"metadata_bytes\":" << metadata_budget
+        << ",\"command_types\":[\"parameter\",\"midi\",\"mute\",\"panic\",\"cancel\"]"
+        << ",\"scheduling\":[\"arrival\",\"absolute_frame\"]"
+        << ",\"state_polling\":true,\"sequenced_retry\":true}";
     return {200, out.str()};
 }
 
@@ -256,7 +264,10 @@ inline HttpResponse request(SessionControl& control, std::string_view method,
     if (target == "/v2/capabilities")
         return method == "GET" ? capabilities(control)
                                : http_error(405, "method_not_allowed");
-    if (!session_v2_body_route(target)) return http_error(404, "unknown_endpoint");
+    if (!session_v2_body_route(target)) {
+        if (method == "GET") return read_request(control, target);
+        return http_error(404, "unknown_endpoint");
+    }
     if (method != "POST") return http_error(405, "method_not_allowed");
     try {
         const auto tree = grafite::detail::json::Parser<WireError>(body, json_limits).parse();

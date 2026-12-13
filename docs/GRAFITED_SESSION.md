@@ -1,5 +1,8 @@
 # Generic session hosting in grafited
 
+For the versioned independent-client API, see [Control protocol v2](CONTROL_PROTOCOL.md).
+The v1 examples below remain supported.
+
 The required --session=FILE path is independent of the standalone synth. The daemon loads local trusted UTF-8 session definitions,
 registers the nine built-in module contracts, constructs a fresh runtime
 and manages the selected backend. It does not interpret instrument

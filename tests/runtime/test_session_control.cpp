@@ -4,6 +4,7 @@
 
 #include "../support/check.hpp"
 #include "../../apps/grafited/session_control.hpp"
+#include "../../apps/grafited/session_v2_reads.hpp"
 
 #include <algorithm>
 #include <array>
@@ -47,6 +48,39 @@ const QueueDescriptor& queue_named(const std::vector<QueueDescriptor>& queues,
     return *it;
 }
 
+void bounded_pages()
+{
+    using namespace grafite::daemon::v2;
+    using grafite::detail::json::Json;
+    using grafite::detail::json::Number;
+    using grafite::detail::json::Parser;
+    // Control characters expand to six bytes each in the JSON string.
+    // The byte budget, not the item limit, must shorten this page.
+    ResourcePage<GraphDescriptor> graphs;
+    graphs.total = 32;
+    for (std::size_t i = 0; i < graphs.total; ++i)
+        graphs.items.push_back({"graph_" + std::to_string(i),
+                                std::string(metadata_budget, '\x01')});
+    const auto response = page(generation, {0, 64, metadata_budget}, graphs);
+    GRAFITE_CHECK(response.code == 200 && response.body.size() <= response_budget);
+    const auto parsed = Parser<ReadError>(response.body,
+        {response_budget, metadata_budget, 512, 8, 128}).parse();
+    const auto& object = std::get<Json::Object>(parsed.data);
+    const auto& items = std::get<Json::Array>(object.at("items").data);
+    GRAFITE_CHECK(!items.empty() && items.size() < graphs.total);
+    GRAFITE_CHECK(std::get<Number>(object.at("next_offset").data).text ==
+                  std::to_string(items.size()));
+    const auto& first = std::get<Json::Object>(items.front().data);
+    GRAFITE_CHECK(std::get<std::string>(first.at("label").data) ==
+                  graphs.items.front().label);
+    BoundedJson output(8);
+    output.out << "12345678";
+    bool rejected = false;
+    try { output.out << '9'; }
+    catch (const ResponseLimit&) { rejected = true; }
+    GRAFITE_CHECK(rejected && output.data().size() == 8);
+}
+
 void exercise(const std::string& path)
 {
     SessionRuntime s(path);
@@ -72,6 +106,13 @@ void exercise(const std::string& path)
                   bus.port == "stereo" && bus.channels == 2);
     const auto graphs = control.graphs();
     GRAFITE_CHECK(graphs.size() == 1 && graphs[0].id == "voice");
+    const auto page1 = control.graph_page({0, 1, 0});
+    GRAFITE_CHECK(page1.total == 1 && page1.items.size() == 1);
+    GRAFITE_CHECK(page1.items.front().id == graphs.front().id);
+    GRAFITE_CHECK(control.graph_page({1, 1, 0}).items.empty());
+    const auto bus_page = control.bus_page({0, 1, 0});
+    GRAFITE_CHECK(bus_page.total == 1 && bus_page.items.size() == 1 &&
+                  !bus_page.items.front().input);
     const auto modules = accepted(control.modules("voice"));
     GRAFITE_CHECK(modules.size() == 1 && modules[0].id == "synth" &&
                   modules[0].panic_supported);
@@ -88,6 +129,15 @@ void exercise(const std::string& path)
     GRAFITE_CHECK(scalar.kind == QueueKind::parameter && scalar.parameter &&
                   !scalar.midi && !scalar.midi_writable && !scalar.cancel_supported);
     const auto initial = accepted(control.parameters("voice"));
+    const auto first_page = accepted(control.parameters("voice", {0, 1, 0}));
+    GRAFITE_CHECK(first_page.total == initial.parameters.size() &&
+                  first_page.parameters.size() == 1 &&
+                  first_page.applied_sequence == 0 &&
+                  !first_page.parameters.front().applied);
+    const auto empty_page = accepted(control.parameters(
+        "voice", {initial.parameters.size(), 1, 0}));
+    GRAFITE_CHECK(empty_page.total == initial.parameters.size() &&
+                  empty_page.parameters.empty());
     GRAFITE_CHECK(initial.applied_sequence == 0 && !initial.applied_frame_end);
     GRAFITE_CHECK(master_gain(initial).requested == 0.04 &&
                   master_gain(initial).writable && !master_gain(initial).applied);
@@ -448,6 +498,7 @@ void sequenced_admission(const std::string& path)
 int main(int argc, char** argv)
 {
     GRAFITE_CHECK(argc == 2);
+    bounded_pages();
     exercise(argv[1]);
     native_ownership(argv[1]);
     merged_ownership(argv[1]);

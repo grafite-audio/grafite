@@ -48,8 +48,8 @@ is a working example, not a reusable SDK. Its narrow empty-body
 request grammar and fixed response limits are unsuitable for arbitrary
 graph upload as-is. Extend the protocol deliberately with bounded
 bodies, validation, structured errors, pagination and explicit
-capability/version negotiation when required. Reuse an appropriate
-HTTP implementation rather than expanding an ad-hoc parser indefinitely.
+capability/version negotiation when required. Retain the deliberately narrow native HTTP implementation as decided
+below; revisit if scope or evidence justifies an external library.
 
 Define one language-neutral control contract, with C++ and Python
 wrappers developed incrementally against it; JavaScript/TypeScript
@@ -93,7 +93,7 @@ thread, and transition/latency tests. Do not equate adding a plugin
 to the catalog with inserting a node into a running graph. Existing
 RuntimeHost has fixed domain membership and a one-shot driver session.
 
-## E3 control design (accepted direction, implementation pending)
+## E3 control design (accepted direction)
 
 The 2026-12-12 E3a inventory found that the generic daemon's
 session_service.cpp combines routing, validation, operation semantics
@@ -193,16 +193,17 @@ execution guarantee. Never automatically replay MIDI on reconnect.
 The new wire adapter must use sequenced admission, not the internal
 unsequenced primitive; v1 continues its legacy behavior. Registration
 itself is not retry-deduplicated and an abandoned stream can expire.
-Wire negotiation and registration/close response syntax remain E3d.
+Wire negotiation and registration/close response syntax are specified
+in [CONTROL_PROTOCOL](../CONTROL_PROTOCOL.md).
 
 ### Transport and SDK
 
-The existing LocalHttp accepts one empty-body GET/POST per connection,
-8 KiB request, 512-byte target, eight peers, 250 ms header deadline
-and one-second response deadline; its 64 KiB encoded-response cap is
-checked after serialization. The new adapter needs bounded parsing and
-serialization before output, bounded page sizes and stable enumeration
-against a generation/revision. Each snapshot page must identify its
+LocalHttp accepts one GET/POST per connection, 8 KiB header and
+8 KiB opt-in JSON body, 512-byte target, eight peers, 250 ms absolute
+request deadline and one-second response deadline. Its 64 KiB encoded
+response cap is checked before concatenation. v2 reads use bounded
+serialization and generation-bound stable enumeration (60 KiB JSON,
+up to 64 items). Each snapshot page must identify its
 publication sequence; separate requests are not globally atomic.
 Preserve numeric loopback binding, exact Host/Origin checks and bearer
 authentication. Do not allow arbitrary proxy, redirect or remote URL
@@ -230,8 +231,8 @@ dispatch a second message. Keep the existing single control owner,
 connection budgets and v1 empty-body handler. Strict ASCII request
 target/header subset; JSON UTF-8 validation belongs to the wire adapter.
 Test malformed framing, exact limits, fragmented input, slow peers,
-saturation and shutdown. Route-side bounded serialization and schema
-validation remain E3d.2. No worker bridge or second listener planned.
+saturation and shutdown. The v2 adapter bounds JSON parsing and
+resource serialization. No worker bridge or second listener planned.
 Consider a dedicated fuzz harness before broader exposure.
 
 Use a language-neutral semantic reference and an OpenAPI description

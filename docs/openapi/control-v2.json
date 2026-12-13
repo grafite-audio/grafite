@@ -1,0 +1,3005 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "GRAFITE local control",
+    "version": "1.0",
+    "description": "HTTP v2, loopback only. See CONTROL_PROTOCOL.md for semantic guarantees and transport restrictions."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "8765",
+          "description": "Actual port obtained from local discovery or operator."
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/v2/capabilities": {
+      "get": {
+        "operationId": "capabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/status": {
+      "get": {
+        "operationId": "status",
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/session": {
+      "get": {
+        "operationId": "session",
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/buses": {
+      "get": {
+        "operationId": "buses",
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/graphs": {
+      "get": {
+        "operationId": "graphs",
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/graphs/{graph}/modules": {
+      "get": {
+        "operationId": "modules",
+        "parameters": [
+          {
+            "name": "graph",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/graphs/{graph}/parameters": {
+      "get": {
+        "operationId": "parameters",
+        "parameters": [
+          {
+            "name": "graph",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParameterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/queues": {
+      "get": {
+        "operationId": "queues",
+        "parameters": [
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/graphs/{graph}/modules/{module}/panic": {
+      "get": {
+        "operationId": "panicState",
+        "parameters": [
+          {
+            "name": "graph",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            }
+          },
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Emergency"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/queues/{queue}/cancel": {
+      "get": {
+        "operationId": "cancelState",
+        "parameters": [
+          {
+            "name": "queue",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Key"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Generation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Emergency"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/streams/open": {
+      "post": {
+        "operationId": "openStream",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful stream operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/streams/close": {
+      "post": {
+        "operationId": "closeStream",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful stream operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/commands": {
+      "post": {
+        "operationId": "submitCommand",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retained rejected or indeterminate outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectedReceipt"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Retained admission receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid Host or Origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Unsupported method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict or stale generation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response cannot be encoded within bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "U64": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,19})$",
+        "description": "Canonical uint64 decimal string; numeric value at most 18446744073709551615 (also checked by implementation)."
+      },
+      "Generation": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "Key": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,127}$"
+      },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "clock_epoch": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/U64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clock_epoch",
+          "frame"
+        ],
+        "additionalProperties": false
+      },
+      "ParameterCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "parameter"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "input": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "value": {
+            "type": "number"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          }
+        },
+        "required": [
+          "type",
+          "graph",
+          "input",
+          "key",
+          "value",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "MidiCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "midi"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "bytes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "maxItems": 3,
+            "minItems": 1
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          }
+        },
+        "required": [
+          "type",
+          "queue",
+          "bytes",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "MuteCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "mute"
+          },
+          "muted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "muted"
+        ],
+        "additionalProperties": false
+      },
+      "PanicCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "panic"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "module": {
+            "$ref": "#/components/schemas/Key"
+          }
+        },
+        "required": [
+          "type",
+          "graph",
+          "module"
+        ],
+        "additionalProperties": false
+      },
+      "CancelCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "cancel"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Key"
+          }
+        },
+        "required": [
+          "type",
+          "queue"
+        ],
+        "additionalProperties": false
+      },
+      "Command": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ParameterCommand"
+          },
+          {
+            "$ref": "#/components/schemas/MidiCommand"
+          },
+          {
+            "$ref": "#/components/schemas/MuteCommand"
+          },
+          {
+            "$ref": "#/components/schemas/PanicCommand"
+          },
+          {
+            "$ref": "#/components/schemas/CancelCommand"
+          }
+        ]
+      },
+      "OpenRequest": {
+        "type": "object",
+        "properties": {
+          "protocol_version": {
+            "const": "1.0"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "generation"
+        ],
+        "additionalProperties": false
+      },
+      "CloseRequest": {
+        "type": "object",
+        "properties": {
+          "protocol_version": {
+            "const": "1.0"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "stream_id": {
+            "$ref": "#/components/schemas/U64"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "generation",
+          "stream_id"
+        ],
+        "additionalProperties": false
+      },
+      "SubmitRequest": {
+        "type": "object",
+        "properties": {
+          "protocol_version": {
+            "const": "1.0"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "stream_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "command": {
+            "$ref": "#/components/schemas/Command"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "generation",
+          "stream_id",
+          "sequence",
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "OpenResponse": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "stream_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "next_sequence": {
+            "const": "1"
+          }
+        },
+        "required": [
+          "generation",
+          "stream_id",
+          "next_sequence"
+        ],
+        "additionalProperties": false
+      },
+      "CloseResponse": {
+        "type": "object",
+        "properties": {
+          "closed": {
+            "const": true
+          }
+        },
+        "required": [
+          "closed"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "unknown_parameter",
+              "parameter_out_of_range",
+              "invalid_midi",
+              "queue_full",
+              "out_of_order",
+              "clock_unavailable",
+              "timestamp_out_of_range",
+              "native_midi_owned",
+              "unknown_or_non_midi_queue",
+              "unknown_graph",
+              "unknown_module",
+              "unknown_queue",
+              "emergency_unsupported",
+              "emergency_id_exhausted",
+              "mute_id_exhausted",
+              "stale_generation",
+              "stale_clock_epoch",
+              "schedule_too_early",
+              "schedule_beyond_horizon",
+              "malformed_command",
+              "unknown_stream",
+              "stream_limit",
+              "stream_id_exhausted",
+              "invalid_sequence",
+              "sequence_gap",
+              "sequence_conflict",
+              "outcome_expired",
+              "admission_indeterminate",
+              "stream_faulted",
+              "invalid_framing",
+              "invalid_request_line",
+              "invalid_target",
+              "invalid_header",
+              "invalid_header_name",
+              "invalid_header_value",
+              "duplicate_header",
+              "request_body_not_supported",
+              "invalid_content_length",
+              "invalid_host",
+              "invalid_origin",
+              "unauthorized",
+              "unsupported_content_type",
+              "method_not_allowed",
+              "header_too_large",
+              "body_too_large",
+              "response_too_large",
+              "unknown_endpoint",
+              "shutting_down",
+              "unsupported_protocol_version",
+              "invalid_query",
+              "invalid_offset"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Queued": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "queued"
+          },
+          "clock_epoch": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "scheduled_frame": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "adjustment_frames": {
+            "$ref": "#/components/schemas/U64"
+          }
+        },
+        "required": [
+          "kind",
+          "clock_epoch",
+          "scheduled_frame",
+          "adjustment_frames"
+        ],
+        "additionalProperties": false
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "operation"
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/U64"
+          }
+        },
+        "required": [
+          "kind",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "Rejected": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "rejected"
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "unknown_parameter",
+              "parameter_out_of_range",
+              "invalid_midi",
+              "queue_full",
+              "out_of_order",
+              "clock_unavailable",
+              "timestamp_out_of_range",
+              "native_midi_owned",
+              "unknown_or_non_midi_queue",
+              "unknown_graph",
+              "unknown_module",
+              "unknown_queue",
+              "emergency_unsupported",
+              "emergency_id_exhausted",
+              "mute_id_exhausted",
+              "stale_generation",
+              "stale_clock_epoch",
+              "schedule_too_early",
+              "schedule_beyond_horizon",
+              "malformed_command",
+              "unknown_stream",
+              "stream_limit",
+              "stream_id_exhausted",
+              "invalid_sequence",
+              "sequence_gap",
+              "sequence_conflict",
+              "outcome_expired",
+              "stream_faulted"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Indeterminate": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "indeterminate"
+          },
+          "error": {
+            "const": "admission_indeterminate"
+          }
+        },
+        "required": [
+          "kind",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "AcceptedReceipt": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "stream_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Queued"
+              },
+              {
+                "$ref": "#/components/schemas/Operation"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "stream_id",
+          "sequence",
+          "replayed",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "RejectedReceipt": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "stream_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "sequence": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Rejected"
+              },
+              {
+                "$ref": "#/components/schemas/Indeterminate"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "stream_id",
+          "sequence",
+          "replayed",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "protocol_version": {
+            "const": "1.0"
+          },
+          "http_api_version": {
+            "const": 2
+          },
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "clock_epoch": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "lead_frames": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "horizon_frames": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "sample_rate": {
+            "type": "number"
+          },
+          "max_block": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "clock_anchor_frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/U64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retry": {
+            "type": "object",
+            "properties": {
+              "active_streams": {
+                "const": 32
+              },
+              "retained_outcomes": {
+                "const": 64
+              },
+              "max_key_bytes": {
+                "const": 128
+              },
+              "idle_timeout_ns": {
+                "const": "120000000000"
+              }
+            },
+            "required": [
+              "active_streams",
+              "retained_outcomes",
+              "max_key_bytes",
+              "idle_timeout_ns"
+            ],
+            "additionalProperties": false
+          },
+          "max_body_bytes": {
+            "const": 8192
+          },
+          "max_response_body_bytes": {
+            "const": 61440
+          },
+          "default_page_size": {
+            "const": 16
+          },
+          "max_page_size": {
+            "const": 64
+          },
+          "metadata_bytes": {
+            "const": 1024
+          },
+          "command_types": {
+            "const": [
+              "parameter",
+              "midi",
+              "mute",
+              "panic",
+              "cancel"
+            ]
+          },
+          "scheduling": {
+            "const": [
+              "arrival",
+              "absolute_frame"
+            ]
+          },
+          "state_polling": {
+            "const": true
+          },
+          "sequenced_retry": {
+            "const": true
+          }
+        },
+        "required": [
+          "protocol_version",
+          "http_api_version",
+          "generation",
+          "clock_epoch",
+          "lead_frames",
+          "horizon_frames",
+          "sample_rate",
+          "max_block",
+          "clock_anchor_frame",
+          "retry",
+          "max_body_bytes",
+          "max_response_body_bytes",
+          "default_page_size",
+          "max_page_size",
+          "metadata_bytes",
+          "command_types",
+          "scheduling",
+          "state_polling",
+          "sequenced_retry"
+        ],
+        "additionalProperties": false
+      },
+      "MuteState": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "completed_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "requested_muted": {
+            "type": "boolean"
+          },
+          "completed_muted": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "completed_id",
+          "requested_muted",
+          "completed_muted",
+          "pending"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "sample_rate": {
+            "type": "number"
+          },
+          "max_block": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "graph_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "clock_epoch": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "clock_anchor_frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/U64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "host_mute": {
+            "$ref": "#/components/schemas/MuteState"
+          }
+        },
+        "required": [
+          "generation",
+          "sample_rate",
+          "max_block",
+          "graph_count",
+          "clock_epoch",
+          "clock_anchor_frame",
+          "host_mute"
+        ],
+        "additionalProperties": false
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "At most 1024 UTF-8 bytes; null if omitted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label_omitted": {
+            "type": "boolean"
+          },
+          "schema_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "generation",
+          "id",
+          "label",
+          "label_omitted",
+          "schema_version"
+        ],
+        "additionalProperties": false
+      },
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "At most 1024 UTF-8 bytes; null if omitted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label_omitted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "label_omitted"
+        ],
+        "additionalProperties": false
+      },
+      "Bus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "port": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output"
+            ]
+          },
+          "channels": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          }
+        },
+        "required": [
+          "id",
+          "graph",
+          "port",
+          "direction",
+          "channels"
+        ],
+        "additionalProperties": false
+      },
+      "Module": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "panic_supported": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "panic_supported"
+        ],
+        "additionalProperties": false
+      },
+      "Queue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "input": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16384
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raw_midi",
+              "parameter",
+              "mixed",
+              "unclassified"
+            ]
+          },
+          "midi": {
+            "type": "boolean"
+          },
+          "parameter": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "service",
+              "none",
+              "native_midi",
+              "merged"
+            ]
+          },
+          "native_indices": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "midi_writable": {
+            "type": "boolean"
+          },
+          "cancel_supported": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "graph",
+          "input",
+          "capacity",
+          "kind",
+          "midi",
+          "parameter",
+          "source",
+          "native_indices",
+          "midi_writable",
+          "cancel_supported"
+        ],
+        "additionalProperties": false
+      },
+      "Parameter": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "key": {
+            "$ref": "#/components/schemas/Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "At most 1024 UTF-8 bytes; null if omitted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "At most 1024 UTF-8 bytes; null if omitted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label_omitted": {
+            "type": "boolean"
+          },
+          "unit_omitted": {
+            "type": "boolean"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "default": {
+            "type": "number"
+          },
+          "requested": {
+            "type": "number"
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "writable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "input",
+          "key",
+          "label",
+          "unit",
+          "label_omitted",
+          "unit_omitted",
+          "minimum",
+          "maximum",
+          "default",
+          "requested",
+          "applied",
+          "writable"
+        ],
+        "additionalProperties": false
+      },
+      "GraphPage": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Graph"
+            },
+            "maxItems": 64,
+            "minItems": 0
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 32
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "offset",
+          "total",
+          "items",
+          "next_offset"
+        ],
+        "additionalProperties": false
+      },
+      "BusPage": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bus"
+            },
+            "maxItems": 64,
+            "minItems": 0
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "offset",
+          "total",
+          "items",
+          "next_offset"
+        ],
+        "additionalProperties": false
+      },
+      "ModulePage": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Module"
+            },
+            "maxItems": 64,
+            "minItems": 0
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 256
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "offset",
+          "total",
+          "items",
+          "next_offset"
+        ],
+        "additionalProperties": false
+      },
+      "QueuePage": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 128
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 128
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Queue"
+            },
+            "maxItems": 64,
+            "minItems": 0
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "offset",
+          "total",
+          "items",
+          "next_offset"
+        ],
+        "additionalProperties": false
+      },
+      "ParameterPage": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2048
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2048
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Parameter"
+            },
+            "maxItems": 64,
+            "minItems": 0
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applied_sequence": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "applied_frame_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/U64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "generation",
+          "offset",
+          "total",
+          "items",
+          "next_offset",
+          "applied_sequence",
+          "applied_frame_end"
+        ],
+        "additionalProperties": false
+      },
+      "Emergency": {
+        "type": "object",
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/Generation"
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "completed_id": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "batches": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "discarded_events": {
+            "$ref": "#/components/schemas/U64"
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "generation",
+          "request_id",
+          "completed_id",
+          "batches",
+          "discarded_events",
+          "pending"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

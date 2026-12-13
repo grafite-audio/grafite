@@ -161,32 +161,84 @@ public:
                 describe_buses(d.audio_outputs, session_.outputs)};
     }
 
-    [[nodiscard]] std::vector<GraphDescriptor> graphs() const
+    [[nodiscard]] SessionIdentity session_identity(ReadWindow w) const
     {
-        std::vector<GraphDescriptor> result;
-        result.reserve(session_.definition.graphs.size());
-        for (const auto& g : session_.definition.graphs)
-            result.push_back({g.identity.id, g.identity.label});
+        const auto& d = session_.definition;
+        const bool omit = d.identity.label.size() > w.metadata_bytes;
+        return {d.identity.id, omit ? std::string{} : d.identity.label,
+                d.schema_version, omit};
+    }
+
+    [[nodiscard]] ResourcePage<DirectedBusDescriptor> bus_page(ReadWindow w) const
+    {
+        const auto& d = session_.definition;
+        ResourcePage<DirectedBusDescriptor> result;
+        result.total = d.audio_inputs.size() + d.audio_outputs.size();
+        const auto add = [&](const auto& bindings, const auto& widths,
+                             bool input, std::size_t base) {
+            for (std::size_t i = 0; i < bindings.size(); ++i) {
+                if (base + i < w.offset || result.items.size() >= w.limit) continue;
+                result.items.push_back({describe_bus(bindings[i], widths.at(i)), input});
+            }
+        };
+        add(d.audio_inputs, session_.inputs, true, 0);
+        add(d.audio_outputs, session_.outputs, false, d.audio_inputs.size());
+        return result;
+    }
+
+    [[nodiscard]] std::vector<GraphDescriptor> graphs() const
+    { return graph_page({}).items; }
+
+    [[nodiscard]] ResourcePage<GraphDescriptor> graph_page(ReadWindow w) const
+    {
+        ResourcePage<GraphDescriptor> result;
+        const auto& graphs = session_.definition.graphs;
+        result.total = graphs.size();
+        for (std::size_t i = std::min(w.offset, result.total);
+             i < result.total && result.items.size() < w.limit; ++i) {
+            const auto& g = graphs[i];
+            const bool omit = g.identity.label.size() > w.metadata_bytes;
+            result.items.push_back({g.identity.id,
+                omit ? std::string{} : g.identity.label, omit});
+        }
         return result;
     }
 
     [[nodiscard]] ControlResult<std::vector<ModuleDescriptor>> modules(
         const std::string& graph) const
     {
+        auto result = module_page(graph, {});
+        if (const auto* e = std::get_if<ControlError>(&result)) return *e;
+        return std::move(std::get<ResourcePage<ModuleDescriptor>>(result).items);
+    }
+
+    [[nodiscard]] ControlResult<ResourcePage<ModuleDescriptor>> module_page(
+        const std::string& graph, ReadWindow w) const
+    {
         const auto group = emergency_.modules.find(graph);
         if (group == emergency_.modules.end()) return ControlError::unknown_graph;
-        std::vector<ModuleDescriptor> result;
-        result.reserve(group->second.size());
-        for (const auto& [id, slot] : group->second)
-            result.push_back({id, slot->supported()});
+        ResourcePage<ModuleDescriptor> result;
+        result.total = group->second.size();
+        std::size_t i = 0;
+        for (const auto& [id, slot] : group->second) {
+            if (i++ < w.offset) continue;
+            if (result.items.size() == w.limit) break;
+            result.items.push_back({id, slot->supported()});
+        }
         return result;
     }
 
     [[nodiscard]] std::vector<QueueDescriptor> queues() const
+    { return queue_page({}).items; }
+
+    [[nodiscard]] ResourcePage<QueueDescriptor> queue_page(ReadWindow w) const
     {
-        std::vector<QueueDescriptor> result;
-        result.reserve(session_.definition.event_inputs.size());
-        for (const auto& q : session_.definition.event_inputs) {
+        ResourcePage<QueueDescriptor> result;
+        const auto& queues = session_.definition.event_inputs;
+        result.total = queues.size();
+        for (std::size_t i = std::min(w.offset, result.total);
+             i < result.total && result.items.size() < w.limit; ++i) {
+            const auto& q = queues[i];
             const auto caps = session_.built.resolved.event_input_capabilities(q.input);
             const auto kind = caps.midi
                 ? (caps.parameter ? QueueKind::mixed : QueueKind::raw_midi)
@@ -202,7 +254,7 @@ public:
                 source = QueueSource::merged;
                 indices = session_.merged_indices(q.identity.id);
             }
-            result.push_back({q.identity.id, q.input.graph, q.input.port,
+            result.items.push_back({q.identity.id, q.input.graph, q.input.port,
                               q.capacity, kind, caps.midi, caps.parameter,
                               source, std::move(indices),
                               session_.midi.count(q.identity.id) != 0,
@@ -212,7 +264,7 @@ public:
     }
 
     [[nodiscard]] ControlResult<GraphParameters> parameters(
-        const std::string& graph)
+        const std::string& graph, ReadWindow w = {})
     {
         if (!session_.built.runtime.bindings.graphs.count(graph))
             return ControlError::unknown_graph;
@@ -224,12 +276,18 @@ public:
                               : std::nullopt, {}};
         for (const auto& [address, d] : session_.built.resolved.parameters) {
             if (std::get<0>(address) != graph) continue;
+            if (result.total++ < w.offset || result.parameters.size() >= w.limit)
+                continue;
+            const bool omit_label = d.label.size() > w.metadata_bytes;
+            const bool omit_unit = d.unit.size() > w.metadata_bytes;
             result.parameters.push_back({
-                std::get<1>(address), d.key, d.label, d.unit,
+                std::get<1>(address), d.key,
+                omit_label ? std::string{} : d.label,
+                omit_unit ? std::string{} : d.unit,
                 d.minimum, d.maximum, d.default_value,
                 session_.requested.at(address),
                 session_.built.resolved.parameter_queue(address) != nullptr,
-                applied_.value(snapshot, address)});
+                applied_.value(snapshot, address), omit_label, omit_unit});
         }
         return result;
     }
@@ -407,6 +465,10 @@ private:
         return std::get<OperationReceipt>(result);
     }
 
+    static BusDescriptor describe_bus(const session::AudioBinding& b,
+                                      ChannelCount width)
+    { return {b.identity.id, b.endpoint.graph, b.endpoint.port, width}; }
+
     static std::vector<BusDescriptor> describe_buses(
         const std::vector<session::AudioBinding>& bindings,
         const std::vector<ChannelCount>& widths)
@@ -415,8 +477,7 @@ private:
         result.reserve(bindings.size());
         for (std::size_t i = 0; i < bindings.size(); ++i) {
             const auto& b = bindings[i];
-            result.push_back({b.identity.id, b.endpoint.graph, b.endpoint.port,
-                              widths.at(i)});
+            result.push_back(describe_bus(b, widths.at(i)));
         }
         return result;
     }
