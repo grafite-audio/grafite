@@ -1,0 +1,507 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "subtractive",
+  "label": "Three-oscillator subtractive instrument",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "graphs": [
+    {
+      "id": "voice",
+      "label": "Monophonic voice",
+      "modules": [
+        {
+          "id": "notes",
+          "type": "grafite.midi_note_controller",
+          "contract_version": "1.0",
+          "config": {
+            "channel": 0,
+            "bend_range": 2
+          }
+        },
+        {
+          "id": "tune1",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 1,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "osc1",
+          "type": "grafite.oscillator",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "waveform": "saw"
+          }
+        },
+        {
+          "id": "level1",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.75,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "tune2",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 1.004051543955916,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "osc2",
+          "type": "grafite.oscillator",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "waveform": "saw"
+          }
+        },
+        {
+          "id": "level2",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.55,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "tune3",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.5,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "osc3",
+          "type": "grafite.oscillator",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "waveform": "square"
+          }
+        },
+        {
+          "id": "level3",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.25,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "sum12",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 1,
+            "bias": 0
+          }
+        },
+        {
+          "id": "mix",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 0.08333333333333333,
+            "bias": 0
+          }
+        },
+        {
+          "id": "filter_env",
+          "type": "grafite.adsr",
+          "contract_version": "1.0",
+          "config": {
+            "attack": 0.015,
+            "decay": 0.25,
+            "sustain": 0.25,
+            "release": 0.18
+          }
+        },
+        {
+          "id": "contour",
+          "type": "grafite.modulation_depth",
+          "contract_version": "1.0",
+          "config": {
+            "shape": "bipolar",
+            "initial": 2500,
+            "maximum": 12000,
+            "unit": "Hz",
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "filter",
+          "type": "grafite.svf",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "mode": "lowpass",
+            "cutoff": 600,
+            "q": 0.8,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "amp_env",
+          "type": "grafite.adsr",
+          "contract_version": "1.0",
+          "config": {
+            "attack": 0.01,
+            "decay": 0.12,
+            "sustain": 0.75,
+            "release": 0.18
+          }
+        },
+        {
+          "id": "amp",
+          "type": "grafite.vca",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1
+          }
+        },
+        {
+          "id": "master",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.08,
+            "smoothing_seconds": 0.02
+          }
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "mono",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "midi"
+        },
+        {
+          "id": "tune1"
+        },
+        {
+          "id": "level1"
+        },
+        {
+          "id": "tune2"
+        },
+        {
+          "id": "level2"
+        },
+        {
+          "id": "tune3"
+        },
+        {
+          "id": "level3"
+        },
+        {
+          "id": "filter_env"
+        },
+        {
+          "id": "amp_env"
+        },
+        {
+          "id": "contour"
+        },
+        {
+          "id": "filter"
+        },
+        {
+          "id": "master"
+        }
+      ],
+      "audio_connections": [
+        {
+          "source": "notes:frequency",
+          "destination": "tune1:audio"
+        },
+        {
+          "source": "tune1:audio",
+          "destination": "osc1:frequency"
+        },
+        {
+          "source": "osc1:audio",
+          "destination": "level1:audio"
+        },
+        {
+          "source": "notes:frequency",
+          "destination": "tune2:audio"
+        },
+        {
+          "source": "tune2:audio",
+          "destination": "osc2:frequency"
+        },
+        {
+          "source": "osc2:audio",
+          "destination": "level2:audio"
+        },
+        {
+          "source": "notes:frequency",
+          "destination": "tune3:audio"
+        },
+        {
+          "source": "tune3:audio",
+          "destination": "osc3:frequency"
+        },
+        {
+          "source": "osc3:audio",
+          "destination": "level3:audio"
+        },
+        {
+          "source": "level1:audio",
+          "destination": "sum12:a"
+        },
+        {
+          "source": "level2:audio",
+          "destination": "sum12:b"
+        },
+        {
+          "source": "sum12:signal",
+          "destination": "mix:a"
+        },
+        {
+          "source": "level3:audio",
+          "destination": "mix:b"
+        },
+        {
+          "source": "mix:signal",
+          "destination": "filter:audio"
+        },
+        {
+          "source": "notes:gate",
+          "destination": "filter_env:gate"
+        },
+        {
+          "source": "notes:kill",
+          "destination": "filter_env:kill"
+        },
+        {
+          "source": "notes:gate",
+          "destination": "amp_env:gate"
+        },
+        {
+          "source": "notes:kill",
+          "destination": "amp_env:kill"
+        },
+        {
+          "source": "filter_env:envelope",
+          "destination": "contour:signal"
+        },
+        {
+          "source": "contour:signal",
+          "destination": "filter:cutoff_cv"
+        },
+        {
+          "source": "filter:audio",
+          "destination": "amp:audio"
+        },
+        {
+          "source": "amp_env:envelope",
+          "destination": "amp:gain"
+        },
+        {
+          "source": "amp:audio",
+          "destination": "master:audio"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "master:audio",
+          "destination": "mono"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "midi",
+          "destination": "notes:midi"
+        },
+        {
+          "source": "tune1",
+          "destination": "tune1:parameters"
+        },
+        {
+          "source": "level1",
+          "destination": "level1:parameters"
+        },
+        {
+          "source": "tune2",
+          "destination": "tune2:parameters"
+        },
+        {
+          "source": "level2",
+          "destination": "level2:parameters"
+        },
+        {
+          "source": "tune3",
+          "destination": "tune3:parameters"
+        },
+        {
+          "source": "level3",
+          "destination": "level3:parameters"
+        },
+        {
+          "source": "filter_env",
+          "destination": "filter_env:parameters"
+        },
+        {
+          "source": "amp_env",
+          "destination": "amp_env:parameters"
+        },
+        {
+          "source": "contour",
+          "destination": "contour:parameters"
+        },
+        {
+          "source": "filter",
+          "destination": "filter:parameters"
+        },
+        {
+          "source": "master",
+          "destination": "master:parameters"
+        }
+      ],
+      "parameter_buses": [
+        {
+          "input": "tune1",
+          "destination": "tune1:parameters"
+        },
+        {
+          "input": "level1",
+          "destination": "level1:parameters"
+        },
+        {
+          "input": "tune2",
+          "destination": "tune2:parameters"
+        },
+        {
+          "input": "level2",
+          "destination": "level2:parameters"
+        },
+        {
+          "input": "tune3",
+          "destination": "tune3:parameters"
+        },
+        {
+          "input": "level3",
+          "destination": "level3:parameters"
+        },
+        {
+          "input": "filter_env",
+          "destination": "filter_env:parameters"
+        },
+        {
+          "input": "amp_env",
+          "destination": "amp_env:parameters"
+        },
+        {
+          "input": "contour",
+          "destination": "contour:parameters"
+        },
+        {
+          "input": "filter",
+          "destination": "filter:parameters"
+        },
+        {
+          "input": "master",
+          "destination": "master:parameters"
+        }
+      ]
+    }
+  ],
+  "audio_outputs": [
+    {
+      "id": "main",
+      "endpoint": "voice:mono"
+    }
+  ],
+  "event_inputs": [
+    {
+      "id": "keyboard",
+      "input": "voice:midi",
+      "capacity": 256
+    },
+    {
+      "id": "tune1_control",
+      "input": "voice:tune1",
+      "capacity": 64
+    },
+    {
+      "id": "level1_control",
+      "input": "voice:level1",
+      "capacity": 64
+    },
+    {
+      "id": "tune2_control",
+      "input": "voice:tune2",
+      "capacity": 64
+    },
+    {
+      "id": "level2_control",
+      "input": "voice:level2",
+      "capacity": 64
+    },
+    {
+      "id": "tune3_control",
+      "input": "voice:tune3",
+      "capacity": 64
+    },
+    {
+      "id": "level3_control",
+      "input": "voice:level3",
+      "capacity": 64
+    },
+    {
+      "id": "filter_env_control",
+      "input": "voice:filter_env",
+      "capacity": 64
+    },
+    {
+      "id": "amp_env_control",
+      "input": "voice:amp_env",
+      "capacity": 64
+    },
+    {
+      "id": "contour_control",
+      "input": "voice:contour",
+      "capacity": 64
+    },
+    {
+      "id": "filter_control",
+      "input": "voice:filter",
+      "capacity": 64
+    },
+    {
+      "id": "master_control",
+      "input": "voice:master",
+      "capacity": 64
+    }
+  ]
+}

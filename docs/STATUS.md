@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-13. Single rolling acceptance record. See
+Updated: 2026-12-14. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -10,11 +10,33 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E3g `bb6336b`; full local closing gate passed; E3f numerical proof at `1d81780` |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E3g `bb6336b`, [49169656720](https://github.com/grafite-audio/grafite/actions/runs/49169656720), all eight jobs successful |
+| Latest complete successful software CI | E3 consolidation `cdc3979`, [49171346852](https://github.com/grafite-audio/grafite/actions/runs/49171346852), all eight jobs successful after rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | S0–S6 and E3a–E3g accepted; authorized E3 consolidation checkpoint |
-| Next milestone | Agree the next application milestone; no implementation started |
+| Current gate | E4a.1 candidate; local and CI validation pending |
+| Next milestone | E4a.2 complete numerical characterization after E4a.1 acceptance |
+
+## E3 follow-up and E4a.1 candidate
+
+On 2026-12-14 main and develop were verified identical at `cdc3979`.
+Closing CI 49171346852 succeeded in all eight jobs after rerunning the
+Linux Clang Debug APT failure and macOS Release multi_client_demo
+failure. The maintainer subsequently reported ALL CHECKS PASSED for
+ten consecutive independent macOS Release demo runs. The first
+failed CI job 151262638299 shows a failed read-only status request
+during restore_effect after the fourth gain command was queued.
+The underlying socket error and execution of that command are not
+established. E3 is accepted; the intermittent transport failure
+remains a diagnostic watch item. The example controller now prints
+the chained exception; no retry or timeout policy change.
+
+The maintainer approved E4 with Minimoog Model D functional coverage
+as the minimum instrument target (not circuit emulation). E4a.1
+adds a three-oscillator declarative SVF instrument and offline
+regression plus daemon smoke test. No DSP core, SDK or protocol
+changes. Tests are candidate checks, not yet reported passing.
+The mono output and native playback remain unvalidated; no hardware
+or latency claim. See ROADMAP and the instrument README for scope.
 
 ## Current acceptance
 
@@ -83,10 +105,8 @@ multi-client numerical proof at `1d81780`, and the E3f.3 documentation
 closeout. E3g review and the final local/CI gates are accepted.
 The maintainer authorized consolidation in main and ending the
 development session on 2026-12-13. Verify actual branch heads before
-resuming. Agree the next functional milestone before implementation.
-One candidate is a playable monophonic subtractive synthesizer client
-using a precomposed daemon session, existing DSP modules and the
-independent SDK; scope and sequencing are not yet approved.
+resuming. E4 is now approved: validate E4a.1 before subsequent increments.
+Use the precomposed daemon session and independent SDK; see ROADMAP.
 Keep the existing independent SDK, single processing owner,
 precomposed topology and standalone synth contracts.
 Read the [client guide](guides/client.md) and public API references.

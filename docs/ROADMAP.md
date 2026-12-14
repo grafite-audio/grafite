@@ -46,8 +46,47 @@ scoped Panic/cancellation and single-producer ownership. Polling first;
 SSE only after a bounded fan-out design. Browser bootstrap, dynamic
 topology, remote authorization, plugin ABI and native hardware acceptance
 remain separate work. Independent SDKs do not require changing the
-standalone synth. Reassess the next functional milestone after E3g;
-the following ecosystem candidates are not a committed order.
+standalone synth. E4 is the approved next application milestone;
+other ecosystem candidates are not a committed order.
+
+### First playable orchestrated instrument (E4)
+
+Target: at least the musical functionality of a Minimoog Model D,
+without promising circuit-level or perceptual equivalence. Retain
+general-purpose DSP modules, a precomposed daemon session and an
+independent application using the public SDK. The original Model D
+signal path is the minimum functional reference; modern reissue
+features and digital conveniences can extend it where justified.
+Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf61587a9a9b79967fa46c3c2a926e513288009cb6d8d33bfb).
+
+| Phase | Deliverable and acceptance gate |
+| --- | --- |
+| E4a.1 | Three oscillators, independent tune/level, mono mixer, SVF, two ADSRs, contour depth, VCA and master gain; load shipped JSON, offline signal and block-invariance regression, daemon smoke |
+| E4a.2 | Characterize pitch ratios, parameter isolation, filter/envelope response, note priority and output headroom; deterministic numerical tests |
+| E4b | Independent SDK controller, parameter discovery, bounded controls, requested/applied distinction, explicit failure policy; real-daemon numerical control regression |
+| E4c | Native MIDI/CoreAudio playable prototype; listening, note lifecycle, sustain, bend, controls and documented hardware configuration |
+| E4d.1 | Oscillator ranges and dynamic waveform selection (triangle, saw, reverse saw where appropriate, square and pulse variants), master/fine tuning, glide and keyboard priority/retrigger policy; continuity, frequency and event tests |
+| E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
+| E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
+| E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
+| E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
+| E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
+
+Model D baseline coverage includes three oscillators with range,
+waveform and tuning controls, a five-source mixer (oscillators,
+noise and external signal), 24 dB/octave resonant ladder filter with
+keyboard tracking, filter and loudness contours, glide, pitch and
+modulation wheels, oscillator 3 as modulation source and source
+switches. Software equivalents of pedal/CV controls are sufficient;
+physical analog connectors are outside software parity. A separate
+LFO, independent ADSR releases, velocity, configurable priority,
+MIDI/CC mapping and presets are useful extensions, not substitutes
+for baseline features. Live preset recall, feedback and external
+input require their own explicit contracts; do not assume they
+already exist. E4a–c are playable interim prototypes, not Model D
+feature-complete acceptance. GUI work can overlap sound shaping
+after the control contract is clear. No mandatory GUI dependency
+in core or daemon, no new protocol without demonstrated need.
 
 ### Application consolidation and ecosystem
 

@@ -269,6 +269,10 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_session_composition PRIVATE grafite_session)
     grafite_add_core_test(session_voice_composition tests/session/test_voice_composition.cpp)
     target_link_libraries(test_session_voice_composition PRIVATE grafite_session)
+    grafite_add_core_test(subtractive_instrument tests/instruments/test_subtractive.cpp)
+    target_link_libraries(test_subtractive_instrument PRIVATE grafite_session)
+    set_tests_properties(subtractive_instrument PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     target_link_libraries(test_session_definition PRIVATE grafite_session)
     grafite_add_core_test(session_serialization tests/session/test_session_serialization.cpp)
@@ -685,6 +689,10 @@ if(GRAFITE_BUILD_DAEMON)
             --backend=null --seconds=1
             --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
         set_tests_properties(grafited_polyphonic_session_smoke PROPERTIES TIMEOUT 20)
+        add_test(NAME grafited_subtractive_smoke COMMAND grafited
+            --backend=null --no-listen --no-midi --seconds=1
+            --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/instruments/subtractive/subtractive.session.json)
+        set_tests_properties(grafited_subtractive_smoke PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_requires_session COMMAND grafited --backend=null --seconds=1)
         set_tests_properties(grafited_requires_session PROPERTIES WILL_FAIL TRUE TIMEOUT 20)
         if(UNIX)

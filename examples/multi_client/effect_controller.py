@@ -2,6 +2,7 @@
 
 import math
 import sys
+import traceback
 
 from grafite_client import Client, Parameter, Queued, discover
 
@@ -100,4 +101,5 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         print("effect_controller:", exc, file=sys.stderr)
+        traceback.print_exc()
         sys.exit(1)
