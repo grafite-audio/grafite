@@ -1,0 +1,314 @@
+// GRAFITE - General-purpose Real-time Audio Framework
+// Copyright (c) 2026 GRAFITE contributors.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include "../support/check.hpp"
+#include "../support/signal_metrics.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <numbers>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "grafite/session/builtin_catalog.hpp"
+#include "grafite/session/session_file.hpp"
+
+namespace sess = grafite::session;
+using namespace grafite;
+
+namespace {
+
+constexpr FrameCount block = 512;
+constexpr FrameCount total = 49152;
+constexpr double rate = 48000;
+constexpr FrameCount first_note = 32;
+constexpr FrameCount tune_update = 12000;
+constexpr FrameCount ramp = 960;
+constexpr FrameCount overlap = 16000;
+constexpr FrameCount lower_note = 17000;
+constexpr FrameCount lower_up = 18000;
+constexpr FrameCount return_note = 20000;
+constexpr FrameCount bend = 20500;
+constexpr FrameCount center = 21000;
+constexpr FrameCount pedal_on = 22000;
+constexpr FrameCount key_up = 24000;
+constexpr FrameCount pedal_off = 25000;
+constexpr FrameCount second_attack = 35000;
+constexpr FrameCount kill = 40000;
+constexpr FrameCount release_frames = 8640;
+
+enum class Mode { held, performance, response, stress };
+
+struct Setup {
+    Mode mode = Mode::held;
+    unsigned note = 69;
+    double cutoff = 600;
+    double q = 0.8;
+    double master = 0.08;
+    bool retune = false;
+};
+
+struct Driver {
+    explicit Driver(io::AudioProcessor& inner) : inner(inner) {}
+    void start() {}
+    void stop() {}
+    io::AudioProcessor& inner;
+    AudioBuffer audio{1, block};
+    void render()
+    {
+        const std::array<ConstAudioBufferView, 0> in{};
+        std::array<AudioBufferView, 1> out{audio.view()};
+        inner.process(in, out, block);
+    }
+};
+
+void config(sess::SessionDefinition& d, const std::string& module,
+            const std::string& key, ModuleConfig::mapped_type value)
+{
+    auto& modules = d.graphs.at(0).modules;
+    const auto it = std::find_if(modules.begin(), modules.end(),
+        [&](const auto& m) { return m.identity.id == module; });
+    GRAFITE_CHECK(it != modules.end());
+    it->config[key] = std::move(value);
+}
+
+// Observe one existing output port, without changing internal links or
+// adding production instrumentation. Every render owns a fresh runtime.
+std::vector<Sample> render(const std::string& module, const std::string& port,
+                           Setup setup = {})
+{
+    sess::ModuleCatalog catalog;
+    sess::register_builtin_provider(catalog);
+    auto d = sess::load_session(
+        "examples/instruments/subtractive/subtractive.session.json",
+        catalog.registry());
+    auto& links = d.graphs.at(0).audio_output_connections;
+    GRAFITE_CHECK(links.size() == 1);
+    links[0].source = {module, port};
+
+    if (setup.mode == Mode::response || setup.mode == Mode::stress) {
+        config(d, "contour", "initial", 0.0);
+        config(d, "filter", "cutoff", setup.cutoff);
+        config(d, "filter", "q", setup.q);
+        config(d, "master", "initial_gain", setup.master);
+        for (unsigned i = 1; i <= 3; ++i) {
+            const auto suffix = std::to_string(i);
+            config(d, "osc" + suffix, "waveform", std::string("sine"));
+            config(d, "tune" + suffix, "initial_gain", 1.0);
+            config(d, "level" + suffix, "initial_gain",
+                   setup.mode == Mode::stress ? 4.0 : (i == 1 ? 1.0 : 0.0));
+        }
+    }
+
+    const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
+    auto built = builder.build(d);
+    auto& queue = *built.runtime.event_queues.at("keyboard");
+    const auto midi = [&](FrameCount frame, unsigned status, unsigned a,
+                          unsigned b) {
+        GRAFITE_CHECK(queue.submit(frame, event::MidiEvent::make(
+            0, static_cast<std::uint8_t>(status), static_cast<std::uint8_t>(a),
+            static_cast<std::uint8_t>(b))) == event::SubmitResult::accepted);
+    };
+    midi(first_note, 0x90, setup.note, 100);
+    if (setup.mode == Mode::performance) {
+        midi(overlap, 0x90, 81, 100);
+        midi(lower_note, 0x90, 57, 100);
+        midi(lower_up, 0x80, 57, 0);
+        midi(return_note, 0x80, 81, 0);
+        midi(bend, 0xe0, 127, 127);
+        midi(center, 0xe0, 0, 64);
+        midi(pedal_on, 0xb0, 64, 127);
+        midi(key_up, 0x80, 69, 0);
+        midi(pedal_off, 0xb0, 64, 0);
+        midi(second_attack, 0x90, 69, 100);
+        midi(kill, 0xb0, 120, 0);
+    }
+    if (setup.retune) {
+        const auto& p = built.resolved.parameter({"voice", "tune2", "gain"});
+        GRAFITE_CHECK(built.runtime.event_queues.at("tune2_control")->submit(
+            tune_update, event::ParameterEvent::make(0, p.id, 1.25))
+            == event::SubmitResult::accepted);
+    }
+
+    auto& host = *built.runtime.host;
+    runtime::RuntimeSession<Driver> run(
+        host, std::make_unique<Driver>(host.processor()));
+    std::vector<Sample> result;
+    result.reserve(total);
+    run.start();
+    for (FrameCount n = 0; n < total; n += block) {
+        run.driver().render();
+        const auto audio = run.driver().audio.view();
+        for (FrameCount i = 0; i < block; ++i)
+            result.push_back(audio(0, i));
+    }
+    run.stop();
+    GRAFITE_CHECK(host.stopped_frame_position() == total);
+    GRAFITE_CHECK(grafite::test::signal_metrics(result).nonfinite == 0);
+    return result;
+}
+
+double frequency(std::span<const Sample> x)
+{
+    double first = 0, last = 0;
+    unsigned count = 0;
+    for (std::size_t n = 1; n < x.size(); ++n) {
+        if (x[n - 1] <= 0 && x[n] > 0) {
+            const double a = x[n - 1], b = x[n];
+            const double crossing = static_cast<double>(n - 1) - a / (b - a);
+            if (!count) first = crossing;
+            last = crossing;
+            ++count;
+        }
+    }
+    GRAFITE_CHECK(count > 10 && last > first);
+    return rate * (count - 1) / (last - first);
+}
+
+void check_tuning()
+{
+    const std::array<double, 3> expected{
+        440.0, 440.0 * std::exp2(7.0 / 1200), 220.0};
+    for (unsigned i = 0; i < expected.size(); ++i) {
+        const auto suffix = std::to_string(i + 1);
+        const auto pitch = render("tune" + suffix, "audio");
+        const auto wave = render("osc" + suffix, "audio");
+        GRAFITE_CHECK_NEAR(pitch[4096], expected[i], 1e-4);
+        const double measured = frequency(
+            std::span<const Sample>(wave).subspan(2048));
+        GRAFITE_CHECK_NEAR(measured, expected[i], 0.03);
+        std::cout << "osc" << suffix << "_fundamental_hz=" << measured << '\n';
+    }
+
+    Setup setup;
+    setup.retune = true;
+    const auto original = render("tune2", "audio");
+    const auto changed = render("tune2", "audio", setup);
+    const double r0 = std::exp2(7.0 / 1200);
+    for (FrameCount n = 0; n < total; ++n) {
+        const auto steps = n < tune_update ? 0 :
+            std::min<FrameCount>(n - tune_update + 1, ramp);
+        const double expected_hz = 440 * (r0 + (1.25 - r0) * steps / ramp);
+        GRAFITE_CHECK_NEAR(changed[n], expected_hz, 1e-4);
+        if (!steps) GRAFITE_CHECK(changed[n] == original[n]);
+    }
+    const auto retuned_wave = render("osc2", "audio", setup);
+    GRAFITE_CHECK_NEAR(frequency(std::span<const Sample>(retuned_wave)
+                                .subspan(tune_update + ramp)), 550, 0.03);
+    for (const auto* id : {"tune1", "tune3", "osc1", "osc3"}) {
+        const auto a = render(id, "audio");
+        const auto b = render(id, "audio", setup);
+        GRAFITE_CHECK(a == b);
+    }
+}
+
+void check_midi_and_envelopes()
+{
+    Setup setup;
+    setup.mode = Mode::performance;
+    const auto pitch = render("notes", "frequency", setup);
+    const auto gate = render("notes", "gate", setup);
+    const auto amp = render("amp_env", "envelope", setup);
+    const auto filter = render("filter_env", "envelope", setup);
+    const auto contour = render("contour", "signal", setup);
+    const auto output = render("master", "audio", setup);
+
+    for (FrameCount n = 0; n < total; ++n) {
+        const bool held = (n >= first_note && n < pedal_off) ||
+                          (n >= second_attack && n < kill);
+        GRAFITE_CHECK(gate[n] == (held ? 1 : 0));
+        double hz = 440;
+        if (n >= overlap && n < return_note) hz = 880;
+        if (n >= lower_note && n < lower_up) hz = 220;
+        if (n >= bend && n < center) hz *= std::exp2(2.0 / 12);
+        GRAFITE_CHECK_NEAR(pitch[n], hz, 1e-4);
+        GRAFITE_CHECK_NEAR(contour[n], 2500.0 * filter[n], 2e-4);
+        if (n < first_note || (n >= pedal_off + release_frames - 1 &&
+            n < second_attack) || n >= kill) {
+            GRAFITE_CHECK(amp[n] == 0 && filter[n] == 0 && output[n] == 0);
+        }
+    }
+    const auto envelope = [&](const std::vector<Sample>& x,
+                              FrameCount attack, FrameCount decay, double s) {
+        GRAFITE_CHECK_NEAR(x[first_note], 1.0 / attack, 1e-7);
+        GRAFITE_CHECK_NEAR(x[first_note + attack - 1], 1.0, 1e-7);
+        GRAFITE_CHECK_NEAR(x[first_note + attack], 1 - (1 - s) / decay, 1e-6);
+        GRAFITE_CHECK_NEAR(x[first_note + attack + decay - 1], s, 1e-7);
+        for (FrameCount n = overlap; n < pedal_off; ++n)
+            GRAFITE_CHECK_NEAR(x[n], s, 1e-7);
+        GRAFITE_CHECK_NEAR(x[pedal_off], s * (1 - 1.0 / release_frames), 1e-6);
+        GRAFITE_CHECK_NEAR(x[pedal_off + release_frames - 2],
+                           s / release_frames, 1e-7);
+        GRAFITE_CHECK(x[pedal_off + release_frames - 1] == 0);
+        GRAFITE_CHECK_NEAR(x[second_attack], 1.0 / attack, 1e-7);
+        GRAFITE_CHECK(x[kill] == 0);
+    };
+    envelope(amp, 480, 5760, 0.75);
+    envelope(filter, 720, 12000, 0.25);
+}
+
+double steady_rms(const std::vector<Sample>& x)
+{
+    return grafite::test::signal_metrics(
+        std::span<const Sample>(x).last(24000)).rms;
+}
+
+void check_filter(unsigned note, double cutoff, double q)
+{
+    Setup setup;
+    setup.mode = Mode::response;
+    setup.note = note;
+    setup.cutoff = cutoff;
+    setup.q = q;
+    const auto in = render("mix", "signal", setup);
+    const auto out = render("filter", "audio", setup);
+    const double rms = steady_rms(in);
+    GRAFITE_CHECK(rms > 0.05);
+    const double hz = 440 * std::exp2((static_cast<double>(note) - 69) / 12);
+    const double pi = std::numbers::pi_v<double>;
+    const double r = std::tan(pi * hz / rate) / std::tan(pi * cutoff / rate);
+    const double expected = 1 / std::hypot(1 - r * r, r / q);
+    const double measured = steady_rms(out) / rms;
+    GRAFITE_CHECK_NEAR(measured, expected, 0.003 * expected);
+    std::cout << "svf_hz=" << hz << " cutoff=" << cutoff << " q=" << q
+              << " measured=" << measured << " expected=" << expected << '\n';
+}
+
+void check_headroom()
+{
+    const auto patch = grafite::test::signal_metrics(render("master", "audio"));
+    GRAFITE_CHECK(patch.rms > 0.0001 && patch.peak < 0.2);
+    Setup setup;
+    setup.mode = Mode::stress;
+    setup.cutoff = 440;
+    setup.q = 4;
+    const auto quiet = grafite::test::signal_metrics(render("master", "audio", setup));
+    setup.master = 4;
+    const auto hot = grafite::test::signal_metrics(render("master", "audio", setup));
+    GRAFITE_CHECK(quiet.peak > 0.1 && quiet.peak < 0.5);
+    GRAFITE_CHECK(hot.peak > 1);
+    GRAFITE_CHECK_NEAR(hot.peak / quiet.peak, 50, 1e-3);
+    std::cout << "default_peak=" << patch.peak << " default_rms=" << patch.rms
+              << " stress_peak=" << quiet.peak << " overload_peak=" << hot.peak
+              << '\n';
+}
+
+} // namespace
+
+int main()
+{
+    check_tuning();
+    check_midi_and_envelopes();
+    check_filter(69, 600, 0.8);
+    check_filter(105, 600, 0.8);
+    check_filter(69, 440, 4);
+    check_headroom();
+    return 0;
+}

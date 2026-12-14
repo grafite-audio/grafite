@@ -273,6 +273,11 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_subtractive_instrument PRIVATE grafite_session)
     set_tests_properties(subtractive_instrument PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    grafite_add_core_test(subtractive_characterization
+        tests/instruments/test_subtractive_characterization.cpp)
+    target_link_libraries(test_subtractive_characterization PRIVATE grafite_session)
+    set_tests_properties(subtractive_characterization PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     target_link_libraries(test_session_definition PRIVATE grafite_session)
     grafite_add_core_test(session_serialization tests/session/test_session_serialization.cpp)

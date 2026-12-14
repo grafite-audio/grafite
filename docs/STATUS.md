@@ -8,15 +8,15 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E3g `bb6336b`; full local closing gate passed; E3f numerical proof at `1d81780` |
+| Validated software baseline | E4a.1 `060f78d`; full local gate reported passed; E3f numerical proof at `1d81780` |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E3 consolidation `cdc3979`, [49171346852](https://github.com/grafite-audio/grafite/actions/runs/49171346852), all eight jobs successful after rerun |
+| Latest complete successful software CI | E4a.1 `060f78d`, [49393806909](https://github.com/grafite-audio/grafite/actions/runs/49393806909), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4a.1 candidate; local and CI validation pending |
-| Next milestone | E4a.2 complete numerical characterization after E4a.1 acceptance |
+| Current gate | E4a.2 candidate; local and CI validation pending |
+| Next milestone | E4b independent controller after E4a.2 acceptance |
 
-## E3 follow-up and E4a.1 candidate
+## E3 follow-up and E4a.1
 
 On 2026-12-14 main and develop were verified identical at `cdc3979`.
 Closing CI 49171346852 succeeded in all eight jobs after rerunning the
@@ -34,9 +34,26 @@ The maintainer approved E4 with Minimoog Model D functional coverage
 as the minimum instrument target (not circuit emulation). E4a.1
 adds a three-oscillator declarative SVF instrument and offline
 regression plus daemon smoke test. No DSP core, SDK or protocol
-changes. Tests are candidate checks, not yet reported passing.
+changes. The maintainer reported ALL CHECKS PASSED at `060f78d`.
+CI [49393806909](https://github.com/grafite-audio/grafite/actions/runs/49393806909)
+was verified successful in all eight jobs. E4a.1 is accepted.
 The mono output and native playback remain unvalidated; no hardware
 or latency claim. See ROADMAP and the instrument README for scope.
+
+## E4a.2 numerical characterization candidate
+
+Additional offline checks use the shipped instrument definition and
+replace only its mono output binding with a test tap. No production
+graph or DSP implementation change. The tests characterize actual
+oscillator fundamental frequency, pitch bend and last-note priority,
+independent scheduled tuning and smoothing, pedal and kill behavior,
+both ADSR contours and filter modulation, and SVF steady-state gain
+against the bilinear-transform response. A coherent sine stress patch
+checks conservative master gain and demonstrates that unrestricted
+generic parameter ranges can exceed unity. This is intentionally a
+raw signal test, not a limiter test or an exhaustive stability proof.
+The ordinary and ASan+UBSan CI inventories now require E4 regressions.
+No local or CI result for the E4a.2 candidate has yet been reported.
 
 ## Current acceptance
 
@@ -105,7 +122,7 @@ multi-client numerical proof at `1d81780`, and the E3f.3 documentation
 closeout. E3g review and the final local/CI gates are accepted.
 The maintainer authorized consolidation in main and ending the
 development session on 2026-12-13. Verify actual branch heads before
-resuming. E4 is now approved: validate E4a.1 before subsequent increments.
+resuming. E4 is now approved: validate E4a.2 before subsequent increments.
 Use the precomposed daemon session and independent SDK; see ROADMAP.
 Keep the existing independent SDK, single processing owner,
 precomposed topology and standalone synth contracts.

@@ -54,6 +54,32 @@ commands (see the client guide). This initial test uses the actual
 session, compares independent renders with the three isolated mixer
 sources, checks a scheduled level change and applied target, validates
 silence before note-on and after CC120, and compares 64/512 sample
-blocks. The default patch is intentionally quiet. Native listening,
-full tuning/response characterization and the independent instrument
-controller are separate gates; no hard real-time claim.
+blocks. The default patch is intentionally quiet. Native listening and the independent instrument controller are
+separate gates; no hard real-time claim.
+
+## E4a.2 offline characterization
+
+Run from the checkout root:
+
+```sh
+ctest --test-dir build-release --output-on-failure --no-tests=error \
+    -R '^subtractive_characterization
+ --verbose
+```
+
+The test loads the shipped JSON for each independent render. It
+observes existing mono ports through a test-only output substitution,
+without adding a daemon capture API or modifying the shipped graph.
+The frequency estimate uses interpolated positive-going crossings
+over multiple periods; a pitch tap separately verifies exact
+sample-domain note priority, bend and the 960-frame tuning ramp.
+ADSR stage boundaries, gate, sustain, kill and filter depth are
+checked at specified sample indices. Steady-state sine tests compare
+SVF gain with its theoretical bilinear-transform magnitude at 440 Hz
+and 3520 Hz, and a Q=4 resonance at cutoff. The stress fixture aligns
+three sine sources to demonstrate bounded output at conservative
+master gain and overload at a deliberately excessive gain. These
+are finite, deterministic operating points, not a proof over all
+parameter trajectories or evidence of hardware safety. The future
+controller must enforce instrument-specific ranges; generic DSP
+parameters remain independent of UI policy.

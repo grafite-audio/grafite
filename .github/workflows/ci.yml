@@ -69,7 +69,7 @@ jobs:
       - name: Build core, tests, and examples
         run: cmake --build build --parallel 2
 
-      - name: Require E3 regression inventory
+      - name: Require E3/E4 regression inventory
         run: |
           ctest --test-dir build --show-only=json-v1 | python3 -c '
           import json, sys
@@ -78,12 +78,13 @@ jobs:
           missing = sorted(required - present)
           if missing:
               sys.exit("Missing required CTest tests: " + ", ".join(missing))
-          print("Required E3 CTest inventory present")
+          print("Required E3/E4 CTest inventory present")
           ' session_control grafited_session_http grafited_polyphonic_session_http \
             local_http_resilience python_client cpp_client python_client_daemon \
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
             python_client_wheel signal_capture grafited_capture multi_client_demo \
-            grafited_discovery grafite_synth_discovery
+            grafited_discovery grafite_synth_discovery \
+            subtractive_instrument subtractive_characterization grafited_subtractive_smoke
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
@@ -151,7 +152,7 @@ jobs:
           -DGRAFITE_BUILD_CLIENT=ON
       - name: Build instrumented targets
         run: cmake --build build --parallel 2
-      - name: Require E3 regression inventory
+      - name: Require E3/E4 regression inventory
         run: |
           ctest --test-dir build --show-only=json-v1 | python3 -c '
           import json, sys
@@ -160,12 +161,13 @@ jobs:
           missing = sorted(required - present)
           if missing:
               sys.exit("Missing required CTest tests: " + ", ".join(missing))
-          print("Required E3 CTest inventory present")
+          print("Required E3/E4 CTest inventory present")
           ' session_control grafited_session_http grafited_polyphonic_session_http \
             local_http_resilience python_client cpp_client python_client_daemon \
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
             python_client_wheel signal_capture grafited_capture multi_client_demo \
-            grafited_discovery grafite_synth_discovery
+            grafited_discovery grafite_synth_discovery \
+            subtractive_instrument subtractive_characterization grafited_subtractive_smoke
 
       - name: Run instrumented software tests
         run: ctest --test-dir build --output-on-failure --timeout 120
