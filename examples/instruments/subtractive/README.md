@@ -213,10 +213,17 @@ are acceptance criteria, not measurements until the test runs.
 
 ### Stabilization diagnostics (E4b.3)
 
-The same numerical criteria and deadlines apply. The test records bounded
+The same numerical criteria apply. The test records bounded
 recent status timing, clock anchor, phase and HTTP counters, and enables
 existing daemon state logs. Successful metrics include timing observations.
 On failure, the harness attempts graceful stop of its own child without
 another HTTP request, emits diagnostic JSON to stderr, and writes
 failure.json in the output directory if possible. No automatic retry or
 new transport behavior. See DEVELOPMENT for repeated regression checks.
+
+The timing follow-up allows up to 150 s overall for control/measurement,
+with a ten-second no-observed-progress watchdog and rejection of clock
+regression. The daemon lifetime and CTest ceiling are 170 and 190 s.
+These are wall-clock limits; the 60 s DSP capture capacity and all
+sample-domain checks are unchanged. HTTP errors are not retried. See
+STATUS for the measured slow hosted runner and local numerical record.

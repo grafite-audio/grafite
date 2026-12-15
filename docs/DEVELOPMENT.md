@@ -96,7 +96,17 @@ request and phase. A retained output directory contains failure.json
 on a handled experiment failure; temporary CTest failures are printed
 to stderr. A missing final report is not evidence that counters are zero.
 An intermittent pass does not by itself establish the cause of an
-earlier failure. No implicit retry, relaxed acceptance or timeout change.
+earlier failure. No implicit retry or relaxed numerical acceptance.
+
+The subtractive timing follow-up uses a 150 s absolute experiment
+control/measurement deadline and 10 s without observed frame progress,
+with clock regression rejected. Daemon lifetime is bounded to 170 s
+and CTest to 190 s; startup and applied-state polling limits stay 10 s.
+Slow frame progress can extend a phase, never the overall deadline.
+Transport failures propagate immediately. Capture capacity remains
+60 DSP seconds and all numerical criteria remain unchanged. The existing
+controller unit test covers the watchdog using a fake monotonic clock.
+This is a numerical integration test, not a real-time throughput gate.
 
 ### Always-active C++ test checks
 

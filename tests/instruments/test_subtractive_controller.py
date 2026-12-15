@@ -16,6 +16,9 @@ from grafite_client import (
 )
 from controller import CONTROLS, InstrumentController
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from subtractive_controller_daemon import wait_for_frame
+
 
 class Stream:
     def __init__(self):
@@ -246,6 +249,54 @@ class ControllerTests(unittest.TestCase):
         self.assertIsInstance(receipt.outcome, Indeterminate)
         self.assertFalse(self.controller.close())
         self.assertTrue(self.client.stream.abandoned)
+
+
+class ClockWaitTests(unittest.TestCase):
+    def setUp(self):
+        self.elapsed = 0.0
+
+    def now(self):
+        return self.elapsed
+
+    def sleep(self, seconds):
+        self.elapsed += seconds
+
+    def wait(self, read, target, deadline):
+        return wait_for_frame(read, target, deadline,
+                              now=self.now, sleep=self.sleep)
+
+    def test_slow_progress_can_exceed_ten_seconds(self):
+        first, last = self.wait(lambda: int(self.elapsed) * 512,
+                                12 * 512, 20)
+        self.assertEqual(first[1], 0)
+        self.assertEqual(last[1], 12 * 512)
+        self.assertGreater(last[0] - first[0], 10)
+
+    def test_stalled_clock_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "clock no progress"):
+            self.wait(lambda: 0, 512, 30)
+        self.assertGreaterEqual(self.elapsed, 10)
+        self.assertLess(self.elapsed, 10.1)
+
+    def test_overall_deadline_is_not_extended_by_progress(self):
+        with self.assertRaisesRegex(RuntimeError, "overall experiment deadline"):
+            self.wait(lambda: int(self.elapsed * 1000), 100000, 2)
+
+    def test_regression_is_rejected(self):
+        values = iter((1024, 512))
+        with self.assertRaisesRegex(RuntimeError, "clock regressed"):
+            self.wait(lambda: next(values), 2048, 20)
+
+    def test_transport_failure_is_not_retried(self):
+        calls = []
+
+        def read():
+            calls.append(1)
+            raise TransportError("test response lost")
+
+        with self.assertRaisesRegex(TransportError, "test response lost"):
+            self.wait(read, 512, 20)
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

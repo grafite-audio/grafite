@@ -24,6 +24,9 @@ BLOCK = 512
 WINDOW = 24000
 SETTLE = 12000
 CAPACITY = 60 * RATE
+EXPERIMENT_TIMEOUT = 150
+DAEMON_TIMEOUT = 170
+CLOCK_PROGRESS_TIMEOUT = 10
 
 # Application units, with independent expected receiver targets.
 # Change the complete patch using the public controller, not the JSON.
@@ -62,6 +65,38 @@ def wait_until(predicate, deadline, description):
             return value
         time.sleep(0.05)
     raise RuntimeError("deadline: " + description)
+
+
+def wait_for_frame(read_frame, target, deadline, *,
+                   now=time.monotonic, sleep=time.sleep):
+    """Wait for a monotonic frame target with a bounded no-progress guard.
+
+    Slow but advancing processing is not a stalled clock. The absolute
+    deadline never moves. Transport failures propagate without retry.
+    Return first/last successful observations for timing diagnostics.
+    """
+    first = last = None
+    last_progress = None
+    while now() < deadline:
+        frame = read_frame()
+        observed_at = now()
+        if observed_at >= deadline:
+            break
+        if first is None:
+            first = (observed_at, frame)
+            last_progress = observed_at
+        elif frame < last[1]:
+            raise RuntimeError(f"processing clock regressed: {last[1]} -> {frame}")
+        elif frame > last[1]:
+            last_progress = observed_at
+        elif observed_at - last_progress >= CLOCK_PROGRESS_TIMEOUT:
+            raise RuntimeError(f"processing clock no progress: frame {frame}, "
+                               f"target {target}")
+        last = (observed_at, frame)
+        if frame >= target:
+            return first, last
+        sleep(min(0.05, max(0, deadline - now())))
+    raise RuntimeError(f"overall experiment deadline: processing frame {target}")
 
 
 def read_log(log, tail=32768):
@@ -193,7 +228,7 @@ def experiment(args, root, output):
     os.environ.pop("GRAFITED_TOKEN", None)
     capture = output / "capture"
     started = time.monotonic()
-    deadline = started + 50
+    deadline = started + EXPERIMENT_TIMEOUT
     trace = deque(maxlen=64)
     status_count = 0
     status_max_ms = 0.0
@@ -212,6 +247,8 @@ def experiment(args, root, output):
         return dict(elapsed_s=time.monotonic() - started, stage=stage,
                     last_frame=last_frame, last_http=last_http,
                     pending_target=pending_target,
+                    experiment_timeout_s=EXPERIMENT_TIMEOUT,
+                    clock_progress_timeout_s=CLOCK_PROGRESS_TIMEOUT,
                     status_count=status_count, status_max_ms=status_max_ms,
                     commands=commands, completed_phases=phases,
                     recent=list(trace))
@@ -219,7 +256,8 @@ def experiment(args, root, output):
         proc = subprocess.Popen(
             [str(args.daemon), "--backend=null", "--no-midi", "--listen=0",
              "--state",
-             "--session=" + str(args.session), "--seconds=75",
+             "--session=" + str(args.session),
+             f"--seconds={DAEMON_TIMEOUT}",
              "--capture-dir=" + str(capture),
              "--capture-frames=" + str(CAPACITY)],
             stdout=log, stderr=subprocess.STDOUT)
@@ -287,19 +325,9 @@ def experiment(args, root, output):
                 pending_target = target + BLOCK
                 record("wait frame", target=pending_target)
                 before = time.monotonic()
-                first = None
-                last = None
-
-                def reached():
-                    nonlocal first, last
-                    now = clock()
-                    last = (time.monotonic(), now)
-                    if first is None:
-                        first = last
-                    return now if now >= target + BLOCK else None
-
-                reached_frame = wait_until(
-                    reached, deadline, "processing frame " + str(target))
+                first, last = wait_for_frame(
+                    clock, pending_target, deadline)
+                reached_frame = last[1]
                 elapsed = time.monotonic() - before
                 # Rate between actual successful status observations, not
                 # between a stale pre-wait frame and the end of the wait.

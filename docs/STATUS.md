@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4b.3 diagnostic stabilization; E4b.2 local gate and Linux CI passed, macOS Release failures unresolved |
-| Next milestone | E4c.1 native audio preparation after E4b stabilization |
+| Current gate | E4b.3 budget/watchdog follow-up pending validation; local diagnostic gate and stability repetitions passed |
+| Next milestone | E4c.1 native audio preparation after E4b stabilization gate |
 
 ## E3 follow-up and E4a.1
 
@@ -88,7 +88,7 @@ for develop, not a fully green CI baseline. Keep the full matrix and
 recheck outstanding results; actual regressions block further work.
 No assistant build or native test claimed.
 
-## E4b.2 real-daemon numerical candidate
+## E4b.2 real-daemon numerical evidence (local)
 
 The regression starts an isolated null-backend daemon with the unchanged
 shipped session. A copied independent SDK and controller set all eighteen
@@ -113,7 +113,7 @@ response. No raw DSP numerical mismatch was reported. Neither failure
 has an established root cause. The missing-runner exception does not
 apply to observed execution failures. Native playback remains E4c.
 
-## E4b.3 stabilization candidate
+## E4b.3 stabilization and timing follow-up
 
 The E4 review found no need for a core refactor. The diagnostic increment
 adds bounded status/phase timing history and HTTP counter observations to
@@ -121,8 +121,64 @@ both independent integration tests, enables existing daemon state logs,
 and collects final service counters by gracefully stopping only the
 owned test child on failure. Failure reports retain the original exception
 and optional local JSON evidence. No transport retry, timeout increase,
-DSP/SDK change, or relaxed numerical acceptance. Re-run both tests and
-investigate actual failures before further functional development.
+DSP/SDK change, or relaxed numerical acceptance in the diagnostic commit.
+The maintainer reported ALL CHECKS PASSED and ALL STABILITY CHECKS PASSED
+at `e308386d` on 2026-12-15 (five Release repetitions of each real-daemon
+test). CI [49652204783](https://github.com/grafite-audio/grafite/actions/runs/49652204783)
+passed all six Linux jobs including sanitizers; macOS Release cancelled.
+macOS Debug job 152927782639 passed multi_client_demo but the subtractive
+test exceeded its 50 s total deadline. At failure (50.193 s), last status
+frame was 561152 versus target 613472, with 309 successful status reads
+(max 63.934 ms). Final stopped frames were 563200 (roughly 11221 frames/s
+averaged over the test failure time), healthy=1, all HTTP counters zero,
+27 delivered events and zero late/dropped. This is measured slow progress,
+not a demonstrated clock stall or numerical defect. The exact source of
+the slow runner scheduling remains unknown. The earlier HTTP reset is
+still a diagnostic watch item; a later successful run is not a fix.
+
+### Local numerical checkpoint (2026-12-15)
+
+Maintainer-provided `metrics(1).json` for `e308386d`, retained locally;
+SHA-256 `00f8f848b80514ae2dbbabe83d0cbd39d39b4ecd22358e5f4d17488d437c51dd`.
+Raw capture itself was not supplied. The report records 759296 mono
+frames (15.818667 s at 48000 Hz), 31/31 delivered events, no late/dropped,
+nonfinite or clipped output, healthy=1, all 18 initial requested/applied
+values equal to their expected values, and zero RMS in silence, release,
+CC120 and after-close windows. Selected measured values:
+
+| Metric | Measurement |
+| --- | ---: |
+| OSC3 baseline | 219.999984005 Hz |
+| Retuned | 440.000044592 Hz |
+| Bent +2 semitones | 493.883247380 Hz |
+| Maximum absolute pitch error | 0.0000538761 Hz |
+| Master doubled RMS ratio | 2.0 |
+| Oscillator level halved RMS ratio | 0.5 |
+| Cutoff 3000 to 120 Hz RMS ratio | 0.0691568479 (-23.2033 dB) |
+| Sustain RMS ratio | 1.00003305335 |
+| Peak | 0.00726688607 (-42.7730 dBFS) |
+| Successful GET status calls | 292 |
+| Max GET status duration | 6.052292 ms |
+| Last observed HTTP counters | all zero |
+| Test elapsed at verification | 15.957194 s |
+
+These are selected null-backend test operating points, not physical
+latency, full-volume headroom, or a hardware performance claim.
+
+### Timing follow-up (pending validation)
+
+Increase the subtractive harness overall control/measurement deadline
+from 50 to 150 s, daemon safety lifetime from 75 to 170 s, and CTest
+ceiling from 90 to 190 s. Replace the fixed ten-second frame wait with
+an absolute overall deadline and a ten-second no-observed-progress
+watchdog. Reject clock regression; propagate transport errors immediately.
+Startup and applied-state polling limits, capture capacity (60 DSP s),
+all numeric windows and criteria, HTTP limits, driver pacing, SDK and
+production code are unchanged. Add deterministic fake-clock regression
+cases for slow progress, stall, overall deadline, regression and
+transport failure without retry to the existing controller unit test.
+Local and CI validation of this follow-up are pending. Do not start E4c
+until the gate is reviewed, including any newly observed failures.
 Native playback requires one stereo bus, while the shipped instrument
 and controller currently require mono. E4c.1 must address that explicitly
 at the output boundary without duplicating the instrument processing.

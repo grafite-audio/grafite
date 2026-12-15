@@ -734,7 +734,7 @@ if(GRAFITE_BUILD_DAEMON)
                     COMMAND ${Python3_EXECUTABLE} -I
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/instruments/subtractive_controller_daemon.py
                     --daemon $<TARGET_FILE:grafited>)
-                set_tests_properties(subtractive_controller_daemon PROPERTIES TIMEOUT 90)
+                set_tests_properties(subtractive_controller_daemon PROPERTIES TIMEOUT 190)
                 if(TARGET test_cpp_client)
                     add_test(NAME cpp_client_daemon COMMAND ${Python3_EXECUTABLE}
                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/cpp_client_driver.py
