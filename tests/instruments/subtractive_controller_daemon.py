@@ -1,0 +1,414 @@
+"""Numerical end-to-end regression of the shipped subtractive instrument.
+
+The test is an independent Python SDK consumer and hosts no DSP code.
+Only the controller issues musical commands; the harness explicitly
+stops its own daemon to export the bounded diagnostic capture.
+"""
+import argparse
+from array import array
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+RATE = 48000
+BLOCK = 512
+WINDOW = 24000
+SETTLE = 12000
+CAPACITY = 60 * RATE
+
+# Application units, with independent expected receiver targets.
+# Change the complete patch using the public controller, not the JSON.
+PATCH = (
+    ("osc1.tune", 0, 1),
+    ("osc2.tune", 0, 1),
+    ("osc3.tune", -12, 0.5),
+    ("osc1.level", 0, 0),
+    ("osc2.level", 0, 0),
+    ("osc3.level", 100, 1),
+    ("filter.cutoff", 3000, 3000),
+    ("filter.q", 0.707, 0.707),
+    ("filter.contour", 0, 0),
+    ("filter_env.attack", 0.02, 0.02),
+    ("filter_env.decay", 0.15, 0.15),
+    ("filter_env.sustain", 50, 0.5),
+    ("filter_env.release", 0.1, 0.1),
+    ("amp_env.attack", 0.01, 0.01),
+    ("amp_env.decay", 0.05, 0.05),
+    ("amp_env.sustain", 100, 1),
+    ("amp_env.release", 0.05, 0.05),
+    ("master.gain", 0.04, 0.04),
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(str(message))
+
+
+def wait_until(predicate, deadline, description):
+    limit = min(deadline, time.monotonic() + 10)
+    while time.monotonic() < limit:
+        value = predicate()
+        if value is not None:
+            return value
+        time.sleep(0.05)
+    raise RuntimeError("deadline: " + description)
+
+
+def read_log(log, tail=32768):
+    size = os.fstat(log.fileno()).st_size
+    return os.pread(log.fileno(), min(size, tail),
+                    max(0, size - tail)).decode("utf-8", "replace")
+
+
+def near(a, b, relative=0.01):
+    return abs(a - b) <= abs(b) * relative
+
+
+def verify_capture(directory, phases, commands, log):
+    info = json.loads((directory / "capture.json").read_text())
+    require(info["format"] == "grafite.diagnostic.capture"
+            and info["version"] == 1
+            and info["encoding"] == "float32-le"
+            and info["layout"] == "frame-interleaved"
+            and info["sample_rate"] == RATE
+            and info["first_frame"] == 0
+            and info["capacity_frames"] == CAPACITY
+            and info["invalid_blocks"] == 0
+            and info["buses"] == [{"id": "main", "channels": 1}], info)
+    count = info["captured_frames"]
+    require(phases[-1]["end"] <= count == info["processed_frames"] <= CAPACITY
+            and not info["truncated"], info)
+    stopped = re.search(r"^grafited stopped mode=session (.+)$", log, re.M)
+    require(stopped is not None, "missing final daemon diagnostics")
+    stats = dict(re.findall(r"(\w+)=([^\s]+)", stopped.group(1)))
+    require(int(stats["frames"]) == count and stats["healthy"] == "1"
+            and int(stats["events_delivered"]) == len(commands), stats)
+    for name in ("events_late", "events_dropped", "nonfinite",
+                 "output_clipped", "output_nonfinite_replaced",
+                 "mute_invalid_blocks", "mute_pending",
+                 "output_invalid_blocks"):
+        require(int(stats[name]) == 0, stats)
+    binary = directory / "samples.f32le"
+    require(binary.stat().st_size == count * 4, "capture byte length")
+    samples = array("f")
+    require(samples.itemsize == 4, "unsupported native float width")
+    with binary.open("rb") as stream:
+        samples.fromfile(stream, count)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    peak = 0.0
+    for index, sample in enumerate(samples):
+        if not math.isfinite(sample) or abs(sample) > 1:
+            raise RuntimeError(f"invalid raw output sample {index}: {sample}")
+        peak = max(peak, abs(sample))
+
+    by_name = {}
+    for phase in phases:
+        start, end = phase["start"], phase["end"]
+        require(0 <= start < end <= count and end - start == WINDOW, phase)
+        x = samples[start:end]
+        rms = math.sqrt(math.fsum(v * v for v in x) / WINDOW)
+        phase["rms"] = rms
+        phase["peak"] = max(abs(v) for v in x)
+        expected = phase["expected_hz"]
+        if expected is None:
+            require(phase["peak"] <= 1e-8, ("expected silence", phase))
+        else:
+            require(rms > 1e-5, ("expected audible signal", phase))
+            crossings = []
+            for n in range(1, len(x)):
+                a, b = x[n - 1], x[n]
+                if a <= 0 < b:
+                    crossings.append(n - 1 - a / (b - a))
+            require(len(crossings) > 10, ("too few crossings", phase))
+            measured = RATE * (len(crossings) - 1) / (
+                crossings[-1] - crossings[0])
+            require(abs(measured - expected) <= 0.25,
+                    ("fundamental frequency", phase, measured))
+            phase["measured_hz"] = measured
+        by_name[phase["name"]] = phase
+
+    def ratio(a, b):
+        return by_name[a]["rms"] / by_name[b]["rms"]
+
+    ratios = {
+        "master_double": ratio("master_double", "baseline"),
+        "level_half": ratio("level_half", "master_double"),
+        "filter_attenuation": ratio("low_cutoff", "retuned"),
+        "sustain_retention": ratio("sustained", "bent"),
+    }
+    require(near(ratios["master_double"], 2), ratios)
+    require(near(ratios["level_half"], 0.5), ratios)
+    require(0 < ratios["filter_attenuation"] < 0.25, ratios)
+    require(near(ratios["sustain_retention"], 1), ratios)
+
+    event_frames = {c["name"]: c["frame"] for c in commands}
+    first_note = event_frames["note_on"]
+    pedal_up = event_frames["pedal_up"]
+    second_note = event_frames["second_note"]
+    kill = event_frames["kill"]
+    require(all(v == 0 for v in samples[:first_note]),
+            "nonzero output before first Note On")
+    # Release is 50 ms; the extra block avoids asserting its rounding rule.
+    release_end = pedal_up + RATE // 20 + BLOCK
+    require(release_end < second_note
+            and max(abs(v) for v in samples[pedal_up:pedal_up + RATE // 100]) > 1e-5
+            and all(v == 0 for v in samples[release_end:second_note]),
+            "pedal release did not produce a tail followed by silence")
+    require(max(abs(v) for v in samples[kill - BLOCK:kill]) > 1e-5
+            and all(v == 0 for v in samples[kill:]),
+            "CC120 did not silence the VCA at its scheduled sample")
+    return {"captured_frames": count, "peak": peak, "ratios": ratios,
+            "phases": phases, "commands": commands, "daemon_stats": stats}
+
+
+def experiment(args, root, output):
+    # The consumer sees copied public SDK and application code only.
+    consumer = root / "consumer"
+    consumer.mkdir()
+    shutil.copytree(args.sdk_root / "grafite_client",
+                    consumer / "grafite_client",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(args.controller, consumer / "controller.py")
+    sys.path.insert(0, str(consumer))
+    import grafite_client
+    import controller
+    from grafite_client import Client, Queued, discover
+
+    require(Path(grafite_client.__file__).resolve().parent
+            == consumer / "grafite_client"
+            and Path(controller.__file__).resolve() == consumer / "controller.py",
+            "consumer import origin")
+    os.environ["GRAFITE_RUNTIME_DIR"] = str(root / "runtime")
+    os.environ.pop("GRAFITED_TOKEN", None)
+    capture = output / "capture"
+    deadline = time.monotonic() + 50
+    with tempfile.TemporaryFile() as log:
+        proc = subprocess.Popen(
+            [str(args.daemon), "--backend=null", "--no-midi", "--listen=0",
+             "--session=" + str(args.session), "--seconds=75",
+             "--capture-dir=" + str(capture),
+             "--capture-frames=" + str(CAPACITY)],
+            stdout=log, stderr=subprocess.STDOUT)
+        instrument = None
+        try:
+            def alive():
+                if proc.poll() is not None:
+                    raise RuntimeError("daemon exited: " + read_log(log))
+
+            def port_ready():
+                alive()
+                match = re.search(r"grafited http=127\.0\.0\.1:(\d+)",
+                                  read_log(log))
+                return int(match.group(1)) if match else None
+
+            port = wait_until(port_ready, deadline, "daemon startup")
+            instances = discover()
+            require(len(instances) == 1 and instances[0].pid == proc.pid
+                    and instances[0].port == port, "isolated daemon discovery")
+            client = Client.connect_local(port=port, instance=instances[0].instance)
+            instrument = controller.InstrumentController(client)
+            caps = client.capabilities
+            require(caps.sample_rate == RATE and caps.max_block == BLOCK
+                    and "absolute_frame" in caps.scheduling
+                    and caps.horizon_frames >= RATE * 1.5
+                    and caps.lead_frames < RATE // 4
+                    and instrument.midi_writable
+                    and instrument.midi_source == "service", "instrument capabilities")
+
+            def clock():
+                alive()
+                status = client.status()
+                mute = status.host_mute
+                require(status.generation == caps.generation
+                        and status.clock_epoch == caps.clock_epoch
+                        and status.backend == "null"
+                        and not (mute.pending or mute.requested_muted
+                                 or mute.completed_muted)
+                        and status.clock_anchor_frame is not None
+                        and 0 <= status.clock_anchor_frame < CAPACITY,
+                        "unexpected runtime state")
+                return status.clock_anchor_frame
+
+            def wait_frame(target):
+                require(target + BLOCK < CAPACITY, "capture budget")
+                def reached():
+                    now = clock()
+                    return now if now >= target + BLOCK else None
+                return wait_until(reached, deadline, "processing frame " + str(target))
+
+            def future(margin=RATE // 2):
+                return clock() + margin
+
+            commands = []
+            phases = []
+            stream_id = None
+
+            def submit(name, frame, callback, *values):
+                nonlocal stream_id
+                receipt = callback(*values, frame=frame)
+                outcome = receipt.outcome
+                if stream_id is None:
+                    stream_id = receipt.stream_id
+                require(isinstance(outcome, Queued) and not receipt.replayed
+                        and receipt.generation == caps.generation
+                        and stream_id > 0 and receipt.stream_id == stream_id
+                        and receipt.sequence == len(commands) + 1
+                        and outcome.clock_epoch == caps.clock_epoch
+                        and outcome.scheduled_frame == frame
+                        and outcome.adjustment_frames == 0, receipt)
+                commands.append(dict(name=name, frame=frame,
+                                     sequence=receipt.sequence, stream=stream_id,
+                                     values=values))
+
+            def applied(frame, expected):
+                # Do not repeatedly enumerate all parameters before the
+                # scheduled frame can possibly have been processed.
+                wait_frame(frame)
+                def observed():
+                    alive()
+                    found = {}
+                    for page in instrument.state():
+                        end = page["applied_frame_end"]
+                        require(page["generation"] == caps.generation,
+                                "wrong state generation")
+                        if end is None or end <= frame:
+                            continue
+                        for value in page["values"]:
+                            name = value["name"]
+                            if name not in expected:
+                                continue
+                            target = expected[name]
+                            raw = value["applied_raw"]
+                            if (raw is not None
+                                    and math.isclose(value["requested_raw"], target,
+                                                     abs_tol=1e-7, rel_tol=1e-6)
+                                    and math.isclose(raw, target,
+                                                     abs_tol=1e-7, rel_tol=1e-6)):
+                                found[name] = dict(
+                                    expected_raw=target,
+                                    requested_raw=value["requested_raw"],
+                                    applied_raw=raw, frame_end=end,
+                                    sequence=page["applied_sequence"])
+                    return found if set(found) == set(expected) else None
+                return wait_until(observed, deadline, "applied parameter targets")
+
+            def measure(name, start, hz):
+                end = start + WINDOW
+                require(not phases or start >= phases[-1]["end"],
+                        "overlapping measurement windows")
+                wait_frame(end)
+                phases.append(dict(name=name, start=start, end=end,
+                                   expected_hz=hz))
+
+            # Silence is measured before any Note On, including initial patch
+            # changes. The shared producer can schedule equal-frame events.
+            initial = future(RATE * 3 // 2)
+            for name, value, _ in PATCH:
+                submit(name, initial, instrument.set, name, value)
+            observations = {"initial_patch": applied(
+                initial, {name: raw for name, _, raw in PATCH})}
+            measure("initial_silence", initial + SETTLE, None)
+
+            frame = future()
+            submit("note_on", frame, instrument.note_on, 69, 100)
+            measure("baseline", frame + SETTLE, 220.0)
+
+            def change(name, control, value, raw, hz):
+                frame = future()
+                submit(name, frame, instrument.set, control, value)
+                observations[name] = applied(frame, {control: raw})
+                measure(name, frame + SETTLE, hz)
+
+            change("master_double", "master.gain", 0.08, 0.08, 220.0)
+            change("level_half", "osc3.level", 50, 0.5, 220.0)
+            frame = future()
+            submit("retuned", frame, instrument.tune, 3, 0)
+            observations["retuned"] = applied(frame, {"osc3.tune": 1})
+            measure("retuned", frame + SETTLE, 440.0)
+            change("low_cutoff", "filter.cutoff", 120, 120, 440.0)
+
+            frame = future()
+            submit("restore_cutoff", frame, instrument.set, "filter.cutoff", 3000)
+            submit("bend_up", frame, instrument.bend, 16383)
+            observations["restore_cutoff"] = applied(frame, {"filter.cutoff": 3000})
+            bent = 440.0 * 2 ** (2 / 12)
+            measure("bent", frame + SETTLE, bent)
+
+            frame = future()
+            submit("pedal_down", frame, instrument.sustain, True)
+            submit("note_off", frame, instrument.note_off, 69)
+            measure("sustained", frame + SETTLE, bent)
+            frame = future()
+            submit("pedal_up", frame, instrument.sustain, False)
+            measure("released", frame + SETTLE, None)
+
+            frame = future()
+            submit("bend_center", frame, instrument.bend, 8192)
+            submit("second_note", frame, instrument.note_on, 69, 100)
+            measure("reattack", frame + SETTLE, 440.0)
+            frame = future()
+            submit("kill", frame, instrument.kill)
+            measure("killed", frame, None)
+
+            require(instrument.close(), "controller stream close")
+            after_close = clock()
+            measure("after_close", after_close + BLOCK, None)
+            # Administration belongs to the test harness, never to the
+            # ordinary application close path. No implicit shutdown/retry.
+            client.shutdown()
+            require(proc.wait(timeout=5) == 0, "daemon shutdown failed")
+            result = verify_capture(capture, phases, commands, read_log(log))
+            result.update(generation=caps.generation, clock_epoch=caps.clock_epoch,
+                          stream=stream_id, daemon_pid=proc.pid,
+                          consumer_pid=os.getpid(), applied_observations=observations)
+            return result
+        except Exception:
+            print("grafited log:\n" + read_log(log), file=sys.stderr)
+            raise
+        finally:
+            # On failure stop the test-owned child, not an arbitrary service.
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+def main():
+    source = Path(__file__).resolve().parents[2]
+    instrument = source / "examples/instruments/subtractive"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--daemon", required=True, type=Path)
+    parser.add_argument("--session", type=Path,
+                        default=instrument / "subtractive.session.json")
+    parser.add_argument("--controller", type=Path,
+                        default=instrument / "controller.py")
+    parser.add_argument("--sdk-root", type=Path, default=source / "python")
+    parser.add_argument("--output-dir", type=Path,
+                        help="new directory for retained capture and metrics")
+    args = parser.parse_args()
+    for name in ("daemon", "session", "controller", "sdk_root"):
+        setattr(args, name, getattr(args, name).resolve())
+    with tempfile.TemporaryDirectory(prefix="grafite-subtractive-") as tmp:
+        root = Path(tmp).resolve()
+        output = root / "output" if args.output_dir is None else args.output_dir.resolve()
+        output.mkdir()  # Refuse to overwrite any previous report.
+        report = experiment(args, root, output)
+        (output / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
+    print("SUBTRACTIVE END-TO-END NUMERICAL CHECKS PASSED")
+
+
+if __name__ == "__main__":
+    main()

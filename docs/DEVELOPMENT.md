@@ -20,12 +20,18 @@ failures there before advancing functionality. Main remains the
 explicitly accepted stable checkpoint.
 
 Record local and CI results separately. A cancelled or queued runner
-is missing evidence, not a failed test or a pass. Retry incomplete
-jobs as appropriate; a later full CI run on a descendant can validate
-the combined state. With complete local acceptance and no known CI
-failure, integrate the locally validated increment and run the full
-matrix on develop rather than proliferating branches. Resolve actual
-regressions before proceeding. Require a fully successful applicable
+is missing evidence, not a failed test or a pass. For ordinary increments
+on develop, full local macOS Debug and Release acceptance, all Linux
+matrix jobs (including ASan+UBSan and TSan) successful, and no known
+software failure permit advancing when a hosted macOS job is queued or
+cancelled before executing tests/build steps. Record the exact missing
+job and commit; do not treat it as successful. Investigate cancellation
+after execution begins before applying this exception. Retry missing
+jobs when appropriate, without making runner availability a sequential
+functional gate. A later fully green descendant can validate the combined
+state. Keep the full CI matrix unchanged and check outstanding results;
+resolve any actual regression before further functional work. Native
+hardware acceptance is separate. Require a fully successful applicable
 CI matrix and local acceptance before promoting main.
 
 For each increment:
@@ -453,6 +459,7 @@ test count so an empty selection is not mistaken for success.
 | Internal session control | `^session_control$` | Direct typed submission, rejection, ownership, mute, scoped emergency receipts/state, resource descriptors, owned applied snapshots, generation/epoch checks, bounded scheduling, receipts, cancellation watermark, retry deduplication, expiry, conflict, retention and real queue non-reexecution without HTTP |
 | Independent client SDKs | `^((cpp\|python)_client(_daemon)?\|client_only_consumer\|python_client_wheel)$` | Typed reads/receipts, explicit exact retry, framing/deadlines, independent source and relocated installed consumers, offline wheel acceptance |
 | Signal observation and multi-client control | `^(signal_capture\|grafited_capture\|multi_client_demo)$` | Bounded raw capture, quiescent export, actual independent processes, frame-aligned sine/transfer verification and graph persistence after stream close |
+| Subtractive instrument | `^(subtractive_instrument\|subtractive_characterization\|grafited_subtractive_smoke\|subtractive_controller\|subtractive_controller_daemon)$` | Shipped session, offline pitch/contours/filter and headroom, controller mappings/lifecycle, real-daemon raw audio pitch/gain/sustain/kill regression |
 | Generic daemon | `^grafited_(session_smoke\|polyphonic_session_smoke\|session_http\|polyphonic_session_http\|requires_session\|discovery)$` | Mono/poly plus monitor graph, note/parameter output, save/reload, capability/source discovery and invalid plans, authenticated emergency and applied target acknowledgement boundaries |
 | Standalone and HTTP/WebUI | `^(grafited_(self_test\|multigraph_self_test\|null_smoke\|local_http\|web_controller\|panic\|output_protection_off\|reject_conflicting_producers)\|local_http_resilience)$` | Independent instruments, self-tests, protocol/auth/Host/Origin checks, bounded peers/timeouts, scoped/global standalone Panic and UI behavior |
 | Local host and discovery | `^(host_config\|grafited_discovery\|grafite_synth_discovery)$` | Strict schema, typed fields, UID/name ambiguity, index bounds, ALSA requested sizes, CLI overrides before enumeration, private permissions, cross-instance credential isolation, crash/stale/restart, explicit token compatibility |

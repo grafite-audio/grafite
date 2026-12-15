@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4a.2 `ffac086`; full local gate reported passed and CI 8/8; E3f numerical proof at `1d81780` |
+| Validated software baseline | E4b.1 `e5b2c051`; local gate passed, CI 7/8 successful with macOS Release missing; accepted for develop |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4b.1 candidate; local and CI validation pending |
-| Next milestone | E4b.2 real-daemon numerical integration after E4b.1 acceptance |
+| Current gate | E4b.2 candidate; local and CI validation pending |
+| Next milestone | E4c native playable prototype after E4b.2 acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -64,7 +64,7 @@ The original Linux GCC Release log confirms 111 CTest tests passed;
 no verbose characterization values or native hardware evidence have
 been acquired. The cause of the original cancellation is not established.
 
-## E4b.1 independent controller candidate
+## E4b.1 independent controller (accepted for develop)
 
 Independent Python application uses only the public Client SDK and
 stdlib. All eighteen scalar controls have instrument-level bounds;
@@ -75,8 +75,33 @@ are explicit, not cleanup. No implicit retry, reopen, shutdown, or
 DSP/daemon/SDK changes. Unit tests cover mappings, bounds, discovery,
 MIDI, state and uncertain lifecycle. Real-daemon numerical verification
 remains E4b.2. The new controller regression is mandatory in ordinary
-and ASan+UBSan CI; expected macOS CTest inventory is 106. Candidate
-not locally or CI validated. Static inspection is not execution evidence.
+and ASan+UBSan CI; expected macOS CTest inventory is 106. The maintainer
+reported ALL CHECKS PASSED at `e5b2c051` (local gate passed
+on 2026-12-15). CI [49642594356](https://github.com/grafite-audio/grafite/actions/runs/49642594356)
+initially completed with seven successful jobs and macOS Release
+cancelled before any recorded step, with no retrievable log. A targeted
+rerun was requested (job 152904168691), still queued at this checkpoint.
+The maintainer explicitly agreed to proceed with ordinary development
+on the complete local gate and seven successful CI jobs, including both
+sanitizer jobs. Missing hosted evidence is not a pass; E4b.1 is accepted
+for develop, not a fully green CI baseline. Keep the full matrix and
+recheck outstanding results; actual regressions block further work.
+No assistant build or native test claimed.
+
+## E4b.2 real-daemon numerical candidate
+
+The regression starts an isolated null-backend daemon with the unchanged
+shipped session. A copied independent SDK and controller set all eighteen
+scalar targets, schedule musical events at explicit processing frames,
+verify typed receipts and per-page applied observations, then close the
+stream without stopping the daemon. The harness stops its own daemon
+explicitly and verifies raw capture metadata, exact event count, no late
+or dropped events, finite bounded samples, stable pitch and RMS ratios,
+filter attenuation, sustain, release and sample-exact CC120 silence.
+No new DSP/daemon/SDK code. CTest and ordinary/ASan+UBSan CI require the
+new regression (107 expected macOS CTest tests). Numerical thresholds
+are expectations, not measured evidence; candidate validation pending.
+Native playback remains E4c.
 
 ## Current acceptance
 
@@ -145,7 +170,7 @@ multi-client numerical proof at `1d81780`, and the E3f.3 documentation
 closeout. E3g review and the final local/CI gates are accepted.
 The maintainer authorized consolidation in main and ending the
 development session on 2026-12-13. Verify actual branch heads before
-resuming. E4 is now approved: validate E4a.2 before subsequent increments.
+resuming. E4 is approved; see the current gate at the top of this file.
 Use the precomposed daemon session and independent SDK; see ROADMAP.
 Keep the existing independent SDK, single processing owner,
 precomposed topology and standalone synth contracts.

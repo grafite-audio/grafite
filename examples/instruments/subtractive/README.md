@@ -141,8 +141,7 @@ Stream registration is lazy; a single stream preserves producer order.
 No automatic retry, reconnect or stream renewal after expiry (the
 negotiated idle timeout currently is 120 s). A lost registration
 response also prevents further registration in that controller.
-A rejected receipt is not
-success; indeterminate/uncertain submissions stop further mutation.
+A rejected receipt is not success; indeterminate/uncertain submissions stop further mutation.
 Close abandons unresolved/faulted streams locally and does not shut
 down the service or release notes. Explicit note-off and sustain-off
 are the caller's responsibility. CC123 respects sustain; CC120 kills
@@ -154,3 +153,60 @@ A null-backend test is not a native playback test.
 Unit checks: `ctest --test-dir build-release --output-on-failure --no-tests=error -R '^subtractive_controller$'`.
 Real-daemon raw signal verification is E4b.2, not established by these
 controller unit tests.
+
+## E4b.2 real-daemon numerical regression
+
+The independent consumer runs the shipped JSON without modifying the
+topology, module configuration or waveforms. The test copies only the
+public Python SDK and instrument controller, launches its own null
+daemon with isolated discovery, and applies a deterministic patch via
+all eighteen musical scalar controls. Only the test harness issues
+explicit service shutdown, after the controller has closed its stream.
+
+Run the CTest regression, or retain the raw mono capture and metrics:
+
+```sh
+ctest --test-dir build-release --no-tests=error --output-on-failure \
+    -R '^subtractive_controller_daemon$' --verbose
+
+mkdir -p develop/output/diagnostics
+python3 -I tests/instruments/subtractive_controller_daemon.py \
+    --daemon build-release/grafited \
+    --output-dir develop/output/diagnostics/subtractive-e4b2
+```
+
+Choose a new output directory for each retained run. CTest uses a
+temporary directory instead. The report records receipt sequence,
+scheduled frame, per-page applied observations, phase windows,
+frequency, RMS and peak, plus final daemon diagnostics. The capture is
+a bounded frame-zero prefix (60 s capacity, mono float32, 11.52 MB).
+All measurements are indexed by actual DSP frames, not wall-clock
+sleep intervals. The isolated square oscillator avoids ambiguous
+pitch estimation from a detuned oscillator mix.
+
+| Stable phase | Expected result |
+| --- | --- |
+| Initial patch, no notes | Silence |
+| A4, OSC3 one octave below | 220 Hz |
+| Master gain 0.04 to 0.08 | RMS ratio 2 |
+| OSC3 level 100 to 50 percent | RMS ratio 0.5 |
+| OSC3 at unison | 440 Hz |
+| Cutoff 3000 to 120 Hz | RMS ratio below 0.25 |
+| Restored cutoff, full upward bend | 493.883 Hz |
+| Pedal down, key released | Held pitch and RMS |
+| Pedal up | Silence after release |
+| Reattack, bend centered | 440 Hz |
+| CC120 and client close | Silence; daemon remains alive |
+
+Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
+agree within 1 percent. Stable windows are 24000 frames after a
+12000-frame settling guard, except the CC120 window starts exactly
+at the admitted frame. Every raw sample must be finite and bounded;
+all samples before the first Note On and from CC120 onward must be
+zero. Pedal release must produce a nonzero tail followed by silence;
+CC120 must interrupt a nonzero signal. This is a deterministic
+application/control-path proof at
+selected operating points, not comprehensive DSP characterization,
+physical MIDI validation or acoustic/latency certification. The
+null-only capture is pre-mute and pre-protection. These thresholds
+are acceptance criteria, not measurements until the test runs.
