@@ -84,7 +84,8 @@ jobs:
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
             python_client_wheel signal_capture grafited_capture multi_client_demo \
             grafited_discovery grafite_synth_discovery \
-            subtractive_instrument subtractive_characterization grafited_subtractive_smoke
+            subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
+            subtractive_controller
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
@@ -167,7 +168,8 @@ jobs:
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
             python_client_wheel signal_capture grafited_capture multi_client_demo \
             grafited_discovery grafite_synth_discovery \
-            subtractive_instrument subtractive_characterization grafited_subtractive_smoke
+            subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
+            subtractive_controller
 
       - name: Run instrumented software tests
         run: ctest --test-dir build --output-on-failure --timeout 120

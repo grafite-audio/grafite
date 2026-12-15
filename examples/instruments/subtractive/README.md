@@ -63,8 +63,7 @@ Run from the checkout root:
 
 ```sh
 ctest --test-dir build-release --output-on-failure --no-tests=error \
-    -R '^subtractive_characterization
- --verbose
+    -R '^subtractive_characterization$' --verbose
 ```
 
 The test loads the shipped JSON for each independent render. It
@@ -80,6 +79,78 @@ and 3520 Hz, and a Q=4 resonance at cutoff. The stress fixture aligns
 three sine sources to demonstrate bounded output at conservative
 master gain and overload at a deliberately excessive gain. These
 are finite, deterministic operating points, not a proof over all
-parameter trajectories or evidence of hardware safety. The future
-controller must enforce instrument-specific ranges; generic DSP
-parameters remain independent of UI policy.
+parameter trajectories or evidence of hardware safety.
+
+## Independent controller (E4b.1 candidate)
+
+The application imports only the public Python SDK and standard library.
+Start the daemon separately using the silent example above, then run
+from the checkout root in another terminal (automatic discovery requires
+the same effective user and runtime directory):
+
+```sh
+unset GRAFITED_TOKEN
+PYTHONPATH=python python3 examples/instruments/subtractive/controller.py
+```
+
+With a native-owned MIDI queue, scalar controls remain available while
+virtual MIDI is disabled. The controller checks session identity and
+required resources before opening a stream. Identity is not a hash of
+the complete session topology. An independent GUI can reuse the
+InstrumentController class without the shell. Select a daemon with
+--port or --instance; explicit GRAFITED_TOKEN requires --port.
+
+| Control name | Application units / range |
+| --- | --- |
+| osc1.tune, osc2.tune, osc3.tune | semitones, -36..24 |
+| osc1.level, osc2.level, osc3.level | percent, 0..100 |
+| filter.cutoff | Hz, 20..18000 |
+| filter.q | Q, 0.1..4 |
+| filter.contour | Hz, 0..12000 |
+| filter_env.*, amp_env.* | attack/decay/release 0..10 s; sustain 0..100 percent |
+| master.gain | linear ratio, 0..0.2 |
+
+These are initial application limits, not DSP limits or a clipping
+guarantee. Start native playback at low volume. Waveform and the
+unimplemented Model D features are not exposed.
+
+Example shell commands (one command per line):
+
+```text
+controls
+state
+tune 2 0 7
+set filter.cutoff 900
+set osc3.level 25
+note-on 69
+bend 8192
+note-off 69
+sustain off
+kill
+quit
+```
+
+The CLI reports typed admission outcomes and raw/per-page requested
+and applied observations. Equality is not a per-command execution
+acknowledgement; applied is a published receiver target, not a smoothed
+sample. A ratio outside the musical domain is displayed raw, not
+silently clamped. A ratio of zero has no semitone representation.
+The Python API also accepts absolute-frame scheduling.
+
+Stream registration is lazy; a single stream preserves producer order.
+No automatic retry, reconnect or stream renewal after expiry (the
+negotiated idle timeout currently is 120 s). A lost registration
+response also prevents further registration in that controller.
+A rejected receipt is not
+success; indeterminate/uncertain submissions stop further mutation.
+Close abandons unresolved/faulted streams locally and does not shut
+down the service or release notes. Explicit note-off and sustain-off
+are the caller's responsibility. CC123 respects sustain; CC120 kills
+shared notes and envelopes but is not scoped Panic, cancellation, or
+a reset of all DSP history. Mute is host-wide. Avoid these shared
+operations unless appropriate; no per-client note ownership is implied.
+A null-backend test is not a native playback test.
+
+Unit checks: `ctest --test-dir build-release --output-on-failure --no-tests=error -R '^subtractive_controller$'`.
+Real-daemon raw signal verification is E4b.2, not established by these
+controller unit tests.

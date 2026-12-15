@@ -726,6 +726,10 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                 set_tests_properties(python_client_daemon PROPERTIES TIMEOUT 30)
+                add_test(NAME subtractive_controller
+                    COMMAND ${Python3_EXECUTABLE} -I
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/instruments/test_subtractive_controller.py)
+                set_tests_properties(subtractive_controller PROPERTIES TIMEOUT 20)
                 if(TARGET test_cpp_client)
                     add_test(NAME cpp_client_daemon COMMAND ${Python3_EXECUTABLE}
                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/client/cpp_client_driver.py

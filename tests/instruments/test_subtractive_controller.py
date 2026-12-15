@@ -1,0 +1,252 @@
+"""Unit tests for the independent instrument controller (no DSP import)."""
+from dataclasses import replace
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT / "examples/instruments/subtractive"))
+
+from grafite_client import (
+    Bus, Graph, Indeterminate, Midi, Module, Mute, Operation, Parameter,
+    ParameterPage, Queue, Queued, Receipt, Rejected, Scalar, Schedule,
+    SessionIdentity, TransportError, UncertainSubmission,
+)
+from controller import CONTROLS, InstrumentController
+
+
+class Stream:
+    def __init__(self):
+        self.commands = []
+        self.pending = False
+        self.faulted = False
+        self.closed = False
+        self.abandoned = False
+        self.next_outcome = None
+
+    def submit(self, command):
+        if self.pending or self.faulted or self.closed:
+            raise RuntimeError("unavailable stream")
+        self.commands.append(command)
+        outcome = self.next_outcome
+        self.next_outcome = None
+        if isinstance(outcome, Exception):
+            self.pending = True
+            raise outcome
+        if outcome is None:
+            outcome = Operation(1) if isinstance(command, Mute) else Queued(1, 1024, 0)
+        self.faulted = isinstance(outcome, Indeterminate)
+        return Receipt("generation", 1, len(self.commands), False, outcome)
+
+    def close(self):
+        self.closed = True
+
+    def abandon(self):
+        self.abandoned = True
+
+
+class FakeClient:
+    def __init__(self):
+        self.capabilities = SimpleNamespace(
+            state_polling=True, command_types=("parameter", "midi", "mute"),
+            scheduling=("arrival", "absolute_frame"))
+        self.identity = SessionIdentity("generation", "subtractive", None, 2)
+        self.stream = Stream()
+        self.opens = 0
+        self.open_error = None
+        # Independent receiver domains, not generated from the UI ranges.
+        bounds = {"gain": (0, 4), "cutoff": (5, 20000), "q": (0.1, 10),
+                  "depth": (0, 12000), "attack": (0, 60), "decay": (0, 60),
+                  "release": (0, 60), "sustain": (0, 1)}
+        targets = [(f"{kind}{i}", "gain") for i in (1, 2, 3)
+                   for kind in ("tune", "level")]
+        targets += [("filter", "cutoff"), ("filter", "q"), ("contour", "depth"),
+                    ("master", "gain")]
+        targets += [(env, stage) for env in ("filter_env", "amp_env")
+                    for stage in ("attack", "decay", "sustain", "release")]
+        self.scalars = [Scalar(inp, key, None, None, *bounds[key],
+                               0.5, 0.5, None, True) for inp, key in targets]
+        self.queue_items = [Queue("keyboard", "voice", "midi", "raw_midi",
+                                  "service", 256, True, False, True, True, ())]
+        self.queue_items += [
+            Queue(inp + "_control", "voice", inp, "parameter", "service",
+                  64, False, True, False, True, ())
+            for inp in sorted({inp for inp, _ in targets})
+        ]
+
+    def session(self):
+        return self.identity
+
+    def graphs(self):
+        return [SimpleNamespace(items=(Graph("voice", None),))]
+
+    def buses(self):
+        return [SimpleNamespace(items=(Bus("main", "voice", "mono", "output", 1),))]
+
+    def modules(self, graph):
+        return [SimpleNamespace(items=(Module("notes", False),))]
+
+    def queues(self):
+        return [SimpleNamespace(items=tuple(self.queue_items))]
+
+    def parameters(self, graph):
+        n = len(self.scalars)
+        return [ParameterPage("generation", 0, n, tuple(self.scalars[:16]), 16,
+                              10, 1024),
+                ParameterPage("generation", 16, n, tuple(self.scalars[16:]), None,
+                              11, 1536)]
+
+    def arrival(self):
+        return Schedule(1)
+
+    def at_frame(self, frame):
+        return Schedule(1, frame)
+
+    def open_stream(self):
+        self.opens += 1
+        if self.open_error is not None:
+            raise self.open_error
+        return self.stream
+
+
+class ControllerTests(unittest.TestCase):
+    def setUp(self):
+        self.client = FakeClient()
+        self.controller = InstrumentController(self.client)
+
+    def test_all_controls(self):
+        self.assertEqual(len(CONTROLS), 18)
+        self.assertEqual({(s.input, s.key) for s in CONTROLS},
+                         {(p.input, p.key) for p in self.client.scalars})
+        for spec in CONTROLS:
+            for value in (spec.minimum, spec.maximum):
+                receipt = self.controller.set(spec.name, value)
+                cmd = self.client.stream.commands[-1]
+                self.assertIsInstance(receipt.outcome, Queued)
+                self.assertEqual((cmd.graph, cmd.input, cmd.key),
+                                 ("voice", spec.input, spec.key))
+                self.assertAlmostEqual(spec.decode(cmd.value), value)
+        self.assertEqual(self.client.opens, 1)
+
+    def test_musical_mapping(self):
+        self.controller.tune(2, 0, 7, frame=4000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Parameter("voice", "tune2", "gain",
+                                   2 ** (0.07 / 12), Schedule(1, 4000)))
+        self.controller.set("osc3.level", 25)
+        self.assertEqual(self.client.stream.commands[-1].value, 0.25)
+        self.controller.set("amp_env.sustain", 75)
+        self.assertEqual(self.client.stream.commands[-1].value, 0.75)
+
+    def test_invalid_before_stream(self):
+        for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
+                            ("osc1.level", 101), ("master.gain", 0.21),
+                            ("filter.q", 4.1), ("filter.cutoff", float("nan")),
+                            ("filter.contour", float("inf")),
+                            ("amp_env.attack", True), ("waveform", 1)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+        for args in ((0, 0, 0), (1, 24, 1), (2, 0, 100)):
+            with self.assertRaises(ValueError):
+                self.controller.tune(*args)
+        with self.assertRaises(ValueError):
+            self.controller.note_on(128)
+        with self.assertRaises(ValueError):
+            self.controller.note_on(69, 0)
+        with self.assertRaises(ValueError):
+            self.controller.bend(16384)
+        self.assertEqual(self.client.opens, 0)
+
+    def test_midi_and_mute(self):
+        c = self.controller
+        c.note_on(69)
+        c.note_off(69)
+        c.bend(8192)
+        c.sustain(True)
+        c.sustain(False)
+        c.all_notes_off()
+        c.kill()
+        c.mute(True)
+        expected = [(144, 69, 100), (128, 69, 0), (224, 0, 64),
+                    (176, 64, 127), (176, 64, 0), (176, 123, 0), (176, 120, 0)]
+        self.assertEqual(self.client.stream.commands[:-1],
+                         [Midi("keyboard", data, Schedule(1)) for data in expected])
+        self.assertEqual(self.client.stream.commands[-1], Mute(True))
+        self.assertTrue(c.close())
+        self.assertTrue(self.client.stream.closed)
+        self.assertEqual(len(self.client.stream.commands), 8)
+        with self.assertRaises(RuntimeError):
+            c.note_on(69)
+
+    def test_native_midi_still_allows_parameters(self):
+        self.client.queue_items[0] = replace(
+            self.client.queue_items[0], source="native_midi", midi_writable=False)
+        c = InstrumentController(self.client)
+        with self.assertRaises(ValueError):
+            c.note_on(69)
+        self.assertEqual(self.client.opens, 0)
+        c.set("master.gain", 0.08)
+        self.assertEqual(self.client.opens, 1)
+
+    def test_discovery_rejections(self):
+        self.client.identity = replace(self.client.identity, id="other")
+        with self.assertRaises(RuntimeError):
+            InstrumentController(self.client)
+        self.client.identity = replace(self.client.identity, id="subtractive")
+        self.client.scalars[0] = replace(self.client.scalars[0], maximum=2)
+        with self.assertRaises(RuntimeError):
+            InstrumentController(self.client)
+        self.client.scalars[0] = replace(self.client.scalars[0], maximum=4)
+        self.client.queue_items.pop()
+        with self.assertRaises(RuntimeError):
+            InstrumentController(self.client)
+        self.assertEqual(self.client.opens, 0)
+
+    def test_state_is_paged_and_raw_is_preserved(self):
+        self.client.scalars[0] = replace(self.client.scalars[0], requested=0)
+        pages = self.controller.state()
+        self.assertEqual([p["applied_sequence"] for p in pages], [10, 11])
+        value = next(v for p in pages for v in p["values"] if v["name"] == "osc1.tune")
+        self.assertIsNone(value["requested"])
+        self.assertEqual(value["requested_raw"], 0)
+        self.assertIsNone(value["applied"])
+        self.assertEqual(self.client.opens, 0)
+
+    def test_uncertain_and_rejected(self):
+        stream = self.client.stream
+        stream.next_outcome = Rejected("queue_full")
+        self.assertEqual(self.controller.set("master.gain", 0.1).outcome,
+                         Rejected("queue_full"))
+        stream.next_outcome = UncertainSubmission("lost response")
+        with self.assertRaises(UncertainSubmission):
+            self.controller.note_on(69)
+        with self.assertRaises(RuntimeError):
+            self.controller.note_off(69)
+        self.assertFalse(self.controller.close())
+        self.assertTrue(stream.abandoned)
+        self.assertFalse(self.controller.close())
+        self.assertEqual(len(stream.commands), 2)
+        self.assertEqual(self.client.opens, 1)
+
+    def test_failed_registration_is_not_repeated(self):
+        self.client.open_error = TransportError("lost registration")
+        with self.assertRaises(TransportError):
+            self.controller.set("master.gain", 0.1)
+        with self.assertRaises(RuntimeError):
+            self.controller.set("master.gain", 0.1)
+        self.assertEqual(self.client.opens, 1)
+        self.assertFalse(self.controller.close())
+        self.assertFalse(self.controller.close())
+
+    def test_indeterminate_is_not_success(self):
+        self.client.stream.next_outcome = Indeterminate("admission_indeterminate")
+        receipt = self.controller.note_on(69)
+        self.assertIsInstance(receipt.outcome, Indeterminate)
+        self.assertFalse(self.controller.close())
+        self.assertTrue(self.client.stream.abandoned)
+
+
+if __name__ == "__main__":
+    unittest.main()

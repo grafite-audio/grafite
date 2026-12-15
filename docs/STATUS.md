@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-14. Single rolling acceptance record. See
+Updated: 2026-12-15. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4a.1 `060f78d`; full local gate reported passed; E3f numerical proof at `1d81780` |
+| Validated software baseline | E4a.2 `ffac086`; full local gate reported passed and CI 8/8; E3f numerical proof at `1d81780` |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4a.1 `060f78d`, [49393806909](https://github.com/grafite-audio/grafite/actions/runs/49393806909), all eight jobs successful |
+| Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4a.2 candidate; local and CI validation pending |
-| Next milestone | E4b independent controller after E4a.2 acceptance |
+| Current gate | E4b.1 candidate; local and CI validation pending |
+| Next milestone | E4b.2 real-daemon numerical integration after E4b.1 acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -40,7 +40,7 @@ was verified successful in all eight jobs. E4a.1 is accepted.
 The mono output and native playback remain unvalidated; no hardware
 or latency claim. See ROADMAP and the instrument README for scope.
 
-## E4a.2 numerical characterization candidate
+## E4a.2 numerical characterization (accepted)
 
 Additional offline checks use the shipped instrument definition and
 replace only its mono output binding with a test tap. No production
@@ -53,7 +53,30 @@ checks conservative master gain and demonstrates that unrestricted
 generic parameter ranges can exceed unity. This is intentionally a
 raw signal test, not a limiter test or an exhaustive stability proof.
 The ordinary and ASan+UBSan CI inventories now require E4 regressions.
-No local or CI result for the E4a.2 candidate has yet been reported.
+The maintainer reported ALL CHECKS PASSED at `ffac086` on 2026-12-14.
+CI [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009)
+initially completed with seven successful jobs and macOS Release
+cancelled without steps or retrievable logs. The single missing job
+was rerun on 2026-12-15 (job 152878673132). The workflow was then
+verified completed successfully with all eight jobs on the exact
+commit `ffac086ec66efa068782546dda8ec4f5a16d58b1`. E4a.2 is accepted.
+The original Linux GCC Release log confirms 111 CTest tests passed;
+no verbose characterization values or native hardware evidence have
+been acquired. The cause of the original cancellation is not established.
+
+## E4b.1 independent controller candidate
+
+Independent Python application uses only the public Client SDK and
+stdlib. All eighteen scalar controls have instrument-level bounds;
+identity/resources are checked before lazy stream registration. Typed
+receipts and per-page state preserve admission/publication semantics.
+Virtual MIDI follows discovered ownership; shared kill and host mute
+are explicit, not cleanup. No implicit retry, reopen, shutdown, or
+DSP/daemon/SDK changes. Unit tests cover mappings, bounds, discovery,
+MIDI, state and uncertain lifecycle. Real-daemon numerical verification
+remains E4b.2. The new controller regression is mandatory in ordinary
+and ASan+UBSan CI; expected macOS CTest inventory is 106. Candidate
+not locally or CI validated. Static inspection is not execution evidence.
 
 ## Current acceptance
 

@@ -1,0 +1,367 @@
+"""Independent subtractive instrument controller using the public SDK.
+
+The controller owns a sequenced client stream, not the daemon or its notes.
+Use one caller; do not invoke synchronous operations from an audio callback.
+"""
+import argparse
+from dataclasses import asdict, dataclass
+import json
+import math
+import os
+import shlex
+import sys
+
+from grafite_client import (
+    Client, Indeterminate, Midi, Mute, Parameter, Rejected,
+)
+
+GRAPH = "voice"
+KEYBOARD = "keyboard"
+
+
+@dataclass(frozen=True)
+class Control:
+    name: str
+    input: str
+    key: str
+    unit: str
+    minimum: float
+    maximum: float
+
+    def encode(self, value):
+        if (type(value) not in (int, float)
+                or not self.minimum <= value <= self.maximum):
+            raise ValueError(f"{self.name}: expected {self.minimum}.."
+                             f"{self.maximum} {self.unit}")
+        if self.unit == "semitones":
+            return 2.0 ** (value / 12.0)
+        if self.unit == "percent":
+            return value / 100.0
+        return float(value)
+
+    def decode(self, value):
+        # Preserve the raw observation separately. Another client can set
+        # generic values outside our application domain (including ratio 0).
+        if value is None:
+            return None
+        if self.unit == "semitones":
+            return 12.0 * math.log2(value) if value > 0 else None
+        if self.unit == "percent":
+            return value * 100.0
+        return value
+
+
+def _controls():
+    for i in range(1, 4):
+        yield Control(f"osc{i}.tune", f"tune{i}", "gain",
+                      "semitones", -36, 24)
+        yield Control(f"osc{i}.level", f"level{i}", "gain",
+                      "percent", 0, 100)
+    yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
+    yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
+    yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
+    for env in ("filter_env", "amp_env"):
+        for stage in ("attack", "decay", "sustain", "release"):
+            unit, maximum = ("percent", 100) if stage == "sustain" else ("s", 10)
+            yield Control(f"{env}.{stage}", env, stage, unit, 0, maximum)
+    yield Control("master.gain", "master", "gain", "ratio", 0, 0.2)
+
+
+CONTROLS = tuple(_controls())
+_BY_NAME = {control.name: control for control in CONTROLS}
+_BY_TARGET = {(control.input, control.key): control for control in CONTROLS}
+
+
+def _items(pages):
+    return [item for page in pages for item in page.items]
+
+
+def _require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def _integer(value, minimum, maximum, name):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{name}: expected integer {minimum}..{maximum}")
+    return value
+
+
+class InstrumentController:
+    """Bind the application controls to one negotiated runtime generation."""
+
+    def __init__(self, client):
+        self.client = client
+        self._stream = None
+        self._registration_attempted = False
+        self._closed = False
+        self._close_clean = False
+        session = client.session()
+        _require(session.id == "subtractive" and session.schema_version == 2,
+                 "not the subtractive schema-2 session")
+        caps = client.capabilities
+        _require(caps.state_polling and "parameter" in caps.command_types
+                 and "arrival" in caps.scheduling,
+                 "required control capabilities unavailable")
+        _require(any(g.id == GRAPH for g in _items(client.graphs())),
+                 "missing voice graph")
+        _require(any(b.id == "main" and b.graph == GRAPH and b.port == "mono"
+                     and b.direction == "output" and b.channels == 1
+                     for b in _items(client.buses())), "missing mono output")
+        _require(any(m.id == "notes" for m in _items(client.modules(GRAPH))),
+                 "missing MIDI note controller")
+        queues = {q.id: q for q in _items(client.queues())}
+        keyboard = queues.get(KEYBOARD)
+        _require(keyboard is not None and keyboard.graph == GRAPH
+                 and keyboard.input == "midi" and keyboard.midi,
+                 "missing keyboard queue")
+        self.midi_writable = (keyboard.midi_writable
+                              and keyboard.source in ("service", "merged")
+                              and "midi" in caps.command_types)
+        self.midi_source = keyboard.source
+        self.mute_supported = "mute" in caps.command_types
+        scalars = {(p.input, p.key): p
+                   for p in _items(client.parameters(GRAPH))}
+        for spec in CONTROLS:
+            p = scalars.get((spec.input, spec.key))
+            queue = queues.get(spec.input + "_control")
+            _require(p is not None and p.writable
+                     and p.minimum <= spec.encode(spec.minimum)
+                     and p.maximum >= spec.encode(spec.maximum),
+                     f"incompatible scalar: {spec.name}")
+            _require(queue is not None and queue.graph == GRAPH
+                     and queue.input == spec.input and queue.parameter
+                     and queue.source == "service",
+                     f"incompatible parameter queue: {spec.input}")
+
+    def state(self):
+        """Return per-page observations, never a synthesized atomic snapshot."""
+        self._check_open()
+        pages = []
+        for page in self.client.parameters(GRAPH):
+            values = []
+            for p in page.items:
+                spec = _BY_TARGET.get((p.input, p.key))
+                if spec is not None:
+                    values.append({
+                        "name": spec.name, "unit": spec.unit,
+                        "requested": spec.decode(p.requested),
+                        "applied": spec.decode(p.applied),
+                        "requested_raw": p.requested, "applied_raw": p.applied,
+                    })
+            pages.append({
+                "generation": page.generation,
+                "offset": page.offset, "total": page.total,
+                "applied_sequence": page.applied_sequence,
+                "applied_frame_end": page.applied_frame_end,
+                "values": values,
+            })
+        return pages
+
+    def _check_open(self):
+        _require(not self._closed, "controller is closed")
+
+    def _submit(self, command):
+        self._check_open()
+        if self._stream is None:
+            _require(not self._registration_attempted,
+                     "stream registration unresolved; no implicit renewal")
+            # A lost registration response may already have consumed a slot.
+            self._registration_attempted = True
+            self._stream = self.client.open_stream()
+        # The SDK enforces stream order and retains uncertain submissions.
+        # Return the original typed receipt, including domain rejection.
+        return self._stream.submit(command)
+
+    def _schedule(self, frame):
+        return self.client.arrival() if frame is None else self.client.at_frame(frame)
+
+    def set(self, name, value, frame=None):
+        spec = _BY_NAME.get(name)
+        if spec is None:
+            raise ValueError(f"unknown control: {name}")
+        raw = spec.encode(value)
+        return self._submit(Parameter(GRAPH, spec.input, spec.key, raw,
+                                      self._schedule(frame)))
+
+    def tune(self, oscillator, semitones, cents=0, frame=None):
+        _integer(oscillator, 1, 3, "oscillator")
+        _integer(semitones, -36, 24, "semitones")
+        if type(cents) not in (int, float) or not -99 <= cents <= 99:
+            raise ValueError("cents: expected -99..99")
+        return self.set(f"osc{oscillator}.tune", semitones + cents / 100,
+                        frame)
+
+    def _midi(self, data, frame):
+        if not self.midi_writable:
+            raise ValueError("virtual MIDI unavailable for this keyboard source")
+        return self._submit(Midi(KEYBOARD, data, self._schedule(frame)))
+
+    def note_on(self, note, velocity=100, frame=None):
+        return self._midi((0x90, _integer(note, 0, 127, "note"),
+                           _integer(velocity, 1, 127, "velocity")), frame)
+
+    def note_off(self, note, frame=None):
+        return self._midi((0x80, _integer(note, 0, 127, "note"), 0), frame)
+
+    def bend(self, value, frame=None):
+        """Raw MIDI pitch bend: 0..16383, center 8192."""
+        _integer(value, 0, 16383, "bend")
+        return self._midi((0xE0, value & 127, value >> 7), frame)
+
+    def sustain(self, enabled, frame=None):
+        if type(enabled) is not bool:
+            raise ValueError("sustain expects a boolean")
+        return self._midi((0xB0, 64, 127 if enabled else 0), frame)
+
+    def all_notes_off(self, frame=None):
+        """CC123: releases held keys, respecting sustain."""
+        return self._midi((0xB0, 123, 0), frame)
+
+    def kill(self, frame=None):
+        """CC120: shared keyboard kill, not scoped Panic or cancellation."""
+        return self._midi((0xB0, 120, 0), frame)
+
+    def mute(self, enabled):
+        """Explicit host-wide output mute; not per-instrument note cleanup."""
+        if type(enabled) is not bool or not self.mute_supported:
+            raise ValueError("host mute unavailable or invalid")
+        return self._submit(Mute(enabled))
+
+    def close(self):
+        """Release stream only; False means clean release is not established.
+
+        No implicit notes, mute, retry, reopen, replay or daemon shutdown.
+        """
+        if self._closed:
+            return self._close_clean
+        self._closed = True
+        if self._stream is None:
+            self._close_clean = not self._registration_attempted
+            return self._close_clean
+        if self._stream.pending or self._stream.faulted:
+            self._stream.abandon()
+            return False
+        self._stream.close()
+        self._close_clean = True
+        return True
+
+
+_HELP = """Commands:
+  controls | state | status
+  set NAME VALUE | tune OSC SEMITONES [CENTS]
+  note-on NOTE [VELOCITY] | note-off NOTE | bend VALUE
+  sustain on|off | all-notes-off | kill | mute | unmute
+  help | quit (shell only)
+Bend is 0..16383 (8192 center); note/channel are MIDI 1.0.
+Kill and mute affect shared resources; close does not release notes.
+"""
+
+
+def _execute(controller, fields):
+    cmd, *args = fields
+    if cmd == "controls" and not args:
+        return [asdict(spec) for spec in CONTROLS]
+    if cmd == "state" and not args:
+        return controller.state()
+    if cmd == "status" and not args:
+        return {"status": asdict(controller.client.status()),
+                "midi_source": controller.midi_source,
+                "midi_writable": controller.midi_writable}
+    if cmd == "set" and len(args) == 2:
+        return controller.set(args[0], float(args[1]))
+    if cmd == "tune" and len(args) in (2, 3):
+        return controller.tune(int(args[0]), int(args[1]),
+                               float(args[2]) if len(args) == 3 else 0)
+    if cmd == "note-on" and len(args) in (1, 2):
+        return controller.note_on(int(args[0]),
+                                  int(args[1]) if len(args) == 2 else 100)
+    if cmd == "note-off" and len(args) == 1:
+        return controller.note_off(int(args[0]))
+    if cmd == "bend" and len(args) == 1:
+        return controller.bend(int(args[0]))
+    if cmd == "sustain" and args in (["on"], ["off"]):
+        return controller.sustain(args == ["on"])
+    if cmd == "all-notes-off" and not args:
+        return controller.all_notes_off()
+    if cmd == "kill" and not args:
+        return controller.kill()
+    if cmd in ("mute", "unmute") and not args:
+        return controller.mute(cmd == "mute")
+    raise ValueError("unknown command or invalid arguments; use help")
+
+
+def _print_result(result):
+    if hasattr(result, "outcome"):
+        data = asdict(result)
+        data["outcome"]["type"] = type(result.outcome).__name__
+        print(json.dumps(data, allow_nan=False), flush=True)
+        return 1 if isinstance(result.outcome, (Rejected, Indeterminate)) else 0
+    print(json.dumps(result, allow_nan=False), flush=True)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, epilog=_HELP,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--instance")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    if args.command == ["help"]:
+        print(_HELP)
+        return 0
+    token = os.environ.get("GRAFITED_TOKEN")
+    if token is not None and (args.port is None or args.instance is not None):
+        parser.error("explicit GRAFITED_TOKEN requires --port and no --instance")
+    controller = None
+    status = 0
+    try:
+        client = (Client(args.port, token) if token is not None else
+                  Client.connect_local(port=args.port, instance=args.instance))
+        controller = InstrumentController(client)
+        if args.command and args.command != ["shell"]:
+            status = _print_result(_execute(controller, args.command))
+        else:
+            print(_HELP, file=sys.stderr)
+            while True:
+                try:
+                    line = input("subtractive> ")
+                except EOFError:
+                    break
+                try:
+                    fields = shlex.split(line)
+                    if not fields:
+                        continue
+                    if fields == ["quit"]:
+                        break
+                    if fields == ["help"]:
+                        print(_HELP)
+                        continue
+                    result = _execute(controller, fields)
+                    _print_result(result)
+                    if isinstance(getattr(result, "outcome", None), Indeterminate):
+                        status = 1
+                        break
+                except ValueError as exc:
+                    print(exc, file=sys.stderr)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        status = 1
+    except KeyboardInterrupt:
+        status = 130
+    finally:
+        if controller is not None:
+            try:
+                if not controller.close():
+                    print("stream release not established; state may be unresolved",
+                          file=sys.stderr)
+                    status = 1
+            except (RuntimeError, OSError) as exc:
+                print(f"stream close failed: {exc}", file=sys.stderr)
+                status = 1
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

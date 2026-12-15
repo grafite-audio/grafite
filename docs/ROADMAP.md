@@ -63,7 +63,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | --- | --- |
 | E4a.1 | Three oscillators, independent tune/level, mono mixer, SVF, two ADSRs, contour depth, VCA and master gain; load shipped JSON, offline signal and block-invariance regression, daemon smoke |
 | E4a.2 | Characterize pitch ratios, parameter isolation, filter/envelope response, note priority and output headroom; deterministic numerical tests |
-| E4b | Independent SDK controller, parameter discovery, bounded controls, requested/applied distinction, explicit failure policy; real-daemon numerical control regression |
+| E4b.1 | Independent SDK controller, parameter discovery, bounded controls, virtual MIDI, requested/applied distinction, explicit failure policy and unit regression |
+| E4b.2 | Real-daemon controller integration and numerical raw signal regression; close E4b before native playback |
 | E4c | Native MIDI/CoreAudio playable prototype; listening, note lifecycle, sustain, bend, controls and documented hardware configuration |
 | E4d.1 | Oscillator ranges and dynamic waveform selection (triangle, saw, reverse saw where appropriate, square and pulse variants), master/fine tuning, glide and keyboard priority/retrigger policy; continuity, frequency and event tests |
 | E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
