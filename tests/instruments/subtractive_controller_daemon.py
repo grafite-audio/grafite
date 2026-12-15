@@ -6,6 +6,8 @@ stops its own daemon to export the bounded diagnostic capture.
 """
 import argparse
 from array import array
+from collections import deque
+from dataclasses import asdict
 import json
 import math
 import os
@@ -190,10 +192,33 @@ def experiment(args, root, output):
     os.environ["GRAFITE_RUNTIME_DIR"] = str(root / "runtime")
     os.environ.pop("GRAFITED_TOKEN", None)
     capture = output / "capture"
-    deadline = time.monotonic() + 50
+    started = time.monotonic()
+    deadline = started + 50
+    trace = deque(maxlen=64)
+    status_count = 0
+    status_max_ms = 0.0
+    stage = "startup"
+    last_frame = None
+    last_http = None
+    pending_target = None
+    commands = []
+    phases = []
+
+    def record(kind, **fields):
+        trace.append(dict(kind=kind, elapsed_s=time.monotonic() - started,
+                          stage=stage, **fields))
+
+    def diagnostics():
+        return dict(elapsed_s=time.monotonic() - started, stage=stage,
+                    last_frame=last_frame, last_http=last_http,
+                    pending_target=pending_target,
+                    status_count=status_count, status_max_ms=status_max_ms,
+                    commands=commands, completed_phases=phases,
+                    recent=list(trace))
     with tempfile.TemporaryFile() as log:
         proc = subprocess.Popen(
             [str(args.daemon), "--backend=null", "--no-midi", "--listen=0",
+             "--state",
              "--session=" + str(args.session), "--seconds=75",
              "--capture-dir=" + str(capture),
              "--capture-frames=" + str(CAPACITY)],
@@ -211,11 +236,15 @@ def experiment(args, root, output):
                 return int(match.group(1)) if match else None
 
             port = wait_until(port_ready, deadline, "daemon startup")
+            stage = "discovery"
+            record("startup", port=port)
             instances = discover()
             require(len(instances) == 1 and instances[0].pid == proc.pid
                     and instances[0].port == port, "isolated daemon discovery")
             client = Client.connect_local(port=port, instance=instances[0].instance)
+            stage = "controller discovery"
             instrument = controller.InstrumentController(client)
+            record("controller ready")
             caps = client.capabilities
             require(caps.sample_rate == RATE and caps.max_block == BLOCK
                     and "absolute_frame" in caps.scheduling
@@ -225,8 +254,22 @@ def experiment(args, root, output):
                     and instrument.midi_source == "service", "instrument capabilities")
 
             def clock():
+                nonlocal status_count, status_max_ms, last_frame, last_http
                 alive()
-                status = client.status()
+                before = time.monotonic()
+                try:
+                    status = client.status()
+                except Exception as exc:
+                    record("status error", duration_ms=(time.monotonic() - before) * 1000,
+                           error=type(exc).__name__)
+                    raise
+                duration = (time.monotonic() - before) * 1000
+                status_count += 1
+                status_max_ms = max(status_max_ms, duration)
+                last_frame = status.clock_anchor_frame
+                last_http = asdict(status.http)
+                record("status", frame=last_frame, duration_ms=duration,
+                       http=last_http)
                 mute = status.host_mute
                 require(status.generation == caps.generation
                         and status.clock_epoch == caps.clock_epoch
@@ -239,22 +282,53 @@ def experiment(args, root, output):
                 return status.clock_anchor_frame
 
             def wait_frame(target):
+                nonlocal pending_target
                 require(target + BLOCK < CAPACITY, "capture budget")
+                pending_target = target + BLOCK
+                record("wait frame", target=pending_target)
+                before = time.monotonic()
+                first = None
+                last = None
+
                 def reached():
+                    nonlocal first, last
                     now = clock()
+                    last = (time.monotonic(), now)
+                    if first is None:
+                        first = last
                     return now if now >= target + BLOCK else None
-                return wait_until(reached, deadline, "processing frame " + str(target))
+
+                reached_frame = wait_until(
+                    reached, deadline, "processing frame " + str(target))
+                elapsed = time.monotonic() - before
+                # Rate between actual successful status observations, not
+                # between a stale pre-wait frame and the end of the wait.
+                observation_s = last[0] - first[0]
+                record("frame reached", target=pending_target,
+                       frame=reached_frame, duration_s=elapsed,
+                       observed_frames_per_s=(last[1] - first[1]) / observation_s
+                       if observation_s > 0 else None)
+                pending_target = None
+                return reached_frame
 
             def future(margin=RATE // 2):
                 return clock() + margin
 
-            commands = []
-            phases = []
             stream_id = None
 
             def submit(name, frame, callback, *values):
-                nonlocal stream_id
-                receipt = callback(*values, frame=frame)
+                nonlocal stream_id, stage
+                stage = "submit " + name
+                before = time.monotonic()
+                try:
+                    receipt = callback(*values, frame=frame)
+                except Exception as exc:
+                    record("submit error", frame=frame,
+                           duration_ms=(time.monotonic() - before) * 1000,
+                           error=type(exc).__name__)
+                    raise
+                record("receipt", frame=frame,
+                       duration_ms=(time.monotonic() - before) * 1000)
                 outcome = receipt.outcome
                 if stream_id is None:
                     stream_id = receipt.stream_id
@@ -270,13 +344,19 @@ def experiment(args, root, output):
                                      values=values))
 
             def applied(frame, expected):
+                nonlocal stage
+                stage = "applied " + ",".join(expected)
                 # Do not repeatedly enumerate all parameters before the
                 # scheduled frame can possibly have been processed.
                 wait_frame(frame)
                 def observed():
                     alive()
                     found = {}
-                    for page in instrument.state():
+                    before = time.monotonic()
+                    pages = instrument.state()
+                    record("parameter pages", count=len(pages),
+                           duration_ms=(time.monotonic() - before) * 1000)
+                    for page in pages:
                         end = page["applied_frame_end"]
                         require(page["generation"] == caps.generation,
                                 "wrong state generation")
@@ -302,12 +382,18 @@ def experiment(args, root, output):
                 return wait_until(observed, deadline, "applied parameter targets")
 
             def measure(name, start, hz):
+                nonlocal stage
+                stage = "measure " + name
                 end = start + WINDOW
                 require(not phases or start >= phases[-1]["end"],
                         "overlapping measurement windows")
+                before = time.monotonic()
                 wait_frame(end)
                 phases.append(dict(name=name, start=start, end=end,
-                                   expected_hz=hz))
+                                   expected_hz=hz,
+                                   elapsed_s=time.monotonic() - started,
+                                   wait_s=time.monotonic() - before))
+                record("phase completed", start=start, end=end)
 
             # Silence is measured before any Note On, including initial patch
             # changes. The shared producer can schedule equal-frame events.
@@ -359,20 +445,42 @@ def experiment(args, root, output):
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)
 
+            stage = "controller close"
             require(instrument.close(), "controller stream close")
             after_close = clock()
             measure("after_close", after_close + BLOCK, None)
             # Administration belongs to the test harness, never to the
             # ordinary application close path. No implicit shutdown/retry.
+            stage = "daemon shutdown"
             client.shutdown()
             require(proc.wait(timeout=5) == 0, "daemon shutdown failed")
+            stage = "capture verification"
             result = verify_capture(capture, phases, commands, read_log(log))
             result.update(generation=caps.generation, clock_epoch=caps.clock_epoch,
                           stream=stream_id, daemon_pid=proc.pid,
-                          consumer_pid=os.getpid(), applied_observations=observations)
+                          consumer_pid=os.getpid(), applied_observations=observations,
+                          timing=diagnostics())
             return result
-        except Exception:
-            print("grafited log:\n" + read_log(log), file=sys.stderr)
+        except Exception as exc:
+            # Final service counters are emitted only on orderly stop.
+            # Do not issue another HTTP request after an unresolved failure.
+            report = diagnostics()
+            stop_error = None
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired) as stop_exc:
+                stop_error = type(stop_exc).__name__
+            report.update(error_type=type(exc).__name__, error=str(exc),
+                          stop_error=stop_error, daemon_returncode=proc.poll(),
+                          daemon_log=read_log(log))
+            payload = json.dumps(report, indent=2)
+            print("subtractive failure diagnostics:\n" + payload, file=sys.stderr)
+            try:
+                (output / "failure.json").write_text(payload + "\n")
+            except OSError as write_exc:
+                print("failure report write:", write_exc, file=sys.stderr)
             raise
         finally:
             # On failure stop the test-owned child, not an arbitrary service.

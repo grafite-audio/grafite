@@ -1,7 +1,11 @@
 """Independent downstream controller: only the public SDK and stdlib."""
 
+from collections import deque
+from dataclasses import asdict
+import json
 import math
 import sys
+import time
 import traceback
 
 from grafite_client import Client, Parameter, Queued, discover
@@ -12,8 +16,24 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+# Private diagnostic history. Never write telemetry to the line protocol
+# during normal operation and never retry a failed request.
+TRACE = deque(maxlen=32)
+STARTED = time.monotonic()
+
+
 def anchor(client):
-    status = client.status()
+    before = time.monotonic()
+    try:
+        status = client.status()
+    except Exception as exc:
+        TRACE.append(dict(elapsed_s=time.monotonic() - STARTED,
+                          duration_ms=(time.monotonic() - before) * 1000,
+                          error=type(exc).__name__))
+        raise
+    TRACE.append(dict(elapsed_s=time.monotonic() - STARTED,
+                      duration_ms=(time.monotonic() - before) * 1000,
+                      frame=status.clock_anchor_frame, http=asdict(status.http)))
     caps = client.capabilities
     mute = status.host_mute
     require(status.generation == caps.generation
@@ -101,5 +121,7 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         print("effect_controller:", exc, file=sys.stderr)
+        print("recent status diagnostics:", json.dumps(list(TRACE)),
+              file=sys.stderr)
         traceback.print_exc()
         sys.exit(1)

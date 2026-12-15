@@ -39,6 +39,8 @@ class Process:
                                      stdout=self.log, stderr=subprocess.STDOUT)
         stack.callback(self.cleanup)
         self.offset = 0
+        self.last_request = None
+        self.last_duration_s = None
 
     def tail(self):
         size = os.fstat(self.log.fileno()).st_size
@@ -69,9 +71,14 @@ class Process:
 
     def request(self, command, deadline):
         require(self.proc.poll() is None, self.name + " exited")
-        self.proc.stdin.write((command + "\n").encode("ascii"))
-        self.proc.stdin.flush()
-        return self.line(min(deadline, time.monotonic() + 6))
+        self.last_request = command
+        before = time.monotonic()
+        try:
+            self.proc.stdin.write((command + "\n").encode("ascii"))
+            self.proc.stdin.flush()
+            return self.line(min(deadline, time.monotonic() + 6))
+        finally:
+            self.last_duration_s = time.monotonic() - before
 
     def wait(self, deadline):
         remaining = max(0, min(5, deadline - time.monotonic()))
@@ -211,13 +218,17 @@ def experiment(args, root, output):
         "runpy.run_path(sys.argv[1],run_name='__main__')"
     )
     capture = output / "capture"
-    deadline = time.monotonic() + 60
+    started = time.monotonic()
+    deadline = started + 60
     processes = []
+    phases, transitions = [], []
+    active_phase = "startup"
+    daemon = None
     with ExitStack() as stack:
         try:
             daemon = Process(stack, [str(args.daemon), "--backend=null",
                 "--session=" + str(args.session), "--listen=0", "--no-midi",
-                "--seconds=70", "--capture-dir=" + str(capture),
+                "--seconds=70", "--state", "--capture-dir=" + str(capture),
                 "--capture-frames=" + str(CAPACITY)], env, "grafited")
             processes.append(daemon)
             port = None
@@ -242,19 +253,24 @@ def experiment(args, root, output):
                     "clients must share a generation but not a stream")
             require(len({p.proc.pid for p in processes}) == 3, "distinct processes")
 
-            phases, transitions = [], []
             ga, gb = 0.25, 1.0
 
             def measure(name, start):
+                nonlocal active_phase
+                active_phase = name
                 end = start + WINDOW
+                before = time.monotonic()
                 wait_frame(effect, end, deadline)
                 phases.append(dict(name=name, start=start, end=end,
-                                   source_gain=ga, effect_gain=gb))
+                                   source_gain=ga, effect_gain=gb,
+                                   elapsed_s=time.monotonic() - started,
+                                   wait_s=time.monotonic() - before))
 
             measure("baseline", frame(effect, deadline) + BLOCK)
 
             def change(name, process, identity, seq, value, new_a, new_b):
-                nonlocal ga, gb
+                nonlocal ga, gb, active_phase
+                active_phase = "schedule " + name
                 scheduled = set_gain(process, identity, seq, value, deadline)
                 require(scheduled >= phases[-1]["end"], "overlapping phases")
                 ga, gb = new_a, new_b
@@ -270,18 +286,39 @@ def experiment(args, root, output):
             # The source application is gone; its graph and gain persist.
             change("zero_effect", effect, b, 2, 0, 0.5, 0)
             change("restore_effect", effect, b, 3, 0.25, 0.5, 0.25)
+            active_phase = "shutdown"
             require(effect.request("shutdown", deadline) == ["shutdown"], "shutdown")
             effect.wait(deadline)
             daemon.wait(deadline)
+            active_phase = "capture verification"
             result = verify_capture(capture, phases, transitions, daemon.tail())
             result.update(generation=a[0], clock_epoch=a[2],
                           source_stream=a[1], effect_stream=b[1],
                           daemon_pid=daemon.proc.pid, source_pid=source.proc.pid,
                           effect_pid=effect.proc.pid)
             return result
-        except Exception:
-            for process in processes:
-                print(process.name + " log:\n" + process.tail(), file=sys.stderr)
+        except Exception as exc:
+            stop_error = None
+            try:
+                if daemon is not None and daemon.proc.poll() is None:
+                    daemon.proc.terminate()
+                    daemon.proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired) as stop_exc:
+                stop_error = type(stop_exc).__name__
+            report = dict(error_type=type(exc).__name__, phase=active_phase,
+                          elapsed_s=time.monotonic() - started,
+                          stop_error=stop_error, completed_phases=phases,
+                          transitions=transitions,
+                          processes=[dict(name=p.name, returncode=p.proc.poll(),
+                                          last_request=p.last_request,
+                                          last_duration_s=p.last_duration_s,
+                                          log=p.tail()) for p in processes])
+            payload = json.dumps(report, indent=2)
+            print("multi-client failure diagnostics:\n" + payload, file=sys.stderr)
+            try:
+                (output / "failure.json").write_text(payload + "\n")
+            except OSError as write_exc:
+                print("failure report write:", write_exc, file=sys.stderr)
             raise
 
 

@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4b.2 candidate; local and CI validation pending |
-| Next milestone | E4c native playable prototype after E4b.2 acceptance |
+| Current gate | E4b.3 diagnostic stabilization; E4b.2 local gate and Linux CI passed, macOS Release failures unresolved |
+| Next milestone | E4c.1 native audio preparation after E4b stabilization |
 
 ## E3 follow-up and E4a.1
 
@@ -80,7 +80,7 @@ reported ALL CHECKS PASSED at `e5b2c051` (local gate passed
 on 2026-12-15). CI [49642594356](https://github.com/grafite-audio/grafite/actions/runs/49642594356)
 initially completed with seven successful jobs and macOS Release
 cancelled before any recorded step, with no retrievable log. A targeted
-rerun was requested (job 152904168691), still queued at this checkpoint.
+rerun (job 152904168691) was also cancelled.
 The maintainer explicitly agreed to proceed with ordinary development
 on the complete local gate and seven successful CI jobs, including both
 sanitizer jobs. Missing hosted evidence is not a pass; E4b.1 is accepted
@@ -100,8 +100,34 @@ or dropped events, finite bounded samples, stable pitch and RMS ratios,
 filter attenuation, sustain, release and sample-exact CC120 silence.
 No new DSP/daemon/SDK code. CTest and ordinary/ASan+UBSan CI require the
 new regression (107 expected macOS CTest tests). Numerical thresholds
-are expectations, not measured evidence; candidate validation pending.
-Native playback remains E4c.
+are acceptance criteria. Maintainer reported ALL CHECKS PASSED on
+2026-12-15 at `21fd8c54`; detailed local metrics were not supplied.
+CI [49646148007](https://github.com/grafite-audio/grafite/actions/runs/49646148007)
+completed all six Linux jobs successfully (including sanitizers).
+macOS Debug was cancelled before steps; macOS Release job 152906061728
+failed two of 107 tests (one optional wheel test skipped). The new
+subtractive regression hit its 50 s overall deadline awaiting processing
+frame 608864 in the released phase. The multi-client demo failed a GET
+status with ConnectionResetError (Darwin errno 54) while reading the HTTP
+response. No raw DSP numerical mismatch was reported. Neither failure
+has an established root cause. The missing-runner exception does not
+apply to observed execution failures. Native playback remains E4c.
+
+## E4b.3 stabilization candidate
+
+The E4 review found no need for a core refactor. The diagnostic increment
+adds bounded status/phase timing history and HTTP counter observations to
+both independent integration tests, enables existing daemon state logs,
+and collects final service counters by gracefully stopping only the
+owned test child on failure. Failure reports retain the original exception
+and optional local JSON evidence. No transport retry, timeout increase,
+DSP/SDK change, or relaxed numerical acceptance. Re-run both tests and
+investigate actual failures before further functional development.
+Native playback requires one stereo bus, while the shipped instrument
+and controller currently require mono. E4c.1 must address that explicitly
+at the output boundary without duplicating the instrument processing.
+E4c.2 virtual MIDI playback can use CoreAudio without a physical keyboard;
+E4c.3 physical MIDI acceptance remains a separate hardware gate.
 
 ## Current acceptance
 

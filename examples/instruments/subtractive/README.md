@@ -210,3 +210,13 @@ selected operating points, not comprehensive DSP characterization,
 physical MIDI validation or acoustic/latency certification. The
 null-only capture is pre-mute and pre-protection. These thresholds
 are acceptance criteria, not measurements until the test runs.
+
+### Stabilization diagnostics (E4b.3)
+
+The same numerical criteria and deadlines apply. The test records bounded
+recent status timing, clock anchor, phase and HTTP counters, and enables
+existing daemon state logs. Successful metrics include timing observations.
+On failure, the harness attempts graceful stop of its own child without
+another HTTP request, emits diagnostic JSON to stderr, and writes
+failure.json in the output directory if possible. No automatic retry or
+new transport behavior. See DEVELOPMENT for repeated regression checks.

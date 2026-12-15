@@ -75,6 +75,29 @@ compatibility; feature-detect optional compiler-specific instrumentation.
 ASan/UBSan, TSan and RTSan require separate appropriate configurations.
 Sanitizer success is not a guarantee of deadline compliance.
 
+### Real-daemon regression diagnostics
+
+For the E4b.3 gate, repeat both independent real-daemon tests in Release
+without automatic retries or altered numerical criteria:
+
+```sh
+ctest --test-dir build-release --no-tests=error --output-on-failure \
+    --repeat until-fail:5 \
+    -R '^(subtractive_controller_daemon|multi_client_demo)$'
+```
+
+Both tests enable existing daemon state logging. On failure, they attempt
+bounded graceful termination of the owned child to recover final HTTP
+counters, preserve the original error and emit failure diagnostics.
+The subtractive test records recent request duration, clock anchor,
+phase and HTTP counters. The independent effect controller records
+recent GET status observations and the coordinator records the last
+request and phase. A retained output directory contains failure.json
+on a handled experiment failure; temporary CTest failures are printed
+to stderr. A missing final report is not evidence that counters are zero.
+An intermittent pass does not by itself establish the cause of an
+earlier failure. No implicit retry, relaxed acceptance or timeout change.
+
 ### Always-active C++ test checks
 
 Use tests/support/check.hpp in C++ test translation units.
