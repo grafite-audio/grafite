@@ -69,7 +69,7 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4c.1 | Native audio preparation: explicit mono-to-stereo boundary mapping, compatible controller discovery, software regression without MIDI hardware |
 | E4c.2 | CoreAudio playback via service-owned virtual MIDI, listening and note lifecycle with conservative volume |
 | E4c.3 | Physical MIDI acceptance, sustain, bend, controls, documented hardware configuration and measured timing where possible |
-| E4d.1 | Oscillator ranges and dynamic waveform selection (triangle, saw, reverse saw where appropriate, square and pulse variants), master/fine tuning, glide and keyboard priority/retrigger policy; continuity, frequency and event tests |
+| E4d.1 | Discrete parameter foundation, oscillator ranges and dynamic waveform selection (triangle, saw, reverse saw where appropriate, square and pulse variants), master/fine tuning, glide and keyboard priority/retrigger policy; continuity, frequency and event tests |
 | E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
 | E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |

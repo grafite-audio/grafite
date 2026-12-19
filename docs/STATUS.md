@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4c.1 `39c1a3d`, [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4c.2 native CoreAudio listening accepted from maintainer observations and final-run diagnostics; E4c.3 physical MIDI pending |
-| Next milestone | E4c.3 physical MIDI acceptance (requires actual device); defer only by explicit agreement before advancing E4d.1 |
+| Current gate | E4c.3 physical MIDI functional acceptance complete; E4c accepted for develop |
+| Next milestone | E4d.1 discrete parameter contract, oscillator choices/ranges, tuning and glide; see ROADMAP |
 
 ## E3 follow-up and E4a.1
 
@@ -293,6 +293,54 @@ The final peak alone does not establish gain headroom for every patch
 or confirm the last run's master setting. Revisit gain staging with
 the ladder/filter and feedback milestones. Extend the manual trial
 limit to 600 s; no automated timeout or runtime default changes.
+
+### E4c.3 physical MIDI acceptance
+
+On 2026-12-19 the maintainer confirmed successful functional testing
+of both exclusive and merged physical MIDI bindings with the shipped
+subtractive session at documentation checkpoint `4cb3a29`, using the
+previously validated E4c.1 software. Both supplied daemon logs identify
+CoreMIDI source index 0, name MIDI KEYBOARD, CoreAudio at 48000 Hz,
+maximum DSP block 512, one logical mono output, map 0,0 to stereo.
+They do not print the binding mode or device UID. The functional
+mode/ownership and listening evidence is maintainer-reported; do not
+infer which binding belongs to a log or attribute delivered events
+to individual producers from aggregate counters.
+
+| Diagnostic | daemon(1).log | daemon(2).log |
+| --- | ---: | ---: |
+| Processed frames | 7220224 | 2863104 |
+| Nominal audio seconds | 150.4213 | 59.6480 |
+| Clock reports | 151 | 60 |
+| Native accepted | 422 | 234 |
+| Total events delivered | 423 | 234 |
+| Raw peak | 0.0110628 | 0.0109596 |
+| Peak dBFS | -39.12 | -39.20 |
+| Healthy | 1 | 1 |
+
+Successive clock reports increased by 47616..48128 frames in both
+runs. All recorded native full, out_of_order, clock_unavailable,
+time_range, invalid, malformed, busy_callbacks, timing_adjustments,
+max_adjustment_frames and cleanup_errors counters were zero. All
+reported late/drop, nonfinite, clipping/replacement, mapping/output/
+mute invalid blocks, mute_pending, HTTP degradation and HTTP
+counters were zero. In aggregate, 656 native accepted events, 657
+delivered events and 10083328 processed frames (210.0693 s).
+Both logs have healthy=1, but shell exit markers are not included.
+No quantitative physical latency or acoustic measurement; no exact
+hardware model, pedal availability or UID established. Preserve
+the distinction between maintainer observations and aggregate
+diagnostics. E4c.3 functional acceptance and E4c closeout accepted
+for develop. No source or binary modifications in this checkpoint.
+
+E4d.1 is next. The existing ParameterDescriptor validates continuous
+finite bounds; ParameterEvent transports ID plus binary64, and
+session initial targets, preset restoration and daemon admission
+already use descriptor acceptance. Investigate additive discrete
+metadata and validation on the existing path before exposing runtime
+waveform controls. Preserve old event representation, session
+compatibility and the validated native baseline. No DSP or protocol
+implementation in this documentation commit.
 
 ## Current acceptance
 
