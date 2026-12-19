@@ -96,8 +96,16 @@ unique within input; reject invalid descriptors and out-of-range values
 rather than clip. ParameterBank is optional node-owned fixed schema and
 dense values; bounded local ID scan, no graph lookup, processing-owner
 mutable state; reset restores defaults. Node::parameter_descriptors
-exposes immutable metadata, default empty. Scalar continuous values are
-the current scope; no generic discrete/curve/automation API.
+exposes immutable metadata, default empty. An empty choices vector is a
+continuous interval; otherwise it contains 2..32 strictly ascending
+int32 values with unique, stable ASCII symbolic keys (1..64 bytes,
+letter/underscore first, then letters/digits/underscore/hyphen/dot).
+Bounds equal the first/last choice and the default is a member.
+Acceptance is exact membership, including at the receiver; no rounding
+or implicit quantization. Numeric codes and meanings are part of the
+module contract and must remain stable for compatible versions. No
+event layout change, generic automation/curve API or automatic smoothing
+of choices. A node defines its own transition policy.
 
 ParameterEvent carries uint32 ID and binary64 value, 12 little-endian
 bytes; make_initial adds a 13th byte (1) for immediate initialization.
@@ -117,6 +125,10 @@ strict/ordered timestamp with explicit lead and adjustment. Distinguish
 unknown ID, out of range, clock unavailable, time range, full and
 out-of-order. Accepted is queued, not applied. MIDI and parameter
 adapters can share a queue only on the same serialized producer.
+Voice parameter routing requires identical discrete choice lists and
+does not implicitly reinterpret codes. Linear/logarithmic MIDI CC
+interpolation accepts continuous destinations only; discrete mappings
+require a future explicit selection policy.
 
 ParameterSmoother is fixed-state linear ramp ceil(seconds*sample_rate)
 samples, updated on event sample, exact target at sample N. Retarget
@@ -180,7 +192,9 @@ Node::parameter_target is optional stopped/processing-owner inspection,
 not concurrent access; prepared overrides must be bounded, nonblocking
 and allocation-free. RuntimeHost can bind a narrow read-only parameter
 handle at setup, checking the descriptor and returning nullopt for
-unavailable, nonfinite or out-of-range values. CompositeNode resolves
+unavailable, nonfinite or out-of-range values (including nonmembers
+of discrete choices). The prepared handle copies only bounded numeric
+choice codes, not strings, and reads without allocation. CompositeNode resolves
 child receiver pointers during preparation rather than scanning child
 nodes on each read. Generic grafited publishes a coherent fixed-shape
 session snapshot at a bounded sample-domain cadence via LatestSnapshot;

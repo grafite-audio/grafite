@@ -68,6 +68,32 @@ class StreamTests(unittest.TestCase):
             with self.assertRaises(ProtocolError):
                 list(self.client.graphs())
 
+    def test_discrete_parameter_metadata(self):
+        from grafite_client import ParameterChoice
+        from grafite_client._reads import scalar, wire
+        legacy = {"input": "control", "key": "mode", "label": "Mode",
+                  "unit": "", "label_omitted": False, "unit_omitted": False,
+                  "minimum": -2, "maximum": 5, "default": 0,
+                  "requested": 5, "applied": 0, "writable": True}
+        self.assertEqual(scalar(legacy).choices, ())
+        self.assertNotIn("choices", wire(scalar(legacy)))
+        choices = [{"value": -2, "key": "negative"}, {"value": 0, "key": "off"},
+                   {"value": 5, "key": "high"}]
+        data = dict(legacy, choices=choices)
+        result = scalar(data)
+        self.assertEqual(result.choices[0], ParameterChoice(-2, "negative"))
+        self.assertEqual(wire(result)["choices"], choices)
+        for bad in (dict(data, choices=[]), dict(data, choices=None),
+                    dict(data, choices=list(reversed(choices))),
+                    dict(data, choices=[choices[0], choices[0], choices[2]]),
+                    dict(data, choices=[choices[0], {"value": 0, "key": "negative"}, choices[2]]),
+                    dict(data, choices=[choices[0], {"value": 0.0, "key": "off"}, choices[2]]),
+                    dict(data, choices=[choices[0], {"value": 0, "key": "bad/key"}, choices[2]]),
+                    dict(data, requested=1), dict(data, applied=0.5),
+                    dict(data, default=3), dict(data, minimum=-3)):
+            with self.subTest(bad=bad), self.assertRaises(ProtocolError):
+                scalar(bad)
+
     def test_exact_retry_and_sequence(self):
         self.wire.responses += [
             TransportError("lost"), receipt(1, {"kind": "operation", "request_id": "7"},

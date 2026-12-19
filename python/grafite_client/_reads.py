@@ -202,6 +202,12 @@ class Queue:
 
 
 @dataclass(frozen=True)
+class ParameterChoice:
+    value: int
+    key: str
+
+
+@dataclass(frozen=True)
 class Scalar:
     input: str
     key: str
@@ -213,6 +219,7 @@ class Scalar:
     requested: float
     applied: Optional[float]
     writable: bool
+    choices: Tuple[ParameterChoice, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -321,12 +328,33 @@ def queue(o):
                    cancel_supported=flag, native_indices=array(bounded(2**32-1), 16384))
 
 
+def parameter_choice(o):
+    o = obj(o)
+    if set(o) != {"value", "key"}:
+        raise ProtocolError("invalid parameter choice")
+    name = key(field(o, "key"))
+    if len(name) > 64:
+        raise ProtocolError("invalid parameter choice key")
+    return ParameterChoice(integer(field(o, "value"), -(2**31), 2**31 - 1), name)
+
+
 def scalar(o):
-    return Scalar(key(field(o, "input")), key(field(o, "key")),
-                  metadata(o, "label"), metadata(o, "unit"),
-                  real(field(o, "minimum")), real(field(o, "maximum")),
-                  real(field(o, "default")), real(field(o, "requested")),
-                  optional(real)(field(o, "applied")), flag(field(o, "writable")))
+    choices = array(parameter_choice, 32)(o["choices"]) if "choices" in o else ()
+    result = Scalar(key(field(o, "input")), key(field(o, "key")),
+                    metadata(o, "label"), metadata(o, "unit"),
+                    real(field(o, "minimum")), real(field(o, "maximum")),
+                    real(field(o, "default")), real(field(o, "requested")),
+                    optional(real)(field(o, "applied")), flag(field(o, "writable")),
+                    choices)
+    if "choices" in o:
+        values = tuple(c.value for c in choices)
+        if (len(choices) < 2 or any(a >= b for a, b in zip(values, values[1:]))
+                or len({c.key for c in choices}) != len(choices)
+                or result.minimum != values[0] or result.maximum != values[-1]
+                or result.default_value not in values or result.requested not in values
+                or (result.applied is not None and result.applied not in values)):
+            raise ProtocolError("invalid discrete parameter descriptor")
+    return result
 
 
 def emergency(o):
@@ -355,6 +383,8 @@ def wire(value):
         name = f.name
         if name in _COUNTERS:
             result[name] = None if v is None else str(v)
+        elif isinstance(value, Scalar) and name == "choices" and not v:
+            continue
         elif name in ("label", "unit"):
             result[name] = v
             result[name + "_omitted"] = v is None

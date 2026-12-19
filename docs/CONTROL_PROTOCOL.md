@@ -142,6 +142,20 @@ checks the byte budget before appending, reserves page closure and
 returns 500 response_too_large if even one item cannot fit or cannot
 be represented. Numeric fields must be finite.
 
+Parameter descriptors optionally include choices: an array of 2..32
+objects with exactly value (signed 32-bit JSON integer) and key
+(symbolic ASCII key, at most 64 bytes). Values are strictly ascending;
+keys are unique. Minimum and maximum equal the extreme choices;
+default, requested and any nonnull applied value are members. Absence
+of choices denotes the legacy continuous interval. Choice metadata is
+never truncated or omitted to fit a page. This is additive discovery
+on protocol 1.0/v2; existing parameter commands retain their numeric
+value and existing parameter_out_of_range rejection for nonmembers.
+Older clients that ignore the optional metadata still receive server
+validation but cannot infer allowed choices from bounds. No event,
+session or preset format change; existing clients should be rebuilt
+against the experimental C++ SDK if consuming its changed DTO layout.
+
 Parameter pages include applied_sequence and applied_frame_end
 (decimal strings, frame nullable). One publication per page; sequence
 zero means no applied publication and applied values are null.

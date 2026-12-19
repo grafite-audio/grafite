@@ -12,6 +12,7 @@
 #include <random>
 #include <string>
 
+#include "grafite/control/parameter_bank.hpp"
 #include "grafite/dsp/builtin_modules.hpp"
 #include "grafite/session/builtin_contracts.hpp"
 #include "grafite/session/preset_file.hpp"
@@ -320,6 +321,97 @@ void unsupported_capture(ModuleRegistry& registry, sess::ModuleContracts& contra
     GRAFITE_CHECK(supported.size() == 1 && supported[0].value == 0.5);
 }
 
+// Test-only receiver: no musical module or new session format is needed.
+class DiscreteGain final : public Node {
+public:
+    DiscreteGain()
+        : bank_({{{1}, "gain", "Gain", "ratio", 0, 4, 2,
+                  {{0, "off"}, {2, "medium"}, {4, "high"}}}})
+    {
+        (void)add_audio_input(1);
+        (void)add_audio_output(1);
+        (void)add_event_input();
+    }
+
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index) const noexcept override
+    {
+        return index.value == 0 ? bank_.descriptors() :
+            std::span<const ParameterDescriptor>{};
+    }
+
+    std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == 0 ? bank_.target(id) : std::nullopt;
+    }
+
+    void reset() noexcept override { bank_.reset(); }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        auto out = context.audio_output(AudioOutputIndex{0});
+        const auto in = context.audio_input(AudioInputIndex{0});
+        const auto events = context.event_input(EventInputIndex{0});
+        std::size_t cursor = 0;
+        for (FrameCount i = 0; i < context.frames(); ++i) {
+            while (cursor < events.size() && events[cursor].frame_offset() == i)
+                (void)bank_.apply(events[cursor++]);
+            out(0, i) = in(0, i) * static_cast<Sample>(bank_.value(0));
+        }
+    }
+
+private:
+    ParameterBank bank_;
+};
+
+void discrete_presets(ModuleRegistry& registry, sess::ModuleContracts& contracts)
+{
+    registry.register_module({"test.discrete_gain", "Discrete gain", {}},
+        [](const ModuleConfig&) { return std::make_unique<DiscreteGain>(); });
+    contracts.add({"test.discrete_gain", 1, {"audio"}, {"audio"},
+                   {"parameters"}, {}});
+    const sess::SessionBuilder builder(registry, contracts);
+    auto d = definition();
+    for (auto& g : d.graphs) {
+        g.modules[0].type = "test.discrete_gain";
+        g.modules[0].config.clear();
+    }
+    d.parameter_state[0].value = 4;
+    auto wrong = d;
+    wrong.parameter_state[0].value = 1;
+    reject([&] { (void)builder.build(wrong); }, "range");
+    auto built = builder.build(sess::deserialize_session(sess::serialize_session(d)));
+    const auto id = built.resolved.parameter({"first", "params", "gain"}).id;
+    GRAFITE_CHECK(built.resolved.parameter({"first", "params", "gain"}).discrete());
+    auto& queue = *built.runtime.event_queues.at("first");
+    GRAFITE_CHECK(queue.submit(2, event::ParameterEvent::make(0, id, 1)) ==
+                  event::SubmitResult::accepted);
+    GRAFITE_CHECK(queue.submit(4, event::ParameterEvent::make(0, id, 0)) ==
+                  event::SubmitResult::accepted);
+    auto& host = *built.runtime.host;
+    runtime::RuntimeSession<Driver> run(host,
+        std::make_unique<Driver>(host.processor()));
+    run.start();
+    run.driver().render();
+    for (FrameCount i = 0; i < 8; ++i) {
+        GRAFITE_CHECK(run.driver().first.view()(0, i) == (i < 4 ? 4 : 0));
+        GRAFITE_CHECK(run.driver().second.view()(0, i) == 2);
+    }
+    run.stop();
+    auto preset = sess::capture_applied_preset(built, "first", {"mode", ""});
+    GRAFITE_CHECK(preset.parameters[0].value == 0);
+    preset = sess::deserialize_preset(sess::serialize_preset(preset));
+    const auto recalled = sess::with_preset(d, builder, "second", preset);
+    GRAFITE_CHECK(target(recalled.parameter_state, "second") == 0);
+    preset.parameters[0].value = 1;
+    reject([&] { (void)sess::with_preset(d, builder, "second", preset); });
+    reject([&] {
+        (void)sess::make_preset(built.resolved, "first", {"bad", ""},
+                               {{"first", "params", "gain", 1}});
+    });
+}
+
 void files(const sess::SessionBuilder& builder)
 {
     struct Directory {
@@ -372,4 +464,5 @@ int main()
     GRAFITE_CHECK(built.resolved.initial_parameters[0].value == 0.25);
     versioned_presets(registry);
     unsupported_capture(registry, contracts);
+    discrete_presets(registry, contracts);
 }

@@ -146,6 +146,14 @@ void test_schema()
         node.prepare({1000, 16, 4});
     });
     rejects([] {
+        auto b = buses();
+        // Bounds/default match the continuous child, but semantics differ.
+        b[0].routes[0].parameter.choices =
+            {{0, "off"}, {1, "unity"}, {4, "high"}};
+        PolyphonicVoiceNode node(make_voice, 1, 1, 0, 1, 2, b);
+        node.prepare({1000, 16, 4});
+    });
+    rejects([] {
         PolyphonicVoiceNode node(make_voice, 1, 1, 0, 1, 2, buses());
         node.prepare({1000, 16, 0});
     });

@@ -107,12 +107,18 @@ struct QueueDescriptor {
     bool midi_writable, cancel_supported;
 };
 
+struct ScalarChoice {
+    std::int32_t value;
+    std::string key;
+};
+
 struct ScalarDescriptor {
     std::string input, key, label, unit;
     double minimum, maximum, default_value, requested;
     bool writable;
     std::optional<double> applied;
     bool label_omitted = false, unit_omitted = false;
+    std::vector<ScalarChoice> choices{};
 };
 
 struct GraphParameters {

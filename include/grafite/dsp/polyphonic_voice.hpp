@@ -458,7 +458,8 @@ private:
                         [&](const auto& x) { return x.id == route.child_id; });
                     if (target == schema.end() || target->unit != d.unit ||
                         d.minimum < target->minimum || d.maximum > target->maximum ||
-                        d.default_value != target->default_value) {
+                        d.default_value != target->default_value ||
+                        d.choices != target->choices) {
                         throw std::invalid_argument("Incompatible voice parameter schema");
                     }
                 }

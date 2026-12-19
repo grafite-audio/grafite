@@ -70,7 +70,8 @@ live mutable DSP objects.
 | Bus | id, graph, port, direction (str); channels (int) |
 | Module | id (str); panic_supported (bool) |
 | Queue | id, graph, input, kind, source (str); capacity (int); midi, parameter, midi_writable, cancel_supported (bool); native_indices (tuple of int) |
-| Scalar | input, key (str); label, unit (optional str); minimum, maximum, default_value, requested (float); applied (optional float); writable (bool) |
+| Scalar | input, key (str); label, unit (optional str); minimum, maximum, default_value, requested (float); applied (optional float); writable (bool); choices (tuple of ParameterChoice, empty for continuous) |
+| ParameterChoice | value (int); key (str) |
 | Page[T] | generation (str); offset, total (int); items (tuple of T); next_offset (optional int) |
 | ParameterPage | Page[Scalar] fields; applied_sequence (int); applied_frame_end (optional int) |
 | EmergencyState | generation (str); request_id, completed_id, batches, discarded_events (int); pending (bool) |

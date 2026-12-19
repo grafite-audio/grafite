@@ -121,6 +121,63 @@ private:
     bool fail_start_, fail_stop_;
 };
 
+// A provider can report an invalid target even if admission is correct.
+class DiscreteTargetProbe final : public Node {
+public:
+    explicit DiscreteTargetProbe(const double& value) : value_(value)
+    {
+        (void)add_event_input();
+    }
+
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index) const noexcept override
+    {
+        if (index.value == 0) return schema_;
+        return {};
+    }
+
+    std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == 0 && id.value == 1 ?
+            std::optional<double>{value_} : std::nullopt;
+    }
+
+    void process(const ProcessContext&) noexcept override {}
+
+private:
+    const double& value_; // quiescent test-only source
+    const std::array<ParameterDescriptor, 1> schema_{{
+        {{1}, "mode", "Mode", "", -2, 5, 0,
+         {{-2, "negative"}, {0, "off"}, {5, "high"}}}
+    }};
+};
+
+void test_discrete_target()
+{
+    double value = 0;
+    Graph graph;
+    auto input = graph.add_event_input("Mode");
+    auto& probe = graph.add_node<DiscreteTargetProbe>(value);
+    const auto id = probe.id();
+    graph.connect(input, probe, EventInputIndex{0});
+    RuntimeHost host(ExecutionDomain(std::move(graph).compile({48000, 8, 8})),
+                     {}, {});
+    const auto target = host.bind_parameter_target({1}, id, EventInputIndex{0},
+                                                    ParameterId{1});
+    GRAFITE_CHECK(target.read() == 0);
+    value = 5;
+    GRAFITE_CHECK(target.read() == 5);
+    value = -2;
+    GRAFITE_CHECK(target.read() == -2);
+    value = 1;
+    GRAFITE_CHECK(!target.read());
+    value = 0.5;
+    GRAFITE_CHECK(!target.read());
+    value = 6;
+    GRAFITE_CHECK(!target.read());
+}
+
 void test_host()
 {
     const ProcessSpec spec{48000, 8, 8};
@@ -279,5 +336,6 @@ void test_failure()
 int main()
 {
     test_host();
+    test_discrete_target();
     test_failure();
 }

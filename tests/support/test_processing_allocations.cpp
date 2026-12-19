@@ -5,6 +5,7 @@
 #include "processing_probe.hpp"
 #include "../../apps/grafited/signal_capture.hpp"
 #include "grafite/io/output_channel_router.hpp"
+#include "grafite/control/parameter_bank.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -108,6 +109,18 @@ int main()
     grafite::test::exercise_processing(measured);
 
     using namespace grafite;
+    ParameterBank discrete({{{1}, "mode", "Mode", "", 0, 5, 0,
+                             {{0, "off"}, {5, "on"}}}});
+    const auto valid = event::ParameterEvent::make(0, {1}, 5);
+    const auto invalid = event::ParameterEvent::make(0, {1}, 2.5);
+    auto result = ParameterUpdate::not_parameter;
+    measured([&] { result = discrete.apply(valid); });
+    GRAFITE_CHECK(result == ParameterUpdate::applied && discrete.value(0) == 5);
+    measured([&] { result = discrete.apply(invalid); });
+    GRAFITE_CHECK(result == ParameterUpdate::out_of_range && discrete.value(0) == 5);
+    measured([&] { discrete.reset(); });
+    GRAFITE_CHECK(discrete.value(0) == 0);
+
     grafite::test::GainFixture fixture(0.5);
     ExecutionDomain domain(std::move(fixture.graph).compile(grafite::test::probe_spec));
     runtime::RuntimeHost host(std::move(domain),

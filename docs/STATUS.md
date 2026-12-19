@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4c.1 `39c1a3d`, [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4c.3 physical MIDI functional acceptance complete; E4c accepted for develop |
-| Next milestone | E4d.1 discrete parameter contract, oscillator choices/ranges, tuning and glide; see ROADMAP |
+| Current gate | E4d.1a discrete parameter foundation candidate; local and CI validation pending |
+| Next milestone | E4d.1b dynamic oscillator after E4d.1a acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -341,6 +341,28 @@ metadata and validation on the existing path before exposing runtime
 waveform controls. Preserve old event representation, session
 compatibility and the validated native baseline. No DSP or protocol
 implementation in this documentation commit.
+
+### E4d.1a discrete parameter foundation (candidate)
+
+Extend the existing numeric descriptor with a bounded optional list
+of stable int32 choices and symbolic keys. Exact membership validation
+is shared by the parameter bank, ingress, session initial state, preset
+restore and service admission. Continuous descriptor behavior and the
+binary64 ParameterEvent representation are unchanged. Voice route
+compatibility additionally requires identical choice lists; continuous
+MIDI CC interpolation rejects discrete destinations (no implicit mapping).
+Prepared applied-target handles validate bounded copied numeric choice
+codes and suppress nonmember reports without allocation.
+Daemon discovery emits choices only for discrete parameters, and both
+independent SDKs decode and validate the metadata with legacy absence
+support. No session/preset schema change, no oscillator implementation
+or instrument graph change yet. The public experimental C++ DTO layout
+changes and requires rebuilding consumers. Core, ingress, synthetic
+session/preset, prepared applied targets, allocation interception,
+voice compatibility, serializer and SDK regressions added to existing
+targets; full local and remote software validation pending. Manual
+native instrument examples now use port 8765, with a different explicit
+port if occupied; automated test ports and runtime defaults unchanged.
 
 ## Current acceptance
 

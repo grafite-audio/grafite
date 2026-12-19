@@ -122,12 +122,19 @@ struct Queue {
     bool midi, parameter, midi_writable, cancel_supported;
     std::vector<unsigned> native_indices;
 };
+struct ParameterChoice {
+    std::int32_t value;
+    std::string key;
+
+    bool operator==(const ParameterChoice&) const = default;
+};
 struct Scalar {
     std::string input, key;
     std::optional<std::string> label, unit;
     double minimum, maximum, default_value, requested;
     std::optional<double> applied;
     bool writable;
+    std::vector<ParameterChoice> choices{};
 };
 template<class T>
 struct Page {

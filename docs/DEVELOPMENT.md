@@ -315,6 +315,13 @@ benchmarks, [standalone](guides/standalone.md) for the synth's CLI,
 HTTP/WebUI and hardware emergency checks, and
 [generic daemon](GRAFITED_SESSION.md) for session hosting.
 
+Use explicit port 8765 on loopback for serial, interactive grafited
+instrument validation; retain the same port for client and shutdown
+commands. Stop any previous test instance first. If unavailable, choose
+one other explicit port consistently; no automatic kill or reassignment.
+Automated tests continue to use ephemeral ports and isolated discovery
+to avoid collisions. Runtime defaults are not changed by this convention.
+
 ## Portable package and external consumption
 
 Standalone builds enable installation by default. Embedded builds

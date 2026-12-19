@@ -85,7 +85,8 @@ def scripted(binary, mode, responses):
                     peer.settimeout(2)
                     method, actual, body = read(peer, port)
                     require(actual == path and method == (
-                        "GET" if path == "/v2/capabilities" else "POST"), "request route")
+                        "GET" if path == "/v2/capabilities" or
+                        path.startswith("/v2/graphs/") else "POST"), "request route")
                     seen.append(body)
                     if mode == "deadline":
                         time.sleep(0.3)
@@ -107,6 +108,26 @@ def scripted(binary, mode, responses):
 
 def fake_tests(binary):
     cap = ("/v2/capabilities", encoded(CAPS))
+    parameter_path = ("/v2/graphs/voice/parameters?generation=" + GEN +
+                      "&offset=0&limit=16")
+    legacy = {"input": "control", "key": "gain", "label": "Gain",
+              "unit": "", "label_omitted": False, "unit_omitted": False,
+              "minimum": -2, "maximum": 5, "default": 0,
+              "requested": 5, "applied": 0, "writable": True}
+    choices = [{"value": -2, "key": "negative"}, {"value": 0, "key": "off"},
+               {"value": 5, "key": "high"}]
+    discrete = dict(legacy, key="mode", choices=choices)
+
+    def page(item):
+        return encoded({"generation": GEN, "offset": 0, "total": 2,
+                        "items": [legacy, item], "next_offset": None,
+                        "applied_sequence": "1", "applied_frame_end": "8"})
+
+    scripted(binary, "choices", [
+        cap, (parameter_path, page(discrete)),
+        (parameter_path, page(dict(discrete, requested=1))),
+        (parameter_path, page(dict(discrete, choices=list(reversed(choices))))),
+    ])
     registration = ("/v2/streams/open", encoded(
         {"generation": GEN, "stream_id": "1", "next_sequence": "1"}))
     close = ("/v2/streams/close", encoded({"closed": True}))

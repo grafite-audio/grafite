@@ -178,7 +178,20 @@ inline void item(std::ostream& out, const ScalarDescriptor& p)
     out << ",\"applied\":";
     if (p.applied) finite(out, *p.applied);
     else out << "null";
-    out << ",\"writable\":" << p.writable << '}';
+    out << ",\"writable\":" << p.writable;
+    if (!p.choices.empty()) {
+        out << ",\"choices\":[";
+        bool first = true;
+        for (const auto& choice : p.choices) {
+            if (!first) out << ',';
+            first = false;
+            out << "{\"value\":" << choice.value << ",\"key\":";
+            text(out, choice.key);
+            out << '}';
+        }
+        out << ']';
+    }
+    out << '}';
 }
 
 struct ReadQuery {

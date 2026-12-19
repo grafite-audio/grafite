@@ -235,7 +235,7 @@ The unchanged session exposes one logical mono output. For native
 playback the generic host must explicitly duplicate channel zero:
 
 ```sh
-./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
+./build-release/grafited --backend=coreaudio --no-midi --listen=8765 \
     --output-map=0,0 \
     --session=examples/instruments/subtractive/subtractive.session.json
 ```
@@ -264,22 +264,25 @@ run_dir=$(mktemp -d develop/output/diagnostics/e4c2.XXXXXX) &&
 printf 'Diagnostics: %s\n' "$run_dir" &&
 (
     set -o pipefail
-    ./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
+    ./build-release/grafited --backend=coreaudio --no-midi --listen=8765 \
         --output-map=0,0 --output-protection=on --seconds=600 --state \
         --session=examples/instruments/subtractive/subtractive.session.json \
         2>&1 | tee "$run_dir/daemon.log"
 ) && echo "NATIVE DAEMON EXIT 0"
 ```
 
-Wait for the ready and http=127.0.0.1:PORT lines and advancing
+Use port 8765 for manual native tests to keep the launch and client
+commands reusable. Stop other test instances first; if that port is
+occupied, explicitly select another port in both commands. Automated
+tests retain ephemeral ports for isolation.
+Wait for the ready and http=127.0.0.1:8765 lines and advancing
 session_frame values. The finite duration bounds the session; if it
 expires before completion, stop the test and start a fresh run.
-In terminal B, from the checkout root, unset GRAFITED_TOKEN, set port
-to the actual number printed by terminal A, and run:
+In terminal B, from the checkout root, unset GRAFITED_TOKEN and run:
 
 ```sh
 PYTHONPATH=python python3 examples/instruments/subtractive/controller.py \
-    --port "$port" shell
+    --port 8765 shell
 ```
 
 Run the following groups interactively, allowing time to hear each
@@ -313,7 +316,7 @@ retry ambiguous commands.
 After quitting the controller, request shutdown in terminal B:
 
 ```sh
-python3 examples/session/sessionctl.py --port "$port" shutdown
+python3 examples/session/sessionctl.py --port 8765 shutdown
 ```
 
 Terminal A must stop with exit zero. Inspect the final HTTP and

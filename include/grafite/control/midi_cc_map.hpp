@@ -55,7 +55,7 @@ public:
         const auto d = std::find_if(schema.begin(), schema.end(),
             [&](const auto& item) { return item.id == binding.id; });
         if (binding.cc >= 128 || reserved(binding.cc) ||
-            d == schema.end() || !d->accepts(binding.minimum) ||
+            d == schema.end() || d->discrete() || !d->accepts(binding.minimum) ||
             !d->accepts(binding.maximum) || binding.minimum >= binding.maximum ||
             (binding.scale != ControlScale::linear &&
              binding.scale != ControlScale::logarithmic) ||

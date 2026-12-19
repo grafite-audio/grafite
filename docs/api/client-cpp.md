@@ -66,7 +66,8 @@ std::string. Optional fields use `std::optional<T>`; collections use
 | Bus | id, graph, port, direction (string); channels (size) |
 | Module | id (string); panic_supported (bool) |
 | Queue | id, graph, input, kind, source (string); capacity (size); midi, parameter, midi_writable, cancel_supported (bool); native_indices (vector unsigned) |
-| Scalar | input, key (string); label, unit (optional string); minimum, maximum, default_value, requested (double); applied (optional double); writable (bool) |
+| Scalar | input, key (string); label, unit (optional string); minimum, maximum, default_value, requested (double); applied (optional double); writable (bool); choices (vector of ParameterChoice, empty for continuous) |
+| ParameterChoice | value (int32); key (string) |
 | `Page<T>` | generation (string); offset, total (size); items (vector T); next_offset (optional size) |
 | ParameterPage | `Page<Scalar>` base; applied_sequence (uint64); applied_frame_end (optional uint64) |
 | EmergencyState | generation (string); request_id, completed_id, batches, discarded_events (uint64); pending (bool) |

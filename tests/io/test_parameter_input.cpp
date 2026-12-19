@@ -84,6 +84,28 @@ void test_mapping()
     reject([&] { map.bind({8, gain, 0, 1, ControlScale::logarithmic}, schema); });
 }
 
+void test_discrete_input()
+{
+    using Result = ParameterSubmitResult;
+    const std::array<ParameterDescriptor, 1> modes{{
+        {{3}, "mode", "Mode", "", 0, 5, 0, {{0, "off"}, {5, "on"}}}
+    }};
+    MidiCcMap map;
+    reject([&] { map.bind({7, {3}, 0, 5}, modes); });
+    ProcessingClock clock(1000);
+    ScheduledEventQueue queue(2);
+    ParameterInput input(modes, clock, queue, 10);
+    GRAFITE_CHECK(input.submit_frame(10, {3}, 1) == Result::out_of_range);
+    GRAFITE_CHECK(input.submit_frame(10, {3}, 2.5) == Result::out_of_range);
+    GRAFITE_CHECK(input.submit_frame(10, {3}, 5) == Result::accepted);
+    GRAFITE_CHECK(input.submit_frame(11, {3}, 0) == Result::accepted);
+    EventBuffer dest(2);
+    queue.drain(10, 2, dest.view());
+    GRAFITE_CHECK(dest.size() == 2);
+    GRAFITE_CHECK(ParameterEvent::decode(dest[0])->value == 5);
+    GRAFITE_CHECK(ParameterEvent::decode(dest[1])->value == 0);
+}
+
 void test_input()
 {
     using Result = ParameterSubmitResult;
@@ -186,6 +208,7 @@ int main()
 {
     test_mapping();
     test_input();
+    test_discrete_input();
     const auto a = render(16);
     near(a[0], 0.1);
     near(a[1], 1);

@@ -114,6 +114,47 @@ void test_parameters()
     expect_invalid([] { dsp::GainNode bad(1, 5); });
 }
 
+void test_discrete_parameters()
+{
+    const ParameterDescriptor d{{19}, "mode", "Mode", "", -2, 5, 0,
+                                {{-2, "negative"}, {0, "off"}, {5, "high"}}};
+    validate_parameter_descriptor(d);
+    GRAFITE_CHECK(d.discrete() && d.accepts(-2) && d.accepts(0) && d.accepts(5));
+    GRAFITE_CHECK(!d.accepts(-1) && !d.accepts(0.5) && !d.accepts(4));
+    GRAFITE_CHECK(!d.accepts(std::numeric_limits<double>::quiet_NaN()));
+    GRAFITE_CHECK(!descriptor().discrete() && descriptor().accepts(1000.25));
+    ParameterBank bank({d});
+    GRAFITE_CHECK(bank.apply(ParameterEvent::make(0, d.id, 5)) ==
+                  ParameterUpdate::applied);
+    for (double bad : {-1.0, 0.5, 4.0, 6.0}) {
+        GRAFITE_CHECK(bank.apply(ParameterEvent::make(0, d.id, bad)) ==
+                      ParameterUpdate::out_of_range);
+        GRAFITE_CHECK(bank.value(0) == 5);
+    }
+    GRAFITE_CHECK(bank.apply(ParameterEvent::make_initial(0, d.id, -2)) ==
+                  ParameterUpdate::applied && bank.value(0) == -2);
+    bank.reset();
+    GRAFITE_CHECK(bank.value(0) == 0);
+    const auto reject = [&](auto mutate) {
+        auto wrong = d;
+        mutate(wrong);
+        expect_invalid([&] { ParameterBank bad({wrong}); });
+    };
+    reject([](auto& x) { x.default_value = 1; });
+    reject([](auto& x) { x.minimum = -3; });
+    reject([](auto& x) { x.maximum = 6; });
+    reject([](auto& x) { x.choices.resize(1); });
+    reject([](auto& x) { x.choices[1].value = -2; });
+    reject([](auto& x) { x.choices[1].value = 6; });
+    reject([](auto& x) { x.choices[1].key = x.choices[0].key; });
+    reject([](auto& x) { x.choices[1].key = "bad/key"; });
+    reject([](auto& x) { x.choices[1].key = std::string(65, 'a'); });
+    reject([](auto& x) { x.choices.resize(max_parameter_choices + 1); });
+    auto changed = d;
+    changed.choices[1].key = "neutral";
+    GRAFITE_CHECK(changed != d);
+}
+
 struct Ports {
     GraphAudioInputId audio_in;
     GraphAudioOutputId audio_out;
@@ -283,6 +324,7 @@ int main()
 {
     test_parameter_payload();
     test_parameters();
+    test_discrete_parameters();
     test_schema();
     test_sample_accurate_gain();
     test_domain_scope();

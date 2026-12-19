@@ -408,9 +408,38 @@ ParameterPage Client::parameters(const std::string& graph, std::size_t offset,
 {
     const auto o = connection_->read("graphs/"+key(graph)+"/parameters",window(offset,limit));
     return {page<Scalar>(o,offset,limit,2048,[](const Object& s) {
-        return Scalar{read_key(s,"input"),read_key(s,"key"),metadata(s,"label","label_omitted"),
+        Scalar result{read_key(s,"input"),read_key(s,"key"),metadata(s,"label","label_omitted"),
             metadata(s,"unit","unit_omitted"),real(s,"minimum"),real(s,"maximum"),
             real(s,"default"),real(s,"requested"),opt_real(s,"applied"),boolean(s,"writable")};
+        if (const auto it = s.find("choices"); it != s.end()) {
+            const auto& items = as<Array>(it->second);
+            if (items.size() < 2 || items.size() > 32) invalid();
+            for (const auto& item : items) {
+                const auto& c = as<Object>(item);
+                exact(c, {"value", "key"});
+                const auto& number = as<Number>(field(c,"value")).text;
+                std::int32_t value{};
+                const auto parsed = std::from_chars(
+                    number.data(), number.data() + number.size(), value);
+                auto name = read_key(c,"key");
+                if (parsed.ec != std::errc{} ||
+                    parsed.ptr != number.data() + number.size() ||
+                    name.size() > 64 ||
+                    (!result.choices.empty() && result.choices.back().value >= value) ||
+                    std::any_of(result.choices.begin(), result.choices.end(),
+                        [&](const auto& old) { return old.key == name; })) invalid();
+                result.choices.push_back({value, std::move(name)});
+            }
+            const auto accepts = [&](double value) {
+                return std::any_of(result.choices.begin(), result.choices.end(),
+                    [&](const auto& c) { return c.value == value; });
+            };
+            if (result.minimum != result.choices.front().value ||
+                result.maximum != result.choices.back().value ||
+                !accepts(result.default_value) || !accepts(result.requested) ||
+                (result.applied && !accepts(*result.applied))) invalid();
+        }
+        return result;
     }),u64(o,"applied_sequence"),opt_u64(o,"applied_frame_end")};
 }
 EmergencyState Client::panic_state(const std::string& graph, const std::string& module) const

@@ -95,6 +95,19 @@ void live(Client& client)
     require(client.status().host_mute.completed_muted, "stream close altered runtime");
     client.shutdown();
 }
+void choices(Client& client)
+{
+    const auto page = client.parameters("voice");
+    require(page.items.size() == 2, "choice page size");
+    require(page.items[0].choices.empty(), "legacy scalar");
+    const auto& discrete = page.items[1];
+    require(discrete.choices.size() == 3 &&
+            discrete.choices[0] == ParameterChoice{-2, "negative"} &&
+            discrete.choices[2] == ParameterChoice{5, "high"} &&
+            discrete.applied == 0, "discrete choice metadata");
+    throws<ProtocolError>([&] { (void)client.parameters("voice"); });
+    throws<ProtocolError>([&] { (void)client.parameters("voice"); });
+}
 void retry(Client& client)
 {
     auto stream = client.open_stream();
@@ -179,6 +192,7 @@ int main(int argc, char** argv)
         } else {
             Client c(port, token);
             if (mode == "live") live(c);
+            else if (mode == "choices") choices(c);
             else if (mode == "retry") retry(c);
             else if (mode == "expired") expired(c);
             else if (mode == "contradictory") contradictory(c);

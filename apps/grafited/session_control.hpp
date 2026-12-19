@@ -288,6 +288,10 @@ public:
                 session_.requested.at(address),
                 session_.built.resolved.parameter_queue(address) != nullptr,
                 applied_.value(snapshot, address), omit_label, omit_unit});
+            auto& choices = result.parameters.back().choices;
+            choices.reserve(d.choices.size());
+            for (const auto& choice : d.choices)
+                choices.push_back({choice.value, choice.key});
         }
         return result;
     }

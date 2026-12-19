@@ -17,9 +17,11 @@
 #define GRAFITE_CORE_EXECUTION_DOMAIN_HPP
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -27,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "grafite/control/parameter.hpp"
 #include "grafite/core/compiled_graph.hpp"
 #include "grafite/core/detail/domain_plan_compiler.hpp"
 #include "grafite/core/domain_io.hpp"
@@ -239,7 +242,10 @@ public:
             const auto value = node_->parameter_target(input_, id_);
             if (!value || !std::isfinite(*value) ||
                 *value < minimum_ || *value > maximum_) return std::nullopt;
-            return value;
+            if (!choice_count_) return value;
+            for (std::size_t i = 0; i < choice_count_; ++i)
+                if (*value == choices_[i]) return value;
+            return std::nullopt;
         }
 
     private:
@@ -247,11 +253,18 @@ public:
         ParameterTarget(const Node& node, EventInputIndex input,
                         const ParameterDescriptor& descriptor) noexcept
             : node_(&node), input_(input), id_(descriptor.id),
-              minimum_(descriptor.minimum), maximum_(descriptor.maximum) {}
+              minimum_(descriptor.minimum), maximum_(descriptor.maximum)
+        {
+            // Descriptor validated by bind_parameter_target before copying.
+            for (const auto& choice : descriptor.choices)
+                choices_[choice_count_++] = choice.value;
+        }
         const Node* node_;
         EventInputIndex input_;
         ParameterId id_;
         double minimum_, maximum_;
+        std::array<std::int32_t, max_parameter_choices> choices_{};
+        std::size_t choice_count_ = 0;
     };
 
     [[nodiscard]] ParameterTarget bind_parameter_target(
@@ -264,8 +277,10 @@ public:
             if (candidate.id() != node) continue;
             const auto descriptors = candidate.parameter_descriptors(input);
             for (const auto& descriptor : descriptors)
-                if (descriptor.id == parameter)
+                if (descriptor.id == parameter) {
+                    validate_parameter_descriptor(descriptor);
                     return ParameterTarget(candidate, input, descriptor);
+                }
             throw std::invalid_argument("Unknown runtime parameter");
         }
         throw std::invalid_argument("Unknown runtime node");

@@ -17,9 +17,11 @@
 #define GRAFITE_CONTROL_PARAMETER_HPP
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace grafite {
 
@@ -28,6 +30,17 @@ struct ParameterId {
     std::uint32_t value = 0;
     bool operator==(const ParameterId&) const noexcept = default;
 };
+
+/// A stable numeric choice and symbolic key, scoped to one parameter.
+struct ParameterChoice {
+    std::int32_t value;
+    std::string key;
+
+    bool operator==(const ParameterChoice&) const = default;
+};
+
+inline constexpr std::size_t max_parameter_choices = 32;
+inline constexpr std::size_t max_parameter_choice_key = 64;
 
 /// Immutable once published as part of a node/graph interface.
 /// Numeric values are expressed in the declared unit, not normalized.
@@ -39,15 +52,38 @@ struct ParameterDescriptor {
     double minimum = 0.0;
     double maximum = 1.0;
     double default_value = 0.0;
+    // Empty for continuous controls. Otherwise strictly ascending values.
+    std::vector<ParameterChoice> choices{};
 
     bool operator==(const ParameterDescriptor&) const = default;
+
+    [[nodiscard]] bool discrete() const noexcept { return !choices.empty(); }
 
     [[nodiscard]]
     bool accepts(double value) const noexcept
     {
-        return std::isfinite(value) && value >= minimum && value <= maximum;
+        if (!(std::isfinite(value) && value >= minimum && value <= maximum))
+            return false;
+        if (!discrete()) return true;
+        for (const auto& choice : choices)
+            if (value == choice.value) return true;
+        return false;
     }
 };
+
+/// Setup-only validation of a choice's portable symbolic identity.
+inline bool valid_parameter_choice_key(const std::string& key) noexcept
+{
+    const auto alpha = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    if (key.empty() || key.size() > max_parameter_choice_key ||
+        (!alpha(key.front()) && key.front() != '_')) return false;
+    for (char c : key)
+        if (!alpha(c) && !(c >= '0' && c <= '9') &&
+            c != '_' && c != '-' && c != '.') return false;
+    return true;
+}
 
 /// Setup only. Keys are stable machine-readable identifiers; the label
 /// is presentation metadata. Empty units are allowed for unitless values.
@@ -57,6 +93,21 @@ inline void validate_parameter_descriptor(const ParameterDescriptor& d)
         !std::isfinite(d.minimum) || !std::isfinite(d.maximum) ||
         d.minimum >= d.maximum || !d.accepts(d.default_value)) {
         throw std::invalid_argument("Invalid parameter descriptor");
+    }
+    if (!d.discrete()) return;
+    if (d.choices.size() < 2 || d.choices.size() > max_parameter_choices ||
+        d.minimum != d.choices.front().value ||
+        d.maximum != d.choices.back().value) {
+        throw std::invalid_argument("Invalid discrete parameter bounds");
+    }
+    for (std::size_t i = 0; i < d.choices.size(); ++i) {
+        const auto& choice = d.choices[i];
+        if (!valid_parameter_choice_key(choice.key) ||
+            (i && d.choices[i - 1].value >= choice.value))
+            throw std::invalid_argument("Invalid discrete parameter choice");
+        for (std::size_t j = 0; j < i; ++j)
+            if (d.choices[j].key == choice.key)
+                throw std::invalid_argument("Duplicate parameter choice key");
     }
 }
 

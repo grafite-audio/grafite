@@ -81,6 +81,45 @@ void bounded_pages()
     GRAFITE_CHECK(rejected && output.data().size() == 8);
 }
 
+void discrete_metadata()
+{
+    using namespace grafite::daemon::v2;
+    using grafite::detail::json::Json;
+    ScalarDescriptor scalar{"control", "mode", "Mode", "", -2, 5, 0, 5,
+                            true, 0, false, false,
+                            {{-2, "negative"}, {0, "off"}, {5, "high"}}};
+    BoundedJson output(item_budget);
+    item(output.out, scalar);
+    const auto parsed = grafite::detail::json::Parser<ReadError>(
+        output.data(), {item_budget, metadata_budget, 512, 8, 128}).parse();
+    const auto& object = std::get<Json::Object>(parsed.data);
+    const auto& choices = std::get<Json::Array>(object.at("choices").data);
+    GRAFITE_CHECK(choices.size() == 3);
+    const auto& first = std::get<Json::Object>(choices[0].data);
+    GRAFITE_CHECK(std::get<std::string>(first.at("key").data) == "negative");
+    GRAFITE_CHECK(std::get<grafite::detail::json::Number>(
+                      first.at("value").data).text == "-2");
+    // Maximal bounded choice metadata must fit even alongside escaped
+    // labels/units and maximum-sized symbolic input/parameter keys.
+    auto large = scalar;
+    large.input = std::string(128, 'i');
+    large.key = std::string(128, 'k');
+    large.label = large.unit = std::string(metadata_budget, '\x01');
+    large.choices.clear();
+    for (std::int32_t i = 0; i < 32; ++i)
+        large.choices.push_back({i, std::string(60, 'a') + std::to_string(i)});
+    large.minimum = 0;
+    large.maximum = 31;
+    BoundedJson bounded(item_budget);
+    item(bounded.out, large);
+    GRAFITE_CHECK(bounded.data().size() <= item_budget);
+
+    scalar.choices.clear();
+    BoundedJson legacy(item_budget);
+    item(legacy.out, scalar);
+    GRAFITE_CHECK(legacy.data().find("\"choices\"") == std::string::npos);
+}
+
 void exercise(const std::string& path)
 {
     SessionRuntime s(path);
@@ -499,6 +538,7 @@ int main(int argc, char** argv)
 {
     GRAFITE_CHECK(argc == 2);
     bounded_pages();
+    discrete_metadata();
     exercise(argv[1]);
     native_ownership(argv[1]);
     merged_ownership(argv[1]);

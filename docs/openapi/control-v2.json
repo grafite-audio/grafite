@@ -2853,6 +2853,33 @@
           },
           "writable": {
             "type": "boolean"
+          },
+          "choices": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 32,
+            "description": "Absent for continuous controls; strictly ascending distinct int32 values, unique keys, bounds and targets must agree.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+                }
+              },
+              "required": [
+                "value",
+                "key"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
