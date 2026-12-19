@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "grafite/io/output_channel_router.hpp"
 #include "grafite/session/builtin_catalog.hpp"
 #include "grafite/session/preset.hpp"
 #include "grafite/session/session_file.hpp"
@@ -26,8 +27,8 @@ constexpr FrameCount note_off = 2000;
 constexpr FrameCount kill = 3001;
 
 struct Driver {
-    Driver(io::AudioProcessor& inner, FrameCount block)
-        : inner(inner), block(block), audio(1, block) {}
+    Driver(io::AudioProcessor& inner, FrameCount block, ChannelCount channels)
+        : inner(inner), block(block), audio(channels, block) {}
     void start() {}
     void stop() {}
     io::AudioProcessor& inner;
@@ -42,7 +43,7 @@ struct Driver {
 };
 
 std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
-                           bool change = false)
+                           bool change = false, bool stereo = false)
 {
     sess::ModuleCatalog catalog;
     sess::register_builtin_provider(catalog);
@@ -75,19 +76,26 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
             == event::SubmitResult::accepted);
     }
     auto& host = *built.runtime.host;
+    io::OutputChannelRouter router(host.processor(), 1, block,
+                                   io::ChannelRouting({0, 0}));
+    io::AudioProcessor& processor = stereo ?
+        static_cast<io::AudioProcessor&>(router) : host.processor();
     runtime::RuntimeSession<Driver> run(
-        host, std::make_unique<Driver>(host.processor(), block));
+        host, std::make_unique<Driver>(processor, block, stereo ? 2 : 1));
     std::vector<Sample> result;
     result.reserve(total);
     run.start();
     for (FrameCount n = 0; n < total; n += block) {
         run.driver().render();
         const auto audio = run.driver().audio.view();
-        for (FrameCount i = 0; i < block; ++i)
+        for (FrameCount i = 0; i < block; ++i) {
+            if (stereo) GRAFITE_CHECK(audio(0, i) == audio(1, i));
             result.push_back(audio(0, i));
+        }
     }
     run.stop();
     GRAFITE_CHECK(host.stopped_frame_position() == total);
+    GRAFITE_CHECK(router.invalid_blocks() == 0);
     if (change) {
         bool found = false;
         for (const auto& value : sess::capture_applied_state(built)) {
@@ -110,6 +118,8 @@ void check_instrument()
     const auto b = render(512, 2);
     const auto c = render(512, 3);
     const auto changed = render(512, 0, true);
+    GRAFITE_CHECK(render(512, 0, true, true) == changed);
+    GRAFITE_CHECK(render(64, 0, false, true) == small);
     std::array<double, 3> energy{};
     double difference = 0;
     for (FrameCount n = 0; n < total; ++n) {

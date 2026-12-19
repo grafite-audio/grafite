@@ -359,6 +359,7 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(fifo_drift_end_to_end tests/io/test_fifo_drift_end_to_end.cpp)
 
     grafite_add_core_test(channel_routing tests/io/test_channel_routing.cpp)
+    grafite_add_core_test(output_channel_router tests/io/test_output_channel_router.cpp)
 
     grafite_add_core_test(ring_buffer_playback_processor tests/io/test_ring_buffer_playback_processor.cpp)
 

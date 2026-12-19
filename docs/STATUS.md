@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-15. Single rolling acceptance record. See
+Updated: 2026-12-19. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4b.1 `e5b2c051`; local gate passed, CI 7/8 successful with macOS Release missing; accepted for develop |
+| Validated software baseline | E4b.3 `158cfe1`; full local gate and stability repetitions passed; CI 7/8 with macOS Debug missing; accepted for develop |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4b.3 budget/watchdog follow-up pending validation; local diagnostic gate and stability repetitions passed |
-| Next milestone | E4c.1 native audio preparation after E4b stabilization gate |
+| Current gate | E4c.1 output channel routing candidate; local and CI validation pending |
+| Next milestone | E4c.2 CoreAudio playback with virtual MIDI after E4c.1 software gate |
 
 ## E3 follow-up and E4a.1
 
@@ -165,7 +165,7 @@ CC120 and after-close windows. Selected measured values:
 These are selected null-backend test operating points, not physical
 latency, full-volume headroom, or a hardware performance claim.
 
-### Timing follow-up (pending validation)
+### Timing follow-up (accepted for develop)
 
 Increase the subtractive harness overall control/measurement deadline
 from 50 to 150 s, daemon safety lifetime from 75 to 170 s, and CTest
@@ -177,13 +177,45 @@ all numeric windows and criteria, HTTP limits, driver pacing, SDK and
 production code are unchanged. Add deterministic fake-clock regression
 cases for slow progress, stall, overall deadline, regression and
 transport failure without retry to the existing controller unit test.
-Local and CI validation of this follow-up are pending. Do not start E4c
-until the gate is reviewed, including any newly observed failures.
-Native playback requires one stereo bus, while the shipped instrument
-and controller currently require mono. E4c.1 must address that explicitly
-at the output boundary without duplicating the instrument processing.
-E4c.2 virtual MIDI playback can use CoreAudio without a physical keyboard;
-E4c.3 physical MIDI acceptance remains a separate hardware gate.
+The maintainer confirmed the complete local Debug/Release gate and
+ALL STABILITY CHECKS PASSED on 2026-12-19 at `158cfe1`. Five Release
+subtractive runs took 15.92, 15.91, 15.89, 15.86 and 15.97 s
+(mean 15.910 s); multi-client runs took 5.76, 5.72, 5.80, 5.77 and
+5.79 s (mean 5.768 s). Total CTest wall time 108.40 s. All ten
+executions passed. CI [49657250280](https://github.com/grafite-audio/grafite/actions/runs/49657250280)
+passed all six Linux jobs and macOS Release. The latter logged
+107 registered tests without failures, including subtractive
+controller daemon (49.82 s) and multi-client demo (16.83 s).
+macOS Debug job 152945907447 was cancelled with no recorded steps
+or retrievable log. The cause is unknown; the documented missing
+runner exception applies with the full local gate. The workflow
+is not fully green. E4b.2 and E4b.3 are accepted for develop.
+The intermittent TCP reset remains unresolved.
+
+### E4 cross-milestone review and E4c.1 candidate
+
+Static review found no justification for a core refactor: E4a/b added
+a declarative instrument, independent controller and numerical tests
+without changes to DSP, daemon or SDK. Local HTTP recv/send errors
+are not individually counted; zero current counters do not exclude
+transport failure. Future diagnostic work should preserve wire
+compatibility and avoid retries. The stopped health line precedes
+the final HTTP degradation check; consider aligning it separately.
+Local CTest inventory verification and STATUS archival are follow-ups.
+No independent build, RT audit or hardware claim from the review.
+
+E4c.1 uses the existing ChannelRouting primitive in a prepared
+single-output-bus AudioProcessor decorator. An explicit two-index
+native host map permits mono duplication, stereo identity or other
+channel selection without modifying the graph or logical discovery.
+The default stereo direct path and null capture are unchanged.
+The controller preserves the strict mono logical contract and reports
+it separately from backend status. Regression coverage includes
+mapping policy, render hooks, invalid and zero blocks, mute/protection,
+allocation interception, null-backend mapping rejection and exact
+mono/stereo equivalence on the shipped instrument. Expected macOS CTest inventory: 108. Local and
+CI validation pending. E4c.2 virtual MIDI playback and E4c.3 physical
+MIDI remain independent hardware gates.
 
 ## Current acceptance
 

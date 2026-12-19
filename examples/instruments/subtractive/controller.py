@@ -105,9 +105,11 @@ class InstrumentController:
                  "required control capabilities unavailable")
         _require(any(g.id == GRAPH for g in _items(client.graphs())),
                  "missing voice graph")
-        _require(any(b.id == "main" and b.graph == GRAPH and b.port == "mono"
-                     and b.direction == "output" and b.channels == 1
-                     for b in _items(client.buses())), "missing mono output")
+        buses = [b for b in _items(client.buses()) if b.direction == "output"]
+        _require(len(buses) == 1 and buses[0].id == "main"
+                 and buses[0].graph == GRAPH and buses[0].port == "mono"
+                 and buses[0].channels == 1, "missing logical mono output")
+        self.output_bus = buses[0]
         _require(any(m.id == "notes" for m in _items(client.modules(GRAPH))),
                  "missing MIDI note controller")
         queues = {q.id: q for q in _items(client.queues())}
@@ -133,6 +135,18 @@ class InstrumentController:
                      and queue.input == spec.input and queue.parameter
                      and queue.source == "service",
                      f"incompatible parameter queue: {spec.input}")
+
+    def playback_status(self):
+        """Separate the logical bus from the reported backend.
+
+        The wire protocol does not enumerate physical channels or maps.
+        Native backend selection is not evidence of audible playback.
+        """
+        self._check_open()
+        return {"status": asdict(self.client.status()),
+                "logical_output": asdict(self.output_bus),
+                "midi_source": self.midi_source,
+                "midi_writable": self.midi_writable}
 
     def state(self):
         """Return per-page observations, never a synthesized atomic snapshot."""
@@ -265,9 +279,7 @@ def _execute(controller, fields):
     if cmd == "state" and not args:
         return controller.state()
     if cmd == "status" and not args:
-        return {"status": asdict(controller.client.status()),
-                "midi_source": controller.midi_source,
-                "midi_writable": controller.midi_writable}
+        return controller.playback_status()
     if cmd == "set" and len(args) == 2:
         return controller.set(args[0], float(args[1]))
     if cmd == "tune" and len(args) in (2, 3):

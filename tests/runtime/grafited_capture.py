@@ -82,6 +82,17 @@ def main():
         require((partial / "samples.f32le").stat().st_size
                 == short["captured_frames"] * 8, "partial capture size")
 
+        # A device-only mapping must not change logical null capture.
+        host = Path(root) / "mapped.host.json"
+        host.write_text(json.dumps({"format": "grafite.host", "version": 1,
+                                    "backend": "null", "output_map": [0, 0]}))
+        for invalid in (["--output-map=0,0"], ["--host=" + str(host)]):
+            result = subprocess.run(base + invalid + ["--seconds=1"],
+                                    capture_output=True, timeout=10)
+            require(result.returncode != 0 and
+                    b"Output map requires native playback" in result.stderr,
+                    (invalid, result.returncode, result.stderr))
+
         # No overwrite and incomplete or excessive CLI requests are rejected.
         for invalid in (args, args[:1], ["--capture-frames=12000"],
                         ["--capture-dir=" + str(Path(root) / "too_big"),

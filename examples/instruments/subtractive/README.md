@@ -15,7 +15,8 @@ headroom, not a guarantee against resonant amplification or clipping.
 A low-pass SVF receives the filter ADSR via a depth in Hz. A separate
 amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate and kill.
 Last-note priority, sustain and bend use the existing MIDI controller.
-The output is one mono bus; physical channel mapping is a native gate.
+The output is one logical mono bus; native stereo mapping is an explicit
+host binding, not a change to the instrument.
 
 | Parameter input | Keys / units |
 | --- | --- |
@@ -81,7 +82,7 @@ master gain and overload at a deliberately excessive gain. These
 are finite, deterministic operating points, not a proof over all
 parameter trajectories or evidence of hardware safety.
 
-## Independent controller (E4b.1 candidate)
+## Independent controller
 
 The application imports only the public Python SDK and standard library.
 Start the daemon separately using the silent example above, then run
@@ -151,8 +152,8 @@ operations unless appropriate; no per-client note ownership is implied.
 A null-backend test is not a native playback test.
 
 Unit checks: `ctest --test-dir build-release --output-on-failure --no-tests=error -R '^subtractive_controller$'`.
-Real-daemon raw signal verification is E4b.2, not established by these
-controller unit tests.
+Real-daemon raw signal verification is covered separately below.
+See STATUS for actual validation evidence.
 
 ## E4b.2 real-daemon numerical regression
 
@@ -227,3 +228,23 @@ regression. The daemon lifetime and CTest ceiling are 170 and 190 s.
 These are wall-clock limits; the 60 s DSP capture capacity and all
 sample-domain checks are unchanged. HTTP errors are not retried. See
 STATUS for the measured slow hosted runner and local numerical record.
+
+## Native output preparation (E4c.1)
+
+The unchanged session exposes one logical mono output. For native
+playback the generic host must explicitly duplicate channel zero:
+
+```sh
+./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
+    --output-map=0,0 \
+    --session=examples/instruments/subtractive/subtractive.session.json
+```
+
+The same host mapping works with ALSA. The controller's status command
+reports the discovered logical output separately from backend status.
+Neither discovery nor the software tests establish device operation.
+Use low speaker volume; actual playback and note lifecycle are E4c.2,
+physical MIDI is E4c.3. See STATUS for acceptance.
+
+Software regression: `output_channel_router`, `subtractive_instrument`,
+`subtractive_controller` and `processing_allocations` (where available).

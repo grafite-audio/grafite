@@ -38,6 +38,15 @@ native streaming lifecycle. No abstract AudioBackend base or generic
 device-ID scheme is introduced yet. A common configuration descriptor
 does not imply interchangeable start/stop semantics.
 
+OutputChannelRouter adapts one prepared logical output bus using the
+existing ChannelRouting selection primitive. Input views pass through
+unchanged; output shape is validated before calling the inner processor.
+A valid block invokes the inner processor once, then copies selected
+samples from preallocated scratch. Invalid nonzero output metadata
+silences available prefixes, increments a quiescent diagnostic, and
+does not invoke DSP. Zero frames do nothing; render-batch hooks forward
+unchanged. No implicit mixing, gain or SRC.
+
 Portable contracts, adapters, FIFO, routing, SRC and WAV utilities
 remain in include/grafite/io. Concrete public backend declarations
 are organized under include/grafite/backend/{coreaudio,alsa,file}.

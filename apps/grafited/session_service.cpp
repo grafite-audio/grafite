@@ -16,6 +16,7 @@
 #include "../common/service/lifecycle.hpp"
 #include "../common/service/output_mute.hpp"
 #include "grafite/io/output_protection_processor.hpp"
+#include "grafite/io/output_channel_router.hpp"
 
 #include <array>
 #include <chrono>
@@ -190,15 +191,32 @@ int launch_session(const Options& o
 #endif
             );
     }
-    if (!s.inputs.empty() || s.outputs != std::vector<ChannelCount>{2})
-        throw std::invalid_argument("Native session playback requires no input buses and one stereo output");
+    auto mapping = native_output_mapping(s.inputs, s.outputs, o.output_map);
+    std::unique_ptr<io::OutputChannelRouter> router;
+    if (mapping)
+        router = std::make_unique<io::OutputChannelRouter>(
+            mute, s.outputs[0], spec.max_block_size, std::move(*mapping));
+    [[maybe_unused]] io::AudioProcessor& playback = router ?
+        static_cast<io::AudioProcessor&>(*router) : mute;
+    [[maybe_unused]] const auto mapping_healthy = [&] {
+        if (!router) return true;
+        const auto invalid = router->invalid_blocks();
+        std::cout << "output_mapping_invalid_blocks=" << invalid << '\n';
+        return invalid == 0;
+    };
+    if (o.output_map)
+        std::cout << "native_output_map=" << (*o.output_map)[0] << ','
+                  << (*o.output_map)[1] << " logical_channels=" << s.outputs[0]
+                  << " native_channels=2" << std::endl;
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
         return run(o, s, meter, protection, mute, emergency, applied, selected,
-            std::make_unique<io::CoreAudioOutputBackend>(mute,
+            std::make_unique<io::CoreAudioOutputBackend>(playback,
                 spec.sample_rate, spec.max_block_size),
             [](const auto&) { return false; },
-            [](const auto& d) { return !d.diagnostics().invalid_output_callbacks; }
+            [&](const auto& d) {
+                return mapping_healthy() && !d.diagnostics().invalid_output_callbacks;
+            }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener
 #endif
@@ -217,14 +235,14 @@ int launch_session(const Options& o
         config.period_frames = period;
         config.buffer_frames = buffer;
         return run(o, s, meter, protection, mute, emergency, applied, selected,
-            std::make_unique<io::alsa::AlsaPlayback>(config, mute,
+            std::make_unique<io::alsa::AlsaPlayback>(config, playback,
                 spec.max_block_size, std::nullopt),
             [](const auto& d) { return d.transfer_finished(); },
-            [](const auto& d) {
+            [&](const auto& d) {
                 const auto a = d.diagnostics();
                 std::cout << "alsa_xruns=" << a.xruns << " alsa_error=" << a.error
                           << " alsa_cleanup_error=" << a.cleanup_error << '\n';
-                return !a.error && !a.cleanup_error;
+                return mapping_healthy() && !a.error && !a.cleanup_error;
             }
 #ifdef GRAFITED_LOCAL_HTTP
             , listener

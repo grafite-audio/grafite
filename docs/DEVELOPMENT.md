@@ -480,7 +480,7 @@ test count so an empty selection is not mistaken for success.
 
 | Subsystem | CTest selector | Essential coverage |
 | --- | --- | --- |
-| Audio boundaries and robustness | `^(audio_robustness\|output_protection\|graph_event_io\|processing_allocations)$` | Invalid/zero/oversized blocks, null/strided views, tail preservation, no unintended event drain or state advance; raw metering, nonfinite containment, prepared allocation checks |
+| Audio boundaries and robustness | `^(audio_robustness\|output_protection\|graph_event_io\|processing_allocations\|output_channel_router)$` | Invalid/zero/oversized blocks, null/strided views, tail preservation, no unintended event drain or state advance; raw metering, nonfinite containment, prepared allocation checks |
 | Registry and providers | `^(module_registry\|module_catalog\|installed_consumer\|subproject_consumer)$` | Typed defaults and invalid options, metadata, actual factory graph execution, transactional provider registration, exact and declared minor compatibility, factory lifetime and external package consumption |
 | Graph and domain composition | `^(graph_definition\|runtime_definition\|runtime_host\|composite_node\|domain_audio_routing)$` | Independent instances, sample-accurate events, qualified routing, ordered buses, reset, invalid recipes and whole-bus exposure conflicts |
 | Session persistence | `^session_(definition\|serialization\|preset)$` | Typed validation, bounded parsing, round-trip, stopped applied targets, versioned preset overlay/rebuild, strict schema-2 versions, flattened identities and qualified endpoints; also run consumer tests |

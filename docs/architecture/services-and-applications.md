@@ -13,7 +13,11 @@ resolves a trusted local file, constructs RuntimeHost and producer
 adapters. No synth-specific factory, instrument routes or frontend assets.
 SessionNullDriver is software paced with preallocated zero logical inputs
 and discarded outputs, including heterogeneous bus widths. Native
-CoreAudio/ALSA playback requires no input and one stereo output bus.
+CoreAudio/ALSA playback requires no input and one logical output bus.
+The physical output is stereo; without explicit mapping the logical
+bus must be stereo. The optional prepared output router follows mute,
+selects two logical channels (duplicates allowed), and preserves logical
+bus discovery and upstream diagnostics. No mixing or implicit gain.
 See [generic daemon guide and API](../GRAFITED_SESSION.md) for options,
 limits, source discovery and routes. Requested scalar targets and
 periodically published applied targets remain distinct; healthy

@@ -1,5 +1,5 @@
 """Unit tests for the independent instrument controller (no DSP import)."""
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -50,12 +50,19 @@ class Stream:
         self.abandoned = True
 
 
+@dataclass(frozen=True)
+class BackendStatus:
+    backend: str
+
+
 class FakeClient:
     def __init__(self):
         self.capabilities = SimpleNamespace(
             state_polling=True, command_types=("parameter", "midi", "mute"),
             scheduling=("arrival", "absolute_frame"))
         self.identity = SessionIdentity("generation", "subtractive", None, 2)
+        self.backend = "null"
+        self.bus = Bus("main", "voice", "mono", "output", 1)
         self.stream = Stream()
         self.opens = 0
         self.open_error = None
@@ -86,7 +93,10 @@ class FakeClient:
         return [SimpleNamespace(items=(Graph("voice", None),))]
 
     def buses(self):
-        return [SimpleNamespace(items=(Bus("main", "voice", "mono", "output", 1),))]
+        return [SimpleNamespace(items=(self.bus,))]
+
+    def status(self):
+        return BackendStatus(self.backend)
 
     def modules(self, graph):
         return [SimpleNamespace(items=(Module("notes", False),))]
@@ -192,6 +202,18 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.client.opens, 0)
         c.set("master.gain", 0.08)
         self.assertEqual(self.client.opens, 1)
+
+    def test_logical_output_independent_of_backend(self):
+        for backend in ("null", "coreaudio", "alsa"):
+            self.client.backend = backend
+            c = InstrumentController(self.client)
+            status = c.playback_status()
+            self.assertEqual(status["status"]["backend"], backend)
+            self.assertEqual(status["logical_output"]["channels"], 1)
+        self.client.bus = replace(self.client.bus, channels=2)
+        with self.assertRaisesRegex(RuntimeError, "logical mono output"):
+            InstrumentController(self.client)
+        self.assertEqual(self.client.opens, 0)
 
     def test_discovery_rejections(self):
         self.client.identity = replace(self.client.identity, id="other")

@@ -115,7 +115,7 @@ follow the symbolic grammar. No stream registration is needed for reads.
 | --- | --- |
 | /v2/status | generation, clock anchor, rate, block, graph count, host mute, running, mode, backend, HTTP counters |
 | /v2/session | generation, identity, label, schema version |
-| /v2/buses | paged input then output buses in declaration order |
+| /v2/buses | paged logical input then output buses in declaration order; not native device channels |
 | /v2/graphs | paged graphs in declaration order |
 | /v2/graphs/{graph}/modules | paged modules in lexical key order |
 | /v2/graphs/{graph}/parameters | paged scalar descriptors in input/key order |

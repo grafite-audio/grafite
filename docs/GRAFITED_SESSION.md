@@ -18,12 +18,36 @@ grafited requires --session.
 
 Null supplies zero-filled logical input buses and discards all output
 buses, including multiple buses and different channel widths. CoreAudio
-and ALSA playback require no input buses and exactly one stereo output
-bus. The sample rate and maximum block come from the session; ALSA
+and ALSA playback require no input buses and one logical output bus.
+A stereo logical output works directly by default; other widths require
+an explicit two-index native channel map (see below). The sample rate
+and maximum block come from the session; ALSA
 requires an integer sample rate. Device and native MIDI selection are
 local CLI or host configuration policy, not portable session data. Synth-specific --midi, --demo, --voices, --reserve,
 --gain, --instruments, --channel and --cc-map belong to grafite_synth
 and are not accepted by grafited.
+
+### Native output mapping
+
+Use `--output-map=LEFT,RIGHT` to select the zero-based logical source
+channel for each native stereo output channel. For example:
+
+```sh
+./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
+    --output-map=0,0 \
+    --session=examples/instruments/subtractive/subtractive.session.json
+```
+
+The same mapping applies to ALSA. Indices must be 0..31 and within the
+single logical bus width. Repetition duplicates samples; no sum, gain,
+normalization or sample-rate conversion is performed. Without a map
+only a stereo logical bus is accepted (unchanged direct path).
+The map is rejected for null, multiple output buses or any input bus.
+Logical bus discovery, saved session, raw meter, protection and mute
+remain upstream of mapping; physical channels do not change the
+logical bus width. Invalid mapped blocks are counted after stop.
+This is a fixed startup binding, not live routing or hardware latency
+certification. Start at low playback volume.
 
 ### Bounded null-backend diagnostic capture (experimental)
 
@@ -373,7 +397,8 @@ CoreAudio uses the system default stereo output and native buffer
 policy; no false device selection guarantee. DSP sample rate and
 maximum block remain session properties.
 
-The daemon additionally accepts midi_bindings, an array of
+The daemon additionally accepts output_map (two integer channel indices,
+CLI --output-map overrides the entire array) and midi_bindings, an array of
 {queue, mode, source}, with mode exclusive or merged. The standalone
 synth instead accepts one midi selector. Each selector contains
 exactly one of uid (nonzero signed CoreMIDI unique ID), name (exact

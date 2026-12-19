@@ -4,6 +4,7 @@
 
 #include "processing_probe.hpp"
 #include "../../apps/grafited/signal_capture.hpp"
+#include "grafite/io/output_channel_router.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -118,4 +119,12 @@ int main()
     for (FrameCount n : {64, 17, 0, 32})
         measured([&] { capture.process(in, out, n); });
     GRAFITE_CHECK(capture.captured_frames() == 80 && capture.invalid_blocks() == 0);
+
+    io::OutputChannelRouter router(host.processor(), 1, 64,
+                                   io::ChannelRouting({0, 0}));
+    AudioBuffer stereo(2, 64);
+    std::array<AudioBufferView, 1> stereo_out{stereo.view()};
+    for (FrameCount n : {64, 17, 0, 32})
+        measured([&] { router.process(in, stereo_out, n); });
+    GRAFITE_CHECK(router.invalid_blocks() == 0);
 }
