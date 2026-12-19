@@ -248,3 +248,82 @@ physical MIDI is E4c.3. See STATUS for acceptance.
 
 Software regression: `output_channel_router`, `subtractive_instrument`,
 `subtractive_controller` and `processing_allocations` (where available).
+
+## Native CoreAudio listening (E4c.2 manual acceptance)
+
+Use the Release build already validated by the software gate. Select a
+known stereo output in macOS Sound settings and start at low physical
+volume. Avoid Bluetooth if evaluating audible response to commands;
+no physical latency claim is made. Stop other test instances first.
+From the checkout root, terminal A:
+
+```sh
+unset GRAFITED_TOKEN
+mkdir -p develop/output/diagnostics &&
+run_dir=$(mktemp -d develop/output/diagnostics/e4c2.XXXXXX) &&
+printf 'Diagnostics: %s\n' "$run_dir" &&
+(
+    set -o pipefail
+    ./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
+        --output-map=0,0 --output-protection=on --seconds=240 --state \
+        --session=examples/instruments/subtractive/subtractive.session.json \
+        2>&1 | tee "$run_dir/daemon.log"
+) && echo "NATIVE DAEMON EXIT 0"
+```
+
+Wait for the ready and http=127.0.0.1:PORT lines and advancing
+session_frame values. The finite duration bounds the session; if it
+expires before completion, stop the test and start a fresh run.
+In terminal B, from the checkout root, unset GRAFITED_TOKEN, set port
+to the actual number printed by terminal A, and run:
+
+```sh
+PYTHONPATH=python python3 examples/instruments/subtractive/controller.py \
+    --port "$port" shell
+```
+
+Run the following groups interactively, allowing time to hear each
+change (do not paste a whole group at once). Check admission outcomes
+and status. The controller does not implicitly release notes or
+retry ambiguous commands.
+
+- status: backend coreaudio, one logical mono output, keyboard
+  source service, midi_writable true, advancing clock.
+- set master.gain 0.04; note-on 69; note-off 69: audible attack,
+  release tail and silence. Adjust physical volume conservatively.
+- note-on 60; note-on 67; note-off 67; note-off 60: last-note
+  priority, legato fallback to C4, release to silence.
+- note-on 69; bend 16383; bend 8192; note-off 69: approximately
+  two-semitone upward bend and return.
+- sustain on; note-on 64; note-off 64; sustain off: retained
+  note while pedal is on, then release to silence.
+- note-on 57; set filter.cutoff 3000; set filter.cutoff 150;
+  set filter.cutoff 600; set osc2.level 0; set osc2.level 55;
+  note-off 57: audible spectral changes and oscillator mix change.
+- note-on 69; mute; status (wait for completed_muted=true);
+  unmute; status (wait for completed_muted=false); kill:
+  silence, restoration of the held note, then abrupt silence.
+- sustain off; bend 8192; all-notes-off; kill; status; quit:
+  confirm silence and clean stream close. Do not leave active notes
+  or pedal on. If any command outcome is uncertain, do not repeat it;
+  stop the daemon locally rather than attempting speculative cleanup.
+
+After quitting the controller, request shutdown in terminal B:
+
+```sh
+python3 examples/session/sessionctl.py --port "$port" shutdown
+```
+
+Terminal A must stop with exit zero. Inspect the final HTTP and
+processing diagnostics, including output_mapping_invalid_blocks=0,
+healthy=1, http_degraded=0, finite nonzero peak, events_dropped=0,
+nonfinite=0, output_nonfinite_replaced=0, output_clipped=0,
+mute_invalid_blocks=0, output_invalid_blocks=0 and mute_pending=0.
+Expect no late events or HTTP errors; investigate deviations.
+Check the requested audible behavior including no stuck notes,
+unexpected clicks, dropouts or persistent noise. If playback is
+uncomfortable or abnormal, lower volume and stop the process
+(Ctrl-C or SIGTERM); a failed/aborted trial is not acceptance.
+Record device, output setting, observations and the final log.
+This is native listening/functional validation, not a physical
+latency, channel-isolation, callback-gap or hard-real-time benchmark.

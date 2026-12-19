@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4b.3 `158cfe1`; full local gate and stability repetitions passed; CI 7/8 with macOS Debug missing; accepted for develop |
+| Validated software baseline | E4c.1 `39c1a3d`; full local gate and focused Debug/Release checks passed; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4a.2 `ffac086`, [49397472009](https://github.com/grafite-audio/grafite/actions/runs/49397472009), all eight jobs successful after targeted rerun |
+| Latest complete successful software CI | E4c.1 `39c1a3d`, [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4c.1 output channel routing candidate; local and CI validation pending |
-| Next milestone | E4c.2 CoreAudio playback with virtual MIDI after E4c.1 software gate |
+| Current gate | E4c.2 native CoreAudio playback via service-owned virtual MIDI; physical listening and stopped diagnostics pending |
+| Next milestone | E4c.3 physical MIDI acceptance after E4c.2; requires actual device |
 
 ## E3 follow-up and E4a.1
 
@@ -192,7 +192,7 @@ runner exception applies with the full local gate. The workflow
 is not fully green. E4b.2 and E4b.3 are accepted for develop.
 The intermittent TCP reset remains unresolved.
 
-### E4 cross-milestone review and E4c.1 candidate
+### E4 cross-milestone review and E4c.1 acceptance
 
 Static review found no justification for a core refactor: E4a/b added
 a declarative instrument, independent controller and numerical tests
@@ -213,9 +213,52 @@ The controller preserves the strict mono logical contract and reports
 it separately from backend status. Regression coverage includes
 mapping policy, render hooks, invalid and zero blocks, mute/protection,
 allocation interception, null-backend mapping rejection and exact
-mono/stereo equivalence on the shipped instrument. Expected macOS CTest inventory: 108. Local and
-CI validation pending. E4c.2 virtual MIDI playback and E4c.3 physical
-MIDI remain independent hardware gates.
+mono/stereo equivalence on the shipped instrument.
+
+On 2026-12-19 the maintainer confirmed the full local Debug/Release
+gate at `39c1a3d` (ALL CHECKS PASSED). Release registered 108 CTest
+tests, no failures, optional wheel skipped, 72.81 s wall time; four
+Python development tests, frontend controller check and clean Git
+working tree confirmed. Focused mapping tests passed in both builds
+(ALL CHANNEL MAPPING CHECKS PASSED):
+
+| Test | Debug (s) | Release (s) |
+| --- | ---: | ---: |
+| processing_allocations | 0.02 | 0.01 |
+| subtractive_instrument | 0.09 | 0.02 |
+| output_channel_router | 0.01 | 0.01 |
+| grafited_capture | 3.39 | 3.24 |
+| subtractive_controller | 0.07 | 0.07 |
+| CTest total wall time | 3.59 | 3.35 |
+
+Remote CI [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696)
+on the exact same commit completed with all eight jobs successful.
+Both macOS jobs registered 108 tests with the optional wheel skipped;
+subtractive controller daemon took 74.11/73.74 s (Debug/Release),
+multi-client demo 25.27/25.72 s. Linux GCC Release passed all 114
+registered tests including the mandatory separate wheel acceptance;
+ASan/UBSan passed with 113 registered tests (optional wheel skipped);
+TSan passed its ten selected concurrency tests. No runner exception
+needed. E4c.1 is accepted for develop. The intermittent historical
+TCP reset remains a diagnostic follow-up, not a newly observed failure.
+
+### E4c.2 native listening gate (pending)
+
+Use the validated E4c.1 binary with the shipped mono session, explicit
+output_map 0,0 and default CoreAudio stereo device. Keep protection on,
+choose low hardware volume and use only service-owned virtual MIDI
+(no physical MIDI attachment). Follow the instrument README manual
+procedure. Record device type, session/commit, audible observations,
+admission outcomes and final daemon log/exit status. Validate note
+attack/release, last-note priority and fallback, pitch bend, sustain,
+parameter changes, mute/kill and silence after cleanup. Require
+advancing processing clock, finite nonzero raw peak, no drops or
+invalid blocks, no clipping/nonfinite replacement, no HTTP degradation
+and exit zero. Investigate late events rather than assuming physical
+latency. Current CoreAudio callback-invalid check contributes to exit
+health but detailed callback timing and per-channel acoustic output
+are not measured by this procedure. No hardware evidence yet.
+E4c.3 remains a separate physical MIDI acceptance.
 
 ## Current acceptance
 
