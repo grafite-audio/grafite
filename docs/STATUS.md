@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4c.1 `39c1a3d`, [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4c.2 native CoreAudio playback via service-owned virtual MIDI; physical listening and stopped diagnostics pending |
-| Next milestone | E4c.3 physical MIDI acceptance after E4c.2; requires actual device |
+| Current gate | E4c.2 native CoreAudio listening accepted from maintainer observations and final-run diagnostics; E4c.3 physical MIDI pending |
+| Next milestone | E4c.3 physical MIDI acceptance (requires actual device); defer only by explicit agreement before advancing E4d.1 |
 
 ## E3 follow-up and E4a.1
 
@@ -242,7 +242,7 @@ TSan passed its ten selected concurrency tests. No runner exception
 needed. E4c.1 is accepted for develop. The intermittent historical
 TCP reset remains a diagnostic follow-up, not a newly observed failure.
 
-### E4c.2 native listening gate (pending)
+### E4c.2 native listening gate and acceptance
 
 Use the validated E4c.1 binary with the shipped mono session, explicit
 output_map 0,0 and default CoreAudio stereo device. Keep protection on,
@@ -257,8 +257,42 @@ invalid blocks, no clipping/nonfinite replacement, no HTTP degradation
 and exit zero. Investigate late events rather than assuming physical
 latency. Current CoreAudio callback-invalid check contributes to exit
 health but detailed callback timing and per-channel acoustic output
-are not measured by this procedure. No hardware evidence yet.
-E4c.3 remains a separate physical MIDI acceptance.
+are not measured by this procedure.
+
+On 2026-12-19 the maintainer confirmed successful completion of all
+manual listening groups using the validated E4c.1 binary and E4c.2
+documentation checkpoint `ba6f77d`. The daemon was restarted three
+times because the 240 s trial limit was too short for interactive
+testing. The only reported issue was relatively low listening volume.
+The supplied final daemon.log confirms the following for that run only:
+
+- CoreAudio, 48000 Hz, 512 maximum DSP block, one logical mono output,
+  explicit 0,0 map to two native channels, no input buses.
+- 4,063,232 processed frames (84.6507 s nominal audio duration);
+  85 clock reports with successive increments 47,616..48,128 frames.
+- Seven events delivered; zero late or dropped events.
+- Raw logical peak 0.0218124 (approximately -33.23 dBFS);
+  zero nonfinite samples, clipping or nonfinite replacement.
+- Zero mapping, mute and output invalid blocks; no pending mute.
+- HTTP degradation and all six reported HTTP counters zero.
+- Final healthy=1. The supplied daemon log does not include the
+  shell exit marker; healthy and http_degraded are consistent with
+  the successful exit path. No separate shell exit status captured.
+
+The other runs and musical observations are maintainer-reported,
+not independently verified from logs. Exact physical output device
+and volume setting were not supplied. No callback interval, physical
+latency, acoustic channel isolation or physical MIDI measurement.
+E4c.2 functional listening accepted for develop on this evidence.
+E4c.3 remains a separate physical MIDI gate.
+
+Keep the shipped master gain (0.08) and DSP unchanged. The listening
+procedure's 0.04 starting value is intentionally conservative; increase
+gradually to 0.08 or 0.12 if needed, with output protection enabled.
+The final peak alone does not establish gain headroom for every patch
+or confirm the last run's master setting. Revisit gain staging with
+the ladder/filter and feedback milestones. Extend the manual trial
+limit to 600 s; no automated timeout or runtime default changes.
 
 ## Current acceptance
 

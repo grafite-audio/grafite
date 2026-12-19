@@ -265,7 +265,7 @@ printf 'Diagnostics: %s\n' "$run_dir" &&
 (
     set -o pipefail
     ./build-release/grafited --backend=coreaudio --no-midi --listen=0 \
-        --output-map=0,0 --output-protection=on --seconds=240 --state \
+        --output-map=0,0 --output-protection=on --seconds=600 --state \
         --session=examples/instruments/subtractive/subtractive.session.json \
         2>&1 | tee "$run_dir/daemon.log"
 ) && echo "NATIVE DAEMON EXIT 0"
@@ -290,7 +290,9 @@ retry ambiguous commands.
 - status: backend coreaudio, one logical mono output, keyboard
   source service, midi_writable true, advancing clock.
 - set master.gain 0.04; note-on 69; note-off 69: audible attack,
-  release tail and silence. Adjust physical volume conservatively.
+  release tail and silence. Adjust physical volume conservatively;
+  if too quiet, gradually raise master.gain to 0.08 or 0.12 while
+  checking output level and stopped diagnostics. No clipping guarantee.
 - note-on 60; note-on 67; note-off 67; note-off 60: last-note
   priority, legato fallback to C4, release to silence.
 - note-on 69; bend 16383; bend 8192; note-off 69: approximately
