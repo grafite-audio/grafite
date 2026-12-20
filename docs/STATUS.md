@@ -493,8 +493,20 @@ instrument baseline and preset count, offline glide characterization
 and independent controller/daemon. The daemon test sets nondefault
 priority and verifies that a later lower note does not steal the
 higher note; existing analysis windows and timeout unchanged.
-Candidate software validation pending. Physical listening remains
-deferred to the consolidated E4d gate; main unchanged.
+On 2026-12-20 the maintainer reported a single Debug test failure
+at a1f9ce4: module_registry assumed the parameter input was the
+last declared port. Actual declaration order is MIDI input,
+parameter input, then seven mono audio outputs. The supplied CTest
+log reports midi_controls, monophonic_voice, subtractive_instrument,
+subtractive_characterization and subtractive_controller_daemon
+(15.96 s) passing; the optional wheel was skipped. The chained
+full gate stopped at Debug CTest, so Release is not yet validated.
+Correct the registry regression to check both ingress capabilities,
+the three parameter descriptors, seven outputs and the legacy
+eight-port shape explicitly. No production code change or relaxed
+acceptance criteria. Full corrected local and CI gates pending.
+Physical listening remains deferred to the consolidated E4d gate;
+main unchanged.
 
 ## Current acceptance
 

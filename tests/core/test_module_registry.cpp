@@ -116,8 +116,55 @@ void test_registry()
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);
     rejects([&] { (void)registry.create("grafite.pitch_scale", {{"range", 2.5}}); });
     rejects([&] { (void)registry.create("grafite.pitch_scale", {{"cents", 101.0}}); });
-    const auto articulation = registry.inspect("grafite.articulated_midi_note_controller");
-    GRAFITE_CHECK(articulation.size() == 9 && articulation.back().parameters.size() == 3);
+    const auto articulation = registry.inspect(
+        "grafite.articulated_midi_note_controller");
+    GRAFITE_CHECK(articulation.size() == 9);
+    // Declaration order: MIDI input, parameter input, seven audio outputs.
+    const auto& midi = articulation[0];
+    GRAFITE_CHECK(midi.port.is_event() && midi.port.is_input());
+    GRAFITE_CHECK(midi.event_capabilities.midi &&
+                  !midi.event_capabilities.parameter && midi.parameters.empty());
+    const auto& control = articulation[1];
+    GRAFITE_CHECK(control.port.is_event() && control.port.is_input());
+    GRAFITE_CHECK(!control.event_capabilities.midi &&
+                  control.event_capabilities.parameter);
+    GRAFITE_CHECK(control.parameters.size() == 3);
+    GRAFITE_CHECK(control.parameters[0].key == "glide" &&
+                  control.parameters[0].default_value == 0 &&
+                  control.parameters[0].minimum == 0 &&
+                  control.parameters[0].maximum == 5 &&
+                  !control.parameters[0].discrete());
+    GRAFITE_CHECK(control.parameters[1].key == "priority" &&
+                  control.parameters[1].default_value == 0 &&
+                  control.parameters[1].choices.size() == 3 &&
+                  control.parameters[1].choices[0].key == "last" &&
+                  control.parameters[1].choices[1].key == "low" &&
+                  control.parameters[1].choices[2].key == "high");
+    GRAFITE_CHECK(control.parameters[2].key == "glide_mode" &&
+                  control.parameters[2].default_value == 0 &&
+                  control.parameters[2].choices.size() == 2 &&
+                  control.parameters[2].choices[0].key == "legato" &&
+                  control.parameters[2].choices[1].key == "always");
+    for (std::size_t i = 2; i < articulation.size(); ++i) {
+        const auto& port = articulation[i];
+        GRAFITE_CHECK(port.port.is_audio() && port.port.is_output() &&
+                      port.port.channels() == 1 && port.parameters.empty() &&
+                      !port.event_capabilities.midi &&
+                      !port.event_capabilities.parameter);
+    }
+    const auto legacy_midi = registry.inspect("grafite.midi_note_controller");
+    GRAFITE_CHECK(legacy_midi.size() == 8);
+    GRAFITE_CHECK(legacy_midi[0].port.is_event() &&
+                  legacy_midi[0].port.is_input() &&
+                  legacy_midi[0].event_capabilities.midi &&
+                  !legacy_midi[0].event_capabilities.parameter &&
+                  legacy_midi[0].parameters.empty());
+    for (std::size_t i = 1; i < legacy_midi.size(); ++i) {
+        GRAFITE_CHECK(legacy_midi[i].port.is_audio() &&
+                      legacy_midi[i].port.is_output() &&
+                      legacy_midi[i].port.channels() == 1 &&
+                      legacy_midi[i].parameters.empty());
+    }
     rejects([&] { (void)registry.create("grafite.articulated_midi_note_controller",
         {{"priority", 0.5}}); });
     rejects([&] { (void)registry.create("grafite.articulated_midi_note_controller",
