@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.1d.2 `1eb136f`, [50614051364](https://github.com/grafite-audio/grafite/actions/runs/50614051364), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1 software accepted; development paused before E4d.2; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2 noise and modulation; begin with architectural review and scope the next increment |
+| Current gate | E4d.2a candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2b audio source controls after E4d.2a acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -582,6 +582,22 @@ Retain the earlier E4c hardware evidence separately and perform
 the consolidated E4d native gate after software acceptance, using
 port 8765 for manual loopback tests and the documented safeguards.
 Do not promote to main without explicit maintainer authorization.
+
+### E4d.2a generic noise source (candidate)
+
+Preliminary architecture review approved by the maintainer. Preserve
+existing contracts, declarative routing and independent SDK; no graph
+cycles or daemon-specific instrument logic. Split E4d.2 into six
+increments (ROADMAP). Add grafite.noise@1.0, with PCG32 and a bounded
+15-row Voss–McCartney pink generator, continuously advancing both
+colors with a smoothed discrete selection. Seed is setup configuration;
+reset is deterministic. See DSP reference for normalization and spectral
+limits. Built-in count becomes 15; shipped instrument remains unchanged
+at 32 controls. Tests cover numerical statistics and octave PSD slopes,
+block partitions, color transitions, registry/catalog, allocation probe,
+preset/session and daemon control admission plus null smoke. Full
+local Debug/Release and remote CI acceptance pending; no hardware
+or performance result claimed. Do not start E4d.2b until accepted.
 
 ## Current acceptance
 

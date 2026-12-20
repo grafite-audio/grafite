@@ -72,6 +72,41 @@ and evaluates at most eight shapes per sample (one when settled).
 This limits transition-induced steps but cannot guarantee absence
 of all audible artifacts under arbitrary modulation or switching.
 
+## Noise source
+
+grafite.noise@1.0 (NoiseNode) has no audio inputs, mono signal output,
+and one parameters event input. Setup options: color (white default
+or pink), seed (integer 0..4294967295, default 1), transition_seconds
+(0..1, default 0.005). Parameter color (ID 1) has exact codes 0 white
+and 1 pink. The node is free-running; amplitude and enable belong to
+separate graph operators.
+
+PCG XSH-RR 64/32 uses unsigned 64-bit state, multiplier
+6364136223846793005 and increment 1442695040888963407. Reset initializes
+state to seed + increment and discards one draw; then initializes 15
+pink rows from successive draws. A draw maps the high 24 output bits
+to a signed integer in [-8388608,8388607]. Each sample consumes two
+draws (white and row replacement). A 15-bit counter increments modulo
+32768; on nonzero counts replace the row indexed by trailing zeros,
+on zero replace none. Pink is the sum of all 15 held rows and fresh
+white divided by 2^27; white is divided by 2^23. The integer running
+sum cannot overflow. Both outputs are bounded by unity, but pink
+has lower RMS (nominally about 0.144 versus 0.577 for white); no
+automatic RMS equalization, clipping or DC removal. Pink approximates
+1/f power over a finite normalized frequency range, not all frequencies.
+
+Both sequences advance regardless of color; changing color never
+reseeds. Use a linear sample-domain crossfade via ParameterSmoother,
+ordinary equal-offset updates coalesced, initialization immediate;
+reset restores seed, configured color and transition state. Zero
+frames advance neither generator. Separate instances own independent
+state (identical configuration/seed yields identical sequences).
+Steady sequences depend on sample index, not sample rate or block
+partition; sample rate changes physical spectral limits and transition
+length. Cross-platform floating-point bit equality is not guaranteed.
+Processing and reset use fixed state and bounded work, no allocation,
+locks, entropy, or I/O.
+
 ## Pitch scale
 
 The generic grafite.pitch_scale@1.0 (PitchScaleNode) takes one mono

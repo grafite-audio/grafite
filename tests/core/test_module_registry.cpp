@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 14, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 15, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -111,6 +111,24 @@ void test_registry()
         {{"waveform", std::string("invalid")}}); });
     rejects([&] { (void)registry.create("grafite.dynamic_oscillator",
         {{"transition_seconds", -0.01}}); });
+    const auto noise = registry.inspect("grafite.noise",
+        {{"color", std::string("pink")}, {"seed", std::int64_t{0}}});
+    GRAFITE_CHECK(noise.size() == 2 && noise[0].port.is_audio() &&
+                  noise[0].port.is_output() && noise[0].port.channels() == 1 &&
+                  noise[1].port.is_event() && noise[1].parameters.size() == 1);
+    const auto& color = noise[1].parameters[0];
+    GRAFITE_CHECK(color.key == "color" && color.default_value == 1 &&
+                  color.choices.size() == 2 && color.choices[0].key == "white" &&
+                  color.choices[1].key == "pink");
+    rejects([&] { (void)registry.create("grafite.noise",
+        {{"color", std::string("invalid")}}); });
+    rejects([&] { (void)registry.create("grafite.noise",
+        {{"seed", std::int64_t{-1}}}); });
+    rejects([&] { (void)registry.create("grafite.noise",
+        {{"seed", std::int64_t{4294967296LL}}}); });
+    rejects([&] { (void)registry.create("grafite.noise", {{"seed", 1.0}}); });
+    rejects([&] { (void)registry.create("grafite.noise",
+        {{"transition_seconds", 1.01}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

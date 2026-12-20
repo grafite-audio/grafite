@@ -75,7 +75,12 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.1c | Oscillator ranges, master/fine tuning and independent instrument controller |
 | E4d.1d.1 | Runtime glide and note priority, compatible default gate behavior, numerical and real-daemon tests |
 | E4d.1d.2 | Explicit musical envelope retrigger and legato articulation, independent from emergency kill; native listening in consolidated E4d gate |
-| E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
+| E4d.2a | Generic deterministic white/pink noise source; seed/reset, discrete color, spectral and real-time regressions |
+| E4d.2b | Audio source enable/level and noise integration; preserve default patch and characterize headroom |
+| E4d.2c | Independent oscillator 3 frequency and low range; phase continuity |
+| E4d.2d | Linear modulation mix, CC1 wheel, musical pitch modulation of oscillators 1 and 2; acyclic routing |
+| E4d.2e | Opt-in logarithmic cutoff modulation with compatible additive SVF contour |
+| E4d.2f | Continuous keyboard tracking and combined numerical, performance and integration review |
 | E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
@@ -84,10 +89,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 
 **Checkpoint (2026-12-20).** E4d.1a through E4d.1d.2 are software
 accepted at `1eb136f`; the maintainer confirmed the local gates and
-CI 50614051364 passed all eight jobs. E4d.2 is next, but not started.
-Begin with a review of the accumulated architecture, real-time
-constraints, compatibility, modulation routing and headroom before
-selecting the first implementation increment. The consolidated E4d
+CI 50614051364 passed all eight jobs. The preliminary architecture
+review and E4d.2 split are agreed; E4d.2a is the current software gate. The consolidated E4d
 native gate remains open; see [STATUS](STATUS.md) for the acceptance
 evidence and handoff. No main promotion is implied.
 

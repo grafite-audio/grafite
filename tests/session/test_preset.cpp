@@ -412,6 +412,31 @@ void discrete_presets(ModuleRegistry& registry, sess::ModuleContracts& contracts
     });
 }
 
+void noise_preset(const sess::SessionBuilder& builder)
+{
+    auto d = definition();
+    d.audio_inputs.clear();
+    for (auto& g : d.graphs) {
+        g.modules[0].type = "grafite.noise";
+        g.modules[0].config = {{"seed", std::int64_t{42}}};
+        g.audio_inputs.clear();
+        g.audio_input_connections.clear();
+        g.audio_output_connections[0].source.port = "signal";
+    }
+    d.parameter_state = {{"first", "params", "color", 1}};
+    d = sess::deserialize_session(sess::serialize_session(d));
+    const auto resolved = builder.resolve(d);
+    const auto& desc = resolved.parameter({"first", "params", "color"});
+    GRAFITE_CHECK(desc.discrete() && desc.choices.size() == 2);
+    auto preset = sess::make_preset(resolved, "first", {"noise", ""}, d.parameter_state);
+    preset = sess::deserialize_preset(sess::serialize_preset(preset));
+    auto recalled = sess::with_preset(d, builder, "second", preset);
+    auto built = builder.build(recalled);
+    GRAFITE_CHECK(built.resolved.parameter({"second", "params", "color"}).discrete());
+    preset.parameters[0].value = 0.5;
+    reject([&] { (void)sess::with_preset(d, builder, "second", preset); });
+}
+
 void files(const sess::SessionBuilder& builder)
 {
     struct Directory {
@@ -464,5 +489,6 @@ int main()
     GRAFITE_CHECK(built.resolved.initial_parameters[0].value == 0.25);
     versioned_presets(registry);
     unsupported_capture(registry, contracts);
+    noise_preset(builder);
     discrete_presets(registry, contracts);
 }

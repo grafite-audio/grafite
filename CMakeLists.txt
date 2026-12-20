@@ -232,6 +232,7 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_monophonic_voice PRIVATE grafite_core)
     add_test(NAME monophonic_voice COMMAND test_monophonic_voice)
     grafite_add_core_test(oscillator_waveforms tests/dsp/test_oscillator_waveforms.cpp)
+    grafite_add_core_test(noise tests/dsp/test_noise.cpp)
     grafite_add_core_test(state_variable_filter tests/dsp/test_state_variable_filter.cpp)
     add_executable(test_modulation tests/dsp/test_modulation.cpp)
     target_include_directories(test_modulation PRIVATE examples)
@@ -686,8 +687,13 @@ if(GRAFITE_BUILD_DAEMON)
         target_link_libraries(test_session_control PRIVATE grafite_session Threads::Threads)
         add_test(NAME session_control COMMAND test_session_control
             ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/dynamic_oscillator.session.json)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/dynamic_oscillator.session.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/noise.session.json)
         set_tests_properties(session_control PROPERTIES TIMEOUT 20)
+        add_test(NAME grafited_noise_smoke COMMAND grafited
+            --backend=null --no-listen --no-midi --seconds=1
+            --session=${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/noise.session.json)
+        set_tests_properties(grafited_noise_smoke PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_session_smoke COMMAND grafited
             --backend=null --seconds=1
             --session=${CMAKE_CURRENT_SOURCE_DIR}/examples/session/monophonic.session.json)

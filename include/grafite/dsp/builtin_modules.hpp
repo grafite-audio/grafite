@@ -23,6 +23,7 @@
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/lfo.hpp"
+#include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/modulation_depth.hpp"
@@ -91,6 +92,17 @@ inline void register_builtin_module_recipes(Registry& registry)
         [](const ModuleConfig& c) {
             return std::make_unique<DynamicOscillatorNode>(channels(c),
                 dynamic_waveform_from_key(choice(c, "waveform")),
+                number(c, "transition_seconds"));
+        });
+
+    registry.register_module({"grafite.noise", "Noise", {
+        {"color", std::string("white"), {"white", "pink"}},
+        {"seed", std::int64_t{1}, {}},
+        {"transition_seconds", NoiseNode::default_transition_seconds, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<NoiseNode>(
+                choice(c, "color") == "white" ? NoiseColor::white : NoiseColor::pink,
+                std::get<std::int64_t>(c.at("seed")),
                 number(c, "transition_seconds"));
         });
 

@@ -1,0 +1,78 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "noise_test",
+  "label": "Noise control test",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "graphs": [
+    {
+      "id": "processor",
+      "modules": [
+        {
+          "id": "noise",
+          "type": "grafite.noise",
+          "contract_version": "1.0",
+          "config": {
+            "color": "white",
+            "seed": 42
+          }
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "out",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "parameters"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "noise:signal",
+          "destination": "out"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "parameters",
+          "destination": "noise:parameters"
+        }
+      ],
+      "parameters": [
+        {
+          "input": "parameters",
+          "destination": "noise:parameters",
+          "parameter": "color"
+        }
+      ]
+    }
+  ],
+  "audio_outputs": [
+    {
+      "id": "output",
+      "endpoint": "processor:out"
+    }
+  ],
+  "event_inputs": [
+    {
+      "id": "control",
+      "input": "processor:parameters",
+      "capacity": 256
+    }
+  ],
+  "parameter_state": [
+    {
+      "graph": "processor",
+      "input": "parameters",
+      "parameter": "color",
+      "value": 1
+    }
+  ]
+}
