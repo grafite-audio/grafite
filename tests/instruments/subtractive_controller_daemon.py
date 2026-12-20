@@ -34,6 +34,9 @@ PATCH = (
     ("osc1.tune", 0, 1),
     ("osc2.tune", 0, 1),
     ("osc3.tune", -12, 0.5),
+    ("osc1.waveform", "triangle", 1),
+    ("osc2.waveform", "reverse_saw", 4),
+    ("osc3.waveform", "square", 3),
     ("osc1.level", 0, 0),
     ("osc2.level", 0, 0),
     ("osc3.level", 100, 1),
@@ -186,6 +189,22 @@ def verify_capture(directory, phases, commands, log):
     require(near(ratios["level_half"], 0.5), ratios)
     require(0 < ratios["filter_attenuation"] < 0.25, ratios)
     require(near(ratios["sustain_retention"], 1), ratios)
+
+    # Coherent 440 Hz windows, same filter and gain: compare third harmonic
+    # of the isolated square and sine. No extra measurement phase or timeout.
+    def harmonic_ratio(name):
+        phase = by_name[name]
+        x = samples[phase["start"]:phase["end"]]
+        def amplitude(harmonic):
+            omega = 2 * math.pi * 440 * harmonic / RATE
+            re = math.fsum(v * math.cos(omega * i) for i, v in enumerate(x))
+            im = math.fsum(v * math.sin(omega * i) for i, v in enumerate(x))
+            return math.hypot(re, im)
+        return amplitude(3) / amplitude(1)
+    ratios["square_third_harmonic"] = harmonic_ratio("retuned")
+    ratios["sine_third_harmonic"] = harmonic_ratio("reattack")
+    require(ratios["square_third_harmonic"] > 0.15 and
+            ratios["sine_third_harmonic"] < 0.01, ratios)
 
     event_frames = {c["name"]: c["frame"] for c in commands}
     first_note = event_frames["note_on"]
@@ -467,7 +486,9 @@ def experiment(args, root, output):
 
             frame = future()
             submit("bend_center", frame, instrument.bend, 8192)
+            submit("sine_wave", frame, instrument.waveform, 3, "sine")
             submit("second_note", frame, instrument.note_on, 69, 100)
+            observations["sine_wave"] = applied(frame, {"osc3.waveform": 0})
             measure("reattack", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)

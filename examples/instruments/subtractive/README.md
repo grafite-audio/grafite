@@ -1,9 +1,10 @@
 # Three-oscillator subtractive instrument
 
-E4a.1 interim declarative prototype, not a feature-complete Model D
+Declarative subtractive instrument, not a feature-complete Model D
 emulation. The generic daemon owns the DSP graph. An independent
-client controls the prepared parameter buses. No new DSP types,
-transport API or third-party dependency is needed for this stage.
+client controls the prepared parameter buses. E4d.1b.2 uses the
+generic dynamic oscillator without any application-specific DSP,
+transport API or third-party dependency.
 
 Three free-running oscillators receive the MIDI pitch multiplied by
 individual ratios (range 0..4 in the underlying GainNode, use positive
@@ -21,6 +22,7 @@ host binding, not a change to the instrument.
 | Parameter input | Keys / units |
 | --- | --- |
 | tune1, tune2, tune3 | gain (frequency ratio) |
+| osc1, osc2, osc3 | waveform (discrete code 0..7) |
 | level1, level2, level3 | gain (linear amplitude ratio) |
 | filter | cutoff (Hz), q |
 | contour | depth (Hz) |
@@ -30,8 +32,10 @@ host binding, not a change to the instrument.
 The independent client should convert semitones/cents to positive
 frequency ratios and constrain musical gain ranges. The underlying
 generic module domains are not the instrument's eventual UI ranges.
-Waveforms are setup-only, not writable scalar parameters. The Model D
-baseline gaps (ladder, noise, waveform/range control, glide, modulation,
+Waveforms are independently writable discrete parameters with
+5 ms shared-phase crossfades by default. See the DSP reference for
+the stable code/key table and pulse DC behavior. The remaining Model D
+baseline gaps (ladder, noise, range controls, glide, modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -105,6 +109,7 @@ InstrumentController class without the shell. Select a daemon with
 | --- | --- |
 | osc1.tune, osc2.tune, osc3.tune | semitones, -36..24 |
 | osc1.level, osc2.level, osc3.level | percent, 0..100 |
+| osc1.waveform, osc2.waveform, osc3.waveform | choice, exact code 0..7 or symbolic key via Python API |
 | filter.cutoff | Hz, 20..18000 |
 | filter.q | Q, 0.1..4 |
 | filter.contour | Hz, 0..12000 |
@@ -112,8 +117,10 @@ InstrumentController class without the shell. Select a daemon with
 | master.gain | linear ratio, 0..0.2 |
 
 These are initial application limits, not DSP limits or a clipping
-guarantee. Start native playback at low volume. Waveform and the
-unimplemented Model D features are not exposed.
+guarantee. Start native playback at low volume. All three waveforms
+are exposed; other unimplemented Model D features are not. The controller
+requires exact advertised code/key correspondence and rejects a legacy
+session without the new controls before opening a stream.
 
 Example shell commands (one command per line):
 
@@ -121,6 +128,8 @@ Example shell commands (one command per line):
 controls
 state
 tune 2 0 7
+waveform 1 triangle
+set osc2.waveform 2
 set filter.cutoff 900
 set osc3.level 25
 note-on 69
@@ -136,7 +145,12 @@ and applied observations. Equality is not a per-command execution
 acknowledgement; applied is a published receiver target, not a smoothed
 sample. A ratio outside the musical domain is displayed raw, not
 silently clamped. A ratio of zero has no semitone representation.
-The Python API also accepts absolute-frame scheduling.
+The Python API also accepts absolute-frame scheduling. Waveform keys are
+sine, triangle, saw, square, reverse_saw, wide_pulse, narrow_pulse and
+triangle_saw (codes 0..7 respectively). Use waveform OSC KEY in the
+shell, set NAME CODE for numeric selection, or waveform()/set() in
+Python. State shows symbolic requested/applied targets and numeric
+raw codes; applied is not the instantaneous crossfade weight.
 
 Stream registration is lazy; a single stream preserves producer order.
 No automatic retry, reconnect or stream renewal after expiry (the
@@ -158,10 +172,12 @@ See STATUS for actual validation evidence.
 ## E4b.2 real-daemon numerical regression
 
 The independent consumer runs the shipped JSON without modifying the
-topology, module configuration or waveforms. The test copies only the
+topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all eighteen musical scalar controls. Only the test harness issues
+all twenty-one musical controls. An isolated oscillator changes from
+square to sine; coherent windows at 440 Hz check suppression of the
+third harmonic without adding a measurement window. Only the test harness issues
 explicit service shutdown, after the controller has closed its stream.
 
 Run the CTest regression, or retain the raw mono capture and metrics:
@@ -231,7 +247,7 @@ STATUS for the measured slow hosted runner and local numerical record.
 
 ## Native output preparation (E4c.1)
 
-The unchanged session exposes one logical mono output. For native
+The session still exposes one logical mono output. For native
 playback the generic host must explicitly duplicate channel zero:
 
 ```sh
@@ -332,3 +348,31 @@ uncomfortable or abnormal, lower volume and stop the process
 Record device, output setting, observations and the final log.
 This is native listening/functional validation, not a physical
 latency, channel-isolation, callback-gap or hard-real-time benchmark.
+
+## E4d.1b.2 native waveform listening (pending software acceptance)
+
+After the full software gate, use the same fixed loopback port 8765,
+600 s duration, protected stereo mapping 0,0 and ignored diagnostics
+directory as above. With a physical keyboard, enumerate sources using
+grafited --list-midi. If it is index 0 as in E4c.3, replace --no-midi
+with --midi-source=keyboard:0 (do not use both). Verify the actual index
+before launch; virtual MIDI remains an alternative. Keep a low
+physical output volume and master.gain 0.08 or less initially.
+
+In the controller, check controls/state, then isolate oscillator 1:
+set osc1.level 75, set osc2.level 0, set osc3.level 0.
+Hold a note on the physical keyboard (or use note-on 69 in virtual
+mode). Try waveform 1 sine, triangle, saw, square, reverse_saw,
+wide_pulse, narrow_pulse, triangle_saw as separate commands. Check
+pitch/phase behavior by ear (not a phase measurement), timbre changes,
+no unexpected click, dropout or stuck note. Repeat isolation and
+selection for oscillators 2 and 3. Check symbolic and raw state;
+try set osc1.waveform 2.5 and waveform 1 invalid, which must be
+rejected by the controller before submission. Restore saw, saw,
+square and levels 75,55,25; release keys and sustain, center bend.
+In virtual mode send kill if needed; exclusive physical ownership
+does not permit virtual MIDI kill. Exit with quit and request
+shutdown on port 8765. Retain the final daemon log and exit marker.
+No acoustic latency, phase-continuity or hard-real-time measurement
+is claimed from listening. The fixed port is a manual convention,
+not a changed runtime default.

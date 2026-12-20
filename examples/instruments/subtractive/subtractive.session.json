@@ -34,7 +34,7 @@
         },
         {
           "id": "osc1",
-          "type": "grafite.oscillator",
+          "type": "grafite.dynamic_oscillator",
           "contract_version": "1.0",
           "config": {
             "channels": 1,
@@ -63,7 +63,7 @@
         },
         {
           "id": "osc2",
-          "type": "grafite.oscillator",
+          "type": "grafite.dynamic_oscillator",
           "contract_version": "1.0",
           "config": {
             "channels": 1,
@@ -92,7 +92,7 @@
         },
         {
           "id": "osc3",
-          "type": "grafite.oscillator",
+          "type": "grafite.dynamic_oscillator",
           "contract_version": "1.0",
           "config": {
             "channels": 1,
@@ -236,6 +236,15 @@
         },
         {
           "id": "master"
+        },
+        {
+          "id": "osc1"
+        },
+        {
+          "id": "osc2"
+        },
+        {
+          "id": "osc3"
         }
       ],
       "audio_connections": [
@@ -386,6 +395,18 @@
         {
           "source": "master",
           "destination": "master:parameters"
+        },
+        {
+          "source": "osc1",
+          "destination": "osc1:parameters"
+        },
+        {
+          "source": "osc2",
+          "destination": "osc2:parameters"
+        },
+        {
+          "source": "osc3",
+          "destination": "osc3:parameters"
         }
       ],
       "parameter_buses": [
@@ -432,6 +453,18 @@
         {
           "input": "master",
           "destination": "master:parameters"
+        },
+        {
+          "input": "osc1",
+          "destination": "osc1:parameters"
+        },
+        {
+          "input": "osc2",
+          "destination": "osc2:parameters"
+        },
+        {
+          "input": "osc3",
+          "destination": "osc3:parameters"
         }
       ]
     }
@@ -501,6 +534,21 @@
     {
       "id": "master_control",
       "input": "voice:master",
+      "capacity": 64
+    },
+    {
+      "id": "osc1_control",
+      "input": "voice:osc1",
+      "capacity": 64
+    },
+    {
+      "id": "osc2_control",
+      "input": "voice:osc2",
+      "capacity": 64
+    },
+    {
+      "id": "osc3_control",
+      "input": "voice:osc3",
       "capacity": 64
     }
   ]

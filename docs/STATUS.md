@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1a `f64de10`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.1b.1 `e06f1a5`; full local gate confirmed, focused Debug/Release passed; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1a `f64de10`, [50486915948](https://github.com/grafite-audio/grafite/actions/runs/50486915948), all eight jobs successful |
+| Latest complete successful software CI | E4d.1b.1 `e06f1a5`, [50607206039](https://github.com/grafite-audio/grafite/actions/runs/50607206039), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1b.1 generic dynamic oscillator candidate; local and CI validation pending |
-| Next milestone | E4d.1b.2 instrument waveform exposure, independent controller and native listening after E4d.1b.1 gate |
+| Current gate | E4d.1b.2 instrument waveform controls candidate; local and CI software gates then native listening pending |
+| Next milestone | E4d.1c musical tuning after E4d.1b.2 software and native listening acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -371,7 +371,7 @@ both macOS configurations, Linux ASan/UBSan and TSan, inventory
 checks, mandatory wheel acceptance and independent application builds.
 No runner exception. E4d.1a accepted for develop. Main unchanged.
 
-### E4d.1b.1 generic dynamic oscillator (candidate)
+### E4d.1b.1 generic dynamic oscillator (accepted)
 
 Preserve grafite.oscillator@1.0 and its two audio ports, defaults and
 sample formulas; factor the sample kernel and register the separate
@@ -390,10 +390,45 @@ processing_allocations (shared probe) and session_control regressions
 extend coverage: fixed-waveform equivalence, residual energy, sample
 partitioning, interrupted crossfade, target/reset, real session startup
 and daemon admission/snapshot for a discrete waveform. The test fixture
-is not a shipped instrument. Local and CI gates pending. E4d.1b.2 will
-integrate three oscillator controls into the instrument, test the
-independent controller and listen on the previously accepted native
-path at port 8765. No instrument graph/controller change yet.
+is not a shipped instrument. On 2026-12-20 the maintainer confirmed
+the full local software gate and supplied focused Debug/Release logs
+at the E4d.1b.1 checkpoint:
+
+| Test | Debug (s) | Release (s) |
+| --- | ---: | ---: |
+| processing_allocations | 0.02 | 0.01 |
+| module_registry | 0.01 | 0.01 |
+| oscillator_waveforms | 0.01 | 0.00 |
+| module_catalog | 0.02 | 0.00 |
+| session_control | 0.06 | 0.00 |
+| Total wall time | 0.13 | 0.03 |
+
+ALL DYNAMIC OSCILLATOR CHECKS PASSED. CI
+[50607206039](https://github.com/grafite-audio/grafite/actions/runs/50607206039)
+on `e06f1a5` has all eight jobs successful, including macOS Release.
+E4d.1b.1 accepted for develop without runner exception.
+
+### E4d.1b.2 instrument waveform controls (candidate)
+
+Replace the three fixed oscillator types in the shipped declarative
+instrument with the generic dynamic module, preserving constructor
+waveforms, tuning, mixer, envelopes, filter, audio and MIDI topology.
+Three independent parameter queues expose waveform codes (21 controls
+total); no source changes to core, DSP, SDK or daemon. The Python
+controller validates exact code/key metadata and supports symbolic
+waveform commands and numeric set, with raw and symbolic targets.
+Legacy instruments without those controls are intentionally rejected
+by this version of the controller before stream creation.
+
+Extend subtractive_instrument with baseline comparison to the
+reconstructed legacy oscillator graph, isolated per-oscillator
+changes, block partition, stopped targets and persisted preset recall.
+Extend controller unit and independent real-daemon tests; the latter
+applies all 21 controls and measures the square/sine third-harmonic
+ratio in existing coherent windows (no extra window/timeout change).
+Full software gates and native listening remain pending. Port 8765
+and existing 600 s manual limit retained. No physical latency or
+callback timing claim; no main promotion.
 
 ## Current acceptance
 

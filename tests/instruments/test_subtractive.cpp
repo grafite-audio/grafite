@@ -14,6 +14,7 @@
 #include "grafite/io/output_channel_router.hpp"
 #include "grafite/session/builtin_catalog.hpp"
 #include "grafite/session/preset.hpp"
+#include "grafite/session/preset_file.hpp"
 #include "grafite/session/session_file.hpp"
 
 namespace sess = grafite::session;
@@ -43,7 +44,8 @@ struct Driver {
 };
 
 std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
-                           bool change = false, bool stereo = false)
+                           bool change = false, bool stereo = false,
+                           bool legacy = false, unsigned wave = 0)
 {
     sess::ModuleCatalog catalog;
     sess::register_builtin_provider(catalog);
@@ -58,6 +60,22 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         }
     }
 
+    if (legacy) {
+        auto& g = d.graphs.at(0);
+        for (auto& m : g.modules)
+            if (m.type == "grafite.dynamic_oscillator") m.type = "grafite.oscillator";
+        const auto is_wave = [](const std::string& id) {
+            return id == "osc1" || id == "osc2" || id == "osc3";
+        };
+        std::erase_if(g.event_inputs, [&](const auto& x) { return is_wave(x.id); });
+        std::erase_if(g.event_input_connections, [&](const auto& x) {
+            return is_wave(x.source);
+        });
+        std::erase_if(g.parameter_buses, [&](const auto& x) { return is_wave(x.input); });
+        std::erase_if(d.event_inputs, [&](const auto& x) {
+            return is_wave(x.input.port);
+        });
+    }
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     GRAFITE_CHECK(built.resolved.event_input_capabilities({"voice", "midi"})
@@ -73,6 +91,14 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     if (change) {
         GRAFITE_CHECK(built.runtime.event_queues.at("level2_control")->submit(
             1024, event::ParameterEvent::make(0, level.id, 0.0))
+            == event::SubmitResult::accepted);
+    }
+    if (wave) {
+        const auto input = "osc" + std::to_string(wave);
+        const auto& desc = built.resolved.parameter({"voice", input, "waveform"});
+        GRAFITE_CHECK(desc.choices.size() == 8);
+        GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+            1024, event::ParameterEvent::make(0, desc.id, 0))
             == event::SubmitResult::accepted);
     }
     auto& host = *built.runtime.host;
@@ -107,12 +133,59 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         }
         GRAFITE_CHECK(found);
     }
+    if (wave) {
+        const auto input = "osc" + std::to_string(wave);
+        unsigned found = 0;
+        for (const auto& value : sess::capture_applied_state(built)) {
+            if (value.parameter != "waveform") continue;
+            const double expected = value.input == input ? 0 :
+                value.input == "osc3" ? 3 : 2;
+            GRAFITE_CHECK(value.value == expected);
+            ++found;
+        }
+        GRAFITE_CHECK(found == 3);
+        const auto preset = sess::capture_applied_preset(built, "voice",
+                                                        {"wave_test", ""});
+        GRAFITE_CHECK(preset.parameters.size() == 21);
+        const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
+        const auto recalled = sess::with_preset(d, builder, "voice", restored);
+        auto fresh = builder.build(recalled);
+        auto& fresh_host = *fresh.runtime.host;
+        runtime::RuntimeSession<Driver> recall(fresh_host,
+            std::make_unique<Driver>(fresh_host.processor(), block, 1));
+        recall.start();
+        recall.driver().render();
+        recall.stop();
+        unsigned recalled_waves = 0;
+        for (const auto& value : sess::capture_applied_state(fresh)) {
+            if (value.parameter != "waveform") continue;
+            const double expected = value.input == input ? 0 :
+                value.input == "osc3" ? 3 : 2;
+            GRAFITE_CHECK(value.value == expected);
+            ++recalled_waves;
+        }
+        GRAFITE_CHECK(recalled_waves == 3);
+    }
     return result;
 }
 
 void check_instrument()
 {
     const auto mix = render(512);
+    GRAFITE_CHECK(mix == render(512, 0, false, false, true));
+    for (unsigned i = 1; i <= 3; ++i) {
+        const auto baseline = render(512, i);
+        const auto changed_wave = render(512, i, false, false, false, i);
+        GRAFITE_CHECK(changed_wave == render(64, i, false, false, false, i));
+        double difference = 0;
+        for (FrameCount n = 0; n < total; ++n) {
+            GRAFITE_CHECK(std::isfinite(changed_wave[n]));
+            if (n < 1024) GRAFITE_CHECK(changed_wave[n] == baseline[n]);
+            if (n >= kill) GRAFITE_CHECK(changed_wave[n] == 0);
+            if (n >= 1024) difference += std::abs(changed_wave[n] - baseline[n]);
+        }
+        GRAFITE_CHECK(difference > 0.001);
+    }
     const auto small = render(64);
     const auto a = render(512, 1);
     const auto b = render(512, 2);

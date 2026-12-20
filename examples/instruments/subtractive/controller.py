@@ -17,6 +17,8 @@ from grafite_client import (
 
 GRAPH = "voice"
 KEYBOARD = "keyboard"
+WAVEFORMS = ("sine", "triangle", "saw", "square", "reverse_saw",
+             "wide_pulse", "narrow_pulse", "triangle_saw")
 
 
 @dataclass(frozen=True)
@@ -27,12 +29,19 @@ class Control:
     unit: str
     minimum: float
     maximum: float
+    choices: tuple = ()
 
     def encode(self, value):
+        if self.choices and isinstance(value, str):
+            if value not in self.choices:
+                raise ValueError(f"{self.name}: expected one of {self.choices}")
+            return float(self.choices.index(value))
         if (type(value) not in (int, float)
                 or not self.minimum <= value <= self.maximum):
             raise ValueError(f"{self.name}: expected {self.minimum}.."
                              f"{self.maximum} {self.unit}")
+        if self.choices and value not in range(len(self.choices)):
+            raise ValueError(f"{self.name}: expected an exact waveform code")
         if self.unit == "semitones":
             return 2.0 ** (value / 12.0)
         if self.unit == "percent":
@@ -44,6 +53,8 @@ class Control:
         # generic values outside our application domain (including ratio 0).
         if value is None:
             return None
+        if self.choices:
+            return self.choices[int(value)] if value in range(len(self.choices)) else None
         if self.unit == "semitones":
             return 12.0 * math.log2(value) if value > 0 else None
         if self.unit == "percent":
@@ -57,6 +68,8 @@ def _controls():
                       "semitones", -36, 24)
         yield Control(f"osc{i}.level", f"level{i}", "gain",
                       "percent", 0, 100)
+        yield Control(f"osc{i}.waveform", f"osc{i}", "waveform",
+                      "choice", 0, len(WAVEFORMS) - 1, WAVEFORMS)
     yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
     yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
     yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
@@ -131,6 +144,9 @@ class InstrumentController:
                      and p.minimum <= spec.encode(spec.minimum)
                      and p.maximum >= spec.encode(spec.maximum),
                      f"incompatible scalar: {spec.name}")
+            _require(tuple((c.value, c.key) for c in p.choices) ==
+                     tuple(enumerate(spec.choices)),
+                     f"incompatible choices: {spec.name}")
             _require(queue is not None and queue.graph == GRAPH
                      and queue.input == spec.input and queue.parameter
                      and queue.source == "service",
@@ -198,6 +214,10 @@ class InstrumentController:
         return self._submit(Parameter(GRAPH, spec.input, spec.key, raw,
                                       self._schedule(frame)))
 
+    def waveform(self, oscillator, shape, frame=None):
+        _integer(oscillator, 1, 3, "oscillator")
+        return self.set(f"osc{oscillator}.waveform", shape, frame)
+
     def tune(self, oscillator, semitones, cents=0, frame=None):
         _integer(oscillator, 1, 3, "oscillator")
         _integer(semitones, -36, 24, "semitones")
@@ -263,7 +283,7 @@ class InstrumentController:
 
 _HELP = """Commands:
   controls | state | status
-  set NAME VALUE | tune OSC SEMITONES [CENTS]
+  set NAME VALUE | tune OSC SEMITONES [CENTS] | waveform OSC KEY
   note-on NOTE [VELOCITY] | note-off NOTE | bend VALUE
   sustain on|off | all-notes-off | kill | mute | unmute
   help | quit (shell only)
@@ -282,6 +302,8 @@ def _execute(controller, fields):
         return controller.playback_status()
     if cmd == "set" and len(args) == 2:
         return controller.set(args[0], float(args[1]))
+    if cmd == "waveform" and len(args) == 2:
+        return controller.waveform(int(args[0]), args[1])
     if cmd == "tune" and len(args) in (2, 3):
         return controller.tune(int(args[0]), int(args[1]),
                                float(args[2]) if len(args) == 3 else 0)

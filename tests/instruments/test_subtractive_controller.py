@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "examples/instruments/subtractive"))
 
 from grafite_client import (
     Bus, Graph, Indeterminate, Midi, Module, Mute, Operation, Parameter,
-    ParameterPage, Queue, Queued, Receipt, Rejected, Scalar, Schedule,
+    ParameterChoice, ParameterPage, Queue, Queued, Receipt, Rejected, Scalar, Schedule,
     SessionIdentity, TransportError, UncertainSubmission,
 )
 from controller import CONTROLS, InstrumentController
@@ -78,6 +78,13 @@ class FakeClient:
                     for stage in ("attack", "decay", "sustain", "release")]
         self.scalars = [Scalar(inp, key, None, None, *bounds[key],
                                0.5, 0.5, None, True) for inp, key in targets]
+        choices = tuple(ParameterChoice(i, key) for i, key in enumerate((
+            "sine", "triangle", "saw", "square", "reverse_saw",
+            "wide_pulse", "narrow_pulse", "triangle_saw")))
+        self.scalars.extend(Scalar(f"osc{i}", "waveform", None, None,
+                                   0, 7, default, default, None, True, choices)
+                            for i, default in enumerate((2, 2, 3), 1))
+        targets += [(f"osc{i}", "waveform") for i in (1, 2, 3)]
         self.queue_items = [Queue("keyboard", "voice", "midi", "raw_midi",
                                   "service", 256, True, False, True, True, ())]
         self.queue_items += [
@@ -130,7 +137,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 18)
+        self.assertEqual(len(CONTROLS), 21)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -140,7 +147,10 @@ class ControllerTests(unittest.TestCase):
                 self.assertIsInstance(receipt.outcome, Queued)
                 self.assertEqual((cmd.graph, cmd.input, cmd.key),
                                  ("voice", spec.input, spec.key))
-                self.assertAlmostEqual(spec.decode(cmd.value), value)
+                if spec.choices:
+                    self.assertEqual(spec.decode(cmd.value), spec.choices[int(value)])
+                else:
+                    self.assertAlmostEqual(spec.decode(cmd.value), value)
         self.assertEqual(self.client.opens, 1)
 
     def test_musical_mapping(self):
@@ -153,12 +163,28 @@ class ControllerTests(unittest.TestCase):
         self.controller.set("amp_env.sustain", 75)
         self.assertEqual(self.client.stream.commands[-1].value, 0.75)
 
+    def test_waveform_mapping_and_discovery(self):
+        self.controller.waveform(2, "narrow_pulse", frame=4000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Parameter("voice", "osc2", "waveform", 6, Schedule(1, 4000)))
+        self.controller.set("osc3.waveform", 4)
+        self.assertEqual(self.client.stream.commands[-1].value, 4)
+        value = next(v for page in self.controller.state() for v in page["values"]
+                     if v["name"] == "osc2.waveform")
+        self.assertEqual(value["requested"], "saw")
+        self.assertEqual(value["requested_raw"], 2)
+        self.client.scalars[-1] = replace(self.client.scalars[-1], choices=())
+        with self.assertRaisesRegex(RuntimeError, "incompatible choices"):
+            InstrumentController(self.client)
+
     def test_invalid_before_stream(self):
         for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
                             ("osc1.level", 101), ("master.gain", 0.21),
                             ("filter.q", 4.1), ("filter.cutoff", float("nan")),
                             ("filter.contour", float("inf")),
-                            ("amp_env.attack", True), ("waveform", 1)):
+                            ("amp_env.attack", True), ("waveform", 1),
+                            ("osc1.waveform", 2.5), ("osc2.waveform", 8),
+                            ("osc3.waveform", "invalid")):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
         for args in ((0, 0, 0), (1, 24, 1), (2, 0, 100)):
