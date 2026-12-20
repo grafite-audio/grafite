@@ -8,12 +8,12 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.3c.1 ladder integration `872e04f`; maintainer confirmed all local gates; CI 8/8 successful |
+| Validated software baseline | E4d.3c.2–3 `1a15a36`; maintainer reported local success; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.3c.1 `872e04f`, [50659737156](https://github.com/grafite-audio/grafite/actions/runs/50659737156), all eight jobs successful |
+| Latest complete successful software CI | E4d.3c.2–3 `1a15a36`, [50663590631](https://github.com/grafite-audio/grafite/actions/runs/50663590631), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3c.2–3 combined contour, preset migration and headroom candidate; local/CI acceptance pending; E4d native listening deferred |
+| Current gate | E4d.3c.2–3 software accepted for develop; E4d native listening deferred; resume E4d.4 |
 | Next milestone | E4d.4 external audio and bounded delayed feedback, then consolidated native gate and E4e graphical application |
 
 ## E3 follow-up and E4a.1
@@ -1111,7 +1111,7 @@ fixed/active 180.687/183.184 ns per host sample. Approximately
 1.12 percent of one core's sample-time budget in this offline
 measurement at 48 kHz, not a native deadline certification.
 
-### E4d.3c.2–3 combined contours, preset migration and headroom (candidate)
+### E4d.3c.2–3 combined contours, preset migration and headroom (software accepted)
 
 Combine the remaining filter-related increments at the maintainer's
 request. The existing additive contour stays in Hz (0..12000);
@@ -1160,7 +1160,35 @@ generic arbitrary master gain or feedback path guarantee.
 Exercise cutoff 20/440/18000 Hz, resonance 0/3.8/6 and drive 8
 with maximum musical master; retain explicit overload fixture.
 Native listening and deadline verification remain open.
-Full local and CI acceptance pending; do not promote main.
+On 2026-12-20 the maintainer reported successful local checks after
+`1a15a36` (test-only correction of the duplicate registry variable in
+`e586b6c`). The supplied verbose macOS Release characterization log
+confirms 3/3 tests passed (2.14 s total); no complete local gate transcript
+was supplied in this report. CI
+[50663590631](https://github.com/grafite-audio/grafite/actions/runs/50663590631)
+was verified successful in all eight jobs on `1a15a36`, including both
+macOS configurations and Linux ASan/UBSan and TSan.
+
+| Selected Release measurement | Value |
+| --- | ---: |
+| Independent release amp/filter at 48 kHz | 8640/8640 frames (180/180 ms) |
+| Off release amp/filter | 240/240 frames (5/5 ms) |
+| Decay release amp/filter | 5760/12000 frames (120/250 ms) |
+| Ladder modulation reference max error | 0 |
+| Default instrument | 233.603 ns/sample |
+| Combined modulation | 236.363 ns/sample |
+| Ladder musical-domain stress max peak | 0.198297 |
+| Ladder explicit overload peak | 3.96593 |
+
+The migration CLI regression passed, including expected rejection of
+existing output files. Timings are offline measurements, not native
+real-time guarantees; overload remains possible outside the musical
+domain. No new physical hardware tests or assistant build claimed.
+E4d.3c.2–3 is accepted for develop on the reported local success and
+complete CI. Main remains unchanged. Resume E4d.4 with external audio
+and explicitly bounded delayed feedback, retaining the graph DAG;
+keep native verification deferred until the consolidated gate.
+
 
 ## Current acceptance
 
