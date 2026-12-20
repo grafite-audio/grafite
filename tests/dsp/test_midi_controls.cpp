@@ -72,11 +72,14 @@ const std::vector<Message> messages{
     {20, 0xb0, 120, 0}
 };
 
-std::vector<Controls> render(FrameCount block, double range)
+std::vector<Controls> render(FrameCount block, double range,
+                             bool articulated = false)
 {
     Graph graph;
     auto in = graph.add_event_input("MIDI");
-    auto& node = graph.add_node<MidiNoteController>(0, range);
+    auto& node = graph.add_node<MidiNoteController>(0, range, 0,
+        articulated ? std::optional<MidiArticulationSpec>{MidiArticulationSpec{}} :
+                      std::nullopt);
     graph.connect(in, node, EventInputIndex{0});
     std::array<GraphAudioOutputId, 7> ids{};
     for (std::size_t i = 0; i < ids.size(); ++i) {
@@ -134,6 +137,7 @@ void test_controller()
 {
     const auto a = render(24, 2);
     GRAFITE_CHECK(a == render(7, 2));
+    GRAFITE_CHECK(a == render(7, 2, true));
     GRAFITE_CHECK(a[0][0] == 440 && a[0][1] == 1 && a[0][2] == 1);
     GRAFITE_CHECK(std::abs(a[1][0] - 440 * std::exp2(2.0 / 12)) < 0.001);
     GRAFITE_CHECK(std::abs(a[2][0] - 440 * std::exp2(-2.0 / 12)) < 0.001);
@@ -153,6 +157,86 @@ void test_controller()
     const auto octave = render(11, 12);
     GRAFITE_CHECK(octave[1][0] == 880 && octave[2][0] == 220);
     GRAFITE_CHECK(render(9, 0)[1][0] == 440);
+}
+
+std::vector<Controls> articulation(FrameCount block, double mode)
+{
+    Graph graph;
+    auto midi = graph.add_event_input("MIDI");
+    auto parameters = graph.add_event_input("Parameters");
+    auto& node = graph.add_node<MidiNoteController>(0, 2, 0,
+        MidiArticulationSpec{0.004, 0, mode});
+    graph.connect(midi, node, EventInputIndex{0});
+    graph.connect(parameters, node, EventInputIndex{1});
+    std::array<GraphAudioOutputId, 7> ids{};
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        ids[i] = graph.add_audio_output("CV" + std::to_string(i), 1);
+        graph.connect(node, AudioOutputIndex{i}, ids[i]);
+    }
+    const std::vector<Message> notes{
+        {0, 0x90, 69, 100}, {2, 0x90, 81, 127},
+        {7, 0x80, 81, 0}, {8, 0xe0, 127, 127},
+        {9, 0xe0, 0, 64}, {11, 0x80, 69, 0},
+        {13, 0x90, 81, 127}, {15, 0xb0, 120, 0},
+        {16, 0x90, 69, 127}, {18, 0x90, 81, 100},
+        {21, 0xb0, 64, 127}, {22, 0x80, 81, 0},
+        {23, 0xb0, 64, 0}, {26, 0xb0, 120, 0}
+    };
+    const std::vector<Event> score{
+        ParameterEvent::make(3, MidiNoteController::priority_id, 1),
+        ParameterEvent::make(5, MidiNoteController::priority_id, 2),
+        ParameterEvent::make(6, MidiNoteController::priority_id, 1.5),
+        ParameterEvent::make(19, MidiNoteController::priority_id, 1),
+        ParameterEvent::make(20, MidiNoteController::priority_id, 2),
+        ParameterEvent::make(24, MidiNoteController::glide_id, 0)
+    };
+    Engine engine(std::move(graph).compile({1000, 32, 32}));
+    std::vector<Controls> result;
+    for (FrameIndex pos = 0; pos < 28;) {
+        const auto n = std::min<FrameCount>(block, 28 - pos);
+        engine.clear_event_inputs();
+        for (const auto& m : notes)
+            if (m.frame >= pos && m.frame < pos+n)
+                push(engine.event_input_buffer(midi),
+                     MidiEvent::make(m.frame-pos, m.status, m.a, m.b));
+        for (const auto& e : score)
+            if (e.frame_offset() >= pos && e.frame_offset() < pos+n)
+                push(engine.event_input_buffer(parameters),
+                     e.with_frame_offset(e.frame_offset()-pos));
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) {
+            Controls row{};
+            for (std::size_t j = 0; j < ids.size(); ++j)
+                row[j] = engine.audio_output_buffer(ids[j])(0, i);
+            result.push_back(row);
+        }
+        pos += n;
+    }
+    GRAFITE_CHECK(node.parameter_target(EventInputIndex{1}, MidiNoteController::glide_id) == 0);
+    engine.reset();
+    GRAFITE_CHECK(node.parameter_target(EventInputIndex{1}, MidiNoteController::glide_id) == 0.004);
+    return result;
+}
+
+void test_articulation()
+{
+    const auto a = articulation(32, 0);
+    GRAFITE_CHECK(a == articulation(7, 0) && a == articulation(1, 0));
+    const auto b = articulation(32, 1);
+    GRAFITE_CHECK(b == articulation(5, 1));
+    GRAFITE_CHECK(a[0][0] == 440 && a[2][0] == 550);
+    GRAFITE_CHECK_NEAR(a[3][0], 522.5, 1e-4);
+    GRAFITE_CHECK(a[3][2] == static_cast<Sample>(100)/127);
+    GRAFITE_CHECK_NEAR(a[4][0], 495, 1e-4);
+    GRAFITE_CHECK(a[5][2] == 1 && a[6][2] == 1);
+    GRAFITE_CHECK(a[7][1] == 1 && a[8][0] > a[9][0]);
+    GRAFITE_CHECK(a[11][0] == 440 && a[11][1] == 0);
+    GRAFITE_CHECK(a[13][0] == 880 && b[13][0] == 550);
+    GRAFITE_CHECK(a[15][6] == 1 && b[15][6] == 1);
+    GRAFITE_CHECK(a[16][0] == 440 && b[16][0] == 440);
+    GRAFITE_CHECK(a[22][5] == 1 && a[22][1] == 1);
+    GRAFITE_CHECK(a[23][5] == 0 && a[23][1] == 1);
+    GRAFITE_CHECK(a[26][1] == 0 && a[26][6] == 1);
 }
 
 std::vector<Sample> voice(FrameCount block, examples::Modulation mode)
@@ -263,6 +347,7 @@ void test_scheduled_release()
 int main()
 {
     test_controller();
+    test_articulation();
     test_voice();
     test_scheduled_release();
 }

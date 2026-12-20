@@ -16,17 +16,27 @@
 #ifndef GRAFITE_DSP_MIDI_NOTE_CONTROLLER_HPP
 #define GRAFITE_DSP_MIDI_NOTE_CONTROLLER_HPP
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <limits>
+#include <optional>
 
 #include "grafite/control/parameter_smoother.hpp"
 #include "grafite/core/node.hpp"
 #include "grafite/event/midi_event.hpp"
 
 namespace grafite::dsp {
+
+/// Optional extended contract, with a separate parameter event input.
+struct MidiArticulationSpec {
+    double glide_seconds = 0;
+    double priority = 0;    // last, low, high
+    double glide_mode = 0;  // legato, always
+};
 
 /// Monophonic MIDI 1.0 controller for one channel (0..15).
 /// Mono sampled outputs, in index order: bent frequency (Hz), gate,
@@ -42,16 +52,21 @@ namespace grafite::dsp {
 /// smoothing affects legato transitions only; new attacks and kill snap.
 class MidiNoteController final : public Node {
 public:
+    static constexpr ParameterId glide_id{1}, priority_id{2}, glide_mode_id{3};
+
     explicit MidiNoteController(unsigned channel = 0, double bend_range = 2,
-                                double velocity_smoothing_seconds = 0)
+                                double velocity_smoothing_seconds = 0,
+                                std::optional<MidiArticulationSpec> articulation = {})
         : channel_(channel), bend_range_(bend_range),
-          velocity_smoother_(velocity_smoothing_seconds)
+          velocity_smoother_(velocity_smoothing_seconds),
+          parameters_(descriptors(articulation)), articulated_(articulation.has_value())
     {
         if (channel > 15 || !std::isfinite(bend_range) ||
             bend_range < 0 || bend_range > 24) {
             throw std::invalid_argument("Invalid MIDI controller configuration");
         }
         (void)add_event_input();
+        if (articulated_) (void)add_event_input();
         for (unsigned i = 0; i < 7; ++i) {
             (void)add_audio_output(1);
         }
@@ -65,17 +80,37 @@ public:
         EventInputIndex index
     ) const noexcept override
     {
-        return {has_port(index), false};
+        return {index.value == 0, articulated_ && index.value == 1};
+    }
+
+    std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index) const noexcept override
+    {
+        return index.value == 1 ? parameters_.descriptors() :
+            std::span<const ParameterDescriptor>{};
+    }
+
+    std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == 1 ? parameters_.target(id) : std::nullopt;
     }
 
     void prepare(const ProcessSpec& spec) override
     {
+        if (articulated_ && (!std::isfinite(spec.sample_rate) ||
+            spec.sample_rate <= 0 ||
+            std::ceil(5 * spec.sample_rate) >=
+                static_cast<double>(std::numeric_limits<FrameCount>::max())))
+            throw std::invalid_argument("Invalid glide sample rate");
+        rate_ = spec.sample_rate;
         velocity_smoother_.prepare(spec.sample_rate);
         reset();
     }
 
     void reset() noexcept override
     {
+        parameters_.reset();
         held_ = 0;
         pressed_.fill(false);
         pitch_ = frequency_[69];
@@ -83,11 +118,17 @@ public:
         velocity_smoother_.reset(0);
         bend_ratio_ = 1;
         sustain_ = kill_ = false;
+        glide_current_ = glide_target_ = pitch_;
+        glide_step_ = 0;
+        glide_remaining_ = 0;
+        has_played_ = false;
     }
 
     void process(const ProcessContext& context) noexcept override
     {
         const auto events = context.event_input(EventInputIndex{0});
+        const auto controls = articulated_ ? context.event_input(EventInputIndex{1}) :
+            event::ConstEventBufferView{};
         auto pitch = context.audio_output(AudioOutputIndex{0});
         auto gate = context.audio_output(AudioOutputIndex{1});
         auto velocity = context.audio_output(AudioOutputIndex{2});
@@ -95,10 +136,23 @@ public:
         auto bend = context.audio_output(AudioOutputIndex{4});
         auto sustain = context.audio_output(AudioOutputIndex{5});
         auto kill = context.audio_output(AudioOutputIndex{6});
-        std::size_t cursor = 0;
+        std::size_t cursor = 0, control_cursor = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
             const bool was_held = held_ != 0;
             kill_ = false;
+            bool initialize = false, changed = false;
+            while (control_cursor < controls.size() &&
+                   controls[control_cursor].frame_offset() <= i) {
+                const auto& e = controls[control_cursor++];
+                if (e.frame_offset() != i ||
+                    parameters_.apply(e) != ParameterUpdate::applied) continue;
+                changed = true;
+                const auto update = event::ParameterEvent::decode(e);
+                initialize |= update && update->initialize;
+            }
+            // Parameters precede MIDI at equal offsets. Re-select only
+            // once for the final control state at this sample.
+            if (changed) select_active();
             while (cursor < events.size() &&
                    events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
@@ -106,7 +160,8 @@ public:
                 }
                 ++cursor;
             }
-            pitch(0, i) = static_cast<Sample>(pitch_ * bend_ratio_);
+            const double hz = articulated_ ? glide(was_held, initialize) : pitch_;
+            pitch(0, i) = static_cast<Sample>(hz * bend_ratio_);
             gate(0, i) = held_ ? 1.0F : 0.0F;
             if (kill_ || (!was_held && held_)) {
                 velocity_smoother_.reset(velocity_);
@@ -122,6 +177,66 @@ public:
     }
 
 private:
+    static std::vector<ParameterDescriptor> descriptors(
+        const std::optional<MidiArticulationSpec>& spec)
+    {
+        if (!spec) return {};
+        return {
+            {glide_id, "glide", "Glide time", "s", 0, 5, spec->glide_seconds},
+            {priority_id, "priority", "Note priority", "", 0, 2, spec->priority,
+             {{0, "last"}, {1, "low"}, {2, "high"}}},
+            {glide_mode_id, "glide_mode", "Glide mode", "", 0, 1, spec->glide_mode,
+             {{0, "legato"}, {1, "always"}}}
+        };
+    }
+
+    void select_active() noexcept
+    {
+        if (!held_) return;
+        auto active = order_[held_ - 1];
+        if (articulated_) {
+            const auto priority = parameters_.value(1);
+            if (priority != 0) {
+                for (std::size_t i = 0; i < held_; ++i)
+                    active = priority == 1 ? std::min(active, order_[i]) :
+                                              std::max(active, order_[i]);
+            }
+        }
+        pitch_ = frequency_[active];
+        velocity_ = static_cast<Sample>(velocities_[active]) / 127.0F;
+    }
+
+    void snap_glide() noexcept
+    {
+        glide_current_ = glide_target_ = pitch_;
+        glide_step_ = 0;
+        glide_remaining_ = 0;
+    }
+
+    double glide(bool was_held, bool initialize) noexcept
+    {
+        const bool always = parameters_.value(2) == 1;
+        if (kill_ || initialize || (!was_held && held_ &&
+                                    (!has_played_ || !always))) {
+            snap_glide();
+        } else if (pitch_ != glide_target_) {
+            const auto count = static_cast<FrameCount>(
+                std::ceil(parameters_.value(0) * rate_));
+            if (!held_ || !has_played_ || !count) snap_glide();
+            else {
+                glide_target_ = pitch_;
+                glide_remaining_ = count;
+                glide_step_ = (glide_target_ - glide_current_) / count;
+            }
+        }
+        if (kill_) has_played_ = false;
+        if (held_) has_played_ = true;
+        if (glide_remaining_ && --glide_remaining_ == 0)
+            glide_current_ = glide_target_;
+        else if (glide_remaining_) glide_current_ += glide_step_;
+        return glide_current_;
+    }
+
     void remove(std::uint8_t note) noexcept
     {
         for (std::size_t i = 0; i < held_; ++i) {
@@ -211,16 +326,17 @@ private:
         } else {
             return;
         }
-        if (held_) {
-            const auto active = order_[held_ - 1];
-            pitch_ = frequency_[active];
-            velocity_ = static_cast<Sample>(velocities_[active]) / 127.0F;
-        }
+        select_active();
     }
 
     const unsigned channel_;
     const double bend_range_;
     ParameterSmoother velocity_smoother_;
+    ParameterBank parameters_;
+    const bool articulated_;
+    double rate_ = 48000, glide_current_ = 440, glide_target_ = 440, glide_step_ = 0;
+    FrameCount glide_remaining_ = 0;
+    bool has_played_ = false;
     std::array<Sample, 128> frequency_{};
     std::array<std::uint8_t, 128> order_{};
     std::array<std::uint8_t, 128> velocities_{};

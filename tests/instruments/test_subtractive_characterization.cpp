@@ -54,6 +54,7 @@ struct Setup {
     double master = 0.08;
     bool retune = false;
     bool pitch_shift = false;
+    bool glide = false;
 };
 
 struct Driver {
@@ -138,6 +139,12 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
             == event::SubmitResult::accepted);
     }
 
+    if (setup.glide) {
+        const auto& desc = built.resolved.parameter({"voice", "articulation", "glide"});
+        GRAFITE_CHECK(built.runtime.event_queues.at("articulation_control")->submit(
+            0, event::ParameterEvent::make(0, desc.id, 0.02))
+            == event::SubmitResult::accepted);
+    }
     if (setup.pitch_shift) {
         const auto set = [&](const std::string& input, const std::string& key,
                              double value) {
@@ -232,6 +239,24 @@ void check_tuning()
         const double multiplier = i == 2 ? 2 : std::exp2(50.0 / 1200);
         GRAFITE_CHECK_NEAR(after[tune_update + ramp], expected[i-1] * multiplier, 0.001);
     }
+}
+
+void check_glide()
+{
+    Setup setup;
+    setup.mode = Mode::performance;
+    setup.glide = true;
+    const auto pitch = render("notes", "frequency", setup);
+    const auto gate = render("notes", "gate", setup);
+    for (FrameCount n = first_note; n < overlap; ++n)
+        GRAFITE_CHECK(pitch[n] == 440 && gate[n] == 1);
+    for (FrameCount n = overlap; n < overlap + ramp; ++n) {
+        const double expected = 440 + 440.0 * (n - overlap + 1) / ramp;
+        GRAFITE_CHECK_NEAR(pitch[n], expected, 1e-4);
+        GRAFITE_CHECK(gate[n] == 1);
+    }
+    GRAFITE_CHECK(pitch[overlap + ramp] == 880);
+    GRAFITE_CHECK(gate[kill] == 0);
 }
 
 void check_midi_and_envelopes()
@@ -330,6 +355,7 @@ void check_headroom()
 int main()
 {
     check_tuning();
+    check_glide();
     check_midi_and_envelopes();
     check_filter(69, 600, 0.8);
     check_filter(105, 600, 0.8);

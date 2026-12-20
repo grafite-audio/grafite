@@ -15,7 +15,7 @@
       "modules": [
         {
           "id": "notes",
-          "type": "grafite.midi_note_controller",
+          "type": "grafite.articulated_midi_note_controller",
           "contract_version": "1.0",
           "config": {
             "channel": 0,
@@ -297,6 +297,9 @@
         },
         {
           "id": "pitch3"
+        },
+        {
+          "id": "articulation"
         }
       ],
       "audio_connections": [
@@ -491,6 +494,10 @@
         {
           "source": "pitch3",
           "destination": "pitch3:parameters"
+        },
+        {
+          "source": "articulation",
+          "destination": "notes:parameters"
         }
       ],
       "parameter_buses": [
@@ -561,6 +568,10 @@
         {
           "input": "pitch3",
           "destination": "pitch3:parameters"
+        },
+        {
+          "input": "articulation",
+          "destination": "notes:parameters"
         }
       ],
       "parameters": [
@@ -672,6 +683,11 @@
     {
       "id": "pitch3_control",
       "input": "voice:pitch3",
+      "capacity": 64
+    },
+    {
+      "id": "articulation_control",
+      "input": "voice:articulation",
       "capacity": 64
     }
   ]

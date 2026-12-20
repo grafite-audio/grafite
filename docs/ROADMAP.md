@@ -73,7 +73,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.1b.1 | Generic dynamic oscillator module and stable waveform codes; phase continuity, transitions, spectral and real-time tests; real discrete parameter admission |
 | E4d.1b.2 | Expose three waveform controls in the subtractive instrument, independent controller and persisted targets; native listening deferred to consolidated E4d gate |
 | E4d.1c | Oscillator ranges, master/fine tuning and independent instrument controller |
-| E4d.1d | Glide, keyboard priority/retrigger policy and numerical acceptance; native listening in consolidated E4d gate |
+| E4d.1d.1 | Runtime glide and note priority, compatible default gate behavior, numerical and real-daemon tests |
+| E4d.1d.2 | Explicit musical envelope retrigger and legato articulation, independent from emergency kill; native listening in consolidated E4d gate |
 | E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
 | E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |

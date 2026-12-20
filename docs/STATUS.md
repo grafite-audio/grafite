@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1b.2 `e94fd99`; full local gate confirmed, focused Debug/Release passed; CI 8/8 successful |
+| Validated software baseline | E4d.1c `dad79de`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1b.2 `e94fd99`, [50608363756](https://github.com/grafite-audio/grafite/actions/runs/50608363756), all eight jobs successful |
+| Latest complete successful software CI | E4d.1c `dad79de`, [50609998497](https://github.com/grafite-audio/grafite/actions/runs/50609998497), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1c musical tuning candidate; software gates pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.1d glide and keyboard articulation after E4d.1c software acceptance |
+| Current gate | E4d.1d.1 glide and note priority candidate; software gates pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.1d.2 envelope retrigger and articulation after E4d.1d.1 software acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -443,7 +443,7 @@ input/feedback checks (as applicable) remain open for hardware.
 Port 8765 and existing 600 s manual limit retained. No physical
 latency or callback timing claim; no main promotion.
 
-### E4d.1c musical tuning (candidate)
+### E4d.1c musical tuning (software accepted)
 
 Generic grafite.pitch_scale@1.0 scales mono frequency by octave code
 0..5 (offsets -3..+2) and cents (-100..100). Combined linear ratio
@@ -464,7 +464,37 @@ probe, instrument sample-equivalence/preset tests, characterization
 and independent controller/daemon regression. The existing final
 440 Hz sine window exercises octave and opposing master/fine
 offsets without adding a measurement window or relaxing timeout.
-Candidate not yet software validated. Physical tests deferred as above.
+On 2026-12-20 the maintainer confirmed all local tests and checks
+passed at dad79de. CI [50609998497](https://github.com/grafite-audio/grafite/actions/runs/50609998497)
+completed successfully on that head, all eight jobs including Linux
+sanitizers and both macOS configurations. E4d.1c software accepted.
+Physical tests deferred as above.
+
+### E4d.1d.1 glide and note priority (candidate)
+
+Retain grafite.midi_note_controller@1.0; the new
+grafite.articulated_midi_note_controller@1.0 uses the same class and
+MIDI held-note state with an opt-in separate parameter port. Three
+controls: glide seconds 0..5, priority last/low/high, mode legato/always.
+Default zero glide, last priority, legato preserves the old sample
+outputs and existing gate/kill semantics. Linear Hz ramps are
+sample-accurate, retarget from current pitch, and latch duration at
+transition start. Bend remains independent and immediate. Parameter
+updates precede MIDI at equal offsets. No change to envelope or
+retrigger behavior yet; E4d.1d.2 will add explicit musical retrigger
+without abusing the emergency kill path.
+
+The instrument replaces only the notes module type, adds a dedicated
+service-owned articulation queue, and exposes 31 controls.
+Regression coverage extends midi_controls (default equivalence,
+priority, interrupted glide, detached attack, sustain, bend, kill,
+reset and block partition), allocation probe, registry/catalog,
+instrument baseline and preset count, offline glide characterization
+and independent controller/daemon. The daemon test sets nondefault
+priority and verifies that a later lower note does not steal the
+higher note; existing analysis windows and timeout unchanged.
+Candidate software validation pending. Physical listening remains
+deferred to the consolidated E4d gate; main unchanged.
 
 ## Current acceptance
 

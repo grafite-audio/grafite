@@ -161,6 +161,21 @@ inline void register_builtin_module_recipes(Registry& registry)
                 number(c, "smoothing_seconds"));
         });
 
+    registry.register_module({"grafite.articulated_midi_note_controller", "Articulated MIDI notes", {
+        {"channel", std::int64_t{0}, {}}, {"bend_range", 2.0, {}},
+        {"velocity_smoothing_seconds", 0.0, {}}, {"glide_seconds", 0.0, {}},
+        {"priority", 0.0, {}}, {"glide_mode", 0.0, {}}}},
+        [](const ModuleConfig& c) {
+            const auto channel = std::get<std::int64_t>(c.at("channel"));
+            if (channel < 0 || channel > 15)
+                throw std::invalid_argument("Invalid MIDI channel");
+            return std::make_unique<MidiNoteController>(
+                static_cast<unsigned>(channel), number(c, "bend_range"),
+                number(c, "velocity_smoothing_seconds"), MidiArticulationSpec{
+                    number(c, "glide_seconds"), number(c, "priority"),
+                    number(c, "glide_mode")});
+        });
+
     registry.register_module({"grafite.midi_note_controller", "MIDI notes", {
         {"channel", std::int64_t{0}, {}}, {"bend_range", 2.0, {}},
         {"velocity_smoothing_seconds", 0.0, {}}}},

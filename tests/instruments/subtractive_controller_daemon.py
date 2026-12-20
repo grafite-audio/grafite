@@ -44,6 +44,9 @@ PATCH = (
     ("osc2.fine", -7, -7),
     ("osc3.fine", 0, 0),
     ("master.tune", 0, 0),
+    ("keyboard.glide", 0.02, 0.02),
+    ("keyboard.priority", "high", 2),
+    ("keyboard.glide_mode", "always", 1),
     ("osc1.level", 0, 0),
     ("osc2.level", 0, 0),
     ("osc3.level", 100, 1),
@@ -460,6 +463,7 @@ def experiment(args, root, output):
 
             frame = future()
             submit("note_on", frame, instrument.note_on, 69, 100)
+            submit("lower_note", frame, instrument.note_on, 57, 100)
             measure("baseline", frame + SETTLE, 220.0)
 
             def change(name, control, value, raw, hz):
@@ -484,6 +488,7 @@ def experiment(args, root, output):
             measure("bent", frame + SETTLE, bent)
 
             frame = future()
+            submit("lower_release", frame, instrument.note_off, 57)
             submit("pedal_down", frame, instrument.sustain, True)
             submit("note_off", frame, instrument.note_off, 69)
             measure("sustained", frame + SETTLE, bent)

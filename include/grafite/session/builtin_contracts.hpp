@@ -33,6 +33,9 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
     contracts.add({"grafite.control_math", 1, {"a", "b"}, {"signal"}, {}, {}});
     contracts.add({"grafite.modulation_depth", 1, {"signal"}, {"signal"},
                    {"parameters"}, {}});
+    contracts.add({"grafite.articulated_midi_note_controller", 1, {},
+                   {"frequency", "gate", "velocity", "wheel", "bend",
+                    "sustain", "kill"}, {"midi", "parameters"}, {}});
     contracts.add({"grafite.midi_note_controller", 1, {},
                    {"frequency", "gate", "velocity", "wheel", "bend",
                     "sustain", "kill"}, {"midi"}, {}});

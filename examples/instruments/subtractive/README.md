@@ -39,7 +39,7 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, noise, independent low range, glide, modulation,
+baseline gaps (ladder, noise, independent low range, envelope retrigger, modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -116,6 +116,9 @@ InstrumentController class without the shell. Select a daemon with
 | osc1.waveform, osc2.waveform, osc3.waveform | choice, exact code 0..7 or symbolic key via Python API |
 | osc1.range, osc2.range, osc3.range | relative octave register (codes 0..5) |
 | osc1.fine, osc2.fine, osc3.fine, master.tune | cent, -100..100 |
+| keyboard.glide | seconds, 0..5 |
+| keyboard.priority | choice: last, low, high (0..2) |
+| keyboard.glide_mode | choice: legato, always (0..1) |
 | filter.cutoff | Hz, 20..18000 |
 | filter.q | Q, 0.1..4 |
 | filter.contour | Hz, 0..12000 |
@@ -171,6 +174,15 @@ The 64 ft choice is not independent LFO mode. Fine and master offsets
 are additive in cents, with 20 ms linear ratio smoothing. Existing
 tune OSC SEMITONES [CENTS] and oscN.tune keep their meanings.
 
+Use set keyboard.glide SECONDS, priority last|low|high and
+glide-mode legato|always. Default glide is zero, priority last and
+mode legato. Glide is linear in Hz, with duration latched on a new
+pitch target; bend is independent. Legato mode snaps on detached
+attacks, always mode starts from the previous note after the first
+attack. Overlaps keep gate high; retrigger remains a separate future
+feature. A physical MIDI binding does not own the articulation
+parameter queue, so the independent controller can still change it.
+
 Stream registration is lazy; a single stream preserves producer order.
 No automatic retry, reconnect or stream renewal after expiry (the
 negotiated idle timeout currently is 120 s). A lost registration
@@ -194,7 +206,8 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all twenty-eight musical controls. The final sine phase also checks
+all thirty-one musical controls. A lower note pressed after the high
+note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
 third harmonic without adding a measurement window. Only the test harness issues
@@ -406,3 +419,12 @@ cent. Restore range 8, fine 0, master.tune 0 and base tunes 0,+7 cent,
 above-Nyquist frequencies are deliberately silent. Record audible
 observations, not measured pitch accuracy. Numerical frequency
 accuracy is covered by the software characterization.
+
+For the E4d.1d.1 deferred listening group: isolate an oscillator,
+set keyboard.glide 0.15, glide-mode legato and priority last. Play
+overlapping notes across an octave and release the newest first.
+Compare detached notes in legato and always modes, then priority
+low/high while holding two or three keys; exercise sustain and bend.
+Restore keyboard.glide 0, priority last, glide-mode legato. Confirm
+no stuck notes. Pitch trajectories and duration are tested
+numerically; listening is not a calibrated latency measurement.

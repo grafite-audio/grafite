@@ -171,6 +171,45 @@ must route kill to ADSR for reset semantics.
 The native examples can use LFO * CC1 before the vibrato ratio
 transform, or fixed modulation depth; see the native guide.
 
+### Runtime glide and priority
+
+The legacy grafite.midi_note_controller@1.0 keeps its single MIDI
+event input, seven sampled outputs and fixed last-note policy.
+grafite.articulated_midi_note_controller@1.0 enables the same
+MidiNoteController implementation with a separate parameters event
+input at index 1. Its three controls are:
+
+| ID | Key | Domain | Default |
+| ---: | --- | --- | --- |
+| 1 | glide | seconds, 0..5 | 0 |
+| 2 | priority | 0 last, 1 low, 2 high | 0 |
+| 3 | glide_mode | 0 legato, 1 always | 0 |
+
+Parameter events precede MIDI events at equal offsets; coalesce
+ordinary parameter updates before choosing the eligible note.
+Low/high select the minimum/maximum of the same held/sustained set;
+last uses the existing ordered set. Non-selected key presses do not
+alter the selected pitch or velocity. No second note tracker.
+Priority changes reselect immediately, and use the same glide rule
+as a note change. Invalid values do not change targets.
+
+Glide is a constant-duration linear-Hz trajectory (not exponential
+or constant-rate cents). A transition starts from the current
+unbent pitch, takes ceil(glide * sample_rate) samples and reaches
+the new target on the Nth sample; zero time snaps. Retargeting starts
+a new ramp from the current value; repeated pitch targets do not
+restart. Duration and mode changes apply to future transitions,
+not an active ramp. In legato mode a detached attack snaps to its
+note; always mode glides even on detached attacks once a previous
+note has sounded. First attack after reset or CC120 snaps; CC120
+cancels the ramp, preserving parameters. Normal final release
+retains the selected pitch and lets an active ramp finish during
+the tail. Bend multiplies the gliding frequency independently
+and remains immediate. Initialization events restore targets
+immediately; explicit reset restores the configured controls and
+440 Hz idle state. No allocation, no gate pulse or envelope retrigger
+introduced by these parameters. CC120 kill behavior is unchanged.
+
 ## Polyphonic allocation and voice lifecycle
 
 VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.

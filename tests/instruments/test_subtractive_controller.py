@@ -95,6 +95,13 @@ class FakeClient:
         self.scalars.append(Scalar("master_pitch", "cents", None, None,
                                    -100, 100, 0, 0, None, True))
         targets += [("master_pitch", "cents")]
+        priorities = tuple(ParameterChoice(i, k) for i, k in enumerate(("last", "low", "high")))
+        modes = tuple(ParameterChoice(i, k) for i, k in enumerate(("legato", "always")))
+        self.scalars.extend((
+            Scalar("articulation", "glide", None, None, 0, 5, 0, 0, None, True),
+            Scalar("articulation", "priority", None, None, 0, 2, 0, 0, None, True, priorities),
+            Scalar("articulation", "glide_mode", None, None, 0, 1, 0, 0, None, True, modes)))
+        targets += [("articulation", k) for k in ("glide", "priority", "glide_mode")]
         self.queue_items = [Queue("keyboard", "voice", "midi", "raw_midi",
                                   "service", 256, True, False, True, True, ())]
         self.queue_items += [
@@ -147,7 +154,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 28)
+        self.assertEqual(len(CONTROLS), 31)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -200,6 +207,19 @@ class ControllerTests(unittest.TestCase):
         for args in ((1, 3), (0, 8), (1, True)):
             with self.assertRaises(ValueError):
                 self.controller.range(*args)
+
+    def test_articulation_controls(self):
+        self.controller.set("keyboard.priority", "high", frame=4000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Parameter("voice", "articulation", "priority", 2, Schedule(1, 4000)))
+        self.controller.set("keyboard.glide_mode", "always")
+        self.assertEqual(self.client.stream.commands[-1].value, 1)
+        self.controller.set("keyboard.glide", 0.125)
+        self.assertEqual(self.client.stream.commands[-1].value, 0.125)
+        for name, value in (("keyboard.priority", 1.5), ("keyboard.glide_mode", "bad"),
+                            ("keyboard.glide", -0.01), ("keyboard.glide", 5.01)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
 
     def test_invalid_before_stream(self):
         for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
