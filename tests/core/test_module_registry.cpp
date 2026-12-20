@@ -251,10 +251,10 @@ void test_registry()
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"factor", 4.0}}); });
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"drive", 0.0}}); });
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"resonance", 7.0}}); });
-    const auto policy = registry.inspect("grafite.release_mode", {{"mode", 2.0}});
-    GRAFITE_CHECK(policy.size() == 2 && policy[0].port.is_output() &&
-                  policy[0].port.channels() == 1);
-    const auto& policy_param = policy[1].parameters.at(0);
+    const auto release_policy = registry.inspect("grafite.release_mode", {{"mode", 2.0}});
+    GRAFITE_CHECK(release_policy.size() == 2 && release_policy[0].port.is_output() &&
+                  release_policy[0].port.channels() == 1);
+    const auto& policy_param = release_policy[1].parameters.at(0);
     GRAFITE_CHECK(policy_param.key == "mode" && policy_param.default_value == 2 &&
                   policy_param.choices.size() == 3 &&
                   policy_param.choices[0].key == "independent" &&
