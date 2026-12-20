@@ -60,6 +60,11 @@ PATCH = (
     ("osc3.frequency_mode", "follow", 0),
     ("osc3.frequency", 640, 640),
     ("osc3.frequency_range", "normal", 0),
+    ("modulation.mix", 0, 0),
+    ("osc1.modulation_depth", 12, 12),
+    ("osc2.modulation_depth", 7, 7),
+    ("osc1.modulation_enabled", "off", 0),
+    ("osc2.modulation_enabled", "off", 0),
     ("filter.cutoff", 3000, 3000),
     ("filter.q", 0.707, 0.707),
     ("filter.contour", 0, 0),
@@ -189,6 +194,18 @@ def verify_capture(directory, phases, commands, log):
             measured = RATE * (len(crossings) - 1) / (crossings[-1] - crossings[0])
             require(abs(measured - 10) <= 0.1, ("low frequency", measured))
             phase["measured_hz"] = measured
+        elif expected == "pitch_modulation":
+            require(rms > 1e-5, ("expected modulated signal", phase))
+            crossings = [n - 1 - x[n - 1] / (x[n] - x[n - 1])
+                         for n in range(1, len(x)) if x[n - 1] <= 0 < x[n]]
+            instantaneous = [RATE / (b - a)
+                             for a, b in zip(crossings, crossings[1:])]
+            lower = [v for v in instantaneous if abs(v - 220) <= 1]
+            upper = [v for v in instantaneous if abs(v - 880) <= 1]
+            require(len(lower) >= 10 and len(upper) >= 10,
+                    ("missing pitch modulation plateaus", len(lower), len(upper)))
+            phase["low_plateau_hz"] = math.fsum(lower) / len(lower)
+            phase["high_plateau_hz"] = math.fsum(upper) / len(upper)
         elif expected == "noise":
             require(rms > 1e-5, ("expected noise signal", phase))
         else:
@@ -566,8 +583,28 @@ def experiment(args, root, output):
             submit("fixed_note", frame, instrument.note_on, 81, 100)
             measure("fixed_after_midi", frame + SETTLE, 640.0)
             change("fixed_low", "osc3.frequency_range", "low", 1, "low_frequency")
-            # A 0.5 s window is too short for the existing frequency
-            # estimator at 10 Hz. Verify the low pitch separately below.
+            # Keep OSC3 at 10 Hz, but take it out of the audible mixer.
+            # The modulation tap is before the audio level and switch.
+            frame = future(RATE * 3 // 2)
+            submit("mod_osc3_off", frame, instrument.set, "osc3.enabled", "off")
+            submit("mod_osc3_square", frame, instrument.waveform, 3, "square")
+            submit("mod_osc1_level", frame, instrument.set, "osc1.level", 100)
+            submit("mod_osc1_sine", frame, instrument.waveform, 1, "sine")
+            submit("mod_osc1_range", frame, instrument.range, 1, 8)
+            submit("mod_osc1_fine", frame, instrument.fine, 1, 0)
+            submit("mod_master_zero", frame, instrument.set, "master.tune", 0)
+            submit("mod_bend_center", frame, instrument.bend, 8192)
+            submit("mod_note_off", frame, instrument.note_off, 81)
+            submit("mod_osc1_on", frame, instrument.set, "osc1.modulation_enabled", "on")
+            submit("mod_wheel_full", frame, instrument.modulation_wheel, 127)
+            observations["pitch_modulation"] = applied(frame, {
+                "osc3.enabled": 0, "osc3.waveform": 3,
+                "osc1.level": 1, "osc1.waveform": 0, "osc1.range": 3,
+                "osc1.fine": 0, "master.tune": 0, "osc1.modulation_enabled": 1})
+            measure("pitch_modulation", frame + SETTLE, "pitch_modulation")
+            frame = future()
+            submit("mod_wheel_zero", frame, instrument.modulation_wheel, 0)
+            measure("wheel_zero", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)

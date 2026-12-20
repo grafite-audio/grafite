@@ -88,6 +88,12 @@ def _controls():
     yield Control("osc3.frequency", "osc3_frequency", "frequency", "Hz", 0.1, 20000)
     yield Control("osc3.frequency_range", "osc3_frequency", "range", "choice",
                   0, 1, ("normal", "low"))
+    yield Control("modulation.mix", "mod_mix", "mix", "percent", 0, 100)
+    for i in (1, 2):
+        yield Control(f"osc{i}.modulation_depth", f"pitch_mod_depth{i}",
+                      "depth", "semitones_cv", 0, 12)
+        yield Control(f"osc{i}.modulation_enabled", f"pitch_mod_enable{i}",
+                      "enabled", "choice", 0, 1, ENABLE_MODES)
     yield Control("noise.level", "noise_level", "gain", "percent", 0, 100)
     yield Control("noise.enabled", "enable_noise", "enabled", "choice", 0, 1,
                   ENABLE_MODES)
@@ -283,6 +289,11 @@ class InstrumentController:
         _integer(value, 0, 16383, "bend")
         return self._midi((0xE0, value & 127, value >> 7), frame)
 
+    def modulation_wheel(self, value, frame=None):
+        """Raw MIDI CC1: 0..127, independent of pitch bend."""
+        return self._midi((0xB0, 1, _integer(value, 0, 127, "modulation wheel")),
+                          frame)
+
     def sustain(self, enabled, frame=None):
         if type(enabled) is not bool:
             raise ValueError("sustain expects a boolean")
@@ -328,7 +339,7 @@ _HELP = """Commands:
   priority last|low|high | glide-mode legato|always | set keyboard.glide SECONDS
   retrigger legato|note_on|selection
   note-on NOTE [VELOCITY] | note-off NOTE | bend VALUE
-  sustain on|off | all-notes-off | kill | mute | unmute
+  wheel VALUE (0..127) | sustain on|off | all-notes-off | kill | mute | unmute
   help | quit (shell only)
 Bend is 0..16383 (8192 center); note/channel are MIDI 1.0.
 Kill and mute affect shared resources; close does not release notes.
@@ -369,6 +380,8 @@ def _execute(controller, fields):
         return controller.note_off(int(args[0]))
     if cmd == "bend" and len(args) == 1:
         return controller.bend(int(args[0]))
+    if cmd == "wheel" and len(args) == 1:
+        return controller.modulation_wheel(int(args[0]))
     if cmd == "sustain" and args in (["on"], ["off"]):
         return controller.sustain(args == ["on"])
     if cmd == "all-notes-off" and not args:

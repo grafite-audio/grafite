@@ -103,6 +103,16 @@ class FakeClient:
             Scalar("osc3_frequency", "range", None, None, 0, 1, 0, 0, None, True,
                    (ParameterChoice(0, "normal"), ParameterChoice(1, "low")))))
         targets.extend(("osc3_frequency", k) for k in ("mode", "frequency", "range"))
+        self.scalars.append(Scalar("mod_mix", "mix", None, None, 0, 1, 0, 0,
+                                   None, True))
+        targets.append(("mod_mix", "mix"))
+        for i in (1, 2):
+            depth, enabled = f"pitch_mod_depth{i}", f"pitch_mod_enable{i}"
+            self.scalars.extend((
+                Scalar(depth, "depth", None, None, 0, 12, 2, 2, None, True),
+                Scalar(enabled, "enabled", None, None, 0, 1, 0, 0,
+                       None, True, switches)))
+            targets.extend(((depth, "depth"), (enabled, "enabled")))
         ranges = tuple(ParameterChoice(i, key) for i, key in enumerate((
             "down_3", "down_2", "down_1", "unison", "up_1", "up_2")))
         for i in (1, 2, 3):
@@ -174,7 +184,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 41)
+        self.assertEqual(len(CONTROLS), 46)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -271,6 +281,25 @@ class ControllerTests(unittest.TestCase):
         for name, value in (("osc3.frequency_mode", 0.5),
                             ("osc3.frequency_range", "bad"),
                             ("osc3.frequency", 0), ("osc3.frequency", 20001)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+
+    def test_modulation_controls(self):
+        for name, value, inp, key, raw in (
+                ("modulation.mix", 25, "mod_mix", "mix", 0.25),
+                ("osc1.modulation_depth", 7.5, "pitch_mod_depth1", "depth", 7.5),
+                ("osc2.modulation_enabled", "on", "pitch_mod_enable2", "enabled", 1)):
+            self.controller.set(name, value, frame=4000)
+            self.assertEqual(self.client.stream.commands[-1],
+                             Parameter("voice", inp, key, raw, Schedule(1, 4000)))
+        self.controller.modulation_wheel(64, frame=5000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Midi("keyboard", (176, 1, 64), Schedule(1, 5000)))
+        for value in (-1, 128, True, 1.5):
+            with self.assertRaises(ValueError):
+                self.controller.modulation_wheel(value)
+        for name, value in (("modulation.mix", 101), ("osc1.modulation_depth", 12.1),
+                            ("osc2.modulation_enabled", 0.5)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 

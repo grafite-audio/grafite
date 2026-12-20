@@ -63,11 +63,15 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
 
     if (legacy) {
         auto& g = d.graphs.at(0);
-        // Remove the E4d.2b additions to reconstruct the accepted mixer.
+        // Remove the E4d.2 additions to reconstruct the original mixer.
         const auto added = [](const std::string& id) {
             return id == "noise" || id == "noise_level" || id == "enable_noise" ||
                    id == "enable1" || id == "enable2" || id == "enable3" ||
-                   id == "sum3noise" || id == "osc3_frequency";
+                   id == "sum3noise" || id == "osc3_frequency" ||
+                   id == "mod_mix" || id == "mod_wheel" ||
+                   id == "pitch_mod1" || id == "pitch_mod2" ||
+                   id == "pitch_mod_depth1" || id == "pitch_mod_depth2" ||
+                   id == "pitch_mod_enable1" || id == "pitch_mod_enable2";
         };
         std::erase_if(g.modules, [&](const auto& m) { return added(m.identity.id); });
         for (auto& link : g.audio_connections) {
@@ -75,6 +79,8 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
             if (link.source.module == "enable2") link.source = {"level2", "audio"};
             if (link.source.module == "sum3noise") link.source = {"level3", "audio"};
             if (link.source.module == "osc3_frequency") link.source = {"master_pitch", "frequency"};
+            if (link.source.module == "pitch_mod1") link.source = {"pitch1", "frequency"};
+            if (link.source.module == "pitch_mod2") link.source = {"pitch2", "frequency"};
         }
         std::erase_if(g.audio_connections, [&](const auto& link) {
             return added(link.source.module) || added(link.destination.module);
@@ -126,6 +132,9 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     auto& notes = *built.runtime.event_queues.at("keyboard");
     GRAFITE_CHECK(notes.submit(note_on, event::MidiEvent::make(0, 0x90, 69, 100))
                   == event::SubmitResult::accepted);
+    if (sources)
+        GRAFITE_CHECK(notes.submit(1024, event::MidiEvent::make(0, 0xb0, 1, 127))
+                      == event::SubmitResult::accepted);
     GRAFITE_CHECK(notes.submit(note_off, event::MidiEvent::make(0, 0x80, 69, 0))
                   == event::SubmitResult::accepted);
     GRAFITE_CHECK(notes.submit(kill, event::MidiEvent::make(0, 0xb0, 120, 0))
@@ -160,6 +169,11 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         set("osc3_frequency", "frequency", 2000, 640);
         set("osc3_frequency", "mode", 2200, 1);
         set("osc3_frequency", "range", 2400, 1);
+        set("mod_mix", "mix", 1200, 0.25);
+        set("pitch_mod_depth1", "depth", 1200, 7.5);
+        set("pitch_mod_enable1", "enabled", 1200, 1);
+        set("pitch_mod_depth2", "depth", 1600, 3.5);
+        set("pitch_mod_enable2", "enabled", 1600, 1);
     }
     auto& host = *built.runtime.host;
     io::OutputChannelRouter router(host.processor(), 1, block,
@@ -195,7 +209,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 41);
+        GRAFITE_CHECK(preset.parameters.size() == 46);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -207,6 +221,15 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         recall.stop();
         unsigned found = 0;
         for (const auto& value : sess::capture_applied_state(fresh)) {
+            if (value.input == "mod_mix" || value.input == "pitch_mod_depth1" ||
+                value.input == "pitch_mod_depth2" ||
+                value.input == "pitch_mod_enable1" || value.input == "pitch_mod_enable2") {
+                const double expected = value.input == "mod_mix" ? 0.25 :
+                    value.input == "pitch_mod_depth1" ? 7.5 :
+                    value.input == "pitch_mod_depth2" ? 3.5 : 1;
+                GRAFITE_CHECK(value.value == expected);
+                ++found;
+            }
             if (value.input == "osc3_frequency") {
                 GRAFITE_CHECK(value.value == (value.parameter == "frequency" ? 640 : 1));
                 ++found;
@@ -217,7 +240,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                 ++found;
             }
         }
-        GRAFITE_CHECK(found == 7);
+        GRAFITE_CHECK(found == 12);
     }
     if (wave) {
         const auto input = "osc" + std::to_string(wave);
@@ -232,7 +255,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 41);
+        GRAFITE_CHECK(preset.parameters.size() == 46);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);

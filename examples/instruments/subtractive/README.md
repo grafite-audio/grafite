@@ -7,9 +7,9 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2b accepted at `c5abe1f`,
+Software checkpoint (2026-12-20): E4d.2c accepted at `e8e1be5`,
 maintainer-confirmed local tests and eight CI jobs successful.
-E4d.2c candidate adds independent OSC3 frequency (41 musical controls).
+E4d.2d candidate adds pitch modulation (46 musical controls).
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -25,7 +25,17 @@ master-tuned keyboard or use a fixed local frequency before its own
 base ratio, octave and fine tuning. Either mode may select the separate
 low register (divide by 64); the default is follow/normal. Fixed mode
 ignores note pitch, glide, bend and master tune, but not OSC3 tuning.
-All transitions preserve oscillator phase. The mixer sums three
+All transitions preserve oscillator phase.
+OSC3 and noise also feed an independent linear modulation mixer
+before their audio-path levels/switches. Mix 0 percent selects OSC3,
+100 percent selects noise. CC1 (wheel 0..127) scales the mixed signal
+by value/127; per-destination depth and enable then control OSC1/2
+pitch in semitones (0..12). Both destinations default off. This
+modulates the already tuned Hz signal exponentially, with exact
+neutrality at zero CV. OSC3 cannot modulate itself; the graph is a DAG.
+No automatic DC removal, equal-power law or RMS compensation. Wheel
+steps are sample-accurate, not implicitly smoothed; mix/depth use
+20 ms ramps and enable uses 5 ms. The mixer sums three
 oscillators and a white/pink noise source, each with a separate level
 and smoothed on/off switch. Default oscillators on, noise off, white,
 noise level 50 percent (seed 1). Switches do not stop the sources or
@@ -48,6 +58,9 @@ host binding, not a change to the instrument.
 | articulation | glide (seconds), priority, glide_mode, retrigger (choices) |
 | pitch1, pitch2, pitch3 | range (discrete code 0..5), cents |
 | osc3_frequency | mode (follow/fixed), frequency (Hz), range (normal/low) |
+| mod_mix | mix (ratio 0..1) |
+| pitch_mod_depth1, pitch_mod_depth2 | depth (semitones 0..12) |
+| pitch_mod_enable1, pitch_mod_enable2 | enabled (off=0, on=1) |
 | osc1, osc2, osc3 | waveform (discrete code 0..7) |
 | level1, level2, level3, noise_level | gain (linear amplitude ratio) |
 | enable1, enable2, enable3, enable_noise | enabled (off=0, on=1) |
@@ -63,7 +76,7 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, modulation,
+baseline gaps (ladder, filter modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -142,6 +155,9 @@ InstrumentController class without the shell. Select a daemon with
 | osc3.frequency_mode | choice: follow, fixed (0..1) |
 | osc3.frequency | Hz, 0.1..20000 (before OSC3 tuning) |
 | osc3.frequency_range | choice: normal, low (0..1; low = 1/64) |
+| modulation.mix | percent, 0 OSC3 to 100 noise |
+| osc1.modulation_depth, osc2.modulation_depth | semitones_cv, 0..12 (direct depth, not a frequency ratio) |
+| osc1.modulation_enabled, osc2.modulation_enabled | choice: off, on (0..1) |
 | osc1.waveform, osc2.waveform, osc3.waveform | choice, exact code 0..7 or symbolic key via Python API |
 | osc1.range, osc2.range, osc3.range | relative octave register (codes 0..5) |
 | osc1.fine, osc2.fine, osc3.fine, master.tune | cent, -100..100 |
@@ -244,7 +260,7 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all forty-one musical controls. A lower note pressed after the high
+all forty-six musical controls. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
@@ -290,6 +306,8 @@ pitch estimation from a detuned oscillator mix.
 | Noise and oscillators switched off | Silence after settling |
 | Fixed OSC3 with independent frequency, new note and bend | 640 Hz |
 | Fixed OSC3 low register | 10 Hz |
+| OSC3 muted, OSC1 at A4, CC1=127, square modulation ±12 semitones | 220 and 880 Hz plateaus |
+| CC1=0 | 440 Hz |
 | CC120 and client close | Silence; daemon remains alive |
 
 Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
@@ -504,3 +522,16 @@ normal, including follow mode; restore follow/normal afterward.
 OSC3 tune/range/fine remain active in both modes. Very low oscillation
 may be below the audible or speaker passband; use the numerical tests
 for frequency verification. Native evidence remains pending.
+
+## E4d.2d native pitch modulation (deferred)
+
+At low listening volume isolate OSC1 or OSC2, set OSC3 fixed/low
+and disable its audible path. Select a sine or triangle modulation
+waveform. Set modulation.mix 0, osc1.modulation_depth 2 and
+osc1.modulation_enabled on; wheel 0 and wheel 127 send MIDI CC1
+from the service keyboard (or use the physical wheel with native
+MIDI). Verify neutral pitch with the wheel down, increasing vibrato
+with wheel up, and independent destination control. Change mix to
+100 for noise and vary noise.color, keeping its audible path off.
+Restore both destination enables off and wheel zero. Live wheel is
+not a preset scalar. Native listening remains mandatory and pending.

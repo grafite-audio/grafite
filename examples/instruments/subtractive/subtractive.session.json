@@ -314,6 +314,81 @@
             "low_ratio": 0.015625,
             "smoothing_seconds": 0.02
           }
+        },
+        {
+          "id": "mod_mix",
+          "type": "grafite.crossfade",
+          "contract_version": "1.0",
+          "config": {
+            "mix": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "mod_wheel",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "multiply",
+            "scale": 1,
+            "bias": 0
+          }
+        },
+        {
+          "id": "pitch_mod_depth1",
+          "type": "grafite.modulation_depth",
+          "contract_version": "1.0",
+          "config": {
+            "shape": "bipolar",
+            "initial": 2,
+            "maximum": 12,
+            "unit": "semitones",
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "pitch_mod_enable1",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "pitch_mod1",
+          "type": "grafite.pitch_modulation",
+          "contract_version": "1.0",
+          "config": {}
+        },
+        {
+          "id": "pitch_mod_depth2",
+          "type": "grafite.modulation_depth",
+          "contract_version": "1.0",
+          "config": {
+            "shape": "bipolar",
+            "initial": 2,
+            "maximum": 12,
+            "unit": "semitones",
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "pitch_mod_enable2",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "pitch_mod2",
+          "type": "grafite.pitch_modulation",
+          "contract_version": "1.0",
+          "config": {}
         }
       ],
       "audio_outputs": [
@@ -403,6 +478,21 @@
         },
         {
           "id": "osc3_frequency"
+        },
+        {
+          "id": "mod_mix"
+        },
+        {
+          "id": "pitch_mod_depth1"
+        },
+        {
+          "id": "pitch_mod_enable1"
+        },
+        {
+          "id": "pitch_mod_depth2"
+        },
+        {
+          "id": "pitch_mod_enable2"
         }
       ],
       "audio_connections": [
@@ -500,11 +590,11 @@
         },
         {
           "source": "pitch1:frequency",
-          "destination": "osc1:frequency"
+          "destination": "pitch_mod1:frequency"
         },
         {
           "source": "pitch2:frequency",
-          "destination": "osc2:frequency"
+          "destination": "pitch_mod2:frequency"
         },
         {
           "source": "pitch3:frequency",
@@ -553,6 +643,54 @@
         {
           "source": "osc3_frequency:frequency",
           "destination": "tune3:audio"
+        },
+        {
+          "source": "osc3:audio",
+          "destination": "mod_mix:a"
+        },
+        {
+          "source": "noise:signal",
+          "destination": "mod_mix:b"
+        },
+        {
+          "source": "mod_mix:signal",
+          "destination": "mod_wheel:a"
+        },
+        {
+          "source": "notes:wheel",
+          "destination": "mod_wheel:b"
+        },
+        {
+          "source": "mod_wheel:signal",
+          "destination": "pitch_mod_depth1:signal"
+        },
+        {
+          "source": "pitch_mod_depth1:signal",
+          "destination": "pitch_mod_enable1:audio"
+        },
+        {
+          "source": "pitch_mod_enable1:audio",
+          "destination": "pitch_mod1:semitones"
+        },
+        {
+          "source": "pitch_mod1:frequency",
+          "destination": "osc1:frequency"
+        },
+        {
+          "source": "mod_wheel:signal",
+          "destination": "pitch_mod_depth2:signal"
+        },
+        {
+          "source": "pitch_mod_depth2:signal",
+          "destination": "pitch_mod_enable2:audio"
+        },
+        {
+          "source": "pitch_mod_enable2:audio",
+          "destination": "pitch_mod2:semitones"
+        },
+        {
+          "source": "pitch_mod2:frequency",
+          "destination": "osc2:frequency"
         }
       ],
       "audio_output_connections": [
@@ -669,6 +807,26 @@
         {
           "source": "osc3_frequency",
           "destination": "osc3_frequency:parameters"
+        },
+        {
+          "source": "mod_mix",
+          "destination": "mod_mix:parameters"
+        },
+        {
+          "source": "pitch_mod_depth1",
+          "destination": "pitch_mod_depth1:parameters"
+        },
+        {
+          "source": "pitch_mod_enable1",
+          "destination": "pitch_mod_enable1:parameters"
+        },
+        {
+          "source": "pitch_mod_depth2",
+          "destination": "pitch_mod_depth2:parameters"
+        },
+        {
+          "source": "pitch_mod_enable2",
+          "destination": "pitch_mod_enable2:parameters"
         }
       ],
       "parameter_buses": [
@@ -771,6 +929,26 @@
         {
           "input": "osc3_frequency",
           "destination": "osc3_frequency:parameters"
+        },
+        {
+          "input": "mod_mix",
+          "destination": "mod_mix:parameters"
+        },
+        {
+          "input": "pitch_mod_depth1",
+          "destination": "pitch_mod_depth1:parameters"
+        },
+        {
+          "input": "pitch_mod_enable1",
+          "destination": "pitch_mod_enable1:parameters"
+        },
+        {
+          "input": "pitch_mod_depth2",
+          "destination": "pitch_mod_depth2:parameters"
+        },
+        {
+          "input": "pitch_mod_enable2",
+          "destination": "pitch_mod_enable2:parameters"
         }
       ],
       "parameters": [
@@ -922,6 +1100,31 @@
     {
       "id": "osc3_frequency_control",
       "input": "voice:osc3_frequency",
+      "capacity": 64
+    },
+    {
+      "id": "mod_mix_control",
+      "input": "voice:mod_mix",
+      "capacity": 64
+    },
+    {
+      "id": "pitch_mod_depth1_control",
+      "input": "voice:pitch_mod_depth1",
+      "capacity": 64
+    },
+    {
+      "id": "pitch_mod_enable1_control",
+      "input": "voice:pitch_mod_enable1",
+      "capacity": 64
+    },
+    {
+      "id": "pitch_mod_depth2_control",
+      "input": "voice:pitch_mod_depth2",
+      "capacity": 64
+    },
+    {
+      "id": "pitch_mod_enable2_control",
+      "input": "voice:pitch_mod_enable2",
       "capacity": 64
     }
   ]

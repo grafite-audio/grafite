@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.2b `c5abe1f`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.2c `e8e1be5`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.2b `c5abe1f`, [50634720042](https://github.com/grafite-audio/grafite/actions/runs/50634720042), all eight jobs successful |
+| Latest complete successful software CI | E4d.2c `e8e1be5`, [50636089515](https://github.com/grafite-audio/grafite/actions/runs/50636089515), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2c candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2d modulation mix and pitch modulation after E4d.2c acceptance |
+| Current gate | E4d.2d candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2e logarithmic cutoff modulation after E4d.2d acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -643,7 +643,7 @@ OSC frequencies 440, 441.783 and 220 Hz; SVF response agrees with
 the analytical values 0.974156, 0.0282236 and resonant gain 4.
 No physical or real-time deadline evidence.
 
-### E4d.2c independent oscillator frequency (candidate)
+### E4d.2c independent oscillator frequency (software accepted)
 
 Add generic grafite.frequency_source@1.0 before OSC3's existing
 base ratio and octave/fine tuning. Follow mode receives master-tuned
@@ -655,9 +655,40 @@ graph mutation, daemon specialization or changes to existing contracts.
 Expose three new controls (41 total, 17 registered module types).
 Tests cover four modes, sample-domain ramps and phase, independent
 MIDI behavior, default equivalence, allocation probe, preset and
-independent controller/daemon regression. Full local/remote gates
-pending; native tests deferred. Retain timeouts and capture capacity.
-Do not start E4d.2d until accepted.
+independent controller/daemon regression. Maintainer confirmed all
+local gates on 2026-12-20, including frequency_source (0.01 s) and
+subtractive_characterization (0.24 s); focused total 0.25 s.
+CI [50636089515](https://github.com/grafite-audio/grafite/actions/runs/50636089515)
+completed 8/8 on e8e1be5d748ff320729f06cb5d638e04bda844b3.
+
+| Mode | Register | Measured Hz |
+| --- | --- | ---: |
+| Follow | Normal | 220 |
+| Follow | Low | 3.4375 |
+| Fixed | Normal | 320 |
+| Fixed | Low | 5 |
+
+Prior OSC, SVF, four-source headroom and default/stress/overload
+metrics match the accepted E4d.2b record. No physical or new deadline
+evidence.
+
+### E4d.2d modulation mix and pitch modulation (candidate)
+
+Add generic grafite.crossfade@1.0 and grafite.pitch_modulation@1.0.
+Use the existing control math, modulation depth, signal enable and
+MIDI wheel output. Raw OSC3/noise taps feed a linear blend and CC1
+multiplication; independent depth (0..12 semitones, default 2) and
+enable (default off) per OSC1/2. Mix defaults to OSC3. MIDI CC1
+0..127 maps to 0..1, no implicit wheel smoothing; CC121 clears
+the wheel. Semitone CV is exponential, with a neutral exact path.
+Pulse DC is retained; no implicit normalization. No self-modulation
+of OSC3, no cycle or scheduling changes. Five new persistent musical
+controls (46 total), 19 built-in types; live wheel is MIDI state,
+not a preset scalar. Tests cover transitions, bounded numeric
+behavior, source-tap independence, full modulation trajectories,
+phase, allocation, presets, discovery and real daemon pitch plateaus.
+Local and remote gates pending; native tests deferred. Existing
+timeouts and capture capacity retained. No E4d.2e before acceptance.
 
 ## Current acceptance
 

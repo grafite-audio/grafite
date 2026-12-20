@@ -122,6 +122,29 @@ length. Cross-platform floating-point bit equality is not guaranteed.
 Processing and reset use fixed state and bounded work, no allocation,
 locks, entropy, or I/O.
 
+## Linear crossfade and pitch modulation
+
+grafite.crossfade@1.0 (CrossfadeNode) blends two mono sampled inputs
+a and b in the same unit: lerp(a,b,mix). Output signal is mono.
+The parameters event input exposes mix (ID 1, ratio 0..1, default 0).
+Setup options mix and smoothing_seconds (0..60, default 0.02) define
+the reset target and linear ramp. Initialization snaps, same-offset
+ordinary updates coalesce, unchanged targets do not restart. A
+nonfinite operand is replaced by zero independently of the other.
+The blend is linear, not equal-power, and does not normalize or clip.
+No allocation or phase/state change in upstream sources.
+
+grafite.pitch_modulation@1.0 (PitchModulationNode) is a stateless
+mono operator: frequency in Hz, semitones CV, frequency out in Hz.
+The result is frequency * exp2(clamp(CV,-24,24)/12). Invalid or
+negative frequency produces zero; nonfinite CV is neutral. Zero CV
+or zero frequency takes an exact passthrough path (no exp2).
+Unrepresentable results are zero. No parameter bus, implicit
+smoothing, phase state or Nyquist clamp. Oscillators still own
+their frequency validity policy. Work is bounded per sample; actual
+deadline margin under modulation must be measured, not inferred
+from allocation tests. Both modules support real-time reset.
+
 ## Frequency source
 
 grafite.frequency_source@1.0 (FrequencySourceNode) routes a mono

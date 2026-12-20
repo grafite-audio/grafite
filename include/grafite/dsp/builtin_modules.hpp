@@ -20,6 +20,8 @@
 #include "grafite/core/module_registry.hpp"
 #include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/control_math.hpp"
+#include "grafite/dsp/crossfade.hpp"
+#include "grafite/dsp/pitch_modulation.hpp"
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/frequency_source.hpp"
@@ -186,6 +188,18 @@ inline void register_builtin_module_recipes(Registry& registry)
                 choice(c, "operation") == "add" ? ControlOperation::add :
                     ControlOperation::multiply,
                 number(c, "scale"), number(c, "bias"));
+        });
+
+    registry.register_module({"grafite.crossfade", "Linear crossfade", {
+        {"mix", 0.0, {}}, {"smoothing_seconds", 0.02, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<CrossfadeNode>(number(c, "mix"),
+                number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.pitch_modulation", "Pitch modulation", {}},
+        [](const ModuleConfig&) {
+            return std::make_unique<PitchModulationNode>();
         });
 
     registry.register_module({"grafite.modulation_depth", "Modulation depth", {

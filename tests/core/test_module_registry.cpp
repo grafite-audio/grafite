@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 17, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 19, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -160,6 +160,15 @@ void test_registry()
         rejects([&] { (void)registry.create("grafite.frequency_source", {{"frequency", hz}}); });
     for (double ratio : {0.0, 1.01, std::numeric_limits<double>::quiet_NaN()})
         rejects([&] { (void)registry.create("grafite.frequency_source", {{"low_ratio", ratio}}); });
+    const auto blend = registry.inspect("grafite.crossfade", {{"mix", 0.5}});
+    GRAFITE_CHECK(blend.size() == 4 && blend[3].parameters.size() == 1);
+    GRAFITE_CHECK(blend[3].parameters[0].key == "mix" &&
+                  blend[3].parameters[0].default_value == 0.5 &&
+                  blend[3].parameters[0].unit == "ratio");
+    for (double mix : {-0.1, 1.1, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.crossfade", {{"mix", mix}}); });
+    const auto modulation = registry.inspect("grafite.pitch_modulation");
+    GRAFITE_CHECK(modulation.size() == 3);
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

@@ -62,6 +62,7 @@ struct Setup {
     bool low3 = false;
     bool frequency_changes = false;
     bool sine3 = false;
+    bool modulation = false;
 };
 
 struct Driver {
@@ -126,6 +127,13 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
     config(d, "osc3_frequency", "range", setup.low3 ? 1.0 : 0.0);
     if (setup.fixed3) config(d, "osc3_frequency", "frequency", 640.0);
     if (setup.sine3) config(d, "osc3", "waveform", std::string("sine"));
+    if (setup.modulation) {
+        config(d, "osc1", "waveform", std::string("sine"));
+        config(d, "osc2", "waveform", std::string("sine"));
+        config(d, "pitch_mod_depth1", "initial", 12.0);
+        config(d, "pitch_mod_depth2", "initial", 7.0);
+        config(d, "pitch_mod_enable1", "enabled", 1.0);
+    }
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
@@ -136,6 +144,14 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
             static_cast<std::uint8_t>(b))) == event::SubmitResult::accepted);
     };
     midi(first_note, 0x90, setup.note, 100);
+    if (setup.modulation) {
+        GRAFITE_CHECK(setup.mode == Mode::held);
+        midi(4096, 0xb0, 1, 64);
+        midi(8192, 0xb0, 1, 127);
+        midi(20000, 0xb0, 1, 0);
+        midi(24000, 0xb0, 1, 127);
+        midi(40000, 0xb0, 121, 0);
+    }
     if (setup.mode == Mode::performance) {
         midi(overlap, 0x90, 81, 100);
         midi(lower_note, 0x90, 57, 100);
@@ -207,6 +223,21 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         set("range", 16000, 1);
         set("mode", 20000, 0);
         set("range", 24000, 0);
+    }
+    if (setup.modulation) {
+        const auto set = [&](const std::string& input, const std::string& key,
+                             FrameCount frame, double value) {
+            const auto& desc = built.resolved.parameter({"voice", input, key});
+            GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+                frame, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("mod_mix", "mix", 12000, 0.25);
+        set("mod_mix", "mix", 16000, 1);
+        set("mod_mix", "mix", 26000, 0);
+        set("pitch_mod_depth1", "depth", 10000, 6);
+        set("pitch_mod_enable2", "enabled", 14000, 1);
+        set("pitch_mod_enable1", "enabled", 30000, 0);
     }
     auto& host = *built.runtime.host;
     runtime::RuntimeSession<Driver> run(
@@ -344,6 +375,77 @@ void check_independent_frequency()
         const auto port = std::string(id) == "noise" ? "signal" : "audio";
         GRAFITE_CHECK(render(id, port) == render(id, port, changed));
     }
+}
+
+void check_modulation()
+{
+    Setup setup;
+    setup.fixed3 = true;
+    setup.low3 = true;
+    setup.modulation = true;
+    const auto osc = render("osc3", "audio", setup);
+    const auto noise = render("noise", "signal", setup);
+    const auto mix = render("mod_mix", "signal", setup);
+    const auto wheel = render("notes", "wheel", setup);
+    const auto weighted = render("mod_wheel", "signal", setup);
+    const auto base1 = render("pitch1", "frequency", setup);
+    const auto base2 = render("pitch2", "frequency", setup);
+    const auto cv1 = render("pitch_mod_enable1", "audio", setup);
+    const auto cv2 = render("pitch_mod_enable2", "audio", setup);
+    const auto hz1 = render("pitch_mod1", "frequency", setup);
+    const auto hz2 = render("pitch_mod2", "frequency", setup);
+    const auto wave1 = render("osc1", "audio", setup);
+    const auto wave2 = render("osc2", "audio", setup);
+    const auto progress = [](FrameCount n, FrameCount start, FrameCount length) {
+        return n < start ? 0.0 :
+            static_cast<double>(std::min(n - start + 1, length)) / length;
+    };
+    double phase1 = 0, phase2 = 0, min_ratio = 10, max_ratio = 0;
+    for (FrameCount n = 0; n < total; ++n) {
+        const double alpha = 0.25 * progress(n, 12000, 960) +
+            0.75 * progress(n, 16000, 960) - progress(n, 26000, 960);
+        const double w = n < 4096 || (n >= 20000 && n < 24000) || n >= 40000 ?
+            0.0 : n < 8192 ? 64.0 / 127 : 1.0;
+        const double signal = (1 - alpha) * osc[n] + alpha * noise[n];
+        GRAFITE_CHECK_NEAR(mix[n], signal, 2e-6);
+        GRAFITE_CHECK_NEAR(wheel[n], w, 1e-7);
+        GRAFITE_CHECK_NEAR(weighted[n], w * signal, 2e-6);
+        const double depth1 = 12 - 6 * progress(n, 10000, 960);
+        const double e1 = 1 - progress(n, 30000, 240);
+        const double e2 = progress(n, 14000, 240);
+        GRAFITE_CHECK_NEAR(cv1[n], w * signal * depth1 * e1, 3e-5);
+        GRAFITE_CHECK_NEAR(cv2[n], w * signal * 7 * e2, 3e-5);
+        GRAFITE_CHECK_NEAR(hz1[n], base1[n] * std::exp2(cv1[n] / 12.0), 2e-4);
+        GRAFITE_CHECK_NEAR(hz2[n], base2[n] * std::exp2(cv2[n] / 12.0), 2e-4);
+        if (w == 0 || e1 == 0) GRAFITE_CHECK(hz1[n] == base1[n]);
+        if (w == 0 || e2 == 0) GRAFITE_CHECK(hz2[n] == base2[n]);
+        if (n >= 8192 && n < 10000) {
+            const double ratio = static_cast<double>(hz1[n]) / base1[n];
+            min_ratio = std::min(min_ratio, ratio);
+            max_ratio = std::max(max_ratio, ratio);
+        }
+        GRAFITE_CHECK_NEAR(wave1[n], std::sin(2 * std::numbers::pi_v<double> * phase1), 1e-5);
+        GRAFITE_CHECK_NEAR(wave2[n], std::sin(2 * std::numbers::pi_v<double> * phase2), 1e-5);
+        phase1 += hz1[n] / rate;
+        phase2 += hz2[n] / rate;
+        phase1 -= std::floor(phase1);
+        phase2 -= std::floor(phase2);
+    }
+    // Raw modulation taps are unaffected by audible levels and switches.
+    setup.source_switches = true;
+    GRAFITE_CHECK(osc == render("osc3", "audio", setup));
+    GRAFITE_CHECK(noise == render("noise", "signal", setup));
+    GRAFITE_CHECK(hz1 == render("pitch_mod1", "frequency", setup));
+    GRAFITE_CHECK(hz2 == render("pitch_mod2", "frequency", setup));
+    // Default configuration remains strictly neutral.
+    GRAFITE_CHECK(render("pitch1", "frequency") == render("pitch_mod1", "frequency"));
+    GRAFITE_CHECK(render("pitch2", "frequency") == render("pitch_mod2", "frequency"));
+    // The 5 Hz square crosses its cycle boundary at frame 9600.
+    // The full-depth interval [8192,10000) covers both plateaus.
+    GRAFITE_CHECK_NEAR(min_ratio, 0.5, 1e-6);
+    GRAFITE_CHECK_NEAR(max_ratio, 2.0, 1e-6);
+    std::cout << "pitch_mod_full_depth_min_ratio=" << min_ratio
+              << " max_ratio=" << max_ratio << '\n';
 }
 
 void check_glide()
@@ -518,6 +620,7 @@ int main()
 {
     check_tuning();
     check_independent_frequency();
+    check_modulation();
     check_glide();
     check_retrigger();
     check_midi_and_envelopes();

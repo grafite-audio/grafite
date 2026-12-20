@@ -17,6 +17,8 @@
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/frequency_source.hpp"
+#include "grafite/dsp/crossfade.hpp"
+#include "grafite/dsp/pitch_modulation.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/event/parameter_event.hpp"
 
@@ -73,6 +75,8 @@ void exercise_processing(Run&& run)
     const auto wave_control = oscillator.add_event_input("Waveform");
     const auto pitch_control = oscillator.add_event_input("Pitch");
     const auto source_control = oscillator.add_event_input("Frequency source");
+    const auto blend_control = oscillator.add_event_input("Mix");
+    const auto cv = oscillator.add_audio_input("Semitone CV", 1);
     const auto wave_out = oscillator.add_audio_output("Audio", 1);
     auto& node = oscillator.add_node<dsp::DynamicOscillatorNode>();
     auto& pitch = oscillator.add_node<dsp::PitchScaleNode>();
@@ -81,11 +85,18 @@ void exercise_processing(Run&& run)
     oscillator.connect(source_control, frequency_source, EventInputIndex{0});
     oscillator.connect(frequency_source, AudioOutputIndex{0}, pitch, AudioInputIndex{0});
     oscillator.connect(pitch_control, pitch, EventInputIndex{0});
-    oscillator.connect(pitch, AudioOutputIndex{0}, node, AudioInputIndex{0});
+    auto& blend = oscillator.add_node<dsp::CrossfadeNode>();
+    auto& mod = oscillator.add_node<dsp::PitchModulationNode>();
+    oscillator.connect(cv, blend, AudioInputIndex{0});
+    oscillator.connect(blend_control, blend, EventInputIndex{0});
+    oscillator.connect(pitch, AudioOutputIndex{0}, mod, AudioInputIndex{0});
+    oscillator.connect(blend, AudioOutputIndex{0}, mod, AudioInputIndex{1});
+    oscillator.connect(mod, AudioOutputIndex{0}, node, AudioInputIndex{0});
     oscillator.connect(wave_control, node, EventInputIndex{0});
     oscillator.connect(node, AudioOutputIndex{0}, wave_out);
     Engine wave_engine(std::move(oscillator).compile(probe_spec));
     auto hz = wave_engine.audio_input_buffer(frequency);
+    auto semitones = wave_engine.audio_input_buffer(cv);
     auto wave = wave_engine.audio_output_buffer(wave_out);
     unsigned choice = 0;
     for (FrameCount frames : {64, 1, 17, 0, 32, 63, 64}) {
@@ -107,16 +118,23 @@ void exercise_processing(Run&& run)
             GRAFITE_CHECK(events.push(event::ParameterEvent::make(
                 frames / 2, dsp::FrequencySourceNode::frequency_id, 320 + choice)));
         }
+        if (frames)
+            GRAFITE_CHECK(wave_engine.event_input_buffer(blend_control).push(
+                event::ParameterEvent::make(0, dsp::CrossfadeNode::mix_id,
+                                            0.25 * (choice % 5))));
         run([&] {
             wave_engine.clear_audio_inputs(frames);
-            for (FrameCount i = 0; i < frames; ++i) hz(0, i) = 440;
+            for (FrameCount i = 0; i < frames; ++i) {
+                hz(0, i) = 440;
+                semitones(0, i) = i % 2 ? 12 : -12;
+            }
             wave_engine.process(frames);
         });
         for (FrameCount i = 0; i < frames; ++i)
             GRAFITE_CHECK(std::isfinite(wave(0, i)) && std::abs(wave(0, i)) <= 1.000001);
     }
 
-    run([&] { frequency_source.reset(); });
+    run([&] { frequency_source.reset(); blend.reset(); mod.reset(); });
     GRAFITE_CHECK(frequency_source.parameter_target(EventInputIndex{0},
                   dsp::FrequencySourceNode::mode_id) == 0);
 

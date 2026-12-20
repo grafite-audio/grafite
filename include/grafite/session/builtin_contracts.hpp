@@ -37,6 +37,9 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
                    {"parameters"}, {}});
     contracts.add({"grafite.lfo", 1, {}, {"signal"}, {"parameters"}, {}});
     contracts.add({"grafite.control_math", 1, {"a", "b"}, {"signal"}, {}, {}});
+    contracts.add({"grafite.crossfade", 1, {"a", "b"}, {"signal"}, {"parameters"}, {}});
+    contracts.add({"grafite.pitch_modulation", 1, {"frequency", "semitones"},
+                   {"frequency"}, {}, {}});
     contracts.add({"grafite.modulation_depth", 1, {"signal"}, {"signal"},
                    {"parameters"}, {}});
     contracts.add({"grafite.retrigger_midi_note_controller", 1, {},
