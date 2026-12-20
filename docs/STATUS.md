@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.3b native-rate nonlinear ladder `ffafdc7`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.3b oversampling `ed92477`; maintainer confirmed focused Release gate; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.3b `ffafdc7`, [50655210589](https://github.com/grafite-audio/grafite/actions/runs/50655210589), all eight jobs successful |
+| Latest complete successful software CI | E4d.3b quality `ed92477`, [50657459515](https://github.com/grafite-audio/grafite/actions/runs/50657459515), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3b quality follow-up: oversampled nonlinear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
-| Next milestone | E4d.3c instrument integration after oversampling acceptance and quality/cost review |
+| Current gate | E4d.3c.1 ladder instrument integration candidate; local/CI acceptance pending; E4d native listening deferred |
+| Next milestone | E4d.3c.2 contour and decay/release switching, then E4d.3c.3 preset/headroom consolidation |
 
 ## E3 follow-up and E4a.1
 
@@ -979,7 +979,7 @@ ns/sample, linear 14.3156/12.9361, active SVF 12.3068.
 Native-rate reference accepted as software, not an alias-free
 or physical-real-time qualification.
 
-### E4d.3b quality follow-up: fixed-factor oversampling (candidate)
+### E4d.3b quality follow-up: fixed-factor oversampling (software accepted)
 
 Add grafite.oversampled_ladder@1.0, a distinct module with the
 same scalar and sampled-CV interface as nonlinear_ladder plus
@@ -1021,12 +1021,75 @@ extreme CV and finite input, channel-local invalid input reset,
 registry/semantic metadata and prepared allocation/reset probes.
 Timings at both factors in host ns/sample are informational.
 
-24 built-ins; shipped SVF session and controller unchanged.
-No claim of alias-free output, circuit emulation or measured
-native deadlines. No choice of instrument default factor until
-measured local/CI quality and cost are reviewed; subsequent
-integration must account for headroom and the explicit FIR delay.
-Full local/remote gates pending.
+At ed92477ec7e11d4b48c1308d85a27ae24211ca58 the maintainer
+reported ALL OVERSAMPLING CHARACTERIZATION CHECKS PASSED
+(5/5, 0.86 s: SVF modulation 0.02, linear 0.05, nonlinear 0.12,
+oversampled 0.22, subtractive characterization 0.45).
+CI [50657459515](https://github.com/grafite-audio/grafite/actions/runs/50657459515)
+completed 8/8. The local transcript for the focused gate, not a
+separate full local Debug/Release marker, was supplied.
+FIR delay 64 frames at both factors; 18 kHz pair response
++0.00261292/+0.00261312 dB (2x/4x), 39 kHz images
+-118.088/-119.068 dBc, 21 kHz decimation aliases
+-90.9923/-91.0095 dB. Offline reference maximum errors
+2x at 8/48 kHz: 1.90886e-8/1.79391e-8;
+4x: 1.72136e-8/1.41326e-8. At 48 kHz host, actual folded
+3 kHz alias -38.7576/-68.0062 dBc, reductions 17.9804/47.2289 dB
+relative to native; fundamentals 0.789847/0.748326.
+Small-signal pole gains 0.499998 both, complex errors
+2.2299e-6/2.26226e-6. At k=4.5, oscillation
+999.921/999.92 Hz, RMS 0.0944701/0.0944708; at k=6,
+999.226/999.219 Hz, RMS 0.157312/0.157315.
+Native nonlinear numerical outputs unchanged after kernel extraction.
+Offline 1x fixed/active 33.8745/31.7832 ns/sample;
+2x 86.8636/91.1269 ns/host sample; 4x 178.324/183.791.
+Old SVF instrument default/combined 63.674/65.796 ns/sample,
+all prior audio metrics unchanged. 4x selected for the example
+after review: 29.25 dB further suppression in this diagnostic,
+same 64-frame FIR group delay as 2x, about twice the measured
+2x cost. This is not a hardware deadline or alias-free claim.
+The standalone module default remains 2x. E4d.3b quality accepted
+on focused local and complete remote evidence; the next full
+local gate is required for the integration candidate.
+
+### E4d.3c.1 ladder instrument integration (candidate)
+
+Replace only the shipped filter receiver and configuration with
+grafite.oversampled_ladder@1.0, factor 4, cutoff 600 Hz,
+raw resonance 1, drive 1, smoothing 0.02 s. All graph IDs,
+ports, queues and routing remain unchanged (42 modules,
+35 ingress queues, 50 musical scalar controls, 24 built-ins).
+The musical controller exposes filter.resonance 0..100 percent
+mapped linearly to raw k=0..6 (threshold at 66.667 percent),
+and filter.drive 0.25..8 ratio. The old filter.q name is rejected;
+there is no Q-to-k equivalence. Keep other controls, envelope,
+gain and modulation laws unchanged. The FIR delay is 64 host
+frames, controls aligned inside the module. The VCA remains
+on the immediate host timeline downstream of the filter:
+no delay of CC120, no automatic compensation, no guarantee
+that the filter's internal self-oscillation state is cleared
+by a VCA kill. The subsequent note may encounter residual
+filter energy. Reassess articulation and contour in E4d.3c.2.
+Native listening and patch refinement remain mandatory.
+
+Preserve prior SVF tests using an explicitly reconstructed
+test-only receiver; retain legacy sample equivalence,
+linear superposition, analytic SVF response and overload.
+New actual session tests check nonlinear signal path,
+partition invariance, unchanged oscillator and contour
+contracts, strict preset type rejection, explicit migration
+example (copy cutoff, select resonance and drive independently),
+saved/applied filter targets, direct graph-vs-module comparison
+of existing CV connections, tracked pole response, drive
+compression and headroom. New daemon controller patch uses
+resonance 0, drive 1.25, then changes to raw resonance 3 and
+drive 1 at the existing tracking phase. Low-cutoff test
+uses 180 Hz rather than 120 Hz to retain a measurable signal
+with four poles; attenuation ratio gate remains <0.25, no
+threshold/timeouts/capture capacity changes. No generic
+preset migration or live recall added. User-facing migration
+workflow and broader headroom review remain E4d.3c.3.
+Full local and CI gates pending; do not promote main.
 
 ## Current acceptance
 

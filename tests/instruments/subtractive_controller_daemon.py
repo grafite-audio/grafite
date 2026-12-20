@@ -67,7 +67,8 @@ PATCH = (
     ("osc1.modulation_enabled", "off", 0),
     ("osc2.modulation_enabled", "off", 0),
     ("filter.cutoff", 3000, 3000),
-    ("filter.q", 0.707, 0.707),
+    ("filter.resonance", 0, 0),
+    ("filter.drive", 1.25, 1.25),
     ("filter.contour", 0, 0),
     ("filter.modulation_depth", 2, 2),
     ("filter.modulation_enabled", "off", 0),
@@ -560,7 +561,10 @@ def experiment(args, root, output):
             submit("retuned", frame, instrument.tune, 3, 0)
             observations["retuned"] = applied(frame, {"osc3.tune": 1})
             measure("retuned", frame + SETTLE, 440.0)
-            change("low_cutoff", "filter.cutoff", 120, 120, 440.0)
+            # A four-pole ladder attenuates more strongly than the SVF.
+            # Keep the low-cutoff signal measurable while retaining the
+            # independent attenuation-ratio gate (<0.25).
+            change("low_cutoff", "filter.cutoff", 180, 180, 440.0)
 
             frame = future()
             submit("restore_cutoff", frame, instrument.set, "filter.cutoff", 3000)
@@ -640,9 +644,12 @@ def experiment(args, root, output):
             submit("pitch_mod_off", frame, instrument.set, "osc1.modulation_enabled", "off")
             submit("tracking_cutoff", frame, instrument.set, "filter.cutoff", 440)
             submit("tracking_on", frame, instrument.set, "filter.keyboard_tracking", 100)
+            submit("tracking_resonance", frame, instrument.set, "filter.resonance", 50)
+            submit("tracking_drive", frame, instrument.set, "filter.drive", 1)
             observations["tracking_a4"] = applied(frame, {
                 "osc1.modulation_enabled": 0, "filter.cutoff": 440,
-                "filter.keyboard_tracking": 1})
+                "filter.keyboard_tracking": 1, "filter.resonance": 3,
+                "filter.drive": 1})
             measure("tracking_a4", frame + SETTLE, 440.0)
             frame = future()
             submit("tracking_a5_note", frame, instrument.note_on, 81, 100)

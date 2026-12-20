@@ -154,14 +154,15 @@
         },
         {
           "id": "filter",
-          "type": "grafite.modulated_svf",
+          "type": "grafite.oversampled_ladder",
           "contract_version": "1.0",
           "config": {
             "channels": 1,
-            "mode": "lowpass",
             "cutoff": 600,
-            "q": 0.8,
-            "smoothing_seconds": 0.02
+            "resonance": 1,
+            "drive": 1,
+            "smoothing_seconds": 0.02,
+            "factor": 4
           }
         },
         {

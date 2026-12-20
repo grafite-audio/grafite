@@ -7,11 +7,11 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2, E4d.3a and E4d.3b
-native-rate nonlinear reference software accepted at `ffafdc7`,
-including local checks and CI 8/8. The 2x/4x oversampled ladder
-quality follow-up is a standalone candidate. This example retains
-the modulated SVF (49 musical controls) until E4d.3c.
+Software checkpoint (2026-12-20): E4d.3b oversampling software
+accepted at `ed92477` (focused local Release and CI 8/8).
+E4d.3c.1 is the integration candidate, with the 4x ladder and
+50 musical scalar controls. The following contour, preset and
+combined review increments remain open.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -46,7 +46,19 @@ patch with noise off; four unity-level sources have a mixer bound of
 1/3, but four generic receiver gains of 4 can reach 16/12. No automatic
 RMS compensation or normalization; pink is quieter than white at the
 same level. This is input headroom, not a clipping guarantee.
-The modulated low-pass SVF receives the filter ADSR via a depth in Hz.
+The 4x oversampled nonlinear four-pole ladder receives the filter ADSR
+via a depth in Hz. Default cutoff 600 Hz, feedback k=1, drive=1,
+20 ms scalar smoothing. The controller's filter.resonance maps
+0..100 percent to k=0..6; the small-signal oscillation threshold
+is at 66.667 percent (excitation required). Drive 0.25..8 multiplies
+external input to the nonlinear junction. The filter is not a
+limiter; resonance changes bass gain and may sustain oscillation.
+Two FIRs add 64 host frames of group delay (1.333 ms at 48 kHz),
+with internal controls delayed by 32 frames. VCA/gate/kill remain
+on the host timeline downstream; CC120 silences the output at
+the scheduled sample but does not clear filter memory. No global
+latency compensation or live factor switch. The standalone
+linear, native nonlinear and SVF types remain available.
 Its common wheel-weighted modulation path has independent depth
 (0..4 octaves, default 1) and enable (default off). Keyboard tracking
 adds k*log2(fkey/440), k=0..1 (default 0), independently of the wheel.
@@ -54,7 +66,7 @@ Use notes:frequency (including glide and bend), not master or
 individual oscillator tuning. The effective cutoff is the base Hz
 plus envelope Hz, multiplied by 2^(sum of octave CVs), then clamped
 to [5,min(20000,0.45*sample_rate)]. Both new destinations default
-neutral; no changes to the legacy grafite.svf contract.
+neutral; no changes to the legacy SVF or ladder module contracts.
 A separate amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
 and a separate musical retrigger pulse. Note priority, sustain,
 bend and glide use the generic retrigger MIDI note controller.
@@ -75,7 +87,7 @@ host binding, not a change to the instrument.
 | level1, level2, level3, noise_level | gain (linear amplitude ratio) |
 | enable1, enable2, enable3, enable_noise | enabled (off=0, on=1) |
 | noise | color (white=0, pink=1) |
-| filter | cutoff (Hz), q |
+| filter | cutoff (Hz), resonance (raw ratio 0..6), drive (ratio 0.25..8) |
 | contour | depth (Hz) |
 | filter_mod_depth | depth (octaves 0..4) |
 | filter_mod_enable | enabled (off=0, on=1) |
@@ -132,11 +144,13 @@ The frequency estimate uses interpolated positive-going crossings
 over multiple periods; a pitch tap separately verifies exact
 sample-domain note priority, bend and the 960-frame tuning ramp.
 ADSR stage boundaries, gate, sustain, kill and filter depth are
-checked at specified sample indices. Steady-state sine tests compare
-SVF gain with its theoretical bilinear-transform magnitude at 440 Hz
-and 3520 Hz, and a Q=4 resonance at cutoff. The stress fixture aligns
-three sine sources to demonstrate bounded output at conservative
-master gain and overload at a deliberately excessive gain. These
+checked at specified sample indices. Historical SVF tests reconstruct
+that receiver explicitly (including linear superposition, response and
+overload). The actual ladder graph is compared with a directly
+processed 4x node using observed mixer, envelope and octave CV,
+and small-signal tracking and attenuation are checked against the
+four-pole transfer. Drive compression and separate ladder stress
+and overload fixtures characterize the changed signal path. These
 are finite, deterministic operating points, not a proof over all
 parameter trajectories or evidence of hardware safety.
 
@@ -179,7 +193,8 @@ InstrumentController class without the shell. Select a daemon with
 | keyboard.glide_mode | choice: legato, always (0..1) |
 | keyboard.retrigger | choice: legato, note_on, selection (0..2) |
 | filter.cutoff | Hz, 20..18000 |
-| filter.q | Q, 0.1..4 |
+| filter.resonance | percent (resonance_percent), 0..100; raw k=0..6 |
+| filter.drive | ratio, 0.25..8 |
 | filter.contour | Hz, 0..12000 |
 | filter.modulation_depth | octaves, 0..4 |
 | filter.modulation_enabled | choice: off, on (0..1) |
@@ -313,7 +328,7 @@ pitch estimation from a detuned oscillator mix.
 | Master gain 0.04 to 0.08 | RMS ratio 2 |
 | OSC3 level 100 to 50 percent | RMS ratio 0.5 |
 | OSC3 at unison | 440 Hz |
-| Cutoff 3000 to 120 Hz | RMS ratio below 0.25 |
+| Cutoff 3000 to 180 Hz | RMS ratio below 0.25 (four-pole attenuation) |
 | Restored cutoff, full upward bend | 493.883 Hz |
 | Pedal down, key released | Held pitch and RMS |
 | Pedal up | Silence after release |
@@ -558,7 +573,26 @@ with wheel up, and independent destination control. Change mix to
 Restore both destination enables off and wheel zero. Live wheel is
 not a preset scalar. Native listening remains mandatory and pending.
 
-## E4d.2e/f filter receiver compatibility and native checks (deferred)
+## Historical E4d.2e/f SVF compatibility and native checks (deferred)
+
+The following SVF migration applies only to the earlier SVF-based
+sessions. For the shipped E4d.3c.1 ladder, generic preset validation
+rejects both SVF receiver types. Do not copy Q to resonance. On a
+copy of an old preset, preserve the cutoff value (Hz) and explicitly
+change its receiver type to grafite.oversampled_ladder, contract 1.0;
+remove the filter Q entry and choose new resonance/drive values
+independently (raw ratios 0..6 and 0.25..8). Preserve unaffected
+entries and validate with the normal preset validator against the
+new session. The tested sparse example uses cutoff 800 Hz, raw
+resonance 2 and drive 1.5. This is a migration policy, not an
+automatic tool or a promise of tonal equivalence. E4d.3c.3 will
+complete the user-facing workflow.
+
+For native review of the ladder, begin at conservative output level,
+compare drive 1 with higher drive, then sweep resonance below and
+above the theoretical threshold with the VCA open. Verify wheel and
+tracking, decay/release and sample-domain kill behavior separately.
+Keep the physical output volume low and use host mute if needed.
 
 Earlier sessions with grafite.svf@1.0 are unchanged. The current
 instrument uses grafite.modulated_svf@1.0, which retains cutoff and Q

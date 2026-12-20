@@ -67,12 +67,14 @@ class FakeClient:
         self.opens = 0
         self.open_error = None
         # Independent receiver domains, not generated from the UI ranges.
-        bounds = {"gain": (0, 4), "cutoff": (5, 20000), "q": (0.1, 10),
+        bounds = {"gain": (0, 4), "cutoff": (5, 20000), "resonance": (0, 6),
+                  "drive": (0.25, 8),
                   "depth": (0, 12000), "attack": (0, 60), "decay": (0, 60),
                   "release": (0, 60), "sustain": (0, 1)}
         targets = [(f"{kind}{i}", "gain") for i in (1, 2, 3)
                    for kind in ("tune", "level")]
-        targets += [("filter", "cutoff"), ("filter", "q"), ("contour", "depth"),
+        targets += [("filter", "cutoff"), ("filter", "resonance"),
+                    ("filter", "drive"), ("contour", "depth"),
                     ("master", "gain"), ("noise_level", "gain")]
         targets += [(env, stage) for env in ("filter_env", "amp_env")
                     for stage in ("attack", "decay", "sustain", "release")]
@@ -191,7 +193,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 49)
+        self.assertEqual(len(CONTROLS), 50)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -310,6 +312,27 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 
+    def test_ladder_controls(self):
+        for name, value, key, raw in (
+                ("filter.resonance", 0, "resonance", 0),
+                ("filter.resonance", 25, "resonance", 1.5),
+                ("filter.resonance", 50, "resonance", 3),
+                ("filter.resonance", 100, "resonance", 6),
+                ("filter.drive", 0.25, "drive", 0.25),
+                ("filter.drive", 4, "drive", 4)):
+            self.controller.set(name, value, frame=4000)
+            self.assertEqual(self.client.stream.commands[-1],
+                             Parameter("voice", "filter", key, raw,
+                                       Schedule(1, 4000)))
+        self.assertAlmostEqual(next(s for s in CONTROLS
+                                   if s.name == "filter.resonance").decode(4),
+                               100 * 4 / 6)
+        for name, value in (("filter.q", 0.8), ("filter.resonance", -1),
+                            ("filter.resonance", 101), ("filter.drive", 0),
+                            ("filter.drive", 8.01)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+
     def test_filter_modulation_controls(self):
         for name, value, inp, key, raw in (
                 ("filter.modulation_depth", 2.5, "filter_mod_depth", "depth", 2.5),
@@ -327,7 +350,7 @@ class ControllerTests(unittest.TestCase):
     def test_invalid_before_stream(self):
         for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
                             ("osc1.level", 101), ("master.gain", 0.21),
-                            ("filter.q", 4.1), ("filter.cutoff", float("nan")),
+                            ("filter.resonance", 100.1), ("filter.cutoff", float("nan")),
                             ("filter.contour", float("inf")),
                             ("amp_env.attack", True), ("waveform", 1),
                             ("osc1.waveform", 2.5), ("osc2.waveform", 8),

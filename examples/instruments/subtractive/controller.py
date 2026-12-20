@@ -51,6 +51,8 @@ class Control:
             raise ValueError(f"{self.name}: expected an exact choice code")
         if self.unit == "semitones":
             return 2.0 ** (value / 12.0)
+        if self.unit == "resonance_percent":
+            return 6.0 * (value / 100.0)
         if self.unit == "percent":
             return value / 100.0
         return float(value)
@@ -64,6 +66,8 @@ class Control:
             return self.choices[int(value)] if value in range(len(self.choices)) else None
         if self.unit == "semitones":
             return 12.0 * math.log2(value) if value > 0 else None
+        if self.unit == "resonance_percent":
+            return (value / 6.0) * 100.0
         if self.unit == "percent":
             return value * 100.0
         return value
@@ -107,7 +111,9 @@ def _controls():
     yield Control("keyboard.retrigger", "articulation", "retrigger",
                   "choice", 0, 2, RETRIGGER_MODES)
     yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
-    yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
+    yield Control("filter.resonance", "filter", "resonance",
+                  "resonance_percent", 0, 100)
+    yield Control("filter.drive", "filter", "drive", "ratio", 0.25, 8)
     yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
     yield Control("filter.modulation_depth", "filter_mod_depth", "depth", "octaves", 0, 4)
     yield Control("filter.modulation_enabled", "filter_mod_enable", "enabled",

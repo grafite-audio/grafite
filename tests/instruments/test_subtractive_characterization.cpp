@@ -9,6 +9,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -18,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "grafite/dsp/oversampled_ladder.hpp"
 #include "grafite/session/builtin_catalog.hpp"
 #include "grafite/session/session_file.hpp"
 
@@ -51,7 +53,11 @@ struct Setup {
     Mode mode = Mode::held;
     unsigned note = 69;
     double cutoff = 600;
-    double q = 0.8;
+    double q = 0.8; // Historical SVF fixture only.
+    double resonance = 1;
+    double drive = 1;
+    double response_level = 1;
+    bool svf_reference = false;
     double master = 0.08;
     bool retune = false;
     bool pitch_shift = false;
@@ -103,6 +109,18 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
     auto d = sess::load_session(
         "examples/instruments/subtractive/subtractive.session.json",
         catalog.registry());
+    if (setup.svf_reference) {
+        // Explicit historical reference, not the shipped instrument.
+        for (auto& m : d.graphs.at(0).modules) {
+            if (m.identity.id != "filter") continue;
+            m.type = "grafite.modulated_svf";
+            m.config.erase("factor");
+            m.config.erase("resonance");
+            m.config.erase("drive");
+            m.config["mode"] = std::string("lowpass");
+            m.config["q"] = 0.8;
+        }
+    }
     auto& links = d.graphs.at(0).audio_output_connections;
     GRAFITE_CHECK(links.size() == 1);
     links[0].source = {module, port};
@@ -110,14 +128,18 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
     if (setup.mode == Mode::response || setup.mode == Mode::stress) {
         config(d, "contour", "initial", 0.0);
         config(d, "filter", "cutoff", setup.cutoff);
-        config(d, "filter", "q", setup.q);
+        if (setup.svf_reference) config(d, "filter", "q", setup.q);
+        else {
+            config(d, "filter", "resonance", setup.resonance);
+            config(d, "filter", "drive", setup.drive);
+        }
         config(d, "master", "initial_gain", setup.master);
         for (unsigned i = 1; i <= 3; ++i) {
             const auto suffix = std::to_string(i);
             config(d, "osc" + suffix, "waveform", std::string("sine"));
             config(d, "tune" + suffix, "initial_gain", 1.0);
             config(d, "level" + suffix, "initial_gain",
-                   setup.mode == Mode::stress ? 4.0 : (i == 1 ? 1.0 : 0.0));
+                   setup.mode == Mode::stress ? 4.0 : (i == 1 ? setup.response_level : 0.0));
         }
     }
 
@@ -604,6 +626,7 @@ void check_filter(unsigned note, double cutoff, double q)
     setup.note = note;
     setup.cutoff = cutoff;
     setup.q = q;
+    setup.svf_reference = true;
     const auto in = render("mix", "signal", setup);
     const auto out = render("filter", "audio", setup);
     const double rms = steady_rms(in);
@@ -625,6 +648,7 @@ void check_filter_modulation()
     setup.low3 = true;
     setup.filter_modulation = true;
     setup.tracking_depth = 0.5;
+    setup.svf_reference = true;
     setup.mode = Mode::performance;
     setup.glide = true;
     const auto hz = render("notes", "frequency", setup);
@@ -681,6 +705,7 @@ void check_filter_modulation()
         response.note = note;
         response.cutoff = 440;
         response.q = 0.8;
+        response.svf_reference = true;
         response.tracking_depth = 1;
         const double measured =
             steady_rms(render("filter", "audio", response)) /
@@ -691,6 +716,38 @@ void check_filter_modulation()
         std::cout << "filter_tracking_note=" << note << " gain=" << measured << '\n';
     }
 
+    // Verify that the production oversampled filter receives exactly
+    // these same musical sources. Kernel math/aliasing has its own tests.
+    setup.svf_reference = false;
+    const auto actual = render("filter", "audio", setup);
+    GRAFITE_CHECK(input == render("mix", "signal", setup));
+    GRAFITE_CHECK(contour == render("contour", "signal", setup));
+    GRAFITE_CHECK(sum == render("cutoff_octaves", "signal", setup));
+    dsp::OversampledLadderNode direct(1, {600, 1, 1}, 0.02, 4);
+    direct.prepare({rate, block, 256});
+    AudioBuffer audio(1, block), hz_cv(1, block), k_cv(1, block),
+        octave_cv(1, block), result_buffer(1, block);
+    const std::array<ConstAudioBufferView, 4> inputs{
+        audio.view(), hz_cv.view(), k_cv.view(), octave_cv.view()};
+    std::array<AudioBufferView, 1> outputs{result_buffer.view()};
+    const std::array<event::ConstEventBufferView, 1> events{};
+    double maximum_error = 0;
+    for (FrameCount n = 0; n < total; n += block) {
+        for (FrameCount i = 0; i < block; ++i) {
+            audio(0, i) = input[n + i];
+            hz_cv(0, i) = contour[n + i];
+            octave_cv(0, i) = sum[n + i];
+        }
+        direct.process(ProcessContext(block, n, inputs, outputs, events, {}));
+        for (FrameCount i = 0; i < block; ++i) {
+            const double error = std::abs(
+                static_cast<double>(actual[n + i]) - result_buffer(0, i));
+            GRAFITE_CHECK(error < 2e-6);
+            maximum_error = std::max(maximum_error, error);
+        }
+    }
+    std::cout << "instrument_ladder_modulation_reference_max_error="
+              << maximum_error << '\n';
     setup.source_switches = true;
     GRAFITE_CHECK(sum == render("cutoff_octaves", "signal", setup));
     const auto neutral = render("cutoff_octaves", "signal");
@@ -728,6 +785,62 @@ void check_filter_modulation()
                   result.peak < 0.2);
     std::cout << "combined_modulation_peak=" << result.peak
               << " rms=" << result.rms << '\n';
+}
+
+// The actual shipped 4x ladder: compare normalized steady sine gain
+// against the small-signal four-pole transfer at the internal rate.
+void check_ladder_response()
+{
+    for (double k : {0.0, 2.0, 3.0}) {
+        for (unsigned note : {57U, 69U, 81U}) {
+            Setup setup;
+            setup.mode = Mode::response;
+            setup.note = note;
+            setup.cutoff = 440;
+            setup.resonance = k;
+            setup.drive = 0.25;
+            // Reduce the external signal to stay well within the linear
+            // regime even at k=3; the loud-drive test is separate.
+            setup.response_level = 0.25;
+            setup.tracking_depth = 1;
+            const auto x = render("mix", "signal", setup);
+            const auto y = render("filter", "audio", setup);
+            const double measured = steady_rms(y) / steady_rms(x);
+            const double expected = setup.drive / (4 - k);
+            GRAFITE_CHECK_NEAR(measured, expected, 0.005 * expected);
+            std::cout << "instrument_ladder_tracking_note=" << note
+                      << " resonance=" << k << " gain=" << measured
+                      << " expected_small_signal=" << expected << '\n';
+        }
+    }
+
+    Setup setup;
+    setup.mode = Mode::response;
+    setup.cutoff = 600;
+    setup.resonance = 0;
+    setup.drive = 0.25;
+    for (unsigned note : {69U, 105U}) {
+        setup.note = note;
+        const double hz = 440 * std::exp2((static_cast<double>(note) - 69) / 12);
+        const double internal_rate = 4 * rate;
+        const double r = std::tan(std::numbers::pi_v<double> * hz / internal_rate) /
+            std::tan(std::numbers::pi_v<double> * setup.cutoff / internal_rate);
+        const double expected = setup.drive / std::pow(1 + r * r, 2);
+        const double measured = steady_rms(render("filter", "audio", setup)) /
+            steady_rms(render("mix", "signal", setup));
+        GRAFITE_CHECK_NEAR(measured, expected, 0.005 * expected);
+        std::cout << "instrument_ladder_hz=" << hz
+                  << " measured=" << measured << " expected=" << expected << '\n';
+    }
+
+    setup.note = 69;
+    setup.cutoff = 3000;
+    setup.drive = 1;
+    const double quiet = steady_rms(render("filter", "audio", setup));
+    setup.drive = 8;
+    const double loud = steady_rms(render("filter", "audio", setup));
+    GRAFITE_CHECK(quiet > 0.01 && loud / quiet > 5 && loud / quiet < 7.99);
+    std::cout << "instrument_ladder_drive_8_to_1_rms=" << loud / quiet << '\n';
 }
 
 void check_sources()
@@ -770,7 +883,10 @@ void check_headroom()
     Setup setup;
     setup.mode = Mode::stress;
     setup.cutoff = 440;
+    // Preserve the historical SVF overload fixture, separately from
+    // the nonlinear ladder whose saturation changes the amplitude law.
     setup.q = 4;
+    setup.svf_reference = true;
     const auto quiet = grafite::test::signal_metrics(render("master", "audio", setup));
     setup.master = 4;
     const auto hot = grafite::test::signal_metrics(render("master", "audio", setup));
@@ -778,8 +894,24 @@ void check_headroom()
     GRAFITE_CHECK(hot.peak > 1);
     GRAFITE_CHECK_NEAR(hot.peak / quiet.peak, 50, 1e-3);
     std::cout << "default_peak=" << patch.peak << " default_rms=" << patch.rms
-              << " stress_peak=" << quiet.peak << " overload_peak=" << hot.peak
-              << '\n';
+              << " svf_reference_stress_peak=" << quiet.peak
+              << " svf_reference_overload_peak=" << hot.peak << '\n';
+    setup.svf_reference = false;
+    setup.cutoff = 18000;
+    setup.resonance = 0;
+    setup.drive = 8;
+    setup.master = 0.08;
+    const auto ladder_quiet = grafite::test::signal_metrics(
+        render("master", "audio", setup));
+    setup.master = 4;
+    const auto ladder_hot = grafite::test::signal_metrics(
+        render("master", "audio", setup));
+    GRAFITE_CHECK(ladder_quiet.nonfinite == 0 &&
+                  ladder_quiet.peak > 0.03 && ladder_quiet.peak < 0.2);
+    GRAFITE_CHECK(ladder_hot.nonfinite == 0 && ladder_hot.peak > 1);
+    GRAFITE_CHECK_NEAR(ladder_hot.peak / ladder_quiet.peak, 50, 1e-3);
+    std::cout << "ladder_stress_peak=" << ladder_quiet.peak
+              << " ladder_overload_peak=" << ladder_hot.peak << '\n';
 }
 
 } // namespace
@@ -796,6 +928,7 @@ int main()
     check_filter(105, 600, 0.8);
     check_filter(69, 440, 4);
     check_filter_modulation();
+    check_ladder_response();
     check_sources();
     check_headroom();
     return 0;
