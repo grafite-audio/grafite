@@ -72,6 +72,21 @@ and evaluates at most eight shapes per sample (one when settled).
 This limits transition-induced steps but cannot guarantee absence
 of all audible artifacts under arbitrary modulation or switching.
 
+## Signal enable
+
+grafite.signal_enable@1.0 (SignalEnableNode) has matching N-channel
+audio input/output and one parameters event input. Options: channels
+(default 1), enabled (exact code 0 off, 1 on; default 1), and
+transition_seconds (0..1, default 0.005). Parameter enabled (ID 1)
+uses the same two choices. A shared linear 0..1 gain ramps from
+the current value on a target change; last valid equal-offset target
+wins, repeated targets do not restart, initialization snaps. Reset
+restores the configured state. At zero gain output is exactly zero
+(including for nonfinite input); otherwise multiply by the shared
+gain without clipping or sanitization. The module does not alter
+upstream processing, phase, stored level or graph structure. No
+allocation or lock during processing or reset.
+
 ## Noise source
 
 grafite.noise@1.0 (NoiseNode) has no audio inputs, mono signal output,

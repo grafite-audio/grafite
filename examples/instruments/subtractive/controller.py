@@ -24,6 +24,8 @@ RANGE_FEET = (64, 32, 16, 8, 4, 2)
 PRIORITIES = ("last", "low", "high")
 GLIDE_MODES = ("legato", "always")
 RETRIGGER_MODES = ("legato", "note_on", "selection")
+ENABLE_MODES = ("off", "on")
+NOISE_COLORS = ("white", "pink")
 
 
 @dataclass(frozen=True)
@@ -73,12 +75,18 @@ def _controls():
                       "semitones", -36, 24)
         yield Control(f"osc{i}.level", f"level{i}", "gain",
                       "percent", 0, 100)
+        yield Control(f"osc{i}.enabled", f"enable{i}", "enabled",
+                      "choice", 0, 1, ENABLE_MODES)
         yield Control(f"osc{i}.waveform", f"osc{i}", "waveform",
                       "choice", 0, len(WAVEFORMS) - 1, WAVEFORMS)
         yield Control(f"osc{i}.range", f"pitch{i}", "range",
                       "choice", 0, len(RANGES) - 1, RANGES)
         yield Control(f"osc{i}.fine", f"pitch{i}", "cents",
                       "cent", -100, 100)
+    yield Control("noise.level", "noise_level", "gain", "percent", 0, 100)
+    yield Control("noise.enabled", "enable_noise", "enabled", "choice", 0, 1,
+                  ENABLE_MODES)
+    yield Control("noise.color", "noise", "color", "choice", 0, 1, NOISE_COLORS)
     yield Control("master.tune", "master_pitch", "cents", "cent", -100, 100)
     yield Control("keyboard.glide", "articulation", "glide", "s", 0, 5)
     yield Control("keyboard.priority", "articulation", "priority",
@@ -331,7 +339,9 @@ def _execute(controller, fields):
     if cmd == "status" and not args:
         return controller.playback_status()
     if cmd == "set" and len(args) == 2:
-        return controller.set(args[0], float(args[1]))
+        spec = _BY_NAME.get(args[0])
+        value = args[1] if spec and args[1] in spec.choices else float(args[1])
+        return controller.set(args[0], value)
     if cmd == "waveform" and len(args) == 2:
         return controller.waveform(int(args[0]), args[1])
     if cmd == "priority" and len(args) == 1:

@@ -232,6 +232,76 @@
             "cents": 0,
             "smoothing_seconds": 0.02
           }
+        },
+        {
+          "id": "enable1",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 1,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "enable2",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 1,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "enable3",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 1,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "noise",
+          "type": "grafite.noise",
+          "contract_version": "1.0",
+          "config": {
+            "color": "white",
+            "seed": 1,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "noise_level",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0.5,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "enable_noise",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "sum3noise",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 1,
+            "bias": 0
+          }
         }
       ],
       "audio_outputs": [
@@ -300,6 +370,24 @@
         },
         {
           "id": "articulation"
+        },
+        {
+          "id": "enable1"
+        },
+        {
+          "id": "enable2"
+        },
+        {
+          "id": "enable3"
+        },
+        {
+          "id": "noise"
+        },
+        {
+          "id": "noise_level"
+        },
+        {
+          "id": "enable_noise"
         }
       ],
       "audio_connections": [
@@ -340,11 +428,11 @@
           "destination": "level3:audio"
         },
         {
-          "source": "level1:audio",
+          "source": "enable1:audio",
           "destination": "sum12:a"
         },
         {
-          "source": "level2:audio",
+          "source": "enable2:audio",
           "destination": "sum12:b"
         },
         {
@@ -352,8 +440,8 @@
           "destination": "mix:a"
         },
         {
-          "source": "level3:audio",
-          "destination": "mix:b"
+          "source": "enable3:audio",
+          "destination": "sum3noise:a"
         },
         {
           "source": "mix:signal",
@@ -418,6 +506,34 @@
         {
           "source": "notes:retrigger",
           "destination": "filter_env:retrigger"
+        },
+        {
+          "source": "level1:audio",
+          "destination": "enable1:audio"
+        },
+        {
+          "source": "level2:audio",
+          "destination": "enable2:audio"
+        },
+        {
+          "source": "level3:audio",
+          "destination": "enable3:audio"
+        },
+        {
+          "source": "noise:signal",
+          "destination": "noise_level:audio"
+        },
+        {
+          "source": "noise_level:audio",
+          "destination": "enable_noise:audio"
+        },
+        {
+          "source": "enable_noise:audio",
+          "destination": "sum3noise:b"
+        },
+        {
+          "source": "sum3noise:signal",
+          "destination": "mix:b"
         }
       ],
       "audio_output_connections": [
@@ -506,6 +622,30 @@
         {
           "source": "articulation",
           "destination": "notes:parameters"
+        },
+        {
+          "source": "enable1",
+          "destination": "enable1:parameters"
+        },
+        {
+          "source": "enable2",
+          "destination": "enable2:parameters"
+        },
+        {
+          "source": "enable3",
+          "destination": "enable3:parameters"
+        },
+        {
+          "source": "noise",
+          "destination": "noise:parameters"
+        },
+        {
+          "source": "noise_level",
+          "destination": "noise_level:parameters"
+        },
+        {
+          "source": "enable_noise",
+          "destination": "enable_noise:parameters"
         }
       ],
       "parameter_buses": [
@@ -580,6 +720,30 @@
         {
           "input": "articulation",
           "destination": "notes:parameters"
+        },
+        {
+          "input": "enable1",
+          "destination": "enable1:parameters"
+        },
+        {
+          "input": "enable2",
+          "destination": "enable2:parameters"
+        },
+        {
+          "input": "enable3",
+          "destination": "enable3:parameters"
+        },
+        {
+          "input": "noise",
+          "destination": "noise:parameters"
+        },
+        {
+          "input": "noise_level",
+          "destination": "noise_level:parameters"
+        },
+        {
+          "input": "enable_noise",
+          "destination": "enable_noise:parameters"
         }
       ],
       "parameters": [
@@ -696,6 +860,36 @@
     {
       "id": "articulation_control",
       "input": "voice:articulation",
+      "capacity": 64
+    },
+    {
+      "id": "enable1_control",
+      "input": "voice:enable1",
+      "capacity": 64
+    },
+    {
+      "id": "enable2_control",
+      "input": "voice:enable2",
+      "capacity": 64
+    },
+    {
+      "id": "enable3_control",
+      "input": "voice:enable3",
+      "capacity": 64
+    },
+    {
+      "id": "noise_control",
+      "input": "voice:noise",
+      "capacity": 64
+    },
+    {
+      "id": "noise_level_control",
+      "input": "voice:noise_level",
+      "capacity": 64
+    },
+    {
+      "id": "enable_noise_control",
+      "input": "voice:enable_noise",
       "capacity": 64
     }
   ]

@@ -90,7 +90,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 **Checkpoint (2026-12-20).** E4d.1a through E4d.1d.2 are software
 accepted at `1eb136f`; the maintainer confirmed the local gates and
 CI 50614051364 passed all eight jobs. The preliminary architecture
-review and E4d.2 split are agreed; E4d.2a is the current software gate. The consolidated E4d
+review and E4d.2 split are agreed. E4d.2a is software accepted;
+E4d.2b is the current candidate gate. The consolidated E4d
 native gate remains open; see [STATUS](STATUS.md) for the acceptance
 evidence and handoff. No main promotion is implied.
 

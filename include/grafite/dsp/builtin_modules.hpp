@@ -24,6 +24,7 @@
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/noise.hpp"
+#include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/modulation_depth.hpp"
@@ -71,6 +72,14 @@ inline void register_builtin_module_recipes(Registry& registry)
         [](const ModuleConfig& c) {
             return std::make_unique<GainNode>(channels(c),
                 number(c, "initial_gain"), number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.signal_enable", "Signal enable", {
+        channel_option, {"enabled", 1.0, {}},
+        {"transition_seconds", SignalEnableNode::default_transition_seconds, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<SignalEnableNode>(channels(c),
+                number(c, "enabled"), number(c, "transition_seconds"));
         });
 
     registry.register_module({"grafite.oscillator", "Oscillator", {

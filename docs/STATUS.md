@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1 complete through E4d.1d.2 `1eb136f`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.2a `cdfb0d5`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1d.2 `1eb136f`, [50614051364](https://github.com/grafite-audio/grafite/actions/runs/50614051364), all eight jobs successful |
+| Latest complete successful software CI | E4d.2a `cdfb0d5`, [50632632056](https://github.com/grafite-audio/grafite/actions/runs/50632632056), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2a candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2b audio source controls after E4d.2a acceptance |
+| Current gate | E4d.2b candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2c independent oscillator frequency after E4d.2b acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -583,7 +583,7 @@ the consolidated E4d native gate after software acceptance, using
 port 8765 for manual loopback tests and the documented safeguards.
 Do not promote to main without explicit maintainer authorization.
 
-### E4d.2a generic noise source (candidate)
+### E4d.2a generic noise source (software accepted)
 
 Preliminary architecture review approved by the maintainer. Preserve
 existing contracts, declarative routing and independent SDK; no graph
@@ -596,8 +596,37 @@ limits. Built-in count becomes 15; shipped instrument remains unchanged
 at 32 controls. Tests cover numerical statistics and octave PSD slopes,
 block partitions, color transitions, registry/catalog, allocation probe,
 preset/session and daemon control admission plus null smoke. Full
-local Debug/Release and remote CI acceptance pending; no hardware
-or performance result claimed. Do not start E4d.2b until accepted.
+local Debug/Release and development/frontend gates confirmed by the
+maintainer on 2026-12-20. Focused Release output supplied: noise
+0.05 s; six allocation/registry/catalog/preset/control/smoke tests
+passed (1.09 s total). CI [50632632056](https://github.com/grafite-audio/grafite/actions/runs/50632632056)
+completed 8/8 on cdfb0d51843930c331fe76d5c53103fcc404c2e8.
+No new physical or real-time deadline evidence.
+
+| Rate (Hz) | White RMS | Pink RMS | White slope (dB/oct) | Pink slope (dB/oct) |
+| ---: | ---: | ---: | ---: | ---: |
+| 44100 | 0.576482 | 0.149197 | -0.049144 | -3.17898 |
+| 48000 | 0.577497 | 0.143162 | -0.0286596 | -3.18571 |
+| 96000 | 0.576266 | 0.141217 | -0.0434877 | -3.19346 |
+
+### E4d.2b audio source controls (candidate)
+
+Add generic grafite.signal_enable@1.0 with discrete off/on and
+sample-domain ramp. Keep all existing module and parameter contracts.
+Integrate one noise source and four independent audio-path switches
+after the level gains; oscillator/noise generation remains free-running
+for subsequent modulation. Default all oscillators enabled, noise
+disabled, white, level 0.5. Fixed mixer divisor remains 12; default
+patch sample equivalence is a required regression. No RMS compensation
+or automatic normalization. With four sources at application unity
+level the conservative mixer peak bound is 1/3; arbitrary generic
+gain targets of 4 can exceed unity (16/12) before resonance.
+The instrument exposes 38 controls, registry 16 types. Tests cover
+ramp and reset, allocation probe, source continuity, separate levels,
+preset capture/rebuild, headroom and independent controller/daemon.
+Full local and remote CI acceptance pending; no hardware test yet.
+Keep the existing timeouts and capture capacity. Do not start E4d.2c
+until accepted.
 
 ## Current acceptance
 

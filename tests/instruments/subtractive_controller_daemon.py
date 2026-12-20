@@ -51,6 +51,12 @@ PATCH = (
     ("osc1.level", 0, 0),
     ("osc2.level", 0, 0),
     ("osc3.level", 100, 1),
+    ("osc1.enabled", "on", 1),
+    ("osc2.enabled", "on", 1),
+    ("osc3.enabled", "on", 1),
+    ("noise.enabled", "off", 0),
+    ("noise.level", 100, 1),
+    ("noise.color", "white", 0),
     ("filter.cutoff", 3000, 3000),
     ("filter.q", 0.707, 0.707),
     ("filter.contour", 0, 0),
@@ -172,6 +178,8 @@ def verify_capture(directory, phases, commands, log):
         expected = phase["expected_hz"]
         if expected is None:
             require(phase["peak"] <= 1e-8, ("expected silence", phase))
+        elif expected == "noise":
+            require(rms > 1e-5, ("expected noise signal", phase))
         else:
             require(rms > 1e-5, ("expected audible signal", phase))
             crossings = []
@@ -200,6 +208,9 @@ def verify_capture(directory, phases, commands, log):
     require(near(ratios["level_half"], 0.5), ratios)
     require(0 < ratios["filter_attenuation"] < 0.25, ratios)
     require(near(ratios["sustain_retention"], 1), ratios)
+    ratios["pink_to_white"] = ratio("pink_noise", "white_noise")
+    # Filtered noise is not RMS-equalized. Broad bound, not a pure PSD test.
+    require(0.1 < ratios["pink_to_white"] < 2, ratios)
 
     # Coherent 440 Hz windows, same filter and gain: compare third harmonic
     # of the isolated square and sine. No extra measurement phase or timeout.
@@ -521,6 +532,18 @@ def experiment(args, root, output):
                 "osc3.waveform": 0, "osc3.range": 4, "osc3.tune": 0.5,
                 "master.tune": 50, "osc3.fine": -50, "amp_env.sustain": 0.5})
             measure("reattack", frame + SETTLE, 440.0)
+            frame = future()
+            submit("osc3_off", frame, instrument.set, "osc3.enabled", "off")
+            submit("noise_on", frame, instrument.set, "noise.enabled", "on")
+            observations["white_noise"] = applied(frame, {
+                "osc3.enabled": 0, "noise.enabled": 1})
+            measure("white_noise", frame + SETTLE, "noise")
+            change("pink_noise", "noise.color", "pink", 1, "noise")
+            change("sources_off", "noise.enabled", "off", 0, None)
+            frame = future()
+            submit("osc3_restore", frame, instrument.set, "osc3.enabled", "on")
+            observations["osc3_restore"] = applied(frame, {"osc3.enabled": 1})
+            wait_frame(frame + SETTLE)
             frame = future()
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)

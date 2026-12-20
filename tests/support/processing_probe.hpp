@@ -14,6 +14,7 @@
 #include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/noise.hpp"
+#include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/event/parameter_event.hpp"
@@ -104,9 +105,13 @@ void exercise_processing(Run&& run)
     Graph noise;
     const auto noise_control = noise.add_event_input("Color");
     const auto noise_out = noise.add_audio_output("Noise", 1);
+    const auto enable_control = noise.add_event_input("Enable");
     auto& source = noise.add_node<dsp::NoiseNode>();
     noise.connect(noise_control, source, EventInputIndex{0});
-    noise.connect(source, AudioOutputIndex{0}, noise_out);
+    auto& enable = noise.add_node<dsp::SignalEnableNode>();
+    noise.connect(source, AudioOutputIndex{0}, enable, AudioInputIndex{0});
+    noise.connect(enable_control, enable, EventInputIndex{0});
+    noise.connect(enable, AudioOutputIndex{0}, noise_out);
     Engine noise_engine(std::move(noise).compile(probe_spec));
     auto noise_samples = noise_engine.audio_output_buffer(noise_out);
     unsigned color = 0;
@@ -115,12 +120,17 @@ void exercise_processing(Run&& run)
         if (frames)
             GRAFITE_CHECK(noise_engine.event_input_buffer(noise_control).push(
                 event::ParameterEvent::make(0, dsp::NoiseNode::color_id, ++color % 2)));
+        if (frames)
+            GRAFITE_CHECK(noise_engine.event_input_buffer(enable_control).push(
+                event::ParameterEvent::make(0, dsp::SignalEnableNode::enabled_id, color % 2)));
         run([&] { noise_engine.process(frames); });
         for (FrameCount i = 0; i < frames; ++i)
             GRAFITE_CHECK(std::isfinite(noise_samples(0, i)) &&
                           std::abs(noise_samples(0, i)) <= 1);
     }
-    run([&] { source.reset(); });
+    run([&] { source.reset(); enable.reset(); });
+    GRAFITE_CHECK(enable.parameter_target(EventInputIndex{0},
+                                          dsp::SignalEnableNode::enabled_id) == 1);
     GRAFITE_CHECK(source.parameter_target(EventInputIndex{0}, dsp::NoiseNode::color_id) == 0);
 
     Graph keys;

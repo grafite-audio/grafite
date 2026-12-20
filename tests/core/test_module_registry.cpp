@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 15, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 16, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -128,6 +128,21 @@ void test_registry()
         {{"seed", std::int64_t{4294967296LL}}}); });
     rejects([&] { (void)registry.create("grafite.noise", {{"seed", 1.0}}); });
     rejects([&] { (void)registry.create("grafite.noise",
+        {{"transition_seconds", 1.01}}); });
+    const auto enable = registry.inspect("grafite.signal_enable",
+        {{"channels", std::int64_t{2}}, {"enabled", 0.0}});
+    GRAFITE_CHECK(enable.size() == 3 && enable[0].port.channels() == 2 &&
+                  enable[1].port.channels() == 2 && enable[2].parameters.size() == 1);
+    const auto& enabled = enable[2].parameters[0];
+    GRAFITE_CHECK(enabled.key == "enabled" && enabled.default_value == 0 &&
+                  enabled.choices.size() == 2 && enabled.choices[0].key == "off" &&
+                  enabled.choices[1].key == "on");
+    rejects([&] { (void)registry.create("grafite.signal_enable", {{"enabled", 0.5}}); });
+    rejects([&] { (void)registry.create("grafite.signal_enable",
+        {{"channels", std::int64_t{0}}}); });
+    rejects([&] { (void)registry.create("grafite.signal_enable",
+        {{"transition_seconds", -0.01}}); });
+    rejects([&] { (void)registry.create("grafite.signal_enable",
         {{"transition_seconds", 1.01}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);

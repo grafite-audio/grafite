@@ -7,9 +7,9 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.1 accepted through `1eb136f`,
-with 32 musical controls, maintainer-confirmed local tests and all
-eight CI jobs successful. E4d.2 (noise and modulation) has not started.
+Software checkpoint (2026-12-20): E4d.2a accepted at `cdfb0d5`,
+maintainer-confirmed local tests and eight CI jobs successful.
+E4d.2b candidate adds source switches and noise (38 musical controls).
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -21,9 +21,14 @@ ratios for musical tuning). Default waveforms are saw, saw, square;
 the second oscillator is detuned +7 cents and the third is one octave
 below. Master tuning and per-oscillator octave range/fine tuning
 are additional neutral-by-default pitch scales. The mixer sums three
-independently smoothed levels with fixed
-1/12 scaling (three receiver gains of up to 4). This is input
-headroom, not a guarantee against resonant amplification or clipping.
+oscillators and a white/pink noise source, each with a separate level
+and smoothed on/off switch. Default oscillators on, noise off, white,
+noise level 50 percent (seed 1). Switches do not stop the sources or
+change their stored level. The fixed 1/12 scale preserves the previous
+patch with noise off; four unity-level sources have a mixer bound of
+1/3, but four generic receiver gains of 4 can reach 16/12. No automatic
+RMS compensation or normalization; pink is quieter than white at the
+same level. This is input headroom, not a clipping guarantee.
 A low-pass SVF receives the filter ADSR via a depth in Hz. A separate
 amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
 and a separate musical retrigger pulse. Note priority, sustain,
@@ -38,7 +43,9 @@ host binding, not a change to the instrument.
 | articulation | glide (seconds), priority, glide_mode, retrigger (choices) |
 | pitch1, pitch2, pitch3 | range (discrete code 0..5), cents |
 | osc1, osc2, osc3 | waveform (discrete code 0..7) |
-| level1, level2, level3 | gain (linear amplitude ratio) |
+| level1, level2, level3, noise_level | gain (linear amplitude ratio) |
+| enable1, enable2, enable3, enable_noise | enabled (off=0, on=1) |
+| noise | color (white=0, pink=1) |
 | filter | cutoff (Hz), q |
 | contour | depth (Hz) |
 | filter_env, amp_env | attack, decay, release (seconds); sustain (ratio) |
@@ -50,7 +57,7 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, noise, independent low range, modulation,
+baseline gaps (ladder, independent low range, modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -123,7 +130,9 @@ InstrumentController class without the shell. Select a daemon with
 | Control name | Application units / range |
 | --- | --- |
 | osc1.tune, osc2.tune, osc3.tune | semitones, -36..24 |
-| osc1.level, osc2.level, osc3.level | percent, 0..100 |
+| osc1.level, osc2.level, osc3.level, noise.level | percent, 0..100 |
+| osc1.enabled, osc2.enabled, osc3.enabled, noise.enabled | choice: off, on (0..1) |
+| noise.color | choice: white, pink (0..1) |
 | osc1.waveform, osc2.waveform, osc3.waveform | choice, exact code 0..7 or symbolic key via Python API |
 | osc1.range, osc2.range, osc3.range | relative octave register (codes 0..5) |
 | osc1.fine, osc2.fine, osc3.fine, master.tune | cent, -100..100 |
@@ -156,6 +165,10 @@ waveform 1 triangle
 set osc2.waveform 2
 set filter.cutoff 900
 set osc3.level 25
+set osc3.enabled off
+set noise.level 50
+set noise.color pink
+set noise.enabled on
 note-on 69
 bend 8192
 note-off 69
@@ -222,7 +235,7 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all thirty-two musical controls. A lower note pressed after the high
+all thirty-eight musical controls. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
@@ -264,7 +277,9 @@ pitch estimation from a detuned oscillator mix.
 | Pedal down, key released | Held pitch and RMS |
 | Pedal up | Silence after release |
 | Reattack, bend centered | 440 Hz |
-| CC120 and client close | Silence; daemon remains alive |
+| White and pink noise only | Finite nonzero noise; broad filtered RMS ratio |
+| Noise and oscillators switched off | Silence after settling |
+| Restore OSC3, CC120 and client close | Silence; daemon remains alive |
 
 Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
 agree within 1 percent. Stable windows are 24000 frames after a
@@ -457,3 +472,14 @@ release and separate CC120 behavior (virtual mode only for client
 kill). Restore retrigger legato, the shipped envelope defaults,
 and release all notes. Listening cannot prove sample accuracy;
 the software regressions test the exact pulse and envelope timing.
+
+## E4d.2b native source listening (deferred)
+
+At low playback volume, set osc1.enabled, osc2.enabled and osc3.enabled
+individually off/on; verify that the stored levels do not change.
+With oscillators off, set noise.level 50, noise.enabled on, then
+noise.color white or pink while holding a note. Verify the color change,
+level adjustment while off, and silence after all sources are off and
+the filter settles. Restore noise.enabled off, noise.color white,
+noise.level 50 and all three oscillators on. This is part of the future
+consolidated E4d hardware gate, not evidence of physical validation.

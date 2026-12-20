@@ -56,6 +56,8 @@ struct Setup {
     bool pitch_shift = false;
     bool glide = false;
     unsigned retrigger = 0;
+    bool source_switches = false;
+    bool all_sources = false;
 };
 
 struct Driver {
@@ -110,6 +112,12 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         }
     }
 
+    if (setup.all_sources) {
+        for (unsigned i = 1; i <= 3; ++i)
+            config(d, "level" + std::to_string(i), "initial_gain", 1.0);
+        config(d, "noise_level", "initial_gain", 1.0);
+        config(d, "enable_noise", "enabled", 1.0);
+    }
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
@@ -165,6 +173,20 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         set("pitch2", "cents", -50);
     }
 
+    if (setup.source_switches) {
+        const auto set = [&](const std::string& input, const std::string& key,
+                             FrameCount frame, double value) {
+            const auto& desc = built.resolved.parameter({"voice", input, key});
+            GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+                frame, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("enable3", "enabled", 12000, 0);
+        set("level3", "gain", 14000, 0.5);
+        set("enable3", "enabled", 18000, 1);
+        set("enable_noise", "enabled", 12000, 1);
+        set("enable_noise", "enabled", 18000, 0);
+    }
     auto& host = *built.runtime.host;
     runtime::RuntimeSession<Driver> run(
         host, std::make_unique<Driver>(host.processor()));
@@ -362,6 +384,39 @@ void check_filter(unsigned note, double cutoff, double q)
               << " measured=" << measured << " expected=" << expected << '\n';
 }
 
+void check_sources()
+{
+    Setup changed;
+    changed.source_switches = true;
+    const auto oscillator = render("osc3", "audio");
+    GRAFITE_CHECK(oscillator == render("osc3", "audio", changed));
+    const auto noise = render("noise", "signal");
+    GRAFITE_CHECK(noise == render("noise", "signal", changed));
+    const auto level = render("level3", "audio", changed);
+    const auto enabled = render("enable3", "audio", changed);
+    const auto noise_enabled = render("enable_noise", "audio", changed);
+    for (FrameCount i = 0; i < total; ++i) {
+        if (i < 12000 || i >= 18240) GRAFITE_CHECK(enabled[i] == level[i]);
+        if (i >= 12240 && i < 18000) {
+            GRAFITE_CHECK(enabled[i] == 0);
+            GRAFITE_CHECK(noise_enabled[i] == 0.5F * noise[i]);
+        }
+        if (i < 12000 || i >= 18240) GRAFITE_CHECK(noise_enabled[i] == 0);
+        if (i >= 15000) GRAFITE_CHECK(level[i] == 0.5F * oscillator[i]);
+    }
+    Setup all;
+    all.all_sources = true;
+    const auto mixer = grafite::test::signal_metrics(render("mix", "signal", all));
+    const auto filtered = grafite::test::signal_metrics(render("filter", "audio", all));
+    const auto output = grafite::test::signal_metrics(render("master", "audio", all));
+    GRAFITE_CHECK(mixer.rms > 0.01 && mixer.peak <= 4.0 / 12 + 1e-6);
+    GRAFITE_CHECK(filtered.rms > 0.01 && filtered.peak < 1);
+    GRAFITE_CHECK(output.rms > 0.0001 && output.peak < 0.2);
+    std::cout << "four_source_mixer_peak=" << mixer.peak
+              << " four_source_filter_peak=" << filtered.peak
+              << " four_source_output_peak=" << output.peak << '\n';
+}
+
 void check_headroom()
 {
     const auto patch = grafite::test::signal_metrics(render("master", "audio"));
@@ -392,6 +447,7 @@ int main()
     check_filter(69, 600, 0.8);
     check_filter(105, 600, 0.8);
     check_filter(69, 440, 4);
+    check_sources();
     check_headroom();
     return 0;
 }

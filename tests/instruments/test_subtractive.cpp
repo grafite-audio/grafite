@@ -45,7 +45,8 @@ struct Driver {
 
 std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                            bool change = false, bool stereo = false,
-                           bool legacy = false, unsigned wave = 0)
+                           bool legacy = false, unsigned wave = 0,
+                           bool sources = false)
 {
     sess::ModuleCatalog catalog;
     sess::register_builtin_provider(catalog);
@@ -62,6 +63,27 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
 
     if (legacy) {
         auto& g = d.graphs.at(0);
+        // Remove the E4d.2b additions to reconstruct the accepted mixer.
+        const auto added = [](const std::string& id) {
+            return id == "noise" || id == "noise_level" || id == "enable_noise" ||
+                   id == "enable1" || id == "enable2" || id == "enable3" ||
+                   id == "sum3noise";
+        };
+        std::erase_if(g.modules, [&](const auto& m) { return added(m.identity.id); });
+        for (auto& link : g.audio_connections) {
+            if (link.source.module == "enable1") link.source = {"level1", "audio"};
+            if (link.source.module == "enable2") link.source = {"level2", "audio"};
+            if (link.source.module == "sum3noise") link.source = {"level3", "audio"};
+        }
+        std::erase_if(g.audio_connections, [&](const auto& link) {
+            return added(link.source.module) || added(link.destination.module);
+        });
+        std::erase_if(g.event_inputs, [&](const auto& x) { return added(x.id); });
+        std::erase_if(g.event_input_connections, [&](const auto& x) {
+            return added(x.source);
+        });
+        std::erase_if(g.parameter_buses, [&](const auto& x) { return added(x.input); });
+        std::erase_if(d.event_inputs, [&](const auto& x) { return added(x.input.port); });
         for (auto& m : g.modules) {
             if (m.type == "grafite.dynamic_oscillator") m.type = "grafite.oscillator";
             if (m.type == "grafite.retrigger_adsr") m.type = "grafite.adsr";
@@ -121,6 +143,20 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
             1024, event::ParameterEvent::make(0, desc.id, 0))
             == event::SubmitResult::accepted);
     }
+    if (sources) {
+        const auto set = [&](const std::string& input, const std::string& key,
+                             FrameCount frame, double value) {
+            const auto& desc = built.resolved.parameter({"voice", input, key});
+            GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+                frame, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("enable2", "enabled", 1024, 0);
+        set("enable_noise", "enabled", 1024, 1);
+        set("noise", "color", 1500, 1);
+        set("level2", "gain", 1600, 0.9);
+        set("enable2", "enabled", 1800, 1);
+    }
     auto& host = *built.runtime.host;
     io::OutputChannelRouter router(host.processor(), 1, block,
                                    io::ChannelRouting({0, 0}));
@@ -153,6 +189,28 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         }
         GRAFITE_CHECK(found);
     }
+    if (sources) {
+        const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
+        GRAFITE_CHECK(preset.parameters.size() == 38);
+        const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
+        const auto recalled = sess::with_preset(d, builder, "voice", restored);
+        auto fresh = builder.build(recalled);
+        auto& fresh_host = *fresh.runtime.host;
+        runtime::RuntimeSession<Driver> recall(fresh_host,
+            std::make_unique<Driver>(fresh_host.processor(), block, 1));
+        recall.start();
+        recall.driver().render();
+        recall.stop();
+        unsigned found = 0;
+        for (const auto& value : sess::capture_applied_state(fresh)) {
+            if (value.input == "enable2" || value.input == "enable_noise" ||
+                value.input == "noise" || value.input == "level2") {
+                GRAFITE_CHECK(value.value == (value.input == "level2" ? 0.9 : 1));
+                ++found;
+            }
+        }
+        GRAFITE_CHECK(found == 4);
+    }
     if (wave) {
         const auto input = "osc" + std::to_string(wave);
         unsigned found = 0;
@@ -166,7 +224,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 32);
+        GRAFITE_CHECK(preset.parameters.size() == 38);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -206,6 +264,16 @@ void check_instrument()
         }
         GRAFITE_CHECK(difference > 0.001);
     }
+    const auto sources = render(512, 0, false, false, false, 0, true);
+    GRAFITE_CHECK(sources == render(64, 0, false, false, false, 0, true));
+    double source_difference = 0;
+    for (FrameCount n = 0; n < total; ++n) {
+        if (n < 1024) GRAFITE_CHECK(sources[n] == mix[n]);
+        if (n >= kill) GRAFITE_CHECK(sources[n] == 0);
+        GRAFITE_CHECK(std::isfinite(sources[n]) && std::abs(sources[n]) < 0.2);
+        source_difference += std::abs(sources[n] - mix[n]);
+    }
+    GRAFITE_CHECK(source_difference > 0.001);
     const auto small = render(64);
     const auto a = render(512, 1);
     const auto b = render(512, 2);

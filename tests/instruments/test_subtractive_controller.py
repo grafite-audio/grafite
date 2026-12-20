@@ -73,7 +73,7 @@ class FakeClient:
         targets = [(f"{kind}{i}", "gain") for i in (1, 2, 3)
                    for kind in ("tune", "level")]
         targets += [("filter", "cutoff"), ("filter", "q"), ("contour", "depth"),
-                    ("master", "gain")]
+                    ("master", "gain"), ("noise_level", "gain")]
         targets += [(env, stage) for env in ("filter_env", "amp_env")
                     for stage in ("attack", "decay", "sustain", "release")]
         self.scalars = [Scalar(inp, key, None, None, *bounds[key],
@@ -85,6 +85,16 @@ class FakeClient:
                                    0, 7, default, default, None, True, choices)
                             for i, default in enumerate((2, 2, 3), 1))
         targets += [(f"osc{i}", "waveform") for i in (1, 2, 3)]
+        switches = (ParameterChoice(0, "off"), ParameterChoice(1, "on"))
+        for inp, default in (("enable1", 1), ("enable2", 1), ("enable3", 1),
+                             ("enable_noise", 0)):
+            self.scalars.append(Scalar(inp, "enabled", None, None, 0, 1,
+                                       default, default, None, True, switches))
+            targets.append((inp, "enabled"))
+        self.scalars.append(Scalar("noise", "color", None, None, 0, 1, 0, 0,
+                                   None, True, (ParameterChoice(0, "white"),
+                                                ParameterChoice(1, "pink"))))
+        targets.append(("noise", "color"))
         ranges = tuple(ParameterChoice(i, key) for i, key in enumerate((
             "down_3", "down_2", "down_1", "unison", "up_1", "up_2")))
         for i in (1, 2, 3):
@@ -156,7 +166,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 32)
+        self.assertEqual(len(CONTROLS), 38)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -223,6 +233,21 @@ class ControllerTests(unittest.TestCase):
         for name, value in (("keyboard.priority", 1.5), ("keyboard.glide_mode", "bad"),
                             ("keyboard.glide", -0.01), ("keyboard.glide", 5.01),
                             ("keyboard.retrigger", "invalid"), ("keyboard.retrigger", 0.5)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+
+    def test_source_controls(self):
+        self.controller.set("osc3.enabled", "off", frame=4000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Parameter("voice", "enable3", "enabled", 0, Schedule(1, 4000)))
+        self.controller.set("noise.level", 75)
+        self.assertEqual(self.client.stream.commands[-1].value, 0.75)
+        self.controller.set("noise.color", "pink")
+        self.assertEqual(self.client.stream.commands[-1].value, 1)
+        self.controller.set("noise.enabled", "on")
+        self.assertEqual(self.client.stream.commands[-1].value, 1)
+        for name, value in (("noise.color", "blue"), ("noise.enabled", 0.5),
+                            ("osc1.enabled", 2), ("noise.level", 101)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 
