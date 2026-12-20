@@ -25,6 +25,7 @@
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/frequency_source.hpp"
+#include "grafite/dsp/frequency_tracking.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
@@ -160,17 +161,32 @@ inline void register_builtin_module_recipes(Registry& registry)
                 number(c, "sustain"), number(c, "release")}, true);
         });
 
+    const auto svf_factory = [=](const ModuleConfig& c, bool octave_modulation) {
+        const auto& mode = choice(c, "mode");
+        const auto filter = mode == "lowpass" ? FilterMode::lowpass :
+            mode == "highpass" ? FilterMode::highpass :
+            mode == "bandpass" ? FilterMode::bandpass : FilterMode::notch;
+        return std::make_unique<StateVariableFilterNode>(channels(c),
+            SvfSpec{filter, number(c, "cutoff"), number(c, "q")},
+            number(c, "smoothing_seconds"), octave_modulation);
+    };
     registry.register_module({"grafite.svf", "State variable filter", {
         channel_option, {"mode", std::string("lowpass"),
             {"lowpass", "highpass", "bandpass", "notch"}},
         {"cutoff", SvfSpec{}.cutoff, {}}, {"q", SvfSpec{}.q, {}}, smoothing}},
+        [svf_factory](const ModuleConfig& c) { return svf_factory(c, false); });
+    registry.register_module({"grafite.modulated_svf", "Modulated state variable filter", {
+        channel_option, {"mode", std::string("lowpass"),
+            {"lowpass", "highpass", "bandpass", "notch"}},
+        {"cutoff", SvfSpec{}.cutoff, {}}, {"q", SvfSpec{}.q, {}}, smoothing}},
+        [svf_factory](const ModuleConfig& c) { return svf_factory(c, true); });
+
+    registry.register_module({"grafite.frequency_tracking", "Frequency tracking", {
+        {"reference_hz", 440.0, {}}, {"depth", 0.0, {}},
+        {"smoothing_seconds", 0.02, {}}}},
         [](const ModuleConfig& c) {
-            const auto& mode = choice(c, "mode");
-            const auto filter = mode == "lowpass" ? FilterMode::lowpass :
-                mode == "highpass" ? FilterMode::highpass :
-                mode == "bandpass" ? FilterMode::bandpass : FilterMode::notch;
-            return std::make_unique<StateVariableFilterNode>(channels(c),
-                SvfSpec{filter, number(c, "cutoff"), number(c, "q")},
+            return std::make_unique<FrequencyTrackingNode>(
+                number(c, "reference_hz"), number(c, "depth"),
                 number(c, "smoothing_seconds"));
         });
 

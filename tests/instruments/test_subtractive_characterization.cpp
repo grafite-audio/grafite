@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -63,6 +64,8 @@ struct Setup {
     bool frequency_changes = false;
     bool sine3 = false;
     bool modulation = false;
+    bool filter_modulation = false;
+    double tracking_depth = 0;
 };
 
 struct Driver {
@@ -92,7 +95,8 @@ void config(sess::SessionDefinition& d, const std::string& module,
 // Observe one existing output port, without changing internal links or
 // adding production instrumentation. Every render owns a fresh runtime.
 std::vector<Sample> render(const std::string& module, const std::string& port,
-                           Setup setup = {})
+                           Setup setup = {},
+                           double* processing_ns_per_sample = nullptr)
 {
     sess::ModuleCatalog catalog;
     sess::register_builtin_provider(catalog);
@@ -134,6 +138,11 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         config(d, "pitch_mod_depth2", "initial", 7.0);
         config(d, "pitch_mod_enable1", "enabled", 1.0);
     }
+    if (setup.filter_modulation) {
+        config(d, "filter_mod_depth", "initial", 2.0);
+        config(d, "filter_mod_enable", "enabled", 1.0);
+    }
+    config(d, "filter_tracking", "depth", setup.tracking_depth);
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
@@ -151,6 +160,10 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         midi(20000, 0xb0, 1, 0);
         midi(24000, 0xb0, 1, 127);
         midi(40000, 0xb0, 121, 0);
+    }
+    if (setup.filter_modulation && !setup.modulation) {
+        midi(4096, 0xb0, 1, 127);
+        midi(30000, 0xb0, 1, 0);
     }
     if (setup.mode == Mode::performance) {
         midi(overlap, 0x90, 81, 100);
@@ -239,19 +252,41 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         set("pitch_mod_enable2", "enabled", 14000, 1);
         set("pitch_mod_enable1", "enabled", 30000, 0);
     }
+    if (setup.filter_modulation) {
+        const auto set = [&](const std::string& input, const std::string& key,
+                             FrameCount frame, double value) {
+            const auto& desc = built.resolved.parameter({"voice", input, key});
+            GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+                frame, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("filter_mod_depth", "depth", 10000, 1);
+        set("filter_tracking", "depth", 14000, 1);
+        set("filter_mod_enable", "enabled", 32000, 0);
+    }
     auto& host = *built.runtime.host;
     runtime::RuntimeSession<Driver> run(
         host, std::make_unique<Driver>(host.processor()));
     std::vector<Sample> result;
     result.reserve(total);
+    double elapsed_ns = 0;
     run.start();
     for (FrameCount n = 0; n < total; n += block) {
-        run.driver().render();
+        if (processing_ns_per_sample) {
+            const auto start = std::chrono::steady_clock::now();
+            run.driver().render();
+            elapsed_ns += std::chrono::duration<double, std::nano>(
+                std::chrono::steady_clock::now() - start).count();
+        } else {
+            run.driver().render();
+        }
         const auto audio = run.driver().audio.view();
         for (FrameCount i = 0; i < block; ++i)
             result.push_back(audio(0, i));
     }
     run.stop();
+    if (processing_ns_per_sample)
+        *processing_ns_per_sample = elapsed_ns / total;
     GRAFITE_CHECK(host.stopped_frame_position() == total);
     GRAFITE_CHECK(grafite::test::signal_metrics(result).nonfinite == 0);
     return result;
@@ -562,6 +597,116 @@ void check_filter(unsigned note, double cutoff, double q)
               << " measured=" << measured << " expected=" << expected << '\n';
 }
 
+void check_filter_modulation()
+{
+    Setup setup;
+    setup.fixed3 = true;
+    setup.low3 = true;
+    setup.filter_modulation = true;
+    setup.tracking_depth = 0.5;
+    setup.mode = Mode::performance;
+    setup.glide = true;
+    const auto hz = render("notes", "frequency", setup);
+    const auto wheel = render("notes", "wheel", setup);
+    const auto source = render("osc3", "audio", setup);
+    const auto track = render("filter_tracking", "octaves", setup);
+    const auto cv = render("filter_mod_enable", "audio", setup);
+    const auto sum = render("cutoff_octaves", "signal", setup);
+    const auto contour = render("contour", "signal", setup);
+    const auto input = render("mix", "signal", setup);
+    const auto output = render("filter", "audio", setup);
+    const auto progress = [](FrameCount n, FrameCount start, FrameCount length) {
+        return n < start ? 0.0 :
+            static_cast<double>(std::min(n - start + 1, length)) / length;
+    };
+
+    // Independent TPT reference. Recompute coefficients at every sample,
+    // with the envelope in Hz before the total logarithmic modulation.
+    double ic1 = 0, ic2 = 0, min_cutoff = 20000, max_cutoff = 0;
+    for (FrameCount n = 0; n < total; ++n) {
+        const double k = 0.5 + 0.5 * progress(n, 14000, 960);
+        const double d = 2 - progress(n, 10000, 960);
+        const double e = 1 - progress(n, 32000, 240);
+        GRAFITE_CHECK_NEAR(track[n], k * std::log2(hz[n] / 440.0), 1e-6);
+        GRAFITE_CHECK_NEAR(cv[n], d * e * wheel[n] * source[n], 1e-6);
+        GRAFITE_CHECK_NEAR(sum[n], cv[n] + track[n], 1e-6);
+        const double cutoff = std::clamp(
+            (600.0 + contour[n]) * std::pow(2.0, sum[n]), 5.0, 20000.0);
+        min_cutoff = std::min(min_cutoff, cutoff);
+        max_cutoff = std::max(max_cutoff, cutoff);
+        const double g = std::tan(std::numbers::pi_v<double> * cutoff / rate);
+        const double a = 1 / (1 + g * (g + 1 / 0.8));
+        const double b = g * a;
+        const double c = g * b;
+        const double v = input[n] - ic2;
+        const double bp = a * ic1 + b * v;
+        const double lp = ic2 + b * ic1 + c * v;
+        ic1 = 2 * bp - ic1;
+        ic2 = 2 * lp - ic2;
+        GRAFITE_CHECK_NEAR(output[n], lp, 2e-6);
+    }
+    GRAFITE_CHECK(min_cutoff < 600 && max_cutoff > 600);
+    std::cout << "filter_modulated_min_cutoff_hz=" << min_cutoff
+              << " max_cutoff_hz=" << max_cutoff << '\n';
+
+    // Full keyboard tracking gives constant normalized response for
+    // octave-separated notes when the contour is disabled.
+    double reference = 0;
+    for (unsigned note : {57U, 69U, 81U}) {
+        Setup response;
+        response.mode = Mode::response;
+        response.note = note;
+        response.cutoff = 440;
+        response.q = 0.8;
+        response.tracking_depth = 1;
+        const double measured =
+            steady_rms(render("filter", "audio", response)) /
+            steady_rms(render("mix", "signal", response));
+        GRAFITE_CHECK_NEAR(measured, 0.8, 0.003);
+        if (reference) GRAFITE_CHECK_NEAR(measured, reference, 0.003);
+        reference = measured;
+        std::cout << "filter_tracking_note=" << note << " gain=" << measured << '\n';
+    }
+
+    setup.source_switches = true;
+    GRAFITE_CHECK(sum == render("cutoff_octaves", "signal", setup));
+    const auto neutral = render("cutoff_octaves", "signal");
+    GRAFITE_CHECK(std::all_of(neutral.begin(), neutral.end(),
+                              [](Sample v) { return v == 0; }));
+
+    // Both pitch destinations, filter destination and noise blend active.
+    Setup combined;
+    combined.fixed3 = true;
+    combined.low3 = true;
+    combined.modulation = true;
+    combined.filter_modulation = true;
+    combined.tracking_depth = 1;
+    const auto mixed = render("mod_wheel", "signal", combined);
+    const auto filter_cv = render("filter_mod_enable", "audio", combined);
+    const auto pitch_cv1 = render("pitch_mod_enable1", "audio", combined);
+    const auto pitch_cv2 = render("pitch_mod_enable2", "audio", combined);
+    for (FrameCount n = 0; n < total; ++n) {
+        GRAFITE_CHECK_NEAR(filter_cv[n], mixed[n] *
+            (2 - progress(n, 10000, 960)) *
+            (1 - progress(n, 32000, 240)), 1e-6);
+        GRAFITE_CHECK_NEAR(pitch_cv1[n], mixed[n] *
+            (12 - 6 * progress(n, 10000, 960)) *
+            (1 - progress(n, 30000, 240)), 3e-5);
+        GRAFITE_CHECK_NEAR(pitch_cv2[n], mixed[n] * 7 *
+            progress(n, 14000, 240), 3e-5);
+    }
+    double combined_ns = 0, default_ns = 0;
+    const auto result = grafite::test::signal_metrics(
+        render("master", "audio", combined, &combined_ns));
+    (void)render("master", "audio", {}, &default_ns);
+    std::cout << "instrument_default_ns_per_sample=" << default_ns
+              << " combined_modulation_ns_per_sample=" << combined_ns << '\n';
+    GRAFITE_CHECK(result.nonfinite == 0 && result.rms > 0.0001 &&
+                  result.peak < 0.2);
+    std::cout << "combined_modulation_peak=" << result.peak
+              << " rms=" << result.rms << '\n';
+}
+
 void check_sources()
 {
     Setup changed;
@@ -627,6 +772,7 @@ int main()
     check_filter(69, 600, 0.8);
     check_filter(105, 600, 0.8);
     check_filter(69, 440, 4);
+    check_filter_modulation();
     check_sources();
     check_headroom();
     return 0;

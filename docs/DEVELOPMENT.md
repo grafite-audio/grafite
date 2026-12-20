@@ -488,6 +488,7 @@ test count so an empty selection is not mistaken for success.
 | Subsystem | CTest selector | Essential coverage |
 | --- | --- | --- |
 | Audio boundaries and robustness | `^(audio_robustness\|output_protection\|graph_event_io\|processing_allocations\|output_channel_router)$` | Invalid/zero/oversized blocks, null/strided views, tail preservation, no unintended event drain or state advance; raw metering, nonfinite containment, prepared allocation checks |
+| Filter modulation | `^filter_modulation$` | Tracking ramp/reset, invalid input, cutoff octave limits, four SVF modes, neutral sample identity and block partition; offline timing (informational), combined instrument and real-daemon tests |
 | Pitch modulation | `^pitch_modulation$` | Crossfade ramp/reset and invalid inputs, exponential pitch CV bounds and neutral identity; sample-domain modulation and source independence in subtractive tests |
 | Frequency source | `^frequency_source$` | Four endpoint modes, linear retarget and initialization, invalid input, block partition, phase integration; independent oscillator and MIDI behavior in subtractive tests |
 | Signal enable | `^signal_enable$` | Exact discrete target, multichannel ramp, retarget/reset and initialization; source continuity and level independence in subtractive tests |

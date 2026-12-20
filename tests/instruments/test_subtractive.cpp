@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -71,7 +72,9 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                    id == "mod_mix" || id == "mod_wheel" ||
                    id == "pitch_mod1" || id == "pitch_mod2" ||
                    id == "pitch_mod_depth1" || id == "pitch_mod_depth2" ||
-                   id == "pitch_mod_enable1" || id == "pitch_mod_enable2";
+                   id == "pitch_mod_enable1" || id == "pitch_mod_enable2" ||
+                   id == "filter_mod_depth" || id == "filter_mod_enable" ||
+                   id == "filter_tracking" || id == "cutoff_octaves";
         };
         std::erase_if(g.modules, [&](const auto& m) { return added(m.identity.id); });
         for (auto& link : g.audio_connections) {
@@ -92,6 +95,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         std::erase_if(g.parameter_buses, [&](const auto& x) { return added(x.input); });
         std::erase_if(d.event_inputs, [&](const auto& x) { return added(x.input.port); });
         for (auto& m : g.modules) {
+            if (m.type == "grafite.modulated_svf") m.type = "grafite.svf";
             if (m.type == "grafite.dynamic_oscillator") m.type = "grafite.oscillator";
             if (m.type == "grafite.retrigger_adsr") m.type = "grafite.adsr";
             if (m.type == "grafite.retrigger_midi_note_controller")
@@ -174,6 +178,9 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         set("pitch_mod_enable1", "enabled", 1200, 1);
         set("pitch_mod_depth2", "depth", 1600, 3.5);
         set("pitch_mod_enable2", "enabled", 1600, 1);
+        set("filter_mod_depth", "depth", 1800, 1.5);
+        set("filter_mod_enable", "enabled", 1800, 1);
+        set("filter_tracking", "depth", 1800, 0.5);
     }
     auto& host = *built.runtime.host;
     io::OutputChannelRouter router(host.processor(), 1, block,
@@ -209,7 +216,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 46);
+        GRAFITE_CHECK(preset.parameters.size() == 49);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -230,6 +237,12 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                 GRAFITE_CHECK(value.value == expected);
                 ++found;
             }
+            if (value.input == "filter_mod_depth" || value.input == "filter_mod_enable" ||
+                value.input == "filter_tracking") {
+                GRAFITE_CHECK(value.value == (value.input == "filter_mod_depth" ? 1.5 :
+                    value.input == "filter_tracking" ? 0.5 : 1));
+                ++found;
+            }
             if (value.input == "osc3_frequency") {
                 GRAFITE_CHECK(value.value == (value.parameter == "frequency" ? 640 : 1));
                 ++found;
@@ -240,7 +253,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                 ++found;
             }
         }
-        GRAFITE_CHECK(found == 12);
+        GRAFITE_CHECK(found == 15);
     }
     if (wave) {
         const auto input = "osc" + std::to_string(wave);
@@ -255,7 +268,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 46);
+        GRAFITE_CHECK(preset.parameters.size() == 49);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -276,6 +289,70 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(recalled_waves == 3);
     }
     return result;
+}
+
+void check_filter_preset_contract()
+{
+    sess::ModuleCatalog catalog;
+    sess::register_builtin_provider(catalog);
+    const auto current = sess::load_session(
+        "examples/instruments/subtractive/subtractive.session.json",
+        catalog.registry());
+    const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
+
+    // Reconstruct the earlier filter receiver. Existing sessions remain
+    // valid, but preset type identity must never be silently reinterpreted.
+    auto earlier = current;
+    auto& graph = earlier.graphs.at(0);
+    for (auto& m : graph.modules)
+        if (m.identity.id == "filter") m.type = "grafite.svf";
+    std::erase_if(graph.audio_connections, [](const auto& link) {
+        return link.destination.module == "filter" &&
+               link.destination.port == "cutoff_octaves";
+    });
+    const auto preset = sess::make_preset(builder.resolve(earlier), "voice",
+        {"earlier_filter", ""}, {
+            {"voice", "filter", "cutoff", 800},
+            {"voice", "filter", "q", 1.25}
+        });
+    (void)builder.build(sess::with_preset(earlier, builder, "voice", preset));
+
+    bool rejected = false;
+    try {
+        (void)sess::with_preset(current, builder, "voice", preset);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    GRAFITE_CHECK(rejected);
+
+    // Explicit, application-owned migration of these two known receivers.
+    // Keep the generic preset validator strict; no global aliasing.
+    auto migrated = preset;
+    for (auto& value : migrated.parameters) {
+        GRAFITE_CHECK(value.input == "filter" && value.module == "filter" &&
+                      value.port == "parameters" && value.type == "grafite.svf");
+        GRAFITE_CHECK((value.parameter == "cutoff" && value.unit == "Hz") ||
+                      (value.parameter == "q" && value.unit == "ratio"));
+        value.type = "grafite.modulated_svf";
+    }
+    const auto candidate = sess::with_preset(current, builder, "voice", migrated);
+    auto built = builder.build(candidate);
+    auto& host = *built.runtime.host;
+    runtime::RuntimeSession<Driver> run(host,
+        std::make_unique<Driver>(host.processor(), 64, 1));
+    run.start();
+    run.driver().render();
+    run.stop();
+    unsigned found = 0;
+    for (const auto& value : sess::capture_applied_state(built)) {
+        if (value.input == "filter") {
+            GRAFITE_CHECK(value.value == (value.parameter == "cutoff" ? 800 : 1.25));
+            ++found;
+        }
+        if (value.input == "filter_tracking" || value.input == "filter_mod_enable")
+            GRAFITE_CHECK(value.value == 0);
+    }
+    GRAFITE_CHECK(found == 2);
 }
 
 void check_instrument()
@@ -341,6 +418,7 @@ void check_instrument()
 
 int main()
 {
+    check_filter_preset_contract();
     check_instrument();
     return 0;
 }

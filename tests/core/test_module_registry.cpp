@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 19, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 21, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -169,6 +169,25 @@ void test_registry()
         rejects([&] { (void)registry.create("grafite.crossfade", {{"mix", mix}}); });
     const auto modulation = registry.inspect("grafite.pitch_modulation");
     GRAFITE_CHECK(modulation.size() == 3);
+    const auto tracking = registry.inspect("grafite.frequency_tracking", {{"depth", 0.5}});
+    GRAFITE_CHECK(tracking.size() == 3 && tracking[2].parameters.size() == 1);
+    GRAFITE_CHECK(tracking[2].parameters[0].key == "depth" &&
+                  tracking[2].parameters[0].unit == "ratio" &&
+                  tracking[2].parameters[0].default_value == 0.5);
+    for (double hz : {0.0, 20001.0, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.frequency_tracking", {{"reference_hz", hz}}); });
+    rejects([&] { (void)registry.create("grafite.frequency_tracking", {{"depth", 1.1}}); });
+    const auto svf = registry.inspect("grafite.svf");
+    const auto mod_svf = registry.inspect("grafite.modulated_svf");
+    GRAFITE_CHECK(svf.size() == 5 && mod_svf.size() == 6);
+    GRAFITE_CHECK(svf[4].parameters.size() == 2 && mod_svf[5].parameters.size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& a = svf[4].parameters[i];
+        const auto& b = mod_svf[5].parameters[i];
+        GRAFITE_CHECK(a.id == b.id && a.key == b.key && a.unit == b.unit &&
+            a.minimum == b.minimum && a.maximum == b.maximum &&
+            a.default_value == b.default_value);
+    }
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.2c `e8e1be5`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.2d `0a9ec24`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.2c `e8e1be5`, [50636089515](https://github.com/grafite-audio/grafite/actions/runs/50636089515), all eight jobs successful |
+| Latest complete successful software CI | E4d.2d `0a9ec24`, [50642472379](https://github.com/grafite-audio/grafite/actions/runs/50642472379), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2d candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2e logarithmic cutoff modulation after E4d.2d acceptance |
+| Current gate | E4d.2e/f combined candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.3 nonlinear ladder filter after E4d.2e/f acceptance and review |
 
 ## E3 follow-up and E4a.1
 
@@ -672,7 +672,7 @@ Prior OSC, SVF, four-source headroom and default/stress/overload
 metrics match the accepted E4d.2b record. No physical or new deadline
 evidence.
 
-### E4d.2d modulation mix and pitch modulation (candidate)
+### E4d.2d modulation mix and pitch modulation (software accepted)
 
 Add generic grafite.crossfade@1.0 and grafite.pitch_modulation@1.0.
 Use the existing control math, modulation depth, signal enable and
@@ -694,9 +694,54 @@ span required by ProcessContext. CI run
 on da1e904 completed with seven failed jobs and TSan successful.
 The follow-up removes the const qualifier from that test array only;
 no production code, numerical assertions or timeouts changed.
-Full local and remote gates remain pending; native tests deferred.
-Existing timeouts and capture capacity retained. No E4d.2e before
-acceptance.
+Maintainer confirmed all local gates on 2026-12-20 after the fix,
+including pitch_modulation (0.00 s), subtractive_characterization
+(0.35 s), focused total 0.36 s. CI
+[50642472379](https://github.com/grafite-audio/grafite/actions/runs/50642472379)
+completed 8/8 on 0a9ec244dcdc853877b9a61e77e4b2262e52e6c1.
+Full-depth pitch ratios 0.5 and 2.0; the E4d.2b/c oscillator,
+SVF, source headroom and patch metrics remain unchanged. The native
+listening gate remains pending.
+
+### E4d.2e/f cutoff modulation and keyboard tracking (combined candidate)
+
+Introduce grafite.modulated_svf@1.0, sharing the existing SVF kernel
+and scalar metadata, with a fourth mono cutoff_octaves input.
+grafite.svf@1.0 retains its original ports/options and semantics.
+Cutoff is (base Hz + additive Hz) multiplied by 2^octaves before
+the effective cutoff clamp; nonpositive base sum reaches the lower
+bound, invalid CV is neutral, octaves are bounded to +/-16.
+The filter envelope remains additive in Hz. Reuse the common
+wheel-weighted source blend, modulation depth, enable and control
+math. New grafite.frequency_tracking@1.0 emits relative octave CV,
+depth 0..1, A4 reference in the example, cached log2 for constant
+pitch. Track notes:frequency before master/per-oscillator tuning:
+glide and bend participate; pitch modulation and OSC3 fixed mode do
+not. Tracking is independent of CC1. Neutral defaults preserve
+the old patch samples; filter modulation defaults off, depth 1 octave,
+tracking 0 percent. Three persistent controls (49 total), 21 native
+types, 42 session modules and 35 ingress queues. No new feedback,
+scheduler, MIDI or transport contract.
+
+Existing SVF sessions remain valid. The updated example uses a
+different receiver type, so earlier filter cutoff/Q preset entries
+are rejected by the strict generic validator unless explicitly
+migrated by the application/user; matching keys and units alone do
+not authorize substitution. A focused test checks old receiver
+acceptance, new receiver rejection, and explicit migration of the
+two known entries with the new controls at neutral defaults.
+No global preset aliases or automatic migration UI introduced.
+
+Regression coverage: four filter modes, two-channel isolation,
+extreme CV, zero/invalid inputs, block partition, tracking ramp/reset,
+old filter equivalence, analytic cutoff/response, sample-domain TPT
+reference, joint pitch/filter source routing, default patch, preset
+round trip, allocation probe, discovery and real daemon RMS checks.
+Informational offline timings for legacy/neutral/active SVF and
+default/combined instrument; not callback deadline certification.
+No hard machine-dependent timing assertions, new deadlines or
+capture-capacity changes. Full local/remote gates and native evidence
+pending; do not start E4d.3 until E4d.2 is accepted and reviewed.
 
 ## Current acceptance
 

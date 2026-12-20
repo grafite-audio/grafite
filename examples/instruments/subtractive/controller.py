@@ -109,6 +109,11 @@ def _controls():
     yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
     yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
     yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
+    yield Control("filter.modulation_depth", "filter_mod_depth", "depth", "octaves", 0, 4)
+    yield Control("filter.modulation_enabled", "filter_mod_enable", "enabled",
+                  "choice", 0, 1, ENABLE_MODES)
+    yield Control("filter.keyboard_tracking", "filter_tracking", "depth",
+                  "percent", 0, 100)
     for env in ("filter_env", "amp_env"):
         for stage in ("attack", "decay", "sustain", "release"):
             unit, maximum = ("percent", 100) if stage == "sustain" else ("s", 10)

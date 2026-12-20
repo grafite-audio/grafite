@@ -68,6 +68,9 @@ PATCH = (
     ("filter.cutoff", 3000, 3000),
     ("filter.q", 0.707, 0.707),
     ("filter.contour", 0, 0),
+    ("filter.modulation_depth", 2, 2),
+    ("filter.modulation_enabled", "off", 0),
+    ("filter.keyboard_tracking", 0, 0),
     ("filter_env.attack", 0.02, 0.02),
     ("filter_env.decay", 0.15, 0.15),
     ("filter_env.sustain", 50, 0.5),
@@ -194,6 +197,15 @@ def verify_capture(directory, phases, commands, log):
             measured = RATE * (len(crossings) - 1) / (crossings[-1] - crossings[0])
             require(abs(measured - 10) <= 0.1, ("low frequency", measured))
             phase["measured_hz"] = measured
+        elif expected == "filter_modulation":
+            require(rms > 1e-5, ("expected filter modulation", phase))
+            # Compare RMS of short windows away from the 10 Hz square
+            # transitions, rather than estimating the carrier pitch.
+            width = RATE // 100
+            windows = [math.sqrt(math.fsum(v * v for v in x[i:i + width]) / width)
+                       for i in range(0, len(x) - width + 1, width)]
+            phase["rms_max_to_min"] = max(windows) / max(min(windows), 1e-12)
+            require(phase["rms_max_to_min"] > 5, ("filter modulation contrast", phase))
         elif expected == "pitch_modulation":
             require(rms > 1e-5, ("expected modulated signal", phase))
             crossings = [n - 1 - x[n - 1] / (x[n] - x[n - 1])
@@ -236,6 +248,10 @@ def verify_capture(directory, phases, commands, log):
     require(near(ratios["level_half"], 0.5), ratios)
     require(0 < ratios["filter_attenuation"] < 0.25, ratios)
     require(near(ratios["sustain_retention"], 1), ratios)
+    ratios["tracking_a5_to_a4"] = ratio("tracking_a5", "tracking_a4")
+    require(near(ratios["tracking_a5_to_a4"], 1), ratios)
+    ratios["filter_mod_wheel_zero"] = ratio("filter_mod_wheel_zero", "tracking_a4")
+    require(near(ratios["filter_mod_wheel_zero"], 1), ratios)
     ratios["pink_to_white"] = ratio("pink_noise", "white_noise")
     # Filtered noise is not RMS-equalized. Broad bound, not a pure PSD test.
     require(0.1 < ratios["pink_to_white"] < 2, ratios)
@@ -605,6 +621,26 @@ def experiment(args, root, output):
             frame = future()
             submit("mod_wheel_zero", frame, instrument.modulation_wheel, 0)
             measure("wheel_zero", frame + SETTLE, 440.0)
+            frame = future()
+            submit("pitch_mod_off", frame, instrument.set, "osc1.modulation_enabled", "off")
+            submit("tracking_cutoff", frame, instrument.set, "filter.cutoff", 440)
+            submit("tracking_on", frame, instrument.set, "filter.keyboard_tracking", 100)
+            observations["tracking_a4"] = applied(frame, {
+                "osc1.modulation_enabled": 0, "filter.cutoff": 440,
+                "filter.keyboard_tracking": 1})
+            measure("tracking_a4", frame + SETTLE, 440.0)
+            frame = future()
+            submit("tracking_a5_note", frame, instrument.note_on, 81, 100)
+            measure("tracking_a5", frame + SETTLE, 880.0)
+            frame = future()
+            submit("tracking_a5_off", frame, instrument.note_off, 81)
+            submit("filter_mod_on", frame, instrument.set, "filter.modulation_enabled", "on")
+            submit("filter_mod_wheel", frame, instrument.modulation_wheel, 127)
+            observations["filter_modulation"] = applied(frame, {"filter.modulation_enabled": 1})
+            measure("filter_modulation", frame + SETTLE, "filter_modulation")
+            frame = future()
+            submit("filter_mod_wheel_zero", frame, instrument.modulation_wheel, 0)
+            measure("filter_mod_wheel_zero", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)

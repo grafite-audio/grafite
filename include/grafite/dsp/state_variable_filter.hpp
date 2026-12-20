@@ -38,7 +38,8 @@ struct SvfSpec {
 
 /// Multichannel topology-preserving-transform state variable filter.
 /// Audio input 0: signal; inputs 1 and 2: mono additive cutoff (Hz) and
-/// Q modulation. Unconnected modulation ports supply zero in a graph.
+/// Q modulation. The opt-in variant adds input 3: cutoff octave CV.
+/// Unconnected modulation ports supply zero in a graph.
 /// Event input 0: base cutoff and Q parameter changes at sample offsets.
 /// Clamp effective cutoff to [5, min(20000, 0.45*sample_rate)] Hz and
 /// Q to [0.1, 10]. Ignore nonfinite modulation; invalid base events
@@ -52,11 +53,13 @@ class StateVariableFilterNode final : public Node {
 public:
     static constexpr ParameterId cutoff_id{1};
     static constexpr ParameterId q_id{2};
+    static constexpr double maximum_octaves = 16;
 
     explicit StateVariableFilterNode(ChannelCount channels = 1,
                                      SvfSpec config = {},
-                                     double smoothing_seconds = 0)
-        : mode_(config.mode),
+                                     double smoothing_seconds = 0,
+                                     bool octave_modulation = false)
+        : mode_(config.mode), octave_modulation_(octave_modulation),
           parameters_({{cutoff_id, "cutoff", "Cutoff", "Hz", 5, 20000,
                         config.cutoff},
                        {q_id, "q", "Q", "ratio", 0.1, 10, config.q}}),
@@ -73,6 +76,7 @@ public:
         (void)add_audio_input(channels);
         (void)add_audio_input(1);
         (void)add_audio_input(1);
+        if (octave_modulation_) (void)add_audio_input(1);
         (void)add_audio_output(channels);
         (void)add_event_input();
     }
@@ -120,6 +124,8 @@ public:
         const auto input = context.audio_input(AudioInputIndex{0});
         const auto cutoff_cv = context.audio_input(AudioInputIndex{1});
         const auto q_cv = context.audio_input(AudioInputIndex{2});
+        const auto octave_cv = octave_modulation_ ?
+            context.audio_input(AudioInputIndex{3}) : ConstAudioBufferView{};
         const auto events = context.event_input(EventInputIndex{0});
         auto output = context.audio_output(AudioOutputIndex{0});
         std::size_t cursor = 0;
@@ -138,9 +144,15 @@ public:
             }
             cutoff_.set_target(parameters_.value(0));
             q_.set_target(parameters_.value(1));
+            double hz = cutoff_.next() + finite_or_zero(cutoff_cv(0, i));
+            if (octave_modulation_ && hz > 0) {
+                const double octaves = std::clamp(
+                    finite_or_zero(octave_cv(0, i)),
+                    -maximum_octaves, maximum_octaves);
+                if (octaves != 0) hz *= std::exp2(octaves);
+            }
             const double cutoff = std::clamp(
-                cutoff_.next() + finite_or_zero(cutoff_cv(0, i)),
-                5.0, std::min(20000.0, 0.45 * rate_));
+                hz, 5.0, std::min(20000.0, 0.45 * rate_));
             const double q = std::clamp(
                 q_.next() + finite_or_zero(q_cv(0, i)),
                 0.1, 10.0);
@@ -203,6 +215,7 @@ private:
     }
 
     const FilterMode mode_;
+    const bool octave_modulation_;
     ParameterBank parameters_;
     std::vector<State> states_;
     ParameterSmoother cutoff_, q_;

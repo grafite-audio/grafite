@@ -85,7 +85,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation grafited_noise_smoke
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
@@ -169,7 +169,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation grafited_noise_smoke
 
       - name: Run instrumented software tests
         run: ctest --test-dir build --output-on-failure --timeout 120

@@ -113,6 +113,13 @@ class FakeClient:
                 Scalar(enabled, "enabled", None, None, 0, 1, 0, 0,
                        None, True, switches)))
             targets.extend(((depth, "depth"), (enabled, "enabled")))
+        self.scalars.extend((
+            Scalar("filter_mod_depth", "depth", None, None, 0, 4, 1, 1, None, True),
+            Scalar("filter_mod_enable", "enabled", None, None, 0, 1, 0, 0,
+                   None, True, switches),
+            Scalar("filter_tracking", "depth", None, None, 0, 1, 0, 0, None, True)))
+        targets.extend((("filter_mod_depth", "depth"), ("filter_mod_enable", "enabled"),
+                        ("filter_tracking", "depth")))
         ranges = tuple(ParameterChoice(i, key) for i, key in enumerate((
             "down_3", "down_2", "down_1", "unison", "up_1", "up_2")))
         for i in (1, 2, 3):
@@ -184,7 +191,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 46)
+        self.assertEqual(len(CONTROLS), 49)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -300,6 +307,20 @@ class ControllerTests(unittest.TestCase):
                 self.controller.modulation_wheel(value)
         for name, value in (("modulation.mix", 101), ("osc1.modulation_depth", 12.1),
                             ("osc2.modulation_enabled", 0.5)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+
+    def test_filter_modulation_controls(self):
+        for name, value, inp, key, raw in (
+                ("filter.modulation_depth", 2.5, "filter_mod_depth", "depth", 2.5),
+                ("filter.modulation_enabled", "on", "filter_mod_enable", "enabled", 1),
+                ("filter.keyboard_tracking", 50, "filter_tracking", "depth", 0.5)):
+            self.controller.set(name, value, frame=4000)
+            self.assertEqual(self.client.stream.commands[-1],
+                             Parameter("voice", inp, key, raw, Schedule(1, 4000)))
+        for name, value in (("filter.modulation_depth", 4.1),
+                            ("filter.modulation_enabled", 0.5),
+                            ("filter.keyboard_tracking", 101)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 

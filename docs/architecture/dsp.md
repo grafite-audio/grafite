@@ -195,6 +195,23 @@ current level; nonzero N-sample stage reaches target on sample N and
 zero-duration stages collapse on entry. Legato positive gate does not
 retrigger; amplitude changes are immediate and invalid amplitude is zero.
 
+## Frequency tracking
+
+grafite.frequency_tracking@1.0 (FrequencyTrackingNode) converts
+mono frequency (Hz) into mono octaves relative to an immutable
+reference_hz (0.1..20000 Hz; default 440). The parameters input
+exposes depth (ID 1, ratio 0..1, default 0); smoothing_seconds
+(0..60, default 0.02) sets the sample-domain depth ramp.
+
+For valid positive frequency, output is depth * clamp(log2(f/reference),
+-16,16). Zero depth returns exact zero without a logarithm. Invalid,
+zero or negative input is neutral; depth time still advances.
+Cache the logarithmic deviation while input is unchanged.
+Initialization snaps, ordinary equal-offset events coalesce and
+unchanged targets do not restart. Reset restores the configured depth
+and invalidates the cache. No allocation, MIDI interpretation,
+sampled frequency smoothing or implicit conversion in the graph.
+
 ## State variable filter
 
 StateVariableFilterNode uses two trapezoidal integrator states per
@@ -207,11 +224,29 @@ and 0.1..10. Effective cutoff clamped to min(20000, 0.45*sample_rate)
 and Q clamped to the base range. Nonfinite modulation treated as zero;
 nonfinite input resets only the affected channel and yields zero.
 Apply events before each sample; update coefficients only on a change
-without resetting integrator state. No allocation, clipping, smoothing,
-nonlinear saturation or gain compensation. Bandpass is unnormalized
+without resetting integrator state. Optional base cutoff/Q smoothing;
+no allocation, clipping, CV smoothing, nonlinear saturation or gain compensation. Bandpass is unnormalized
 (gain Q at cutoff); other modes may also exhibit resonant amplification.
 A finite output guard handles pathological values, not a limiter.
 Extreme time-varying controls are not certified stable for all inputs.
+
+grafite.svf@1.0 retains three audio inputs, one audio output and one
+parameters input. grafite.modulated_svf@1.0 uses the same class,
+state, setup options, parameter IDs and kernel, adding the fourth
+audio input cutoff_octaves (mono). The Hz sum is the smoothed base
+cutoff plus finite additive Hz CV. For positive sum, multiply by
+exp2(clamp(octave CV,-16,16)); ignore nonfinite octave CV. If the
+sum is nonpositive it reaches the lower cutoff bound without an
+exponential. Clamp once after modulation to [5,min(20000,0.45*rate)].
+Q remains additive and clamped. A zero octave CV skips exp2 and
+preserves the original sample path, including the additive contour.
+No kernel duplication, reset or clipping on modulation changes.
+The opt-in port contract is a distinct type, not a compatible minor
+version; old sessions remain loadable. An application changing receiver
+type must explicitly migrate any affected preset entries; the generic
+validator remains strict. Timing depends on changing coefficients
+(tan) and exp2; informational offline benchmarks are not real-time
+deadline proofs.
 
 ## Modular control operators
 

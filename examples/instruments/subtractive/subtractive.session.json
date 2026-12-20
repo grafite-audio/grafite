@@ -154,7 +154,7 @@
         },
         {
           "id": "filter",
-          "type": "grafite.svf",
+          "type": "grafite.modulated_svf",
           "contract_version": "1.0",
           "config": {
             "channels": 1,
@@ -389,6 +389,48 @@
           "type": "grafite.pitch_modulation",
           "contract_version": "1.0",
           "config": {}
+        },
+        {
+          "id": "filter_mod_depth",
+          "type": "grafite.modulation_depth",
+          "contract_version": "1.0",
+          "config": {
+            "shape": "bipolar",
+            "initial": 1,
+            "maximum": 4,
+            "unit": "octaves",
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "filter_mod_enable",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "filter_tracking",
+          "type": "grafite.frequency_tracking",
+          "contract_version": "1.0",
+          "config": {
+            "reference_hz": 440,
+            "depth": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "cutoff_octaves",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 1,
+            "bias": 0
+          }
         }
       ],
       "audio_outputs": [
@@ -493,6 +535,15 @@
         },
         {
           "id": "pitch_mod_enable2"
+        },
+        {
+          "id": "filter_mod_depth"
+        },
+        {
+          "id": "filter_mod_enable"
+        },
+        {
+          "id": "filter_tracking"
         }
       ],
       "audio_connections": [
@@ -691,6 +742,30 @@
         {
           "source": "pitch_mod2:frequency",
           "destination": "osc2:frequency"
+        },
+        {
+          "source": "mod_wheel:signal",
+          "destination": "filter_mod_depth:signal"
+        },
+        {
+          "source": "filter_mod_depth:signal",
+          "destination": "filter_mod_enable:audio"
+        },
+        {
+          "source": "filter_mod_enable:audio",
+          "destination": "cutoff_octaves:a"
+        },
+        {
+          "source": "notes:frequency",
+          "destination": "filter_tracking:frequency"
+        },
+        {
+          "source": "filter_tracking:octaves",
+          "destination": "cutoff_octaves:b"
+        },
+        {
+          "source": "cutoff_octaves:signal",
+          "destination": "filter:cutoff_octaves"
         }
       ],
       "audio_output_connections": [
@@ -827,6 +902,18 @@
         {
           "source": "pitch_mod_enable2",
           "destination": "pitch_mod_enable2:parameters"
+        },
+        {
+          "source": "filter_mod_depth",
+          "destination": "filter_mod_depth:parameters"
+        },
+        {
+          "source": "filter_mod_enable",
+          "destination": "filter_mod_enable:parameters"
+        },
+        {
+          "source": "filter_tracking",
+          "destination": "filter_tracking:parameters"
         }
       ],
       "parameter_buses": [
@@ -949,6 +1036,18 @@
         {
           "input": "pitch_mod_enable2",
           "destination": "pitch_mod_enable2:parameters"
+        },
+        {
+          "input": "filter_mod_depth",
+          "destination": "filter_mod_depth:parameters"
+        },
+        {
+          "input": "filter_mod_enable",
+          "destination": "filter_mod_enable:parameters"
+        },
+        {
+          "input": "filter_tracking",
+          "destination": "filter_tracking:parameters"
         }
       ],
       "parameters": [
@@ -1125,6 +1224,21 @@
     {
       "id": "pitch_mod_enable2_control",
       "input": "voice:pitch_mod_enable2",
+      "capacity": 64
+    },
+    {
+      "id": "filter_mod_depth_control",
+      "input": "voice:filter_mod_depth",
+      "capacity": 64
+    },
+    {
+      "id": "filter_mod_enable_control",
+      "input": "voice:filter_mod_enable",
+      "capacity": 64
+    },
+    {
+      "id": "filter_tracking_control",
+      "input": "voice:filter_tracking",
       "capacity": 64
     }
   ]

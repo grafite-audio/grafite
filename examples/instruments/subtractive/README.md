@@ -7,9 +7,9 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2c accepted at `e8e1be5`,
+Software checkpoint (2026-12-20): E4d.2d accepted at `0a9ec24`,
 maintainer-confirmed local tests and eight CI jobs successful.
-E4d.2d candidate adds pitch modulation (46 musical controls).
+E4d.2e/f candidate adds filter modulation and tracking (49 musical controls).
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -44,8 +44,16 @@ patch with noise off; four unity-level sources have a mixer bound of
 1/3, but four generic receiver gains of 4 can reach 16/12. No automatic
 RMS compensation or normalization; pink is quieter than white at the
 same level. This is input headroom, not a clipping guarantee.
-A low-pass SVF receives the filter ADSR via a depth in Hz. A separate
-amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
+The modulated low-pass SVF receives the filter ADSR via a depth in Hz.
+Its common wheel-weighted modulation path has independent depth
+(0..4 octaves, default 1) and enable (default off). Keyboard tracking
+adds k*log2(fkey/440), k=0..1 (default 0), independently of the wheel.
+Use notes:frequency (including glide and bend), not master or
+individual oscillator tuning. The effective cutoff is the base Hz
+plus envelope Hz, multiplied by 2^(sum of octave CVs), then clamped
+to [5,min(20000,0.45*sample_rate)]. Both new destinations default
+neutral; no changes to the legacy grafite.svf contract.
+A separate amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
 and a separate musical retrigger pulse. Note priority, sustain,
 bend and glide use the generic retrigger MIDI note controller.
 The output is one logical mono bus; native stereo mapping is an explicit
@@ -67,6 +75,9 @@ host binding, not a change to the instrument.
 | noise | color (white=0, pink=1) |
 | filter | cutoff (Hz), q |
 | contour | depth (Hz) |
+| filter_mod_depth | depth (octaves 0..4) |
+| filter_mod_enable | enabled (off=0, on=1) |
+| filter_tracking | depth (ratio 0..1) |
 | filter_env, amp_env | attack, decay, release (seconds); sustain (ratio) |
 | master | gain (ratio) |
 
@@ -76,8 +87,8 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, filter modulation,
-tracking, external input, etc.) are tracked in the roadmap.
+baseline gaps (ladder, external input,
+feedback, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
 
@@ -168,6 +179,9 @@ InstrumentController class without the shell. Select a daemon with
 | filter.cutoff | Hz, 20..18000 |
 | filter.q | Q, 0.1..4 |
 | filter.contour | Hz, 0..12000 |
+| filter.modulation_depth | octaves, 0..4 |
+| filter.modulation_enabled | choice: off, on (0..1) |
+| filter.keyboard_tracking | percent, 0..100 |
 | filter_env.*, amp_env.* | attack/decay/release 0..10 s; sustain 0..100 percent |
 | master.gain | linear ratio, 0..0.2 |
 
@@ -260,7 +274,7 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all forty-six musical controls. A lower note pressed after the high
+all forty-nine musical controls. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
@@ -308,6 +322,9 @@ pitch estimation from a detuned oscillator mix.
 | Fixed OSC3 low register | 10 Hz |
 | OSC3 muted, OSC1 at A4, CC1=127, square modulation ±12 semitones | 220 and 880 Hz plateaus |
 | CC1=0 | 440 Hz |
+| Full keyboard tracking at A4 and A5, base cutoff 440 Hz | Equal RMS |
+| Filter modulation, square ±2 octaves | RMS contrast >5 |
+| CC1=0, tracking A4 | Restore A4 RMS |
 | CC120 and client close | Silence; daemon remains alive |
 
 Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
@@ -535,3 +552,35 @@ with wheel up, and independent destination control. Change mix to
 100 for noise and vary noise.color, keeping its audible path off.
 Restore both destination enables off and wheel zero. Live wheel is
 not a preset scalar. Native listening remains mandatory and pending.
+
+## E4d.2e/f filter receiver compatibility and native checks (deferred)
+
+Earlier sessions with grafite.svf@1.0 are unchanged. The current
+instrument uses grafite.modulated_svf@1.0, which retains cutoff and Q
+parameter keys, units and bounds but is deliberately a different
+receiver type. Generic with_preset rejects old cutoff/Q entries on
+the new receiver. To explicitly migrate a known older subtractive
+preset, copy it and change only type from grafite.svf to
+grafite.modulated_svf for the entries with input/module filter,
+port parameters, contract_version 1.0 and parameter cutoff (Hz)
+or q (ratio). Revalidate via the normal preset validator and apply
+against a fresh default session so omitted new controls stay neutral.
+Do not globally substitute unrelated types. The integration test
+covers this precise migration; no automatic migration tool/UI yet.
+
+Isolate a sine carrier, keep OSC3 fixed/low and its audio disabled.
+Set filter.modulation_depth 2, filter.modulation_enabled on,
+modulation.mix 0 and move the wheel from 0 to 127. Listen for
+cutoff movement without pitch modulation (both pitch enables off).
+With wheel zero, compare filter.keyboard_tracking 0, 33.333, 66.667
+and 100 across octaves; full tracking follows the MIDI pitch including
+bend and glide. Verify interaction with the contour and both pitch
+destinations, then restore tracking 0, filter modulation off and wheel
+zero. Start at low volume; resonance and time-varying cutoff may
+amplify the signal. Native listening remains mandatory and pending.
+
+The filter_modulation test reports offline kernel ns/sample for
+legacy, neutral and active octave CV. subtractive_characterization
+also reports prepared instrument processing ns/sample for default
+and combined modulation. These are descriptive local measurements,
+not native callback deadline or worst-case guarantees.

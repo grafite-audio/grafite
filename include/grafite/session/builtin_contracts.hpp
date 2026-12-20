@@ -35,6 +35,11 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
                    {"envelope", "complete"}, {"parameters"}, {}});
     contracts.add({"grafite.svf", 1, {"audio", "cutoff_cv", "q_cv"}, {"audio"},
                    {"parameters"}, {}});
+    contracts.add({"grafite.modulated_svf", 1,
+                   {"audio", "cutoff_cv", "q_cv", "cutoff_octaves"}, {"audio"},
+                   {"parameters"}, {}});
+    contracts.add({"grafite.frequency_tracking", 1, {"frequency"}, {"octaves"},
+                   {"parameters"}, {}});
     contracts.add({"grafite.lfo", 1, {}, {"signal"}, {"parameters"}, {}});
     contracts.add({"grafite.control_math", 1, {"a", "b"}, {"signal"}, {}, {}});
     contracts.add({"grafite.crossfade", 1, {"a", "b"}, {"signal"}, {"parameters"}, {}});

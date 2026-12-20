@@ -17,6 +17,8 @@
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/frequency_source.hpp"
+#include "grafite/dsp/frequency_tracking.hpp"
+#include "grafite/dsp/state_variable_filter.hpp"
 #include "grafite/dsp/crossfade.hpp"
 #include "grafite/dsp/pitch_modulation.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -137,6 +139,42 @@ void exercise_processing(Run&& run)
     run([&] { frequency_source.reset(); blend.reset(); mod.reset(); });
     GRAFITE_CHECK(frequency_source.parameter_target(EventInputIndex{0},
                   dsp::FrequencySourceNode::mode_id) == 0);
+
+    Graph filter_graph;
+    const auto filter_signal = filter_graph.add_audio_input("Input", 1);
+    const auto pitch_hz = filter_graph.add_audio_input("Pitch Hz", 1);
+    const auto tracking_control = filter_graph.add_event_input("Tracking");
+    const auto filter_out = filter_graph.add_audio_output("Filtered", 1);
+    auto& track = filter_graph.add_node<dsp::FrequencyTrackingNode>(440, 0.5);
+    auto& filter = filter_graph.add_node<dsp::StateVariableFilterNode>(
+        1, dsp::SvfSpec{}, 0.02, true);
+    filter_graph.connect(filter_signal, filter, AudioInputIndex{0});
+    filter_graph.connect(pitch_hz, track, AudioInputIndex{0});
+    filter_graph.connect(tracking_control, track, EventInputIndex{0});
+    filter_graph.connect(track, AudioOutputIndex{0}, filter, AudioInputIndex{3});
+    filter_graph.connect(filter, AudioOutputIndex{0}, filter_out);
+    Engine filter_engine(std::move(filter_graph).compile(probe_spec));
+    auto filter_input = filter_engine.audio_input_buffer(filter_signal);
+    auto filter_pitch = filter_engine.audio_input_buffer(pitch_hz);
+    auto filtered = filter_engine.audio_output_buffer(filter_out);
+    for (FrameCount frames : {64, 1, 17, 0, 32, 63, 64}) {
+        filter_engine.clear_event_inputs();
+        if (frames)
+            GRAFITE_CHECK(filter_engine.event_input_buffer(tracking_control).push(
+                event::ParameterEvent::make(0, dsp::FrequencyTrackingNode::depth_id,
+                                            frames % 2 ? 1 : 0)));
+        run([&] {
+            filter_engine.clear_audio_inputs(frames);
+            for (FrameCount i = 0; i < frames; ++i) {
+                filter_input(0, i) = i % 2 ? 1 : -1;
+                filter_pitch(0, i) = 220 + 10 * i;
+            }
+            filter_engine.process(frames);
+        });
+        for (FrameCount i = 0; i < frames; ++i)
+            GRAFITE_CHECK(std::isfinite(filtered(0, i)));
+    }
+    run([&] { track.reset(); filter.reset(); });
 
     Graph noise;
     const auto noise_control = noise.add_event_input("Color");
