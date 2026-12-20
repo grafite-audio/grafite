@@ -95,6 +95,14 @@ class FakeClient:
                                    None, True, (ParameterChoice(0, "white"),
                                                 ParameterChoice(1, "pink"))))
         targets.append(("noise", "color"))
+        self.scalars.extend((
+            Scalar("osc3_frequency", "mode", None, None, 0, 1, 0, 0, None, True,
+                   (ParameterChoice(0, "follow"), ParameterChoice(1, "fixed"))),
+            Scalar("osc3_frequency", "frequency", None, None, 0.1, 20000,
+                   440, 440, None, True),
+            Scalar("osc3_frequency", "range", None, None, 0, 1, 0, 0, None, True,
+                   (ParameterChoice(0, "normal"), ParameterChoice(1, "low")))))
+        targets.extend(("osc3_frequency", k) for k in ("mode", "frequency", "range"))
         ranges = tuple(ParameterChoice(i, key) for i, key in enumerate((
             "down_3", "down_2", "down_1", "unison", "up_1", "up_2")))
         for i in (1, 2, 3):
@@ -166,7 +174,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 38)
+        self.assertEqual(len(CONTROLS), 41)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -248,6 +256,21 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.client.stream.commands[-1].value, 1)
         for name, value in (("noise.color", "blue"), ("noise.enabled", 0.5),
                             ("osc1.enabled", 2), ("noise.level", 101)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+
+    def test_independent_frequency(self):
+        for name, value, key, raw in (
+                ("osc3.frequency_mode", "fixed", "mode", 1),
+                ("osc3.frequency", 640, "frequency", 640),
+                ("osc3.frequency_range", "low", "range", 1)):
+            self.controller.set(name, value, frame=4000)
+            self.assertEqual(self.client.stream.commands[-1],
+                             Parameter("voice", "osc3_frequency", key, raw,
+                                       Schedule(1, 4000)))
+        for name, value in (("osc3.frequency_mode", 0.5),
+                            ("osc3.frequency_range", "bad"),
+                            ("osc3.frequency", 0), ("osc3.frequency", 20001)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 

@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 16, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 17, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -144,6 +144,22 @@ void test_registry()
         {{"transition_seconds", -0.01}}); });
     rejects([&] { (void)registry.create("grafite.signal_enable",
         {{"transition_seconds", 1.01}}); });
+    const auto source = registry.inspect("grafite.frequency_source",
+        {{"mode", 1.0}, {"frequency", 320.0}, {"range", 1.0}});
+    GRAFITE_CHECK(source.size() == 3 && source[2].parameters.size() == 3);
+    const auto& params = source[2].parameters;
+    GRAFITE_CHECK(params[0].key == "mode" && params[0].default_value == 1 &&
+                  params[0].choices[0].key == "follow" && params[0].choices[1].key == "fixed");
+    GRAFITE_CHECK(params[1].key == "frequency" && params[1].default_value == 320 &&
+                  params[1].unit == "Hz" && !params[1].discrete());
+    GRAFITE_CHECK(params[2].key == "range" && params[2].default_value == 1 &&
+                  params[2].choices[0].key == "normal" && params[2].choices[1].key == "low");
+    for (const auto* key : {"mode", "range"})
+        rejects([&] { (void)registry.create("grafite.frequency_source", {{key, 0.5}}); });
+    for (double hz : {0.0, 20001.0, std::numeric_limits<double>::infinity()})
+        rejects([&] { (void)registry.create("grafite.frequency_source", {{"frequency", hz}}); });
+    for (double ratio : {0.0, 1.01, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.frequency_source", {{"low_ratio", ratio}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

@@ -22,6 +22,7 @@
 #include "grafite/dsp/control_math.hpp"
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/gain.hpp"
+#include "grafite/dsp/frequency_source.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
@@ -113,6 +114,16 @@ inline void register_builtin_module_recipes(Registry& registry)
                 choice(c, "color") == "white" ? NoiseColor::white : NoiseColor::pink,
                 std::get<std::int64_t>(c.at("seed")),
                 number(c, "transition_seconds"));
+        });
+
+    registry.register_module({"grafite.frequency_source", "Frequency source", {
+        {"mode", 0.0, {}}, {"frequency", 440.0, {}}, {"range", 0.0, {}},
+        {"low_ratio", FrequencySourceNode::default_low_ratio, {}},
+        {"smoothing_seconds", FrequencySourceNode::default_smoothing_seconds, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<FrequencySourceNode>(number(c, "mode"),
+                number(c, "frequency"), number(c, "range"), number(c, "low_ratio"),
+                number(c, "smoothing_seconds"));
         });
 
     registry.register_module({"grafite.pitch_scale", "Pitch scale", {

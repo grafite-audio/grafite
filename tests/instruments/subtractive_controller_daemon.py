@@ -57,6 +57,9 @@ PATCH = (
     ("noise.enabled", "off", 0),
     ("noise.level", 100, 1),
     ("noise.color", "white", 0),
+    ("osc3.frequency_mode", "follow", 0),
+    ("osc3.frequency", 640, 640),
+    ("osc3.frequency_range", "normal", 0),
     ("filter.cutoff", 3000, 3000),
     ("filter.q", 0.707, 0.707),
     ("filter.contour", 0, 0),
@@ -178,6 +181,14 @@ def verify_capture(directory, phases, commands, log):
         expected = phase["expected_hz"]
         if expected is None:
             require(phase["peak"] <= 1e-8, ("expected silence", phase))
+        elif expected == "low_frequency":
+            require(rms > 1e-5, ("expected low frequency", phase))
+            crossings = [n - 1 - x[n - 1] / (x[n] - x[n - 1])
+                         for n in range(1, len(x)) if x[n - 1] <= 0 < x[n]]
+            require(len(crossings) >= 3, ("low frequency crossings", phase))
+            measured = RATE * (len(crossings) - 1) / (crossings[-1] - crossings[0])
+            require(abs(measured - 10) <= 0.1, ("low frequency", measured))
+            phase["measured_hz"] = measured
         elif expected == "noise":
             require(rms > 1e-5, ("expected noise signal", phase))
         else:
@@ -544,6 +555,19 @@ def experiment(args, root, output):
             submit("osc3_restore", frame, instrument.set, "osc3.enabled", "on")
             observations["osc3_restore"] = applied(frame, {"osc3.enabled": 1})
             wait_frame(frame + SETTLE)
+            frame = future()
+            submit("osc3_fixed", frame, instrument.set, "osc3.frequency_mode", "fixed")
+            submit("osc3_fine_zero", frame, instrument.set, "osc3.fine", 0)
+            observations["fixed_frequency"] = applied(frame, {
+                "osc3.frequency_mode": 1, "osc3.fine": 0})
+            measure("fixed_frequency", frame + SETTLE, 640.0)
+            frame = future()
+            submit("fixed_bend", frame, instrument.bend, 16383)
+            submit("fixed_note", frame, instrument.note_on, 81, 100)
+            measure("fixed_after_midi", frame + SETTLE, 640.0)
+            change("fixed_low", "osc3.frequency_range", "low", 1, "low_frequency")
+            # A 0.5 s window is too short for the existing frequency
+            # estimator at 10 Hz. Verify the low pitch separately below.
             frame = future()
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)

@@ -83,6 +83,11 @@ def _controls():
                       "choice", 0, len(RANGES) - 1, RANGES)
         yield Control(f"osc{i}.fine", f"pitch{i}", "cents",
                       "cent", -100, 100)
+    yield Control("osc3.frequency_mode", "osc3_frequency", "mode", "choice",
+                  0, 1, ("follow", "fixed"))
+    yield Control("osc3.frequency", "osc3_frequency", "frequency", "Hz", 0.1, 20000)
+    yield Control("osc3.frequency_range", "osc3_frequency", "range", "choice",
+                  0, 1, ("normal", "low"))
     yield Control("noise.level", "noise_level", "gain", "percent", 0, 100)
     yield Control("noise.enabled", "enable_noise", "enabled", "choice", 0, 1,
                   ENABLE_MODES)

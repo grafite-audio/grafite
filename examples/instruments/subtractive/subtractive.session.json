@@ -302,6 +302,18 @@
             "scale": 1,
             "bias": 0
           }
+        },
+        {
+          "id": "osc3_frequency",
+          "type": "grafite.frequency_source",
+          "contract_version": "1.0",
+          "config": {
+            "mode": 0,
+            "frequency": 440,
+            "range": 0,
+            "low_ratio": 0.015625,
+            "smoothing_seconds": 0.02
+          }
         }
       ],
       "audio_outputs": [
@@ -388,6 +400,9 @@
         },
         {
           "id": "enable_noise"
+        },
+        {
+          "id": "osc3_frequency"
         }
       ],
       "audio_connections": [
@@ -417,7 +432,7 @@
         },
         {
           "source": "master_pitch:frequency",
-          "destination": "tune3:audio"
+          "destination": "osc3_frequency:frequency"
         },
         {
           "source": "tune3:audio",
@@ -534,6 +549,10 @@
         {
           "source": "sum3noise:signal",
           "destination": "mix:b"
+        },
+        {
+          "source": "osc3_frequency:frequency",
+          "destination": "tune3:audio"
         }
       ],
       "audio_output_connections": [
@@ -646,6 +665,10 @@
         {
           "source": "enable_noise",
           "destination": "enable_noise:parameters"
+        },
+        {
+          "source": "osc3_frequency",
+          "destination": "osc3_frequency:parameters"
         }
       ],
       "parameter_buses": [
@@ -744,6 +767,10 @@
         {
           "input": "enable_noise",
           "destination": "enable_noise:parameters"
+        },
+        {
+          "input": "osc3_frequency",
+          "destination": "osc3_frequency:parameters"
         }
       ],
       "parameters": [
@@ -890,6 +917,11 @@
     {
       "id": "enable_noise_control",
       "input": "voice:enable_noise",
+      "capacity": 64
+    },
+    {
+      "id": "osc3_frequency_control",
+      "input": "voice:osc3_frequency",
       "capacity": 64
     }
   ]

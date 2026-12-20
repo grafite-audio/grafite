@@ -38,8 +38,9 @@ duplicating variable channel counts and configured parameter defaults.
 No stable port names or complete static option bounds are claimed;
 construction and inspection may allocate and throw.
 
-grafite/dsp/builtin_modules.hpp explicitly registers sixteen native node
-types: gain, signal enable, oscillator, dynamic oscillator, noise, pitch scale, VCA, ADSR,
+grafite/dsp/builtin_modules.hpp explicitly registers seventeen native node
+types: gain, signal enable, oscillator, dynamic oscillator, noise, frequency source,
+pitch scale, VCA, ADSR,
 retrigger ADSR, SVF, LFO, control math, modulation depth, MIDI note
 controller, articulated MIDI note controller and retrigger MIDI note
 controller. Applications may register

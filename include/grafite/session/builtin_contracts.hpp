@@ -24,6 +24,8 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
     contracts.add({"grafite.dynamic_oscillator", 1, {"frequency"}, {"audio"},
                    {"parameters"}, {}});
     contracts.add({"grafite.noise", 1, {}, {"signal"}, {"parameters"}, {}});
+    contracts.add({"grafite.frequency_source", 1, {"frequency"}, {"frequency"},
+                   {"parameters"}, {}});
     contracts.add({"grafite.pitch_scale", 1, {"frequency"}, {"frequency"},
                    {"parameters"}, {}});
     contracts.add({"grafite.vca", 1, {"audio", "gain"}, {"audio"}, {}, {}});

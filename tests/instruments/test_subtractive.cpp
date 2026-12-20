@@ -67,13 +67,14 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         const auto added = [](const std::string& id) {
             return id == "noise" || id == "noise_level" || id == "enable_noise" ||
                    id == "enable1" || id == "enable2" || id == "enable3" ||
-                   id == "sum3noise";
+                   id == "sum3noise" || id == "osc3_frequency";
         };
         std::erase_if(g.modules, [&](const auto& m) { return added(m.identity.id); });
         for (auto& link : g.audio_connections) {
             if (link.source.module == "enable1") link.source = {"level1", "audio"};
             if (link.source.module == "enable2") link.source = {"level2", "audio"};
             if (link.source.module == "sum3noise") link.source = {"level3", "audio"};
+            if (link.source.module == "osc3_frequency") link.source = {"master_pitch", "frequency"};
         }
         std::erase_if(g.audio_connections, [&](const auto& link) {
             return added(link.source.module) || added(link.destination.module);
@@ -156,6 +157,9 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         set("noise", "color", 1500, 1);
         set("level2", "gain", 1600, 0.9);
         set("enable2", "enabled", 1800, 1);
+        set("osc3_frequency", "frequency", 2000, 640);
+        set("osc3_frequency", "mode", 2200, 1);
+        set("osc3_frequency", "range", 2400, 1);
     }
     auto& host = *built.runtime.host;
     io::OutputChannelRouter router(host.processor(), 1, block,
@@ -191,7 +195,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 38);
+        GRAFITE_CHECK(preset.parameters.size() == 41);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -203,13 +207,17 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         recall.stop();
         unsigned found = 0;
         for (const auto& value : sess::capture_applied_state(fresh)) {
+            if (value.input == "osc3_frequency") {
+                GRAFITE_CHECK(value.value == (value.parameter == "frequency" ? 640 : 1));
+                ++found;
+            }
             if (value.input == "enable2" || value.input == "enable_noise" ||
                 value.input == "noise" || value.input == "level2") {
                 GRAFITE_CHECK(value.value == (value.input == "level2" ? 0.9 : 1));
                 ++found;
             }
         }
-        GRAFITE_CHECK(found == 4);
+        GRAFITE_CHECK(found == 7);
     }
     if (wave) {
         const auto input = "osc" + std::to_string(wave);
@@ -224,7 +232,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 38);
+        GRAFITE_CHECK(preset.parameters.size() == 41);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);

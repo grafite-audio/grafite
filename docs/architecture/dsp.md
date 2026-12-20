@@ -122,6 +122,27 @@ length. Cross-platform floating-point bit equality is not guaranteed.
 Processing and reset use fixed state and bounded work, no allocation,
 locks, entropy, or I/O.
 
+## Frequency source
+
+grafite.frequency_source@1.0 (FrequencySourceNode) routes a mono
+frequency in Hz. It has mono frequency input/output and one parameters
+event input. Parameters (also setup defaults) are mode (ID 1: 0 follow,
+1 fixed; default 0), frequency (ID 2: 0.1..20000 Hz; default 440),
+and range (ID 3: 0 normal, 1 low; default 0). Immutable low_ratio
+(default 1/64, finite in (0,1]) sets the low register. Smoothing_seconds
+(default 0.02, 0..60) controls three independent linear ramps, applied
+at sample offsets; initialization snaps each specified parameter,
+equal-offset updates coalesce, unchanged targets do not restart.
+
+The output is lerp(input, fixed_frequency, mode_weight) multiplied
+by lerp(1, low_ratio, range_weight). All three ramps advance even if
+their contribution is currently inaudible. Negative/nonfinite input
+is treated as zero; the fixed path is independent of it. Follow mode
+in the normal register is neutral for valid nonnegative input. No
+Nyquist clamp, oscillator reset or MIDI policy; downstream nodes
+own tuning and oscillator validity. Prepare/reset restore the configured
+targets. Processing and reset use fixed state and no allocation.
+
 ## Pitch scale
 
 The generic grafite.pitch_scale@1.0 (PitchScaleNode) takes one mono

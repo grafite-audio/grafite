@@ -488,6 +488,7 @@ test count so an empty selection is not mistaken for success.
 | Subsystem | CTest selector | Essential coverage |
 | --- | --- | --- |
 | Audio boundaries and robustness | `^(audio_robustness\|output_protection\|graph_event_io\|processing_allocations\|output_channel_router)$` | Invalid/zero/oversized blocks, null/strided views, tail preservation, no unintended event drain or state advance; raw metering, nonfinite containment, prepared allocation checks |
+| Frequency source | `^frequency_source$` | Four endpoint modes, linear retarget and initialization, invalid input, block partition, phase integration; independent oscillator and MIDI behavior in subtractive tests |
 | Signal enable | `^signal_enable$` | Exact discrete target, multichannel ramp, retarget/reset and initialization; source continuity and level independence in subtractive tests |
 | Noise source | `^noise$` | Deterministic seed/reset, block partition, color transitions, finite peak bounds, white/pink statistics and averaged octave-band spectral slope; also run session_control and grafited_noise_smoke |
 | Registry and providers | `^(module_registry\|module_catalog\|installed_consumer\|subproject_consumer)$` | Typed defaults and invalid options, metadata, actual factory graph execution, transactional provider registration, exact and declared minor compatibility, factory lifetime and external package consumption |

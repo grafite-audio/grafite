@@ -16,6 +16,7 @@
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
+#include "grafite/dsp/frequency_source.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/event/parameter_event.hpp"
 
@@ -71,10 +72,14 @@ void exercise_processing(Run&& run)
     const auto frequency = oscillator.add_audio_input("Hz", 1);
     const auto wave_control = oscillator.add_event_input("Waveform");
     const auto pitch_control = oscillator.add_event_input("Pitch");
+    const auto source_control = oscillator.add_event_input("Frequency source");
     const auto wave_out = oscillator.add_audio_output("Audio", 1);
     auto& node = oscillator.add_node<dsp::DynamicOscillatorNode>();
     auto& pitch = oscillator.add_node<dsp::PitchScaleNode>();
-    oscillator.connect(frequency, pitch, AudioInputIndex{0});
+    auto& frequency_source = oscillator.add_node<dsp::FrequencySourceNode>();
+    oscillator.connect(frequency, frequency_source, AudioInputIndex{0});
+    oscillator.connect(source_control, frequency_source, EventInputIndex{0});
+    oscillator.connect(frequency_source, AudioOutputIndex{0}, pitch, AudioInputIndex{0});
     oscillator.connect(pitch_control, pitch, EventInputIndex{0});
     oscillator.connect(pitch, AudioOutputIndex{0}, node, AudioInputIndex{0});
     oscillator.connect(wave_control, node, EventInputIndex{0});
@@ -93,6 +98,15 @@ void exercise_processing(Run&& run)
             GRAFITE_CHECK(wave_engine.event_input_buffer(pitch_control).push(
                 event::ParameterEvent::make(0, dsp::PitchScaleNode::range_id,
                                             choice % 6)));
+        if (frames) {
+            auto events = wave_engine.event_input_buffer(source_control);
+            GRAFITE_CHECK(events.push(event::ParameterEvent::make(
+                0, dsp::FrequencySourceNode::mode_id, choice % 2)));
+            GRAFITE_CHECK(events.push(event::ParameterEvent::make(
+                0, dsp::FrequencySourceNode::range_id, (choice / 2) % 2)));
+            GRAFITE_CHECK(events.push(event::ParameterEvent::make(
+                frames / 2, dsp::FrequencySourceNode::frequency_id, 320 + choice)));
+        }
         run([&] {
             wave_engine.clear_audio_inputs(frames);
             for (FrameCount i = 0; i < frames; ++i) hz(0, i) = 440;
@@ -101,6 +115,10 @@ void exercise_processing(Run&& run)
         for (FrameCount i = 0; i < frames; ++i)
             GRAFITE_CHECK(std::isfinite(wave(0, i)) && std::abs(wave(0, i)) <= 1.000001);
     }
+
+    run([&] { frequency_source.reset(); });
+    GRAFITE_CHECK(frequency_source.parameter_target(EventInputIndex{0},
+                  dsp::FrequencySourceNode::mode_id) == 0);
 
     Graph noise;
     const auto noise_control = noise.add_event_input("Color");

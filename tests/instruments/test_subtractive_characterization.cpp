@@ -58,6 +58,10 @@ struct Setup {
     unsigned retrigger = 0;
     bool source_switches = false;
     bool all_sources = false;
+    bool fixed3 = false;
+    bool low3 = false;
+    bool frequency_changes = false;
+    bool sine3 = false;
 };
 
 struct Driver {
@@ -118,6 +122,10 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         config(d, "noise_level", "initial_gain", 1.0);
         config(d, "enable_noise", "enabled", 1.0);
     }
+    config(d, "osc3_frequency", "mode", setup.fixed3 ? 1.0 : 0.0);
+    config(d, "osc3_frequency", "range", setup.low3 ? 1.0 : 0.0);
+    if (setup.fixed3) config(d, "osc3_frequency", "frequency", 640.0);
+    if (setup.sine3) config(d, "osc3", "waveform", std::string("sine"));
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
@@ -186,6 +194,19 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         set("enable3", "enabled", 18000, 1);
         set("enable_noise", "enabled", 12000, 1);
         set("enable_noise", "enabled", 18000, 0);
+    }
+    if (setup.frequency_changes) {
+        const auto set = [&](const std::string& key, FrameCount frame, double value) {
+            const auto& desc = built.resolved.parameter({"voice", "osc3_frequency", key});
+            GRAFITE_CHECK(built.runtime.event_queues.at("osc3_frequency_control")->submit(
+                frame, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("frequency", 10000, 640);
+        set("mode", 12000, 1);
+        set("range", 16000, 1);
+        set("mode", 20000, 0);
+        set("range", 24000, 0);
     }
     auto& host = *built.runtime.host;
     runtime::RuntimeSession<Driver> run(
@@ -267,6 +288,61 @@ void check_tuning()
             GRAFITE_CHECK(before[n] == after[n]);
         const double multiplier = i == 2 ? 2 : std::exp2(50.0 / 1200);
         GRAFITE_CHECK_NEAR(after[tune_update + ramp], expected[i-1] * multiplier, 0.001);
+    }
+}
+
+void check_independent_frequency()
+{
+    for (bool fixed : {false, true}) {
+        for (bool low : {false, true}) {
+            Setup setup;
+            setup.fixed3 = fixed;
+            setup.low3 = low;
+            setup.sine3 = true;
+            const double expected = (fixed ? 320.0 : 220.0) / (low ? 64 : 1);
+            const auto hz = render("pitch3", "frequency", setup);
+            GRAFITE_CHECK_NEAR(hz[4096], expected, 1e-5);
+            const auto wave = render("osc3", "audio", setup);
+            double phase = 0;
+            for (FrameCount i = 0; i < total; ++i) {
+                GRAFITE_CHECK_NEAR(wave[i],
+                    std::sin(2 * std::numbers::pi_v<double> * phase), 1e-5);
+                phase += hz[i] / rate;
+                phase -= std::floor(phase);
+            }
+            if (fixed) {
+                setup.mode = Mode::performance;
+                setup.glide = true;
+                setup.pitch_shift = true;
+                GRAFITE_CHECK(hz == render("pitch3", "frequency", setup));
+                GRAFITE_CHECK(wave == render("osc3", "audio", setup));
+            }
+            std::cout << "osc3_fixed=" << fixed << " low=" << low
+                      << " hz=" << hz[4096] << '\n';
+        }
+    }
+
+    Setup changed;
+    changed.frequency_changes = true;
+    changed.sine3 = true;
+    const auto hz = render("pitch3", "frequency", changed);
+    GRAFITE_CHECK(hz[11999] == 220);
+    GRAFITE_CHECK_NEAR(hz[12000], 220 + 100.0 / 960, 1e-4);
+    GRAFITE_CHECK(hz[12959] == 320);
+    GRAFITE_CHECK(hz[16959] == 5);
+    GRAFITE_CHECK(hz[20959] == 3.4375F);
+    GRAFITE_CHECK(hz[24959] == 220);
+    const auto wave = render("osc3", "audio", changed);
+    double phase = 0;
+    for (FrameCount i = 0; i < total; ++i) {
+        GRAFITE_CHECK_NEAR(wave[i],
+            std::sin(2 * std::numbers::pi_v<double> * phase), 1e-5);
+        phase += hz[i] / rate;
+        phase -= std::floor(phase);
+    }
+    for (const auto* id : {"osc1", "osc2", "noise"}) {
+        const auto port = std::string(id) == "noise" ? "signal" : "audio";
+        GRAFITE_CHECK(render(id, port) == render(id, port, changed));
     }
 }
 
@@ -441,6 +517,7 @@ void check_headroom()
 int main()
 {
     check_tuning();
+    check_independent_frequency();
     check_glide();
     check_retrigger();
     check_midi_and_envelopes();

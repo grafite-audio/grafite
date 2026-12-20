@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.2a `cdfb0d5`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.2b `c5abe1f`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.2a `cdfb0d5`, [50632632056](https://github.com/grafite-audio/grafite/actions/runs/50632632056), all eight jobs successful |
+| Latest complete successful software CI | E4d.2b `c5abe1f`, [50634720042](https://github.com/grafite-audio/grafite/actions/runs/50634720042), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2b candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2c independent oscillator frequency after E4d.2b acceptance |
+| Current gate | E4d.2c candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2d modulation mix and pitch modulation after E4d.2c acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -609,7 +609,7 @@ No new physical or real-time deadline evidence.
 | 48000 | 0.577497 | 0.143162 | -0.0286596 | -3.18571 |
 | 96000 | 0.576266 | 0.141217 | -0.0434877 | -3.19346 |
 
-### E4d.2b audio source controls (candidate)
+### E4d.2b audio source controls (software accepted)
 
 Add generic grafite.signal_enable@1.0 with discrete off/on and
 sample-domain ramp. Keep all existing module and parameter contracts.
@@ -624,9 +624,40 @@ gain targets of 4 can exceed unity (16/12) before resonance.
 The instrument exposes 38 controls, registry 16 types. Tests cover
 ramp and reset, allocation probe, source continuity, separate levels,
 preset capture/rebuild, headroom and independent controller/daemon.
-Full local and remote CI acceptance pending; no hardware test yet.
-Keep the existing timeouts and capture capacity. Do not start E4d.2c
-until accepted.
+Maintainer confirmed all local gates on 2026-12-20, including
+signal_enable (0.01 s) and subtractive_characterization (0.18 s).
+CI [50634720042](https://github.com/grafite-audio/grafite/actions/runs/50634720042)
+completed 8/8 on c5abe1f5d75475061f4b71b45ac2726dbf4b3e21.
+
+| Characterization | Measured |
+| --- | ---: |
+| Four-source mixer peak | 0.327421 |
+| Four-source filter peak | 0.287542 |
+| Four-source output peak | 0.0222658 |
+| Default peak | 0.0105302 |
+| Default RMS | 0.00276592 |
+| Stress peak | 0.315493 |
+| Deliberate overload peak | 15.7747 |
+
+OSC frequencies 440, 441.783 and 220 Hz; SVF response agrees with
+the analytical values 0.974156, 0.0282236 and resonant gain 4.
+No physical or real-time deadline evidence.
+
+### E4d.2c independent oscillator frequency (candidate)
+
+Add generic grafite.frequency_source@1.0 before OSC3's existing
+base ratio and octave/fine tuning. Follow mode receives master-tuned
+MIDI frequency; fixed mode uses its own Hz target, independent of
+notes, bend, glide and master tune. Both modes support the additional
+low register (1/64), independent of the existing octave range. Default
+follow/normal preserves the previous path. No oscillator phase reset,
+graph mutation, daemon specialization or changes to existing contracts.
+Expose three new controls (41 total, 17 registered module types).
+Tests cover four modes, sample-domain ramps and phase, independent
+MIDI behavior, default equivalence, allocation probe, preset and
+independent controller/daemon regression. Full local/remote gates
+pending; native tests deferred. Retain timeouts and capture capacity.
+Do not start E4d.2d until accepted.
 
 ## Current acceptance
 
