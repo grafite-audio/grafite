@@ -82,6 +82,15 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
 
+**Checkpoint (2026-12-20).** E4d.1a through E4d.1d.2 are software
+accepted at `1eb136f`; the maintainer confirmed the local gates and
+CI 50614051364 passed all eight jobs. E4d.2 is next, but not started.
+Begin with a review of the accumulated architecture, real-time
+constraints, compatibility, modulation routing and headroom before
+selecting the first implementation increment. The consolidated E4d
+native gate remains open; see [STATUS](STATUS.md) for the acceptance
+evidence and handoff. No main promotion is implied.
+
 Model D baseline coverage includes three oscillators with range,
 waveform and tuning controls, a five-source mixer (oscillators,
 noise and external signal), 24 dB/octave resonant ladder filter with

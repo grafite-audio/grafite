@@ -2,9 +2,18 @@
 
 Declarative subtractive instrument, not a feature-complete Model D
 emulation. The generic daemon owns the DSP graph. An independent
-client controls the prepared parameter buses. E4d.1b.2 uses the
-generic dynamic oscillator without any application-specific DSP,
-transport API or third-party dependency.
+client controls the prepared parameter buses. E4d.1 uses generic
+dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
+envelopes without application-specific DSP, transport API or
+third-party dependency.
+
+Software checkpoint (2026-12-20): E4d.1 accepted through `1eb136f`,
+with 32 musical controls, maintainer-confirmed local tests and all
+eight CI jobs successful. E4d.2 (noise and modulation) has not started.
+The deferred physical listening groups below remain mandatory for the
+consolidated E4d native gate; software acceptance is not hardware
+acceptance. See [STATUS](../../../docs/STATUS.md) and
+[ROADMAP](../../../docs/ROADMAP.md).
 
 Three free-running oscillators receive the MIDI pitch multiplied by
 individual ratios (range 0..4 in the underlying GainNode, use positive

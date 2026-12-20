@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-19. Single rolling acceptance record. See
+Updated: 2026-12-20. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1d.1 `67c1a6b`; corrected local gates confirmed; CI 8/8 successful |
+| Validated software baseline | E4d.1 complete through E4d.1d.2 `1eb136f`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1d.1 `67c1a6b`, [50612233257](https://github.com/grafite-audio/grafite/actions/runs/50612233257), all eight jobs successful |
+| Latest complete successful software CI | E4d.1d.2 `1eb136f`, [50614051364](https://github.com/grafite-audio/grafite/actions/runs/50614051364), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1d.2 envelope retrigger candidate; software gates pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.2 noise and modulation after E4d.1d.2 software acceptance |
+| Current gate | E4d.1 software accepted; development paused before E4d.2; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2 noise and modulation; begin with architectural review and scope the next increment |
 
 ## E3 follow-up and E4a.1
 
@@ -511,7 +511,7 @@ completed successfully on that checkpoint (all eight jobs, including
 both macOS configurations and Linux sanitizers). E4d.1d.1 software
 accepted. Physical listening remains deferred; main unchanged.
 
-### E4d.1d.2 envelope retrigger (candidate)
+### E4d.1d.2 envelope retrigger (software accepted)
 
 Preserve all existing module contracts. Opt-in
 grafite.retrigger_midi_note_controller@1.0 adds a fourth articulation
@@ -539,8 +539,49 @@ partitioning, controller admission/metadata and offline instrument
 characterization. The real-daemon capture also schedules a repeated
 selected note during a half-sustain sine segment and compares local
 RMS before and during the renewed attack without expanding the
-existing analysis windows or timeouts. Software gates pending;
-physical listening deferred to consolidated E4d acceptance.
+existing analysis windows or timeouts.
+
+On 2026-12-20 the maintainer confirmed all local tests passed at
+`1eb136fe7640aee7391e638b97d4a8aba512d1a4`. No new full local
+transcript was supplied; the acceptance records the maintainer's
+confirmation. CI [50614051364](https://github.com/grafite-audio/grafite/actions/runs/50614051364)
+completed successfully on that exact head: Linux GCC and Clang
+Debug/Release, ASan/UBSan, TSan and macOS Debug/Release, all eight
+jobs successful, no runner exception. E4d.1d.2 software accepted.
+
+### E4d.1 closeout and E4d.2 handoff (2026-12-20)
+
+E4d.1 is software accepted in full: discrete parameter contract,
+dynamic oscillators and independent waveform selection, musical
+tuning, glide, note priority and musical envelope retrigger.
+The shipped instrument exposes 32 musical controls; the built-in
+registry contains 14 module recipes. The last validated software
+commit is `1eb136fe7640aee7391e638b97d4a8aba512d1a4`.
+Main remains `cdc3979c81b55ff08879814bc83dabaf8f3f581e`.
+The maintainer requested a pause before E4d.2; this documentation
+checkpoint introduces no code, configuration or test changes.
+
+Resume by verifying develop and reading the current architecture,
+DSP reference, roadmap and instrument session/controller. Review
+the accumulated E4d.1 architecture before coding: compatibility of
+module contracts, prepared processing allocation and bounded work,
+redundancy and technical debt, pitch/control units and routing,
+headroom and existing numerical regression coverage. Then scope
+coherent E4d.2 increments for deterministic white/pink noise,
+source enable/level, oscillator 3 independent frequency/low range,
+modulation mix/wheel and pitch/filter destinations, and keyboard
+tracking. Reuse generic DSP and prepared graph connections; do not
+assume that any particular routing or noise algorithm has already
+been selected. Preserve the accepted default patch wherever
+compatible, keep the current event/SDK contracts and test gates,
+and review any needed changes explicitly. No E4d.2 implementation
+or new architecture audit is claimed at this checkpoint.
+
+Physical listening remains open for all E4d feature groups.
+Retain the earlier E4c hardware evidence separately and perform
+the consolidated E4d native gate after software acceptance, using
+port 8765 for manual loopback tests and the documented safeguards.
+Do not promote to main without explicit maintainer authorization.
 
 ## Current acceptance
 
