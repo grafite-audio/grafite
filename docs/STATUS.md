@@ -687,8 +687,16 @@ controls (46 total), 19 built-in types; live wheel is MIDI state,
 not a preset scalar. Tests cover transitions, bounded numeric
 behavior, source-tap independence, full modulation trajectories,
 phase, allocation, presets, discovery and real daemon pitch plateaus.
-Local and remote gates pending; native tests deferred. Existing
-timeouts and capture capacity retained. No E4d.2e before acceptance.
+Local Debug build reported a compile error in test_pitch_modulation.cpp
+on 2026-12-20: a const output-view array cannot bind to the mutable
+span required by ProcessContext. CI run
+[50640624546](https://github.com/grafite-audio/grafite/actions/runs/50640624546)
+on da1e904 completed with seven failed jobs and TSan successful.
+The follow-up removes the const qualifier from that test array only;
+no production code, numerical assertions or timeouts changed.
+Full local and remote gates remain pending; native tests deferred.
+Existing timeouts and capture capacity retained. No E4d.2e before
+acceptance.
 
 ## Current acceptance
 

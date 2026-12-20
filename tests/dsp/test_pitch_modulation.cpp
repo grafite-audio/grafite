@@ -97,7 +97,7 @@ void pitch()
     for (FrameCount block : {16, 7, 1}) {
         AudioBuffer a(1, block), b(1, block), out(1, block);
         const std::array<ConstAudioBufferView, 2> inputs{a.view(), b.view()};
-        const std::array<AudioBufferView, 1> outputs{out.view()};
+        std::array<AudioBufferView, 1> outputs{out.view()};
         node.reset();
         for (FrameCount start = 0; start < hz.size();) {
             const auto n = std::min<FrameCount>(block, hz.size() - start);
