@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 21, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 22, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -188,6 +188,25 @@ void test_registry()
             a.minimum == b.minimum && a.maximum == b.maximum &&
             a.default_value == b.default_value);
     }
+    const auto ladder = registry.inspect("grafite.linear_ladder",
+        {{"channels", std::int64_t{2}}, {"cutoff", 800.0}, {"resonance", 2.0}});
+    GRAFITE_CHECK(ladder.size() == 6 && ladder[5].parameters.size() == 2);
+    GRAFITE_CHECK(ladder[0].port.channels() == 2 && ladder[4].port.channels() == 2);
+    for (std::size_t i = 1; i < 4; ++i)
+        GRAFITE_CHECK(ladder[i].port.channels() == 1);
+    const auto& lc = ladder[5].parameters[0];
+    const auto& lr = ladder[5].parameters[1];
+    GRAFITE_CHECK(lc.key == "cutoff" && lc.unit == "Hz" &&
+        lc.minimum == 5 && lc.maximum == 20000 && lc.default_value == 800);
+    GRAFITE_CHECK(lr.key == "resonance" && lr.unit == "ratio" &&
+        lr.minimum == 0 && lr.maximum == 3.8 && lr.default_value == 2);
+    for (double k : {-0.1, 4.0, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.linear_ladder", {{"resonance", k}}); });
+    rejects([&] { (void)registry.create("grafite.linear_ladder", {{"cutoff", 0.0}}); });
+    rejects([&] { (void)registry.create("grafite.linear_ladder",
+        {{"channels", std::int64_t{0}}}); });
+    rejects([&] { (void)registry.create("grafite.linear_ladder",
+        {{"smoothing_seconds", -0.01}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

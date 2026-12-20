@@ -19,6 +19,7 @@
 #include "grafite/dsp/frequency_source.hpp"
 #include "grafite/dsp/frequency_tracking.hpp"
 #include "grafite/dsp/state_variable_filter.hpp"
+#include "grafite/dsp/linear_ladder.hpp"
 #include "grafite/dsp/crossfade.hpp"
 #include "grafite/dsp/pitch_modulation.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -175,6 +176,53 @@ void exercise_processing(Run&& run)
             GRAFITE_CHECK(std::isfinite(filtered(0, i)));
     }
     run([&] { track.reset(); filter.reset(); });
+
+    // Exercise changing cutoff, feedback, and prepared reset.
+    {
+        Graph g;
+        const auto signal = g.add_audio_input("Ladder signal", 2);
+        const auto cutoff = g.add_audio_input("Ladder cutoff Hz", 1);
+        const auto resonance = g.add_audio_input("Ladder resonance", 1);
+        const auto octave = g.add_audio_input("Ladder octave CV", 1);
+        const auto control = g.add_event_input("Ladder parameters");
+        const auto out = g.add_audio_output("Ladder output", 2);
+        auto& ladder = g.add_node<dsp::LinearLadderNode>(
+            2, dsp::LinearLadderSpec{1000, 2}, 0.02);
+        g.connect(signal, ladder, AudioInputIndex{0});
+        g.connect(cutoff, ladder, AudioInputIndex{1});
+        g.connect(resonance, ladder, AudioInputIndex{2});
+        g.connect(octave, ladder, AudioInputIndex{3});
+        g.connect(control, ladder, EventInputIndex{0});
+        g.connect(ladder, AudioOutputIndex{0}, out);
+        Engine e(std::move(g).compile(probe_spec));
+        auto audio = e.audio_input_buffer(signal);
+        auto hz_cv = e.audio_input_buffer(cutoff);
+        auto k_cv = e.audio_input_buffer(resonance);
+        auto oct_cv = e.audio_input_buffer(octave);
+        auto y = e.audio_output_buffer(out);
+        for (FrameCount frames : {64, 1, 17, 0, 32, 63, 64}) {
+            e.clear_event_inputs();
+            if (frames)
+                GRAFITE_CHECK(e.event_input_buffer(control).push(
+                    event::ParameterEvent::make(0, dsp::LinearLadderNode::cutoff_id,
+                                                frames % 2 ? 3000 : 1000)));
+            run([&] {
+                e.clear_audio_inputs(frames);
+                for (FrameCount i = 0; i < frames; ++i) {
+                    audio(0, i) = i % 2 ? 0.5F : -0.5F;
+                    hz_cv(0, i) = 10 * i;
+                    k_cv(0, i) = i % 2 ? 0.5F : -0.5F;
+                    oct_cv(0, i) = i % 2 ? 0.5F : -0.5F;
+                }
+                e.process(frames);
+            });
+            for (FrameCount i = 0; i < frames; ++i)
+                GRAFITE_CHECK(std::isfinite(y(0, i)) && y(1, i) == 0);
+        }
+        run([&] { ladder.reset(); });
+        GRAFITE_CHECK(ladder.parameter_target(EventInputIndex{0},
+                      dsp::LinearLadderNode::cutoff_id) == 1000);
+    }
 
     Graph noise;
     const auto noise_control = noise.add_event_input("Color");

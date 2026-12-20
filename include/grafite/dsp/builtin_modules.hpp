@@ -27,6 +27,7 @@
 #include "grafite/dsp/frequency_source.hpp"
 #include "grafite/dsp/frequency_tracking.hpp"
 #include "grafite/dsp/lfo.hpp"
+#include "grafite/dsp/linear_ladder.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -180,6 +181,15 @@ inline void register_builtin_module_recipes(Registry& registry)
             {"lowpass", "highpass", "bandpass", "notch"}},
         {"cutoff", SvfSpec{}.cutoff, {}}, {"q", SvfSpec{}.q, {}}, smoothing}},
         [svf_factory](const ModuleConfig& c) { return svf_factory(c, true); });
+
+    registry.register_module({"grafite.linear_ladder", "Linear ladder low-pass", {
+        channel_option, {"cutoff", LinearLadderSpec{}.cutoff, {}},
+        {"resonance", LinearLadderSpec{}.resonance, {}}, smoothing}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<LinearLadderNode>(channels(c),
+                LinearLadderSpec{number(c, "cutoff"), number(c, "resonance")},
+                number(c, "smoothing_seconds"));
+        });
 
     registry.register_module({"grafite.frequency_tracking", "Frequency tracking", {
         {"reference_hz", 440.0, {}}, {"depth", 0.0, {}},

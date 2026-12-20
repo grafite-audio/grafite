@@ -248,6 +248,70 @@ validator remains strict. Timing depends on changing coefficients
 (tan) and exp2; informational offline benchmarks are not real-time
 deadline proofs.
 
+## Linear four-pole ladder
+
+grafite.linear_ladder@1.0 (LinearLadderNode) implements four
+trapezoidal one-pole low-pass stages in cascade, with negative
+feedback from stage four to the first input. This is a linear
+TPT/ZDF reference, not a transistor-level or nonlinear emulation.
+For the topology and context see the [Faust VA effects reference](https://faustlibraries.grame.fr/libs/vaeffects/)
+and [Dynamical Systems for Audio Synthesis: Embracing Nonlinearities and Delay-Free Loops](https://www.mdpi.com/2076-3417/6/5/134).
+The implementation follows the following algebraic derivation,
+not external source code.
+
+For effective cutoff f, let g=tan(pi*f/rate), G=g/(1+g),
+B=1-G. With four integrator states s0..s3, each stage has
+y=G*u+B*s and update s'=2*y-s. From the cascade,
+
+    y4 = G^4*u + B*(G^3*s0 + G^2*s1 + G*s2 + s3)
+    u  = x - k*y4
+    u  = (x - k*B*(G^3*s0 + G^2*s1 + G*s2 + s3))/(1+k*G^4)
+
+Compute u before updating any stage, then advance all four
+states once. There is no one-sample delay in the feedback loop.
+Coefficient changes preserve state; cache G/B/G^4 by cutoff and
+update the inverse denominator when cutoff or feedback changes.
+At fixed coefficients, prewarped frequency response is
+
+    H(frequency) = 1 / ((1 + j*r)^4 + k)
+    r = tan(pi*frequency/rate) / tan(pi*f/rate)
+
+DC gain is 1/(1+k), magnitude at f is 1/(4-k). The four-pole
+analog prototype has asymptotic 24 dB/octave roll-off; digital
+warping alters the slope near Nyquist. At k=0 the gain at f is
+0.25 (-12.04 dB), so f is the individual pole frequency, not
+the overall -3 dB point. Resonance k is the dimensionless raw
+feedback coefficient, not SVF Q or a percentage. Stationary
+stability follows from the analog poles of (1+s)^4+k and
+the bilinear transform: their maximum real part is
+-1+k^(1/4)/sqrt(2), negative for 0<=k<4. Restrict k to [0,3.8]
+to keep a nonzero stability margin. This argument does not prove
+stability for arbitrary time-varying coefficients.
+
+Contract: channels (positive, default 1), cutoff (Hz, default
+1000, 5..20000), resonance (ratio, default 0, 0..3.8),
+smoothing_seconds (0..60, default 0). Audio ports in typed
+order: N-channel audio input; mono cutoff_cv (Hz), resonance_cv
+(additive ratio), cutoff_octaves (octaves); N-channel audio output.
+Event input parameters exposes cutoff (ID 1) and resonance (ID 2).
+CVs are sample-domain signals; unconnected graph inputs are zero.
+The effective cutoff uses the same law as modulated_svf:
+smoothed base plus additive Hz, multiplied by exp2(clamped octave
+CV) for a positive sum, then clamped to [5,min(20000,0.45*rate)].
+Octave CV clamps to +/-16, nonfinite CV is neutral. Resonance
+uses smoothed base plus additive CV clamped to [0,3.8].
+Initialization snaps, ordinary updates coalesce, unchanged targets
+do not restart smoothing. Invalid events are ignored.
+Prepare requires finite rate >=20 Hz. Construction allocates
+four double states per channel; processing/reset do not allocate.
+Nonfinite audio resets only its channel and emits zero, as do
+nonfinite state/output or output beyond Sample representation.
+Suppress state tails below 1e-30. These guards are not a limiter.
+No saturation, drive, self-oscillation, automatic gain compensation,
+oversampling or filter bypass. The future nonlinear model is a
+separate contract and will be validated against this small-signal
+reference; do not use linear feedback at or above 4.
+
 ## Modular control operators
 
 AdsrState provides the same sample-domain stage machine to AdsrNode

@@ -81,7 +81,9 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.2d | Linear modulation mix, CC1 wheel, musical pitch modulation of oscillators 1 and 2; acyclic routing |
 | E4d.2e | Opt-in logarithmic cutoff modulation with compatible additive SVF contour |
 | E4d.2f | Continuous keyboard tracking and combined numerical, performance and integration review |
-| E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
+| E4d.3a | Generic four-pole linear TPT/ZDF ladder, analytic response, sample-accurate controls, bounded allocation-free processing and reference timings |
+| E4d.3b | Nonlinear ladder drive, bounded feedback solve, resonance/self-oscillation, harmonic and aliasing characterization |
+| E4d.3c | Instrument integration, musical resonance mapping, contour and decay/release switching, preset migration, headroom and combined regression |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
@@ -91,12 +93,11 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 accepted at `1eb136f`; the maintainer confirmed the local gates and
 CI 50614051364 passed all eight jobs. The preliminary architecture
 review and E4d.2 split are agreed. E4d.2a is software accepted;
-E4d.2b/c/d are software accepted; E4d.2e/f passed local gates at
-`5e77f85` with CI 7/8 (macOS Debug integration deadline). The
-E4d.2 timing consolidation is the current software candidate gate.
-The consolidated E4d
-native gate remains open; see [STATUS](STATUS.md) for the acceptance
-evidence and handoff. No main promotion is implied.
+All E4d.2 increments and the timing consolidation are software
+accepted at `686b5c4` (maintainer-confirmed local checks and CI
+50648218181, 8/8). E4d.3a is the current candidate gate. The
+consolidated E4d native gate remains open; see [STATUS](STATUS.md)
+for acceptance evidence and handoff. No main promotion is implied.
 
 Model D baseline coverage includes three oscillators with range,
 waveform and tuning controls, a five-source mixer (oscillators,

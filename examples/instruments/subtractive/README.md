@@ -7,10 +7,10 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2d accepted at `0a9ec24`.
-E4d.2e/f passed local Debug/Release at `5e77f85` (49 musical
-controls); CI 7/8, with macOS Debug experiment deadline failure.
-The timing consolidation is the current software candidate gate.
+Software checkpoint (2026-12-20): E4d.2 consolidated and
+software accepted at `686b5c4` (49 musical controls), including
+local checks and CI 8/8. E4d.3a is a standalone linear ladder
+candidate; this example retains the modulated SVF until E4d.3c.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and

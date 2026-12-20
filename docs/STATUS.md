@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.2d `0a9ec24`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.2 consolidation `686b5c4`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.2d `0a9ec24`, [50642472379](https://github.com/grafite-audio/grafite/actions/runs/50642472379), all eight jobs successful |
+| Latest complete successful software CI | E4d.2 consolidation `686b5c4`, [50648218181](https://github.com/grafite-audio/grafite/actions/runs/50648218181), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2e/f locally accepted at `5e77f85`; CI 7/8, macOS Debug daemon deadline; timing consolidation candidate; E4d native listening deferred |
-| Next milestone | E4d.3 nonlinear ladder filter after E4d.2e/f acceptance and review |
+| Current gate | E4d.3a linear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
+| Next milestone | E4d.3b nonlinear ladder after E4d.3a acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -703,7 +703,7 @@ Full-depth pitch ratios 0.5 and 2.0; the E4d.2b/c oscillator,
 SVF, source headroom and patch metrics remain unchanged. The native
 listening gate remains pending.
 
-### E4d.2e/f cutoff modulation and keyboard tracking (combined candidate)
+### E4d.2e/f cutoff modulation and keyboard tracking (software accepted after consolidation)
 
 Introduce grafite.modulated_svf@1.0, sharing the existing SVF kernel
 and scalar metadata, with a fourth mono cutoff_octaves input.
@@ -789,7 +789,7 @@ healthy=1. Recent observed rates about 9537..10324 frames/s.
 This was an executed test failure, not runner cancellation or
 a completed integration proof; no full CI acceptance claimed.
 
-### E4d.2 consolidation (candidate)
+### E4d.2 consolidation (software accepted)
 
 Review of the actual E4d.2 diff against 586a500: production changes
 are confined to generic DSP headers, built-in registration and
@@ -819,9 +819,53 @@ checking the enable, fixed mode and fine tuning targets. Unit
 tests pin the two window classes. This reduces planned DSP time
 by about 5.5 seconds, not counting variable request overhead,
 without changing frequency, gain, contrast or silence thresholds.
-No production source changes. The consolidated CI gate and
-native evidence remain pending; do not start E4d.3 until the
-software gate is accepted.
+No production source changes. The maintainer confirmed the
+consolidation gate on 2026-12-20 at
+686b5c46f9a8d97dd8a60732a9a0e68b3c8f40cf: Debug controller
+0.21 s and daemon 27.55 s (27.77 s total); Release controller
+0.07 s and daemon 27.57 s (27.64 s total). Python development
+(4 tests), web controller, synchronization and clean diff/status
+checks all passed. Compared with the earlier reported 33.47 s
+Debug daemon run, the measured reduction is 5.92 s (17.7%).
+CI [50648218181](https://github.com/grafite-audio/grafite/actions/runs/50648218181)
+completed 8/8, including the formerly failing macOS Debug job.
+The consolidated E4d.2 software gate is accepted; no native
+hardware evidence or main promotion is implied.
+
+### E4d.3a linear ladder (candidate)
+
+Introduce grafite.linear_ladder@1.0, a standalone multichannel
+four-pole low-pass TPT filter with analytically solved instantaneous
+negative feedback. Explicit ports: audio, cutoff_cv (Hz),
+resonance_cv (ratio), cutoff_octaves; audio output and parameters
+event input. Parameter IDs cutoff=1 and resonance=2, base cutoff
+5..20000 Hz (default 1000), raw feedback coefficient 0..3.8
+(default 0), setup smoothing_seconds 0..60 (default 0).
+Cutoff semantics match the modulated SVF; resonance is not Q.
+A fixed-coefficient linear ladder is strictly below the theoretical
+oscillation threshold k=4. Cutoff denotes individual pole frequency,
+not the overall -3 dB point. No drive, clipping or gain compensation.
+Per-channel four-state memory, coefficient cache, finite output guard,
+channel-local invalid input reset and prepared RT reset.
+No implicit graph feedback, no dependency, no callback allocation.
+See architecture/dsp.md for the mathematical contract.
+
+The linear type is deliberately a separate usable reference for
+the future nonlinear model, which may have a different resonance
+range and drive semantics. The shipped subtractive session remains
+unchanged (42 modules, 35 ingress queues, 49 controls, modulated SVF).
+22 built-in registered types. E4d.3b will design and validate a
+bounded nonlinear solver before integration; E4d.3c will address
+preset migration and musical parameter mapping, contours and
+decay/release switching. No automatic Q-to-resonance substitution.
+
+Tests: independent complex transfer response at 44.1/48/96 kHz,
+DC gain, first impulse sample (no hidden feedback delay), exact
+event/CV ramp equivalence, partition invariance, extreme CV at
+multiple rates, channel isolation, invalid input and reset,
+registry/semantic metadata and allocation probe. Informational
+offline fixed/active coefficient timing; not a native deadline
+guarantee. Full build/test and CI acceptance pending.
 
 ## Current acceptance
 
