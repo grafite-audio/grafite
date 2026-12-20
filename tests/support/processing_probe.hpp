@@ -12,6 +12,7 @@
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/dynamic_oscillator.hpp"
+#include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/event/parameter_event.hpp"
 
 namespace grafite::test {
@@ -65,9 +66,13 @@ void exercise_processing(Run&& run)
     Graph oscillator;
     const auto frequency = oscillator.add_audio_input("Hz", 1);
     const auto wave_control = oscillator.add_event_input("Waveform");
+    const auto pitch_control = oscillator.add_event_input("Pitch");
     const auto wave_out = oscillator.add_audio_output("Audio", 1);
     auto& node = oscillator.add_node<dsp::DynamicOscillatorNode>();
-    oscillator.connect(frequency, node, AudioInputIndex{0});
+    auto& pitch = oscillator.add_node<dsp::PitchScaleNode>();
+    oscillator.connect(frequency, pitch, AudioInputIndex{0});
+    oscillator.connect(pitch_control, pitch, EventInputIndex{0});
+    oscillator.connect(pitch, AudioOutputIndex{0}, node, AudioInputIndex{0});
     oscillator.connect(wave_control, node, EventInputIndex{0});
     oscillator.connect(node, AudioOutputIndex{0}, wave_out);
     Engine wave_engine(std::move(oscillator).compile(probe_spec));
@@ -80,6 +85,10 @@ void exercise_processing(Run&& run)
             GRAFITE_CHECK(wave_engine.event_input_buffer(wave_control).push(
                 event::ParameterEvent::make(0, dsp::DynamicOscillatorNode::waveform_id,
                                             ++choice % 8)));
+        if (frames)
+            GRAFITE_CHECK(wave_engine.event_input_buffer(pitch_control).push(
+                event::ParameterEvent::make(0, dsp::PitchScaleNode::range_id,
+                                            choice % 6)));
         run([&] {
             wave_engine.clear_audio_inputs(frames);
             for (FrameCount i = 0; i < frames; ++i) hz(0, i) = 440;

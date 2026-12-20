@@ -98,7 +98,7 @@ restored run.
 
 Node::parameter_target is optional quiescent/processing-owner
 introspection, not a thread-safe live read. ParameterBank-based gain,
-ADSR, LFO, dynamic oscillator, modulation depth, SVF and
+ADSR, LFO, dynamic oscillator, pitch scale, modulation depth, SVF and
 PolyphonicVoiceNode expose the
 authoritative applied target, not the instantaneous smoothed value.
 RuntimeHost::stopped_parameter_target rejects running access and

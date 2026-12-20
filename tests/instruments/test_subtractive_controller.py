@@ -85,6 +85,16 @@ class FakeClient:
                                    0, 7, default, default, None, True, choices)
                             for i, default in enumerate((2, 2, 3), 1))
         targets += [(f"osc{i}", "waveform") for i in (1, 2, 3)]
+        ranges = tuple(ParameterChoice(i, key) for i, key in enumerate((
+            "down_3", "down_2", "down_1", "unison", "up_1", "up_2")))
+        for i in (1, 2, 3):
+            self.scalars.extend((
+                Scalar(f"pitch{i}", "range", None, None, 0, 5, 3, 3, None, True, ranges),
+                Scalar(f"pitch{i}", "cents", None, None, -100, 100, 0, 0, None, True)))
+            targets += [(f"pitch{i}", "range"), (f"pitch{i}", "cents")]
+        self.scalars.append(Scalar("master_pitch", "cents", None, None,
+                                   -100, 100, 0, 0, None, True))
+        targets += [("master_pitch", "cents")]
         self.queue_items = [Queue("keyboard", "voice", "midi", "raw_midi",
                                   "service", 256, True, False, True, True, ())]
         self.queue_items += [
@@ -137,7 +147,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 21)
+        self.assertEqual(len(CONTROLS), 28)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -173,9 +183,23 @@ class ControllerTests(unittest.TestCase):
                      if v["name"] == "osc2.waveform")
         self.assertEqual(value["requested"], "saw")
         self.assertEqual(value["requested_raw"], 2)
-        self.client.scalars[-1] = replace(self.client.scalars[-1], choices=())
+        i = next(i for i, p in enumerate(self.client.scalars)
+                 if p.input == "osc3" and p.key == "waveform")
+        self.client.scalars[i] = replace(self.client.scalars[i], choices=())
         with self.assertRaisesRegex(RuntimeError, "incompatible choices"):
             InstrumentController(self.client)
+
+    def test_range_and_fine(self):
+        self.controller.range(3, 16, frame=4000)
+        self.assertEqual(self.client.stream.commands[-1],
+                         Parameter("voice", "pitch3", "range", 2, Schedule(1, 4000)))
+        self.controller.fine(2, -7.5)
+        self.assertEqual(self.client.stream.commands[-1].value, -7.5)
+        self.controller.set("master.tune", 100)
+        self.assertEqual(self.client.stream.commands[-1].input, "master_pitch")
+        for args in ((1, 3), (0, 8), (1, True)):
+            with self.assertRaises(ValueError):
+                self.controller.range(*args)
 
     def test_invalid_before_stream(self):
         for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
@@ -184,7 +208,8 @@ class ControllerTests(unittest.TestCase):
                             ("filter.contour", float("inf")),
                             ("amp_env.attack", True), ("waveform", 1),
                             ("osc1.waveform", 2.5), ("osc2.waveform", 8),
-                            ("osc3.waveform", "invalid")):
+                            ("osc3.waveform", "invalid"), ("osc1.range", 2.5),
+                            ("osc2.fine", -101), ("master.tune", 101)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
         for args in ((0, 0, 0), (1, 24, 1), (2, 0, 100)):

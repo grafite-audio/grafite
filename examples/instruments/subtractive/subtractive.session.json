@@ -192,6 +192,46 @@
             "initial_gain": 0.08,
             "smoothing_seconds": 0.02
           }
+        },
+        {
+          "id": "master_pitch",
+          "type": "grafite.pitch_scale",
+          "contract_version": "1.0",
+          "config": {
+            "range": 3,
+            "cents": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "pitch1",
+          "type": "grafite.pitch_scale",
+          "contract_version": "1.0",
+          "config": {
+            "range": 3,
+            "cents": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "pitch2",
+          "type": "grafite.pitch_scale",
+          "contract_version": "1.0",
+          "config": {
+            "range": 3,
+            "cents": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "pitch3",
+          "type": "grafite.pitch_scale",
+          "contract_version": "1.0",
+          "config": {
+            "range": 3,
+            "cents": 0,
+            "smoothing_seconds": 0.02
+          }
         }
       ],
       "audio_outputs": [
@@ -245,40 +285,52 @@
         },
         {
           "id": "osc3"
+        },
+        {
+          "id": "master_pitch"
+        },
+        {
+          "id": "pitch1"
+        },
+        {
+          "id": "pitch2"
+        },
+        {
+          "id": "pitch3"
         }
       ],
       "audio_connections": [
         {
-          "source": "notes:frequency",
+          "source": "master_pitch:frequency",
           "destination": "tune1:audio"
         },
         {
           "source": "tune1:audio",
-          "destination": "osc1:frequency"
+          "destination": "pitch1:frequency"
         },
         {
           "source": "osc1:audio",
           "destination": "level1:audio"
         },
         {
-          "source": "notes:frequency",
+          "source": "master_pitch:frequency",
           "destination": "tune2:audio"
         },
         {
           "source": "tune2:audio",
-          "destination": "osc2:frequency"
+          "destination": "pitch2:frequency"
         },
         {
           "source": "osc2:audio",
           "destination": "level2:audio"
         },
         {
-          "source": "notes:frequency",
+          "source": "master_pitch:frequency",
           "destination": "tune3:audio"
         },
         {
           "source": "tune3:audio",
-          "destination": "osc3:frequency"
+          "destination": "pitch3:frequency"
         },
         {
           "source": "osc3:audio",
@@ -339,6 +391,22 @@
         {
           "source": "amp:audio",
           "destination": "master:audio"
+        },
+        {
+          "source": "pitch1:frequency",
+          "destination": "osc1:frequency"
+        },
+        {
+          "source": "pitch2:frequency",
+          "destination": "osc2:frequency"
+        },
+        {
+          "source": "pitch3:frequency",
+          "destination": "osc3:frequency"
+        },
+        {
+          "source": "notes:frequency",
+          "destination": "master_pitch:frequency"
         }
       ],
       "audio_output_connections": [
@@ -407,6 +475,22 @@
         {
           "source": "osc3",
           "destination": "osc3:parameters"
+        },
+        {
+          "source": "master_pitch",
+          "destination": "master_pitch:parameters"
+        },
+        {
+          "source": "pitch1",
+          "destination": "pitch1:parameters"
+        },
+        {
+          "source": "pitch2",
+          "destination": "pitch2:parameters"
+        },
+        {
+          "source": "pitch3",
+          "destination": "pitch3:parameters"
         }
       ],
       "parameter_buses": [
@@ -465,6 +549,25 @@
         {
           "input": "osc3",
           "destination": "osc3:parameters"
+        },
+        {
+          "input": "pitch1",
+          "destination": "pitch1:parameters"
+        },
+        {
+          "input": "pitch2",
+          "destination": "pitch2:parameters"
+        },
+        {
+          "input": "pitch3",
+          "destination": "pitch3:parameters"
+        }
+      ],
+      "parameters": [
+        {
+          "input": "master_pitch",
+          "destination": "master_pitch:parameters",
+          "parameter": "cents"
         }
       ]
     }
@@ -549,6 +652,26 @@
     {
       "id": "osc3_control",
       "input": "voice:osc3",
+      "capacity": 64
+    },
+    {
+      "id": "master_pitch_control",
+      "input": "voice:master_pitch",
+      "capacity": 64
+    },
+    {
+      "id": "pitch1_control",
+      "input": "voice:pitch1",
+      "capacity": 64
+    },
+    {
+      "id": "pitch2_control",
+      "input": "voice:pitch2",
+      "capacity": 64
+    },
+    {
+      "id": "pitch3_control",
+      "input": "voice:pitch3",
       "capacity": 64
     }
   ]

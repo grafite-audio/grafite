@@ -72,6 +72,26 @@ and evaluates at most eight shapes per sample (one when settled).
 This limits transition-induced steps but cannot guarantee absence
 of all audible artifacts under arbitrary modulation or switching.
 
+## Pitch scale
+
+The generic grafite.pitch_scale@1.0 (PitchScaleNode) takes one mono
+frequency input and returns one mono frequency output (both Hz).
+Its parameters port exposes range (discrete ID 1, codes 0..5 with
+keys down_3, down_2, down_1, unison, up_1, up_2) and cents (continuous
+ID 2, -100..100 cent). Setup range defaults to 3, cents to 0 and
+smoothing_seconds to 0.02. The combined ratio is
+
+    r = exp2(range - 3 + cents / 1200)
+
+The existing ParameterSmoother ramps the linear ratio, not cents,
+with sample-accurate target changes. Valid ordinary updates at the
+same sample coalesce; initialization restores immediately in event
+order. Reset restores both configured targets. Repeated targets do
+not restart the ramp. No per-sample exponential in steady state,
+no allocations in processing, no oscillator phase or note state.
+Negative/nonfinite frequency or nonrepresentable output returns zero;
+no Nyquist clamp (the oscillator enforces its own frequency policy).
+
 ## Combined envelope
 
 EnvelopeNode is an N-channel ADSR-controlled amplifier with separate

@@ -37,6 +37,13 @@ PATCH = (
     ("osc1.waveform", "triangle", 1),
     ("osc2.waveform", "reverse_saw", 4),
     ("osc3.waveform", "square", 3),
+    ("osc1.range", "down_1", 2),
+    ("osc2.range", "up_1", 4),
+    ("osc3.range", "unison", 3),
+    ("osc1.fine", 12, 12),
+    ("osc2.fine", -7, -7),
+    ("osc3.fine", 0, 0),
+    ("master.tune", 0, 0),
     ("osc1.level", 0, 0),
     ("osc2.level", 0, 0),
     ("osc3.level", 100, 1),
@@ -487,8 +494,14 @@ def experiment(args, root, output):
             frame = future()
             submit("bend_center", frame, instrument.bend, 8192)
             submit("sine_wave", frame, instrument.waveform, 3, "sine")
+            submit("range_up", frame, instrument.range, 3, 4)
+            submit("base_down", frame, instrument.tune, 3, -12)
+            submit("master_tune", frame, instrument.set, "master.tune", 50)
+            submit("fine_compensate", frame, instrument.fine, 3, -50)
             submit("second_note", frame, instrument.note_on, 69, 100)
-            observations["sine_wave"] = applied(frame, {"osc3.waveform": 0})
+            observations["sine_wave"] = applied(frame, {
+                "osc3.waveform": 0, "osc3.range": 4, "osc3.tune": 0.5,
+                "master.tune": 50, "osc3.fine": -50})
             measure("reattack", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)

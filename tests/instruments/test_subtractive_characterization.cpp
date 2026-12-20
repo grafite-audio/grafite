@@ -53,6 +53,7 @@ struct Setup {
     double q = 0.8;
     double master = 0.08;
     bool retune = false;
+    bool pitch_shift = false;
 };
 
 struct Driver {
@@ -137,6 +138,19 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
             == event::SubmitResult::accepted);
     }
 
+    if (setup.pitch_shift) {
+        const auto set = [&](const std::string& input, const std::string& key,
+                             double value) {
+            const auto& desc = built.resolved.parameter({"voice", input, key});
+            GRAFITE_CHECK(built.runtime.event_queues.at(input + "_control")->submit(
+                tune_update, event::ParameterEvent::make(0, desc.id, value))
+                == event::SubmitResult::accepted);
+        };
+        set("master_pitch", "cents", 50);
+        set("pitch2", "range", 4);
+        set("pitch2", "cents", -50);
+    }
+
     auto& host = *built.runtime.host;
     runtime::RuntimeSession<Driver> run(
         host, std::make_unique<Driver>(host.processor()));
@@ -206,6 +220,17 @@ void check_tuning()
         const auto a = render(id, "audio");
         const auto b = render(id, "audio", setup);
         GRAFITE_CHECK(a == b);
+    }
+    Setup transposed;
+    transposed.pitch_shift = true;
+    for (unsigned i = 1; i <= 3; ++i) {
+        const auto id = "pitch" + std::to_string(i);
+        const auto before = render(id, "frequency");
+        const auto after = render(id, "frequency", transposed);
+        for (FrameCount n = 0; n < tune_update; ++n)
+            GRAFITE_CHECK(before[n] == after[n]);
+        const double multiplier = i == 2 ? 2 : std::exp2(50.0 / 1200);
+        GRAFITE_CHECK_NEAR(after[tune_update + ramp], expected[i-1] * multiplier, 0.001);
     }
 }
 

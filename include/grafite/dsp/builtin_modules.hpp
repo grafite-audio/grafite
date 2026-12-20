@@ -24,6 +24,7 @@
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
+#include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/modulation_depth.hpp"
 #include "grafite/dsp/oscillator.hpp"
 #include "grafite/dsp/state_variable_filter.hpp"
@@ -91,6 +92,14 @@ inline void register_builtin_module_recipes(Registry& registry)
             return std::make_unique<DynamicOscillatorNode>(channels(c),
                 dynamic_waveform_from_key(choice(c, "waveform")),
                 number(c, "transition_seconds"));
+        });
+
+    registry.register_module({"grafite.pitch_scale", "Pitch scale", {
+        {"range", 3.0, {}}, {"cents", 0.0, {}},
+        {"smoothing_seconds", 0.02, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<PitchScaleNode>(number(c, "range"),
+                number(c, "cents"), number(c, "smoothing_seconds"));
         });
 
     registry.register_module({"grafite.vca", "VCA", {channel_option}},

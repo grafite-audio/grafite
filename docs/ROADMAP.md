@@ -71,12 +71,13 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4c.3 | Physical MIDI acceptance, sustain, bend, controls, documented hardware configuration and measured timing where possible |
 | E4d.1a | Generic discrete parameter contract, metadata, ingress, persistence, SDK and compatibility checks |
 | E4d.1b.1 | Generic dynamic oscillator module and stable waveform codes; phase continuity, transitions, spectral and real-time tests; real discrete parameter admission |
-| E4d.1b.2 | Expose three waveform controls in the subtractive instrument, independent controller, persisted targets and native listening |
+| E4d.1b.2 | Expose three waveform controls in the subtractive instrument, independent controller and persisted targets; native listening deferred to consolidated E4d gate |
 | E4d.1c | Oscillator ranges, master/fine tuning and independent instrument controller |
-| E4d.1d | Glide, keyboard priority/retrigger policy and numerical/native listening acceptance |
+| E4d.1d | Glide, keyboard priority/retrigger policy and numerical acceptance; native listening in consolidated E4d gate |
 | E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |
 | E4d.3 | Resonant four-pole ladder low-pass, nonlinear drive, self-oscillation behavior, contour and decay/release switching; response, stability, bounded processing and headroom tests |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
+| E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
 

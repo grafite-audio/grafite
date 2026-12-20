@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 10, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 11, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -111,6 +111,11 @@ void test_registry()
         {{"waveform", std::string("invalid")}}); });
     rejects([&] { (void)registry.create("grafite.dynamic_oscillator",
         {{"transition_seconds", -0.01}}); });
+    const auto pitch = registry.inspect("grafite.pitch_scale");
+    GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
+    GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);
+    rejects([&] { (void)registry.create("grafite.pitch_scale", {{"range", 2.5}}); });
+    rejects([&] { (void)registry.create("grafite.pitch_scale", {{"cents", 101.0}}); });
     rejects([&] { (void)registry.create("grafite.midi_note_controller",
         {{"channel", std::int64_t{16}}}); });
     rejects([&] { (void)registry.create("grafite.modulation_depth",

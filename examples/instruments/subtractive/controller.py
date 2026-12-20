@@ -19,6 +19,8 @@ GRAPH = "voice"
 KEYBOARD = "keyboard"
 WAVEFORMS = ("sine", "triangle", "saw", "square", "reverse_saw",
              "wide_pulse", "narrow_pulse", "triangle_saw")
+RANGES = ("down_3", "down_2", "down_1", "unison", "up_1", "up_2")
+RANGE_FEET = (64, 32, 16, 8, 4, 2)
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,7 @@ class Control:
             raise ValueError(f"{self.name}: expected {self.minimum}.."
                              f"{self.maximum} {self.unit}")
         if self.choices and value not in range(len(self.choices)):
-            raise ValueError(f"{self.name}: expected an exact waveform code")
+            raise ValueError(f"{self.name}: expected an exact choice code")
         if self.unit == "semitones":
             return 2.0 ** (value / 12.0)
         if self.unit == "percent":
@@ -70,6 +72,11 @@ def _controls():
                       "percent", 0, 100)
         yield Control(f"osc{i}.waveform", f"osc{i}", "waveform",
                       "choice", 0, len(WAVEFORMS) - 1, WAVEFORMS)
+        yield Control(f"osc{i}.range", f"pitch{i}", "range",
+                      "choice", 0, len(RANGES) - 1, RANGES)
+        yield Control(f"osc{i}.fine", f"pitch{i}", "cents",
+                      "cent", -100, 100)
+    yield Control("master.tune", "master_pitch", "cents", "cent", -100, 100)
     yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
     yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
     yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
@@ -218,6 +225,16 @@ class InstrumentController:
         _integer(oscillator, 1, 3, "oscillator")
         return self.set(f"osc{oscillator}.waveform", shape, frame)
 
+    def range(self, oscillator, feet, frame=None):
+        _integer(oscillator, 1, 3, "oscillator")
+        if type(feet) is not int or feet not in RANGE_FEET:
+            raise ValueError(f"range: expected one of {RANGE_FEET} feet")
+        return self.set(f"osc{oscillator}.range", RANGE_FEET.index(feet), frame)
+
+    def fine(self, oscillator, cents, frame=None):
+        _integer(oscillator, 1, 3, "oscillator")
+        return self.set(f"osc{oscillator}.fine", cents, frame)
+
     def tune(self, oscillator, semitones, cents=0, frame=None):
         _integer(oscillator, 1, 3, "oscillator")
         _integer(semitones, -36, 24, "semitones")
@@ -284,6 +301,7 @@ class InstrumentController:
 _HELP = """Commands:
   controls | state | status
   set NAME VALUE | tune OSC SEMITONES [CENTS] | waveform OSC KEY
+  range OSC FEET | fine OSC CENTS | set master.tune CENTS
   note-on NOTE [VELOCITY] | note-off NOTE | bend VALUE
   sustain on|off | all-notes-off | kill | mute | unmute
   help | quit (shell only)
@@ -304,6 +322,10 @@ def _execute(controller, fields):
         return controller.set(args[0], float(args[1]))
     if cmd == "waveform" and len(args) == 2:
         return controller.waveform(int(args[0]), args[1])
+    if cmd == "range" and len(args) == 2:
+        return controller.range(int(args[0]), int(args[1]))
+    if cmd == "fine" and len(args) == 2:
+        return controller.fine(int(args[0]), float(args[1]))
     if cmd == "tune" and len(args) in (2, 3):
         return controller.tune(int(args[0]), int(args[1]),
                                float(args[2]) if len(args) == 3 else 0)

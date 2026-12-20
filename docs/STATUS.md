@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1b.1 `e06f1a5`; full local gate confirmed, focused Debug/Release passed; CI 8/8 successful |
+| Validated software baseline | E4d.1b.2 `e94fd99`; full local gate confirmed, focused Debug/Release passed; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1b.1 `e06f1a5`, [50607206039](https://github.com/grafite-audio/grafite/actions/runs/50607206039), all eight jobs successful |
+| Latest complete successful software CI | E4d.1b.2 `e94fd99`, [50608363756](https://github.com/grafite-audio/grafite/actions/runs/50608363756), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1b.2 instrument waveform controls candidate; local and CI software gates then native listening pending |
-| Next milestone | E4d.1c musical tuning after E4d.1b.2 software and native listening acceptance |
+| Current gate | E4d.1c musical tuning candidate; software gates pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.1d glide and keyboard articulation after E4d.1c software acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -408,7 +408,7 @@ ALL DYNAMIC OSCILLATOR CHECKS PASSED. CI
 on `e06f1a5` has all eight jobs successful, including macOS Release.
 E4d.1b.1 accepted for develop without runner exception.
 
-### E4d.1b.2 instrument waveform controls (candidate)
+### E4d.1b.2 instrument waveform controls (software accepted)
 
 Replace the three fixed oscillator types in the shipped declarative
 instrument with the generic dynamic module, preserving constructor
@@ -426,9 +426,45 @@ changes, block partition, stopped targets and persisted preset recall.
 Extend controller unit and independent real-daemon tests; the latter
 applies all 21 controls and measures the square/sine third-harmonic
 ratio in existing coherent windows (no extra window/timeout change).
-Full software gates and native listening remain pending. Port 8765
-and existing 600 s manual limit retained. No physical latency or
-callback timing claim; no main promotion.
+On 2026-12-20 the maintainer confirmed the full local gate and
+provided focused logs, seven tests passed in both configurations
+(16.62 s Debug, 16.16 s Release); subtractive_controller_daemon
+15.88 s Debug, 15.99 s Release, consistent with the earlier five-run
+Release mean 15.91 s. CI [50608363756](https://github.com/grafite-audio/grafite/actions/runs/50608363756)
+completed 8/8 on e94fd99. E4d.1b.2 software accepted.
+
+The maintainer explicitly deferred physical tests while away from
+the MIDI keyboard. Preserve the E4c hardware baseline, but do not
+infer acceptance of later DSP or controls. Continue the E4d software
+increments with local and CI gates; schedule consolidated physical
+listening after E4d software, before final acceptance/promotion.
+Waveform, tuning, articulation, modulation, ladder and external
+input/feedback checks (as applicable) remain open for hardware.
+Port 8765 and existing 600 s manual limit retained. No physical
+latency or callback timing claim; no main promotion.
+
+### E4d.1c musical tuning (candidate)
+
+Generic grafite.pitch_scale@1.0 scales mono frequency by octave code
+0..5 (offsets -3..+2) and cents (-100..100). Combined linear ratio
+smoothing uses the existing ParameterSmoother (default 20 ms).
+Neutral defaults preserve the original instrument tuning ratios,
+including the +7 cent second oscillator and octave-down third
+oscillator. A shared master pitch scale precedes the three legacy
+tune gains; one pitch scale follows each. Only cents is exposed on
+the master; both range and cents on each oscillator (28 controls).
+The old tune control is still a relative base ratio. Register labels
+are relative to that base, not absolute pitch feet. The 64 ft choice
+is a three-octave offset, not a dedicated LFO; independent oscillator
+3 low range remains E4d.2. No change to MIDI note controller, phase,
+audio output, gain staging or daemon protocol.
+
+Extend dynamic_synthesis_parameters, registry/catalog, allocation
+probe, instrument sample-equivalence/preset tests, characterization
+and independent controller/daemon regression. The existing final
+440 Hz sine window exercises octave and opposing master/fine
+offsets without adding a measurement window or relaxing timeout.
+Candidate not yet software validated. Physical tests deferred as above.
 
 ## Current acceptance
 

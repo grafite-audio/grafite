@@ -10,7 +10,9 @@ Three free-running oscillators receive the MIDI pitch multiplied by
 individual ratios (range 0..4 in the underlying GainNode, use positive
 ratios for musical tuning). Default waveforms are saw, saw, square;
 the second oscillator is detuned +7 cents and the third is one octave
-below. The mixer sums three independently smoothed levels with fixed
+below. Master tuning and per-oscillator octave range/fine tuning
+are additional neutral-by-default pitch scales. The mixer sums three
+independently smoothed levels with fixed
 1/12 scaling (three receiver gains of up to 4). This is input
 headroom, not a guarantee against resonant amplification or clipping.
 A low-pass SVF receives the filter ADSR via a depth in Hz. A separate
@@ -21,7 +23,9 @@ host binding, not a change to the instrument.
 
 | Parameter input | Keys / units |
 | --- | --- |
-| tune1, tune2, tune3 | gain (frequency ratio) |
+| tune1, tune2, tune3 | gain (base frequency ratio) |
+| master_pitch | cents (master fine tuning) |
+| pitch1, pitch2, pitch3 | range (discrete code 0..5), cents |
 | osc1, osc2, osc3 | waveform (discrete code 0..7) |
 | level1, level2, level3 | gain (linear amplitude ratio) |
 | filter | cutoff (Hz), q |
@@ -35,7 +39,7 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, noise, range controls, glide, modulation,
+baseline gaps (ladder, noise, independent low range, glide, modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -110,6 +114,8 @@ InstrumentController class without the shell. Select a daemon with
 | osc1.tune, osc2.tune, osc3.tune | semitones, -36..24 |
 | osc1.level, osc2.level, osc3.level | percent, 0..100 |
 | osc1.waveform, osc2.waveform, osc3.waveform | choice, exact code 0..7 or symbolic key via Python API |
+| osc1.range, osc2.range, osc3.range | relative octave register (codes 0..5) |
+| osc1.fine, osc2.fine, osc3.fine, master.tune | cent, -100..100 |
 | filter.cutoff | Hz, 20..18000 |
 | filter.q | Q, 0.1..4 |
 | filter.contour | Hz, 0..12000 |
@@ -128,6 +134,9 @@ Example shell commands (one command per line):
 controls
 state
 tune 2 0 7
+range 1 16
+fine 2 -5
+set master.tune 12
 waveform 1 triangle
 set osc2.waveform 2
 set filter.cutoff 900
@@ -152,6 +161,16 @@ shell, set NAME CODE for numeric selection, or waveform()/set() in
 Python. State shows symbolic requested/applied targets and numeric
 raw codes; applied is not the instantaneous crossfade weight.
 
+Use range OSC FEET (64, 32, 16, 8, 4, 2), fine OSC CENTS and
+set master.tune CENTS. Range codes 0..5 correspond to octave offsets
+-3..+2 relative to the existing base tune control. All start at 8 ft
+(unison); the shipped base tune of oscillator 3 remains -12 semitones,
+so its effective initial pitch is 16 ft relative to the MIDI note.
+For absolute conventional register labels set base tune to 0 first.
+The 64 ft choice is not independent LFO mode. Fine and master offsets
+are additive in cents, with 20 ms linear ratio smoothing. Existing
+tune OSC SEMITONES [CENTS] and oscN.tune keep their meanings.
+
 Stream registration is lazy; a single stream preserves producer order.
 No automatic retry, reconnect or stream renewal after expiry (the
 negotiated idle timeout currently is 120 s). A lost registration
@@ -175,7 +194,8 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all twenty-one musical controls. An isolated oscillator changes from
+all twenty-eight musical controls. The final sine phase also checks
+combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
 third harmonic without adding a measurement window. Only the test harness issues
 explicit service shutdown, after the controller has closed its stream.
@@ -349,7 +369,7 @@ Record device, output setting, observations and the final log.
 This is native listening/functional validation, not a physical
 latency, channel-isolation, callback-gap or hard-real-time benchmark.
 
-## E4d.1b.2 native waveform listening (pending software acceptance)
+## E4d.1b.2 native waveform listening (deferred to consolidated E4d gate)
 
 After the full software gate, use the same fixed loopback port 8765,
 600 s duration, protected stereo mapping 0,0 and ignored diagnostics
@@ -376,3 +396,13 @@ shutdown on port 8765. Retain the final daemon log and exit marker.
 No acoustic latency, phase-continuity or hard-real-time measurement
 is claimed from listening. The fixed port is a manual convention,
 not a changed runtime default.
+
+For the E4d.1c listening group (also deferred), select a sustained
+note, isolate each oscillator, set its base tune to zero and step
+through range OSC 64, 32, 16, 8, 4, 2 individually. Confirm octave
+intervals and independent fine +/-100 cent and global master +/-100
+cent. Restore range 8, fine 0, master.tune 0 and base tunes 0,+7 cent,
+-12 semitones. Avoid high MIDI notes in the highest registers:
+above-Nyquist frequencies are deliberately silent. Record audible
+observations, not measured pitch accuracy. Numerical frequency
+accuracy is covered by the software characterization.

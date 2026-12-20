@@ -17,12 +17,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
 #include "grafite/core/engine.hpp"
 #include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/modulation_depth.hpp"
+#include "grafite/dsp/pitch_scale.hpp"
 #include "polyphonic_synth_voice.hpp"
 
 using namespace grafite;
@@ -145,6 +147,63 @@ void test_depth()
     }
 }
 
+std::vector<Sample> pitch_scale(FrameCount block)
+{
+    Graph g;
+    const auto in = g.add_audio_input("Hz", 1);
+    const auto out = g.add_audio_output("Hz", 1);
+    const auto control = g.add_event_input("Pitch");
+    auto& node = g.add_node<PitchScaleNode>(3, 0, 0.004);
+    g.connect(in, node, AudioInputIndex{0});
+    g.connect(control, node, EventInputIndex{0});
+    g.connect(node, AudioOutputIndex{0}, out);
+    Engine engine(std::move(g).compile({1000, 32, 16}));
+    const auto a = engine.audio_input_buffer(in);
+    const auto b = engine.audio_output_buffer(out);
+    const std::vector<event::Event> score{
+        ParameterEvent::make(1, PitchScaleNode::range_id, 4),
+        ParameterEvent::make(2, PitchScaleNode::range_id, 4),
+        ParameterEvent::make(3, PitchScaleNode::range_id, 4.5),
+        ParameterEvent::make(5, PitchScaleNode::range_id, 2),
+        ParameterEvent::make(5, PitchScaleNode::range_id, 3),
+        ParameterEvent::make(6, PitchScaleNode::cents_id, 101),
+        ParameterEvent::make_initial(9, PitchScaleNode::cents_id, 100),
+        ParameterEvent::make_initial(9, PitchScaleNode::range_id, 1)
+    };
+    std::vector<Sample> result;
+    for (FrameCount pos = 0; pos < 14;) {
+        const auto n = std::min(block, 14 - pos);
+        engine.clear_event_inputs();
+        for (const auto& e : score)
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n)
+                push(engine.event_input_buffer(control),
+                     e.with_frame_offset(e.frame_offset() - pos));
+        for (FrameCount i = 0; i < n; ++i)
+            a(0, i) = pos + i == 10 ? -1 : pos + i == 11 ?
+                std::numeric_limits<Sample>::quiet_NaN() : 440;
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) result.push_back(b(0, i));
+        pos += n;
+    }
+    engine.clear_event_inputs();
+    engine.reset();
+    a(0, 0) = 440;
+    engine.process(1);
+    GRAFITE_CHECK(b(0, 0) == 440);
+    return result;
+}
+
+void test_pitch_scale()
+{
+    const auto a = pitch_scale(32);
+    GRAFITE_CHECK(a == pitch_scale(1) && a == pitch_scale(5));
+    const std::vector<Sample> expected{440, 550, 660, 770, 880,
+                                       770, 660, 550, 440};
+    GRAFITE_CHECK(std::equal(expected.begin(), expected.end(), a.begin()));
+    GRAFITE_CHECK_NEAR(a[9], 110 * std::exp2(1.0 / 12), 1e-5);
+    GRAFITE_CHECK(a[10] == 0 && a[11] == 0 && a[12] == a[9]);
+}
+
 // Real example graph, updates while idle, held, releasing and stolen.
 std::vector<Sample> synth(FrameCount block, bool change,
                           VoiceOverlapSpec overlap = {})
@@ -212,6 +271,7 @@ int main()
 {
     test_envelope();
     test_depth();
+    test_pitch_scale();
     const auto a = synth(64, true);
     GRAFITE_CHECK(a == synth(17, true));
     GRAFITE_CHECK(a == synth(1, true));
