@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 12, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 14, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -152,6 +152,33 @@ void test_registry()
                       !port.event_capabilities.midi &&
                       !port.event_capabilities.parameter);
     }
+    const auto retrigger = registry.inspect("grafite.retrigger_midi_note_controller");
+    GRAFITE_CHECK(retrigger.size() == 10);
+    GRAFITE_CHECK(retrigger[0].port.is_event() && retrigger[0].port.is_input() &&
+                  retrigger[0].event_capabilities.midi &&
+                  !retrigger[0].event_capabilities.parameter);
+    GRAFITE_CHECK(retrigger[1].port.is_event() && retrigger[1].port.is_input() &&
+                  retrigger[1].event_capabilities.parameter &&
+                  !retrigger[1].event_capabilities.midi);
+    GRAFITE_CHECK(retrigger[1].parameters.size() == 4);
+    const auto& policy = retrigger[1].parameters[3];
+    GRAFITE_CHECK(policy.key == "retrigger" && policy.default_value == 0 &&
+                  policy.choices.size() == 3 &&
+                  policy.choices[0].key == "legato" &&
+                  policy.choices[1].key == "note_on" &&
+                  policy.choices[2].key == "selection");
+    for (std::size_t i = 2; i < retrigger.size(); ++i)
+        GRAFITE_CHECK(retrigger[i].port.is_audio() && retrigger[i].port.is_output() &&
+                      retrigger[i].port.channels() == 1 && retrigger[i].parameters.empty());
+    const auto old_adsr = registry.inspect("grafite.adsr");
+    const auto new_adsr = registry.inspect("grafite.retrigger_adsr");
+    GRAFITE_CHECK(old_adsr.size() == 5 && new_adsr.size() == 6);
+    GRAFITE_CHECK(new_adsr[2].port.is_audio() && new_adsr[2].port.is_input() &&
+                  new_adsr[2].port.channels() == 1);
+    GRAFITE_CHECK(new_adsr[5].port.is_event() && new_adsr[5].port.is_input() &&
+                  new_adsr[5].parameters.size() == 4);
+    rejects([&] { (void)registry.create("grafite.retrigger_midi_note_controller",
+        {{"retrigger", 1.5}}); });
     const auto legacy_midi = registry.inspect("grafite.midi_note_controller");
     GRAFITE_CHECK(legacy_midi.size() == 8);
     GRAFITE_CHECK(legacy_midi[0].port.is_event() &&

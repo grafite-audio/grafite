@@ -239,6 +239,87 @@ void test_articulation()
     GRAFITE_CHECK(a[26][1] == 0 && a[26][6] == 1);
 }
 
+using TriggerControls = std::array<Sample, 3>; // gate, kill, retrigger
+
+std::vector<TriggerControls> retriggers(FrameCount block, double policy)
+{
+    Graph g;
+    const auto midi = g.add_event_input("MIDI");
+    const auto control = g.add_event_input("Parameters");
+    auto& node = g.add_node<MidiNoteController>(0, 2, 0,
+        MidiArticulationSpec{0, 2, 0, policy});
+    g.connect(midi, node, EventInputIndex{0});
+    g.connect(control, node, EventInputIndex{1});
+    std::array<GraphAudioOutputId, 3> ids{};
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        ids[i] = g.add_audio_output("CV" + std::to_string(i), 1);
+        g.connect(node, AudioOutputIndex{std::array<std::size_t, 3>{1, 6, 7}[i]}, ids[i]);
+    }
+    const std::vector<Message> score{
+        {0, 0x90, 69, 100}, {1, 0x90, 81, 100},
+        {2, 0x90, 57, 100}, {3, 0x90, 81, 100},
+        {4, 0x80, 81, 0}, {5, 0xb0, 64, 127}, {5, 0x80, 69, 0},
+        {7, 0xb0, 64, 0}, {8, 0x90, 57, 100}, {9, 0x91, 100, 100},
+        {10, 0x80, 57, 0}, {11, 0x90, 69, 100},
+        {12, 0x80, 69, 0}, {12, 0x90, 81, 100},
+        {13, 0xb0, 120, 0}, {13, 0x90, 57, 100},
+        {14, 0xb0, 120, 0}, {15, 0x90, 69, 100},
+        {16, 0x90, 81, 100}, {16, 0x80, 81, 0},
+        {17, 0x90, 69, 100}, {18, 0x90, 69, 100}
+    };
+    const std::vector<Event> parameters{
+        ParameterEvent::make(6, MidiNoteController::priority_id, 1),
+        ParameterEvent::make(9, MidiNoteController::retrigger_id, 1.5),
+        ParameterEvent::make(18, MidiNoteController::retrigger_id, 0)
+    };
+    Engine engine(std::move(g).compile({1000, 32, 32}));
+    std::vector<TriggerControls> result;
+    for (FrameCount pos = 0; pos < 20;) {
+        const auto n = std::min(block, 20 - pos);
+        engine.clear_event_inputs();
+        for (auto m : score)
+            if (m.frame >= pos && m.frame < pos + n)
+                push(engine.event_input_buffer(midi),
+                     MidiEvent::make(m.frame - pos, m.status, m.a, m.b));
+        for (const auto& e : parameters)
+            if (e.frame_offset() >= pos && e.frame_offset() < pos + n)
+                push(engine.event_input_buffer(control),
+                     e.with_frame_offset(e.frame_offset() - pos));
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i)
+            result.push_back({engine.audio_output_buffer(ids[0])(0, i),
+                              engine.audio_output_buffer(ids[1])(0, i),
+                              engine.audio_output_buffer(ids[2])(0, i)});
+        pos += n;
+    }
+    GRAFITE_CHECK(node.parameter_target(EventInputIndex{1},
+                  MidiNoteController::retrigger_id) == 0);
+    engine.reset();
+    GRAFITE_CHECK(node.parameter_target(EventInputIndex{1},
+                  MidiNoteController::retrigger_id) == policy);
+    return result;
+}
+
+void test_retriggers()
+{
+    const auto legato = retriggers(32, 0);
+    const auto note_on = retriggers(32, 1);
+    const auto selection = retriggers(32, 2);
+    for (unsigned policy = 0; policy < 3; ++policy) {
+        const auto& actual = policy == 0 ? legato : policy == 1 ? note_on : selection;
+        GRAFITE_CHECK(actual == retriggers(1, policy));
+        GRAFITE_CHECK(actual == retriggers(7, policy));
+        for (std::size_t i = 0; i < actual.size(); ++i) {
+            const bool gate = i != 10 && i != 14;
+            const bool kill = i == 13 || i == 14;
+            const bool attack = i == 1 || i == 3 || i == 8 || i == 12 || i == 17;
+            const bool change = i == 4 || i == 6;
+            GRAFITE_CHECK(actual[i][0] == gate && actual[i][1] == kill);
+            GRAFITE_CHECK(actual[i][2] == (policy && (attack || (policy == 2 && change))));
+        }
+    }
+}
+
 std::vector<Sample> voice(FrameCount block, examples::Modulation mode)
 {
     Graph g;
@@ -348,6 +429,7 @@ int main()
 {
     test_controller();
     test_articulation();
+    test_retriggers();
     test_voice();
     test_scheduled_release();
 }

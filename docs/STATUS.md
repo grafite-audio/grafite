@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.1c `dad79de`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.1d.1 `67c1a6b`; corrected local gates confirmed; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.1c `dad79de`, [50609998497](https://github.com/grafite-audio/grafite/actions/runs/50609998497), all eight jobs successful |
+| Latest complete successful software CI | E4d.1d.1 `67c1a6b`, [50612233257](https://github.com/grafite-audio/grafite/actions/runs/50612233257), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1d.1 glide and note priority candidate; software gates pending; E4d native listening deferred by maintainer |
-| Next milestone | E4d.1d.2 envelope retrigger and articulation after E4d.1d.1 software acceptance |
+| Current gate | E4d.1d.2 envelope retrigger candidate; software gates pending; E4d native listening deferred by maintainer |
+| Next milestone | E4d.2 noise and modulation after E4d.1d.2 software acceptance |
 
 ## E3 follow-up and E4a.1
 
@@ -470,7 +470,7 @@ completed successfully on that head, all eight jobs including Linux
 sanitizers and both macOS configurations. E4d.1c software accepted.
 Physical tests deferred as above.
 
-### E4d.1d.1 glide and note priority (candidate)
+### E4d.1d.1 glide and note priority (software accepted)
 
 Retain grafite.midi_note_controller@1.0; the new
 grafite.articulated_midi_note_controller@1.0 uses the same class and
@@ -504,9 +504,43 @@ full gate stopped at Debug CTest, so Release is not yet validated.
 Correct the registry regression to check both ingress capabilities,
 the three parameter descriptors, seven outputs and the legacy
 eight-port shape explicitly. No production code change or relaxed
-acceptance criteria. Full corrected local and CI gates pending.
-Physical listening remains deferred to the consolidated E4d gate;
-main unchanged.
+acceptance criteria. On 2026-12-20 the maintainer confirmed the
+corrected local gates passed at 67c1a6b. CI
+[50612233257](https://github.com/grafite-audio/grafite/actions/runs/50612233257)
+completed successfully on that checkpoint (all eight jobs, including
+both macOS configurations and Linux sanitizers). E4d.1d.1 software
+accepted. Physical listening remains deferred; main unchanged.
+
+### E4d.1d.2 envelope retrigger (candidate)
+
+Preserve all existing module contracts. Opt-in
+grafite.retrigger_midi_note_controller@1.0 adds a fourth articulation
+parameter and an eighth sampled output, retrigger.
+grafite.retrigger_adsr@1.0 adds a third sampled input (retrigger).
+Both reuse existing classes and state; no extra note tracker or
+envelope implementation. The retrigger output is distinct from
+gate and CC120 kill. Three policy choices: legato (0, default),
+note_on (1, final selected note received a positive Note On at this
+sample), selection (2, additionally a change of selected eligible
+note). Pulses only while gate remains high across the sample and
+no kill occurred. Parameters precede MIDI; events coalesce to the
+final eligible selection. Ordinary gate edges still attack/release.
+ADSR restarts attack from current level, not zero; kill resets
+first. A zero-duration stage may still step. The new input uses
+positive finite per-sample trigger semantics, not an edge detector.
+
+The shipped graph routes the same retrigger pulse to both envelopes
+and exposes keyboard.retrigger (32 controls total), leaving default
+patch, glide, gain and MIDI ownership unchanged. Regressions cover
+legacy port metadata and sample-equivalent default audio, exact
+pulse/ADSR trajectories, duplicate notes, priority and sustain,
+same-sample kill precedence, allocation interception, block
+partitioning, controller admission/metadata and offline instrument
+characterization. The real-daemon capture also schedules a repeated
+selected note during a half-sustain sine segment and compares local
+RMS before and during the renewed attack without expanding the
+existing analysis windows or timeouts. Software gates pending;
+physical listening deferred to consolidated E4d acceptance.
 
 ## Current acceptance
 

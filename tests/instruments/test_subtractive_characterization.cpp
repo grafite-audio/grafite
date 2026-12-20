@@ -55,6 +55,7 @@ struct Setup {
     bool retune = false;
     bool pitch_shift = false;
     bool glide = false;
+    unsigned retrigger = 0;
 };
 
 struct Driver {
@@ -139,6 +140,12 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
             == event::SubmitResult::accepted);
     }
 
+    if (setup.retrigger) {
+        const auto& desc = built.resolved.parameter({"voice", "articulation", "retrigger"});
+        GRAFITE_CHECK(built.runtime.event_queues.at("articulation_control")->submit(
+            0, event::ParameterEvent::make(0, desc.id, setup.retrigger))
+            == event::SubmitResult::accepted);
+    }
     if (setup.glide) {
         const auto& desc = built.resolved.parameter({"voice", "articulation", "glide"});
         GRAFITE_CHECK(built.runtime.event_queues.at("articulation_control")->submit(
@@ -259,6 +266,30 @@ void check_glide()
     GRAFITE_CHECK(gate[kill] == 0);
 }
 
+void check_retrigger()
+{
+    Setup setup;
+    setup.mode = Mode::performance;
+    for (unsigned policy : {1U, 2U}) {
+        setup.retrigger = policy;
+        const auto trigger = render("notes", "retrigger", setup);
+        const auto gate = render("notes", "gate", setup);
+        const auto amp = render("amp_env", "envelope", setup);
+        const auto filter = render("filter_env", "envelope", setup);
+        for (FrameCount i = 0; i < total; ++i) {
+            const bool expected = i == overlap || i == lower_note ||
+                (policy == 2 && (i == lower_up || i == return_note));
+            GRAFITE_CHECK(trigger[i] == expected);
+            if (expected) {
+                GRAFITE_CHECK(gate[i] == 1);
+                GRAFITE_CHECK_NEAR(amp[i], amp[i-1] + (1 - amp[i-1]) / 480.0, 1e-6);
+                GRAFITE_CHECK_NEAR(filter[i], filter[i-1] + (1 - filter[i-1]) / 720.0, 1e-6);
+            }
+        }
+        GRAFITE_CHECK(amp[kill] == 0 && filter[kill] == 0 && trigger[kill] == 0);
+    }
+}
+
 void check_midi_and_envelopes()
 {
     Setup setup;
@@ -356,6 +387,7 @@ int main()
 {
     check_tuning();
     check_glide();
+    check_retrigger();
     check_midi_and_envelopes();
     check_filter(69, 600, 0.8);
     check_filter(105, 600, 0.8);

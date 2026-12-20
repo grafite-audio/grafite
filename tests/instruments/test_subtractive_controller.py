@@ -97,11 +97,13 @@ class FakeClient:
         targets += [("master_pitch", "cents")]
         priorities = tuple(ParameterChoice(i, k) for i, k in enumerate(("last", "low", "high")))
         modes = tuple(ParameterChoice(i, k) for i, k in enumerate(("legato", "always")))
+        triggers = tuple(ParameterChoice(i, k) for i, k in enumerate(("legato", "note_on", "selection")))
         self.scalars.extend((
             Scalar("articulation", "glide", None, None, 0, 5, 0, 0, None, True),
             Scalar("articulation", "priority", None, None, 0, 2, 0, 0, None, True, priorities),
-            Scalar("articulation", "glide_mode", None, None, 0, 1, 0, 0, None, True, modes)))
-        targets += [("articulation", k) for k in ("glide", "priority", "glide_mode")]
+            Scalar("articulation", "glide_mode", None, None, 0, 1, 0, 0, None, True, modes),
+            Scalar("articulation", "retrigger", None, None, 0, 2, 0, 0, None, True, triggers)))
+        targets += [("articulation", k) for k in ("glide", "priority", "glide_mode", "retrigger")]
         self.queue_items = [Queue("keyboard", "voice", "midi", "raw_midi",
                                   "service", 256, True, False, True, True, ())]
         self.queue_items += [
@@ -154,7 +156,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 31)
+        self.assertEqual(len(CONTROLS), 32)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -214,10 +216,13 @@ class ControllerTests(unittest.TestCase):
                          Parameter("voice", "articulation", "priority", 2, Schedule(1, 4000)))
         self.controller.set("keyboard.glide_mode", "always")
         self.assertEqual(self.client.stream.commands[-1].value, 1)
+        self.controller.set("keyboard.retrigger", "selection")
+        self.assertEqual(self.client.stream.commands[-1].value, 2)
         self.controller.set("keyboard.glide", 0.125)
         self.assertEqual(self.client.stream.commands[-1].value, 0.125)
         for name, value in (("keyboard.priority", 1.5), ("keyboard.glide_mode", "bad"),
-                            ("keyboard.glide", -0.01), ("keyboard.glide", 5.01)):
+                            ("keyboard.glide", -0.01), ("keyboard.glide", 5.01),
+                            ("keyboard.retrigger", "invalid"), ("keyboard.retrigger", 0.5)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
 

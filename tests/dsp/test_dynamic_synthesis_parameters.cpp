@@ -110,6 +110,61 @@ void test_envelope()
     GRAFITE_CHECK(envelope(1) == expected);
 }
 
+std::vector<Sample> retrigger_envelope(FrameCount block)
+{
+    Graph g;
+    const auto gate = g.add_audio_input("Gate", 1);
+    const auto kill = g.add_audio_input("Kill", 1);
+    const auto trigger = g.add_audio_input("Retrigger", 1);
+    const auto out = g.add_audio_output("Envelope", 1);
+    const auto complete = g.add_audio_output("Complete", 1);
+    auto& node = g.add_node<AdsrNode>(AdsrSpec{0.004, 0.002, 0.5, 0.004}, true);
+    g.connect(gate, node, AudioInputIndex{0});
+    g.connect(kill, node, AudioInputIndex{1});
+    g.connect(trigger, node, AudioInputIndex{2});
+    g.connect(node, AudioOutputIndex{0}, out);
+    g.connect(node, AudioOutputIndex{1}, complete);
+    Engine engine(std::move(g).compile({1000, 32, 16}));
+    auto a = engine.audio_input_buffer(gate);
+    auto b = engine.audio_input_buffer(kill);
+    auto c = engine.audio_input_buffer(trigger);
+    const auto x = engine.audio_output_buffer(out);
+    const auto done = engine.audio_output_buffer(complete);
+    std::vector<Sample> result;
+    for (FrameCount pos = 0; pos < 16;) {
+        const auto n = std::min(block, 16 - pos);
+        for (FrameCount i = 0; i < n; ++i) {
+            const auto t = pos + i;
+            a(0, i) = t != 11 && t != 13;
+            b(0, i) = t == 12 || t == 13;
+            c(0, i) = t == 15 ? std::numeric_limits<Sample>::quiet_NaN() :
+                static_cast<Sample>(t == 2 || t == 8 || t == 9 ||
+                                    t == 11 || t == 12 || t == 13);
+        }
+        engine.process(n);
+        for (FrameCount i = 0; i < n; ++i) {
+            result.push_back(x(0, i));
+            GRAFITE_CHECK(done(0, i) == (pos + i == 13));
+        }
+        pos += n;
+    }
+    return result;
+}
+
+void test_retrigger_envelope()
+{
+    const std::vector<Sample> expected{0.25F, 0.5F, 0.625F, 0.75F, 0.875F, 1,
+        0.75F, 0.5F, 0.625F, 0.71875F, 0.8125F, 0.609375F, 0.25F, 0, 0.25F, 0.5F};
+    GRAFITE_CHECK(retrigger_envelope(32) == expected);
+    GRAFITE_CHECK(retrigger_envelope(1) == expected);
+    GRAFITE_CHECK(retrigger_envelope(7) == expected);
+    AdsrState immediate({0, 0, 0.25, 0});
+    immediate.prepare({1000, 32, 16});
+    GRAFITE_CHECK(immediate.next(1) == 0.25F);
+    GRAFITE_CHECK(immediate.next(1, true) == 0.25F);
+    GRAFITE_CHECK(immediate.next(0, true) == 0 && immediate.idle());
+}
+
 void test_depth()
 {
     for (auto shape : {ModulationShape::ratio, ModulationShape::attenuation,
@@ -270,6 +325,7 @@ std::vector<Sample> synth(FrameCount block, bool change,
 int main()
 {
     test_envelope();
+    test_retrigger_envelope();
     test_depth();
     test_pitch_scale();
     const auto a = synth(64, true);

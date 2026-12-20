@@ -47,6 +47,7 @@ PATCH = (
     ("keyboard.glide", 0.02, 0.02),
     ("keyboard.priority", "high", 2),
     ("keyboard.glide_mode", "always", 1),
+    ("keyboard.retrigger", "note_on", 1),
     ("osc1.level", 0, 0),
     ("osc2.level", 0, 0),
     ("osc3.level", 100, 1),
@@ -217,6 +218,16 @@ def verify_capture(directory, phases, commands, log):
             ratios["sine_third_harmonic"] < 0.01, ratios)
 
     event_frames = {c["name"]: c["frame"] for c in commands}
+    # Duplicate selected Note On in the settled sine phase, before the
+    # existing analysis window. The envelope should rise from sustain.
+    attack = event_frames["retrigger"]
+    def local_rms(start, end):
+        return math.sqrt(math.fsum(v * v for v in samples[start:end]) / (end - start))
+    before = local_rms(attack - 480, attack)
+    after = local_rms(attack + 240, attack + 960)
+    require(before > 1e-5 and after / before > 1.4,
+            ("musical retrigger", before, after))
+    ratios["retrigger_rms"] = after / before
     first_note = event_frames["note_on"]
     pedal_up = event_frames["pedal_up"]
     second_note = event_frames["second_note"]
@@ -503,10 +514,12 @@ def experiment(args, root, output):
             submit("base_down", frame, instrument.tune, 3, -12)
             submit("master_tune", frame, instrument.set, "master.tune", 50)
             submit("fine_compensate", frame, instrument.fine, 3, -50)
+            submit("half_sustain", frame, instrument.set, "amp_env.sustain", 50)
             submit("second_note", frame, instrument.note_on, 69, 100)
+            submit("retrigger", frame + RATE // 10, instrument.note_on, 69, 100)
             observations["sine_wave"] = applied(frame, {
                 "osc3.waveform": 0, "osc3.range": 4, "osc3.tune": 0.5,
-                "master.tune": 50, "osc3.fine": -50})
+                "master.tune": 50, "osc3.fine": -50, "amp_env.sustain": 0.5})
             measure("reattack", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)

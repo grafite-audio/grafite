@@ -11,6 +11,7 @@
 #include "grafite/core/engine.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/gain.hpp"
+#include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -104,7 +105,13 @@ void exercise_processing(Run&& run)
     const auto articulation = keys.add_event_input("Articulation");
     const auto pitch_out = keys.add_audio_output("Pitch", 1);
     auto& notes = keys.add_node<dsp::MidiNoteController>(0, 2, 0,
-        dsp::MidiArticulationSpec{0.02, 0, 0});
+        dsp::MidiArticulationSpec{0.02, 0, 0, 2});
+    auto& env = keys.add_node<dsp::AdsrNode>(dsp::AdsrSpec{}, true);
+    const auto env_out = keys.add_audio_output("Envelope", 1);
+    keys.connect(notes, AudioOutputIndex{1}, env, AudioInputIndex{0});
+    keys.connect(notes, AudioOutputIndex{6}, env, AudioInputIndex{1});
+    keys.connect(notes, AudioOutputIndex{7}, env, AudioInputIndex{2});
+    keys.connect(env, AudioOutputIndex{0}, env_out);
     keys.connect(midi, notes, EventInputIndex{0});
     keys.connect(articulation, notes, EventInputIndex{1});
     keys.connect(notes, AudioOutputIndex{0}, pitch_out);

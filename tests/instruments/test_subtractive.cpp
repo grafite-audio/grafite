@@ -64,7 +64,8 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         auto& g = d.graphs.at(0);
         for (auto& m : g.modules) {
             if (m.type == "grafite.dynamic_oscillator") m.type = "grafite.oscillator";
-            if (m.type == "grafite.articulated_midi_note_controller")
+            if (m.type == "grafite.retrigger_adsr") m.type = "grafite.adsr";
+            if (m.type == "grafite.retrigger_midi_note_controller")
                 m.type = "grafite.midi_note_controller";
         }
         const auto is_pitch = [](const std::string& id) {
@@ -77,7 +78,8 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         };
         std::erase_if(g.modules, [&](const auto& m) { return is_pitch(m.identity.id); });
         std::erase_if(g.audio_connections, [&](const auto& x) {
-            return is_pitch(x.destination.module);
+            return is_pitch(x.destination.module) ||
+                   (x.source.module == "notes" && x.source.port == "retrigger");
         });
         for (auto& x : g.audio_connections) {
             if (x.source.module == "master_pitch") x.source = {"notes", "frequency"};
@@ -164,7 +166,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 31);
+        GRAFITE_CHECK(preset.parameters.size() == 32);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);

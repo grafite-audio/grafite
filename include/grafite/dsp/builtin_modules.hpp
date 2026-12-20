@@ -117,6 +117,15 @@ inline void register_builtin_module_recipes(Registry& registry)
                 number(c, "sustain"), number(c, "release")});
         });
 
+    registry.register_module({"grafite.retrigger_adsr", "Retriggerable ADSR envelope", {
+        {"attack", AdsrSpec{}.attack, {}}, {"decay", AdsrSpec{}.decay, {}},
+        {"sustain", AdsrSpec{}.sustain, {}}, {"release", AdsrSpec{}.release, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<AdsrNode>(AdsrSpec{
+                number(c, "attack"), number(c, "decay"),
+                number(c, "sustain"), number(c, "release")}, true);
+        });
+
     registry.register_module({"grafite.svf", "State variable filter", {
         channel_option, {"mode", std::string("lowpass"),
             {"lowpass", "highpass", "bandpass", "notch"}},
@@ -159,6 +168,21 @@ inline void register_builtin_module_recipes(Registry& registry)
             return std::make_unique<ModulationDepthNode>(mode,
                 number(c, "initial"), number(c, "maximum"), choice(c, "unit"),
                 number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.retrigger_midi_note_controller", "Retriggerable MIDI notes", {
+        {"channel", std::int64_t{0}, {}}, {"bend_range", 2.0, {}},
+        {"velocity_smoothing_seconds", 0.0, {}}, {"glide_seconds", 0.0, {}},
+        {"priority", 0.0, {}}, {"glide_mode", 0.0, {}}, {"retrigger", 0.0, {}}}},
+        [](const ModuleConfig& c) {
+            const auto channel = std::get<std::int64_t>(c.at("channel"));
+            if (channel < 0 || channel > 15)
+                throw std::invalid_argument("Invalid MIDI channel");
+            return std::make_unique<MidiNoteController>(
+                static_cast<unsigned>(channel), number(c, "bend_range"),
+                number(c, "velocity_smoothing_seconds"), MidiArticulationSpec{
+                    number(c, "glide_seconds"), number(c, "priority"),
+                    number(c, "glide_mode"), number(c, "retrigger")});
         });
 
     registry.register_module({"grafite.articulated_midi_note_controller", "Articulated MIDI notes", {

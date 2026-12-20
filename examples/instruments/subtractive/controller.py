@@ -23,6 +23,7 @@ RANGES = ("down_3", "down_2", "down_1", "unison", "up_1", "up_2")
 RANGE_FEET = (64, 32, 16, 8, 4, 2)
 PRIORITIES = ("last", "low", "high")
 GLIDE_MODES = ("legato", "always")
+RETRIGGER_MODES = ("legato", "note_on", "selection")
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,8 @@ def _controls():
                   "choice", 0, 2, PRIORITIES)
     yield Control("keyboard.glide_mode", "articulation", "glide_mode",
                   "choice", 0, 1, GLIDE_MODES)
+    yield Control("keyboard.retrigger", "articulation", "retrigger",
+                  "choice", 0, 2, RETRIGGER_MODES)
     yield Control("filter.cutoff", "filter", "cutoff", "Hz", 20, 18000)
     yield Control("filter.q", "filter", "q", "Q", 0.1, 4)
     yield Control("filter.contour", "contour", "depth", "Hz", 0, 12000)
@@ -310,6 +313,7 @@ _HELP = """Commands:
   set NAME VALUE | tune OSC SEMITONES [CENTS] | waveform OSC KEY
   range OSC FEET | fine OSC CENTS | set master.tune CENTS
   priority last|low|high | glide-mode legato|always | set keyboard.glide SECONDS
+  retrigger legato|note_on|selection
   note-on NOTE [VELOCITY] | note-off NOTE | bend VALUE
   sustain on|off | all-notes-off | kill | mute | unmute
   help | quit (shell only)
@@ -332,6 +336,8 @@ def _execute(controller, fields):
         return controller.waveform(int(args[0]), args[1])
     if cmd == "priority" and len(args) == 1:
         return controller.set("keyboard.priority", args[0])
+    if cmd == "retrigger" and len(args) == 1:
+        return controller.set("keyboard.retrigger", args[0])
     if cmd == "glide-mode" and len(args) == 1:
         return controller.set("keyboard.glide_mode", args[0])
     if cmd == "range" and len(args) == 2:

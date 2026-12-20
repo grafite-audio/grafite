@@ -27,12 +27,17 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
     contracts.add({"grafite.vca", 1, {"audio", "gain"}, {"audio"}, {}, {}});
     contracts.add({"grafite.adsr", 1, {"gate", "kill"}, {"envelope", "complete"},
                    {"parameters"}, {}});
+    contracts.add({"grafite.retrigger_adsr", 1, {"gate", "kill", "retrigger"},
+                   {"envelope", "complete"}, {"parameters"}, {}});
     contracts.add({"grafite.svf", 1, {"audio", "cutoff_cv", "q_cv"}, {"audio"},
                    {"parameters"}, {}});
     contracts.add({"grafite.lfo", 1, {}, {"signal"}, {"parameters"}, {}});
     contracts.add({"grafite.control_math", 1, {"a", "b"}, {"signal"}, {}, {}});
     contracts.add({"grafite.modulation_depth", 1, {"signal"}, {"signal"},
                    {"parameters"}, {}});
+    contracts.add({"grafite.retrigger_midi_note_controller", 1, {},
+                   {"frequency", "gate", "velocity", "wheel", "bend",
+                    "sustain", "kill", "retrigger"}, {"midi", "parameters"}, {}});
     contracts.add({"grafite.articulated_midi_note_controller", 1, {},
                    {"frequency", "gate", "velocity", "wheel", "bend",
                     "sustain", "kill"}, {"midi", "parameters"}, {}});

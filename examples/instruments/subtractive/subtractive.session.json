@@ -15,7 +15,7 @@
       "modules": [
         {
           "id": "notes",
-          "type": "grafite.articulated_midi_note_controller",
+          "type": "grafite.retrigger_midi_note_controller",
           "contract_version": "1.0",
           "config": {
             "channel": 0,
@@ -131,7 +131,7 @@
         },
         {
           "id": "filter_env",
-          "type": "grafite.adsr",
+          "type": "grafite.retrigger_adsr",
           "contract_version": "1.0",
           "config": {
             "attack": 0.015,
@@ -166,7 +166,7 @@
         },
         {
           "id": "amp_env",
-          "type": "grafite.adsr",
+          "type": "grafite.retrigger_adsr",
           "contract_version": "1.0",
           "config": {
             "attack": 0.01,
@@ -410,6 +410,14 @@
         {
           "source": "notes:frequency",
           "destination": "master_pitch:frequency"
+        },
+        {
+          "source": "notes:retrigger",
+          "destination": "amp_env:retrigger"
+        },
+        {
+          "source": "notes:retrigger",
+          "destination": "filter_env:retrigger"
         }
       ],
       "audio_output_connections": [

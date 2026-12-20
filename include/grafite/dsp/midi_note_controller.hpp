@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -36,13 +37,15 @@ struct MidiArticulationSpec {
     double glide_seconds = 0;
     double priority = 0;    // last, low, high
     double glide_mode = 0;  // legato, always
+    std::optional<double> retrigger = {}; // opt in: legato, note_on, selection
 };
 
 /// Monophonic MIDI 1.0 controller for one channel (0..15).
 /// Mono sampled outputs, in index order: bent frequency (Hz), gate,
 /// velocity, modulation wheel [0,1], bend [-1,1], sustain (0/1),
-/// all-sound-off pulse (0/1). First three indices remain compatible.
-/// Last eligible note wins; overlapping notes are legato. Duplicate
+/// all-sound-off pulse (0/1), optional musical retrigger pulse (0/1).
+/// Original seven outputs remain compatible. Default last-note priority
+/// and legato behavior are unchanged. Duplicate
 /// note-on refreshes priority. Note-on velocity zero is note-off.
 /// Sustain retains released notes until pedal-up. CC123 releases keys
 /// respecting sustain; CC120 clears all notes and emits a kill pulse.
@@ -52,14 +55,16 @@ struct MidiArticulationSpec {
 /// smoothing affects legato transitions only; new attacks and kill snap.
 class MidiNoteController final : public Node {
 public:
-    static constexpr ParameterId glide_id{1}, priority_id{2}, glide_mode_id{3};
+    static constexpr ParameterId glide_id{1}, priority_id{2}, glide_mode_id{3},
+                                 retrigger_id{4};
 
     explicit MidiNoteController(unsigned channel = 0, double bend_range = 2,
                                 double velocity_smoothing_seconds = 0,
                                 std::optional<MidiArticulationSpec> articulation = {})
         : channel_(channel), bend_range_(bend_range),
           velocity_smoother_(velocity_smoothing_seconds),
-          parameters_(descriptors(articulation)), articulated_(articulation.has_value())
+          parameters_(descriptors(articulation)), articulated_(articulation.has_value()),
+          retrigger_(articulation && articulation->retrigger.has_value())
     {
         if (channel > 15 || !std::isfinite(bend_range) ||
             bend_range < 0 || bend_range > 24) {
@@ -67,7 +72,7 @@ public:
         }
         (void)add_event_input();
         if (articulated_) (void)add_event_input();
-        for (unsigned i = 0; i < 7; ++i) {
+        for (unsigned i = 0; i < (retrigger_ ? 8U : 7U); ++i) {
             (void)add_audio_output(1);
         }
         for (std::size_t n = 0; n < frequency_.size(); ++n) {
@@ -112,6 +117,7 @@ public:
     {
         parameters_.reset();
         held_ = 0;
+        selected_ = 128;
         pressed_.fill(false);
         pitch_ = frequency_[69];
         velocity_ = wheel_ = bend_ = 0;
@@ -139,6 +145,8 @@ public:
         std::size_t cursor = 0, control_cursor = 0;
         for (FrameCount i = 0; i < context.frames(); ++i) {
             const bool was_held = held_ != 0;
+            const auto previous = selected_;
+            std::bitset<128> attacks;
             kill_ = false;
             bool initialize = false, changed = false;
             while (control_cursor < controls.size() &&
@@ -156,7 +164,7 @@ public:
             while (cursor < events.size() &&
                    events[cursor].frame_offset() <= i) {
                 if (events[cursor].frame_offset() == i) {
-                    apply(events[cursor]);
+                    apply(events[cursor], attacks);
                 }
                 ++cursor;
             }
@@ -173,6 +181,13 @@ public:
             bend(0, i) = bend_;
             sustain(0, i) = sustain_ ? 1.0F : 0.0F;
             kill(0, i) = kill_ ? 1.0F : 0.0F;
+            if (retrigger_) {
+                const auto policy = parameters_.value(3);
+                // A nonempty eligible set always has a selected note < 128.
+                const bool pulse = policy != 0 && was_held && held_ && !kill_ &&
+                    (attacks[selected_] || (policy == 2 && previous != selected_));
+                context.audio_output(AudioOutputIndex{7})(0, i) = pulse ? 1.0F : 0.0F;
+            }
         }
     }
 
@@ -181,18 +196,26 @@ private:
         const std::optional<MidiArticulationSpec>& spec)
     {
         if (!spec) return {};
-        return {
+        std::vector<ParameterDescriptor> result{
             {glide_id, "glide", "Glide time", "s", 0, 5, spec->glide_seconds},
             {priority_id, "priority", "Note priority", "", 0, 2, spec->priority,
              {{0, "last"}, {1, "low"}, {2, "high"}}},
             {glide_mode_id, "glide_mode", "Glide mode", "", 0, 1, spec->glide_mode,
              {{0, "legato"}, {1, "always"}}}
         };
+        if (spec->retrigger)
+            result.push_back({retrigger_id, "retrigger", "Envelope retrigger", "",
+                0, 2, *spec->retrigger,
+                {{0, "legato"}, {1, "note_on"}, {2, "selection"}}});
+        return result;
     }
 
     void select_active() noexcept
     {
-        if (!held_) return;
+        if (!held_) {
+            selected_ = 128;
+            return;
+        }
         auto active = order_[held_ - 1];
         if (articulated_) {
             const auto priority = parameters_.value(1);
@@ -202,6 +225,7 @@ private:
                                               std::max(active, order_[i]);
             }
         }
+        selected_ = active;
         pitch_ = frequency_[active];
         velocity_ = static_cast<Sample>(velocities_[active]) / 127.0F;
     }
@@ -299,7 +323,7 @@ private:
         }
     }
 
-    void apply(const event::Event& e) noexcept
+    void apply(const event::Event& e, std::bitset<128>& attacks) noexcept
     {
         using event::MidiEvent;
         if (MidiEvent::size(e) != 3) return;
@@ -320,6 +344,7 @@ private:
             order_[held_++] = note; // At most 128 distinct notes.
             pressed_[note] = true;
             velocities_[note] = value;
+            if (retrigger_) attacks.set(note);
         } else if (kind == 0x80 || kind == 0x90) {
             pressed_[note] = false;
             if (!sustain_) remove(note);
@@ -333,7 +358,7 @@ private:
     const double bend_range_;
     ParameterSmoother velocity_smoother_;
     ParameterBank parameters_;
-    const bool articulated_;
+    const bool articulated_, retrigger_;
     double rate_ = 48000, glide_current_ = 440, glide_target_ = 440, glide_step_ = 0;
     FrameCount glide_remaining_ = 0;
     bool has_played_ = false;
@@ -341,7 +366,7 @@ private:
     std::array<std::uint8_t, 128> order_{};
     std::array<std::uint8_t, 128> velocities_{};
     std::array<bool, 128> pressed_{};
-    std::size_t held_ = 0;
+    std::size_t held_ = 0, selected_ = 128;
     Sample pitch_ = 440, velocity_ = 0, wheel_ = 0, bend_ = 0;
     double bend_ratio_ = 1;
     bool sustain_ = false, kill_ = false;

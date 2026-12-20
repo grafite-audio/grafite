@@ -99,7 +99,8 @@ restored run.
 Node::parameter_target is optional quiescent/processing-owner
 introspection, not a thread-safe live read. ParameterBank-based gain,
 ADSR, LFO, dynamic oscillator, pitch scale, modulation depth, SVF,
-articulated MIDI note controller and PolyphonicVoiceNode expose the
+articulated/retrigger MIDI note controller, retrigger ADSR and
+PolyphonicVoiceNode expose the
 authoritative applied target, not the instantaneous smoothed value.
 RuntimeHost::stopped_parameter_target rejects running access and
 resolves build-local graph/node IDs. capture_applied_state reads all

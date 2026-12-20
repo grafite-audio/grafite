@@ -210,6 +210,48 @@ immediately; explicit reset restores the configured controls and
 440 Hz idle state. No allocation, no gate pulse or envelope retrigger
 introduced by these parameters. CC120 kill behavior is unchanged.
 
+### Musical retrigger (independent of kill)
+
+grafite.retrigger_midi_note_controller@1.0 uses the same
+MidiNoteController implementation and ports as the articulated
+variant, plus audio output index 7 (retrigger, mono 0/1) and the
+discrete parameter retrigger (local ID 4, default 0).
+
+| Code | Key | Rule while gate stays high |
+| ---: | --- | --- |
+| 0 | legato | Never emit a musical pulse |
+| 1 | note_on | Final selected eligible note received a positive Note On at this sample |
+| 2 | selection | Note-on rule, or final selected note differs from the previous sample |
+
+A duplicate selected Note On qualifies in modes 1 and 2. A
+non-selected Note On alone does not. Mode 2 includes fallback on
+release/pedal-up and runtime priority changes. Parameter updates
+precede MIDI; multiple events at an offset coalesce to the final
+selection. Only one pulse is possible at each sample. No pulse
+when the gate rises from zero or ends low, or when CC120 occurs
+at that sample; ordinary gate edges and kill already cover these
+cases. Velocity and glide semantics are unchanged. The bounded
+note-on bitset is transient and no processing allocation is needed.
+Reset restores the configured policy; CC120 preserves it.
+
+grafite.retrigger_adsr@1.0 uses the same AdsrNode/AdsrState as
+grafite.adsr@1.0, with a third mono sampled input (index 2).
+A positive finite retrigger sample while gate is high restarts
+attack from current level using current attack time; consecutive
+positive samples restart on each sample, not only on a rising edge.
+With gate low it is ignored. Process parameter events first, then
+kill, then gate/retrigger; kill clears the state before any new
+attack and therefore a same-sample new note starts from zero.
+Decay/release rules and completion output are unchanged. Zero
+attack/decay still collapse immediately per the existing rules;
+no unconditional click-free claim. This is musical rearticulation,
+not a reset of oscillator, filter or other DSP history.
+
+The existing three-parameter articulated MIDI contract and
+two-input ADSR contract stay available unchanged. The new modules
+are generic; the subtractive graph explicitly fans the retrigger
+signal to both its amplitude and filter envelope.
+
 ## Polyphonic allocation and voice lifecycle
 
 VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.

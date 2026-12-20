@@ -16,8 +16,9 @@ independently smoothed levels with fixed
 1/12 scaling (three receiver gains of up to 4). This is input
 headroom, not a guarantee against resonant amplification or clipping.
 A low-pass SVF receives the filter ADSR via a depth in Hz. A separate
-amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate and kill.
-Last-note priority, sustain and bend use the existing MIDI controller.
+amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
+and a separate musical retrigger pulse. Note priority, sustain,
+bend and glide use the generic retrigger MIDI note controller.
 The output is one logical mono bus; native stereo mapping is an explicit
 host binding, not a change to the instrument.
 
@@ -25,6 +26,7 @@ host binding, not a change to the instrument.
 | --- | --- |
 | tune1, tune2, tune3 | gain (base frequency ratio) |
 | master_pitch | cents (master fine tuning) |
+| articulation | glide (seconds), priority, glide_mode, retrigger (choices) |
 | pitch1, pitch2, pitch3 | range (discrete code 0..5), cents |
 | osc1, osc2, osc3 | waveform (discrete code 0..7) |
 | level1, level2, level3 | gain (linear amplitude ratio) |
@@ -39,7 +41,7 @@ generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
 the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (ladder, noise, independent low range, envelope retrigger, modulation,
+baseline gaps (ladder, noise, independent low range, modulation,
 tracking, external input, etc.) are tracked in the roadmap.
 
 ## Software smoke and focused regression
@@ -119,6 +121,7 @@ InstrumentController class without the shell. Select a daemon with
 | keyboard.glide | seconds, 0..5 |
 | keyboard.priority | choice: last, low, high (0..2) |
 | keyboard.glide_mode | choice: legato, always (0..1) |
+| keyboard.retrigger | choice: legato, note_on, selection (0..2) |
 | filter.cutoff | Hz, 20..18000 |
 | filter.q | Q, 0.1..4 |
 | filter.contour | Hz, 0..12000 |
@@ -179,9 +182,13 @@ glide-mode legato|always. Default glide is zero, priority last and
 mode legato. Glide is linear in Hz, with duration latched on a new
 pitch target; bend is independent. Legato mode snaps on detached
 attacks, always mode starts from the previous note after the first
-attack. Overlaps keep gate high; retrigger remains a separate future
-feature. A physical MIDI binding does not own the articulation
-parameter queue, so the independent controller can still change it.
+attack. Overlaps keep gate high. Use retrigger legato|note_on|selection
+to choose whether the selected note's Note On, or also changes of
+selected note, restart both envelopes from their current levels.
+Default legato preserves the old patch. Gate-low releases and CC120
+kill remain independent. A physical MIDI binding does not own the
+articulation parameter queue, so the independent controller can still
+change it.
 
 Stream registration is lazy; a single stream preserves producer order.
 No automatic retry, reconnect or stream renewal after expiry (the
@@ -206,11 +213,13 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all thirty-one musical controls. A lower note pressed after the high
+all thirty-two musical controls. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
-third harmonic without adding a measurement window. Only the test harness issues
+third harmonic without adding a measurement window. The final sine
+phase also repeats the selected note at half sustain and verifies the
+renewed attack via local RMS. Only the test harness issues
 explicit service shutdown, after the controller has closed its stream.
 
 Run the CTest regression, or retain the raw mono capture and metrics:
@@ -428,3 +437,14 @@ low/high while holding two or three keys; exercise sustain and bend.
 Restore keyboard.glide 0, priority last, glide-mode legato. Confirm
 no stuck notes. Pitch trajectories and duration are tested
 numerically; listening is not a calibrated latency measurement.
+
+For the E4d.1d.2 deferred listening group: set keyboard.glide 0,
+priority last, set amp_env.attack 0.1, set amp_env.decay 0.15,
+set amp_env.sustain 40. Compare retrigger legato, note_on and
+selection while playing overlaps and releasing to the previous
+note. Repeat with low/high priority, sustain and repeated notes;
+non-selected presses should not retrigger. Confirm ordinary
+release and separate CC120 behavior (virtual mode only for client
+kill). Restore retrigger legato, the shipped envelope defaults,
+and release all notes. Listening cannot prove sample accuracy;
+the software regressions test the exact pulse and envelope timing.

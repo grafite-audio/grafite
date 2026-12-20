@@ -92,10 +92,10 @@ public:
             (stage_ == Stage::release && remaining_ == 0);
     }
 
-    [[nodiscard]] Sample next(Sample gate) noexcept
+    [[nodiscard]] Sample next(Sample gate, bool retrigger = false) noexcept
     {
         const bool on = std::isfinite(gate) && gate > 0;
-        if (on != gate_) {
+        if (on != gate_ || (on && retrigger)) {
             gate_ = on;
             if (on) {
                 begin(Stage::attack, 1.0, attack_);
@@ -175,6 +175,8 @@ private:
 /// Mono gate input and mono envelope output in [0,1].
 /// Optional second mono input: positive finite kill resets before gate.
 /// If gate is on at the same sample, attack starts from zero.
+/// Opt-in third mono input: positive finite retrigger restarts attack
+/// from the current level while gate is high, after kill handling.
 /// Output 1 is mono completion (1 = idle, 0 = busy), after processing
 /// the current sample. Existing output 0 is unchanged.
 /// Event input 0: attack/decay/release in seconds, sustain as a ratio.
@@ -186,11 +188,12 @@ public:
     static constexpr ParameterId attack_id{1}, decay_id{2},
         sustain_id{3}, release_id{4};
 
-    explicit AdsrNode(AdsrSpec spec = {})
-        : state_(spec), parameters_(descriptors(spec))
+    explicit AdsrNode(AdsrSpec spec = {}, bool retrigger = false)
+        : state_(spec), parameters_(descriptors(spec)), retrigger_(retrigger)
     {
         (void)add_audio_input(1);
         (void)add_audio_input(1);
+        if (retrigger_) (void)add_audio_input(1);
         (void)add_audio_output(1);
         (void)add_audio_output(1);
         (void)add_event_input();
@@ -272,7 +275,12 @@ public:
                 const auto kill = context.audio_input(AudioInputIndex{1})(0, i);
                 if (std::isfinite(kill) && kill > 0) state_.reset();
             }
-            output(0, i) = state_.next(gate(0, i));
+            bool trigger = false;
+            if (retrigger_ && context.audio_input_count() > 2) {
+                const auto signal = context.audio_input(AudioInputIndex{2})(0, i);
+                trigger = std::isfinite(signal) && signal > 0;
+            }
+            output(0, i) = state_.next(gate(0, i), trigger);
             if (context.audio_output_count() > 1) {
                 context.audio_output(AudioOutputIndex{1})(0, i) =
                     state_.idle() ? 1.0F : 0.0F;
@@ -289,6 +297,7 @@ private:
 
     AdsrState state_;
     ParameterBank parameters_;
+    const bool retrigger_;
     bool prepared_ = false;
 };
 
