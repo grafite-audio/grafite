@@ -346,7 +346,11 @@ void exercise_processing(Run&& run)
     const auto pitch_out = keys.add_audio_output("Pitch", 1);
     auto& notes = keys.add_node<dsp::MidiNoteController>(0, 2, 0,
         dsp::MidiArticulationSpec{0.02, 0, 0, 2});
-    auto& env = keys.add_node<dsp::AdsrNode>(dsp::AdsrSpec{}, true);
+    const auto release_control = keys.add_event_input("Release mode");
+    auto& policy = keys.add_node<dsp::ReleaseModeNode>();
+    auto& env = keys.add_node<dsp::AdsrNode>(dsp::AdsrSpec{}, true, true);
+    keys.connect(release_control, policy, EventInputIndex{0});
+    keys.connect(policy, AudioOutputIndex{0}, env, AudioInputIndex{3});
     const auto env_out = keys.add_audio_output("Envelope", 1);
     keys.connect(notes, AudioOutputIndex{1}, env, AudioInputIndex{0});
     keys.connect(notes, AudioOutputIndex{6}, env, AudioInputIndex{1});
@@ -362,8 +366,14 @@ void exercise_processing(Run&& run)
             event::MidiEvent::make(0, 0x90, 60 + i, 100)));
         GRAFITE_CHECK(keys_engine.event_input_buffer(articulation).push(
             event::ParameterEvent::make(0, dsp::MidiNoteController::priority_id, i % 3)));
+        GRAFITE_CHECK(keys_engine.event_input_buffer(release_control).push(
+            event::ParameterEvent::make(0, dsp::ReleaseModeNode::mode_id, i % 3)));
         run([&] { keys_engine.process(64); });
     }
+
+    run([&] { policy.reset(); env.reset(); });
+    GRAFITE_CHECK(policy.parameter_target(EventInputIndex{0},
+        dsp::ReleaseModeNode::mode_id) == 0);
 
     // Independent source graphs fan in to one destination, exercising
     // the same-block routing plan and deterministic reduction.

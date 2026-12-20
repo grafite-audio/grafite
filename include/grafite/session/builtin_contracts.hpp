@@ -33,6 +33,10 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
                    {"parameters"}, {}});
     contracts.add({"grafite.retrigger_adsr", 1, {"gate", "kill", "retrigger"},
                    {"envelope", "complete"}, {"parameters"}, {}});
+    contracts.add({"grafite.switchable_adsr", 1,
+                   {"gate", "kill", "retrigger", "release_mode"},
+                   {"envelope", "complete"}, {"parameters"}, {}});
+    contracts.add({"grafite.release_mode", 1, {}, {"mode"}, {"parameters"}, {}});
     contracts.add({"grafite.svf", 1, {"audio", "cutoff_cv", "q_cv"}, {"audio"},
                    {"parameters"}, {}});
     contracts.add({"grafite.modulated_svf", 1,

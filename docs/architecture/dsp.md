@@ -594,6 +594,33 @@ two-input ADSR contract stay available unchanged. The new modules
 are generic; the subtractive graph explicitly fans the retrigger
 signal to both its amplitude and filter envelope.
 
+### Shared sample-domain release policy
+
+grafite.switchable_adsr@1.0 retains the four ADSR scalar
+parameters and both outputs of grafite.retrigger_adsr@1.0,
+adding mono release_mode at input index 3. Exact sample codes:
+0 independent (configured release), 1 off (fixed 5 ms),
+2 decay (own configured decay). Unconnected zero, fractional,
+negative, nonfinite or other values select independent. The
+short release uses the same rounded sample-count convention as
+the other stages; it may round to zero at very low rates.
+Policy and duration latch at gate fall, after same-frame parameter
+updates; changes in a release do not alter its ramp. A new
+attack starts from current level, and kill resets the state
+before gate/retrigger without changing parameters. No new
+processing allocation; previous ADSR types are unchanged.
+
+grafite.release_mode@1.0 exposes one event parameter mode
+(id 1, exact choices independent/off/decay, default independent)
+and emits its value as a mono sampled signal each frame. It
+provides sample-accurate fan-out to multiple envelopes without
+multiple independent events or a shared mutable object. The
+source has no smoothing; its reset restores the configured code.
+The subtractive example explicitly connects the shared policy to
+both envelopes. The amplitude contour remains downstream of
+the ladder on the host timeline, so release/kill does not clear
+the ladder's internal state.
+
 ## Polyphonic allocation and voice lifecycle
 
 VoiceAllocator owns only musical policy, one selected MIDI 1.0 channel.

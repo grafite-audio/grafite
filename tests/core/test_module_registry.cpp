@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 24, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 26, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -251,6 +251,30 @@ void test_registry()
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"factor", 4.0}}); });
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"drive", 0.0}}); });
     rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"resonance", 7.0}}); });
+    const auto policy = registry.inspect("grafite.release_mode", {{"mode", 2.0}});
+    GRAFITE_CHECK(policy.size() == 2 && policy[0].port.is_output() &&
+                  policy[0].port.channels() == 1);
+    const auto& policy_param = policy[1].parameters.at(0);
+    GRAFITE_CHECK(policy_param.key == "mode" && policy_param.default_value == 2 &&
+                  policy_param.choices.size() == 3 &&
+                  policy_param.choices[0].key == "independent" &&
+                  policy_param.choices[1].key == "off" &&
+                  policy_param.choices[2].key == "decay");
+    for (double v : {-1.0, 0.5, 3.0})
+        rejects([&] { (void)registry.create("grafite.release_mode", {{"mode", v}}); });
+    const auto original_env = registry.inspect("grafite.retrigger_adsr");
+    const auto switchable = registry.inspect("grafite.switchable_adsr");
+    GRAFITE_CHECK(original_env.size() == 6 && switchable.size() == 7 &&
+                  switchable[3].port.is_input() &&
+                  switchable[3].port.channels() == 1);
+    GRAFITE_CHECK(switchable[6].parameters.size() == 4);
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto& a = original_env[5].parameters[i];
+        const auto& b = switchable[6].parameters[i];
+        GRAFITE_CHECK(a.id == b.id && a.key == b.key && a.unit == b.unit &&
+            a.minimum == b.minimum && a.maximum == b.maximum &&
+            a.default_value == b.default_value);
+    }
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);

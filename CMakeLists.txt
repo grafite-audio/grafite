@@ -242,6 +242,7 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(linear_ladder tests/dsp/test_linear_ladder.cpp)
     grafite_add_core_test(nonlinear_ladder tests/dsp/test_nonlinear_ladder.cpp)
     grafite_add_core_test(oversampled_ladder tests/dsp/test_oversampled_ladder.cpp)
+    grafite_add_core_test(switchable_adsr tests/dsp/test_switchable_adsr.cpp)
     grafite_add_core_test(state_variable_filter tests/dsp/test_state_variable_filter.cpp)
     add_executable(test_modulation tests/dsp/test_modulation.cpp)
     target_include_directories(test_modulation PRIVATE examples)
@@ -440,6 +441,17 @@ endif()
 option(GRAFITE_BUILD_EXAMPLES "Build GRAFITE examples" ${_grafite_standalone})
 
 if(GRAFITE_BUILD_EXAMPLES)
+    add_executable(grafite_subtractive_migrate_preset
+        examples/instruments/subtractive/migrate_preset.cpp)
+    target_link_libraries(grafite_subtractive_migrate_preset PRIVATE grafite_session)
+    if(GRAFITE_BUILD_TESTS)
+        add_test(NAME subtractive_preset_migration
+            COMMAND ${CMAKE_COMMAND}
+            "-DMIGRATOR=$<TARGET_FILE:grafite_subtractive_migrate_preset>"
+            "-DSESSION=${CMAKE_CURRENT_SOURCE_DIR}/examples/instruments/subtractive/subtractive.session.json"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/instruments/subtractive_preset_migration.cmake")
+        set_tests_properties(subtractive_preset_migration PROPERTIES TIMEOUT 60)
+    endif()
     add_executable(grafite_polyphony_benchmark examples/polyphony_benchmark.cpp)
     target_link_libraries(grafite_polyphony_benchmark PRIVATE grafite_core)
     if(GRAFITE_BUILD_TESTS)

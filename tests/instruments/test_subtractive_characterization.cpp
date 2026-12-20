@@ -72,6 +72,9 @@ struct Setup {
     bool modulation = false;
     bool filter_modulation = false;
     double tracking_depth = 0;
+    bool release_switches = false;
+    double release_mode = 0;
+    double contour_depth = 2500;
 };
 
 struct Driver {
@@ -165,6 +168,9 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         config(d, "filter_mod_enable", "enabled", 1.0);
     }
     config(d, "filter_tracking", "depth", setup.tracking_depth);
+    config(d, "release_mode", "mode", setup.release_mode);
+    if (setup.mode != Mode::response && setup.mode != Mode::stress)
+        config(d, "contour", "initial", setup.contour_depth);
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
@@ -220,6 +226,16 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
             ", result " + std::to_string(static_cast<int>(result));
         GRAFITE_CHECK_MSG(result == event::SubmitResult::accepted,
                           message.c_str());
+    }
+    if (setup.release_switches) {
+        const auto& desc = built.resolved.parameter({"voice", "release_mode", "mode"});
+        auto& control = *built.runtime.event_queues.at("release_mode_control");
+        // Apply both modes on the host timeline. The second event
+        // occurs during release and must not retime either envelope.
+        GRAFITE_CHECK(control.submit(pedal_off, event::ParameterEvent::make(0, desc.id, 2))
+                      == event::SubmitResult::accepted);
+        GRAFITE_CHECK(control.submit(pedal_off + 100, event::ParameterEvent::make(0, desc.id, 1))
+                      == event::SubmitResult::accepted);
     }
     if (setup.retune) {
         const auto& p = built.resolved.parameter({"voice", "tune2", "gain"});
@@ -613,6 +629,61 @@ void check_midi_and_envelopes()
     envelope(filter, 720, 12000, 0.25);
 }
 
+void check_shared_release_and_contour()
+{
+    for (double mode : {0.0, 1.0, 2.0}) {
+        Setup setup;
+        setup.mode = Mode::performance;
+        setup.release_mode = mode;
+        const auto amp = render("amp_env", "envelope", setup);
+        const auto filter = render("filter_env", "envelope", setup);
+        const auto contour = render("contour", "signal", setup);
+        const auto audio = render("master", "audio", setup);
+        const FrameCount a = mode == 0 ? 8640 : mode == 1 ? 240 : 5760;
+        const FrameCount f = mode == 0 ? 8640 : mode == 1 ? 240 : 12000;
+        for (FrameCount n = pedal_off; n < second_attack; ++n) {
+            const double elapsed = static_cast<double>(n - pedal_off + 1);
+            GRAFITE_CHECK_NEAR(amp[n], 0.75 * std::max(0.0, 1 - elapsed / a), 1e-6);
+            GRAFITE_CHECK_NEAR(filter[n], 0.25 * std::max(0.0, 1 - elapsed / f), 1e-6);
+            GRAFITE_CHECK_NEAR(contour[n], 2500.0 * filter[n], 2e-4);
+            if (n >= pedal_off + a - 1) GRAFITE_CHECK(audio[n] == 0);
+        }
+        // In decay mode the filter tail may still be active when the
+        // second note arrives: attack restarts from that actual level.
+        GRAFITE_CHECK(amp[kill] == 0 && filter[kill] == 0 && audio[kill] == 0);
+        std::cout << "instrument_release_mode=" << mode
+                  << " amp_frames=" << a << " filter_frames=" << f << '\n';
+    }
+    Setup switched;
+    switched.mode = Mode::performance;
+    switched.release_switches = true;
+    Setup decay = switched;
+    decay.release_switches = false;
+    decay.release_mode = 2;
+    const auto policy = render("release_mode", "mode", switched);
+    for (FrameCount n = 0; n < total; ++n)
+        GRAFITE_CHECK(policy[n] == (n < pedal_off ? 0 :
+            n < pedal_off + 100 ? 2 : 1));
+    for (const std::string env : {"amp_env", "filter_env"})
+        GRAFITE_CHECK(render(env, "envelope", switched) ==
+                      render(env, "envelope", decay));
+
+    // The musical contour remains an explicit nonnegative Hz depth;
+    // zero disables it, without muting or changing the ADSR itself.
+    Setup zero;
+    zero.contour_depth = 0;
+    Setup full;
+    full.contour_depth = 12000;
+    const auto neutral = render("contour", "signal", zero);
+    const auto maximum = render("contour", "signal", full);
+    const auto envelope = render("filter_env", "envelope", full);
+    GRAFITE_CHECK(envelope == render("filter_env", "envelope", zero));
+    for (FrameCount n = 0; n < total; ++n) {
+        GRAFITE_CHECK(neutral[n] == 0);
+        GRAFITE_CHECK_NEAR(maximum[n], 12000.0 * envelope[n], 0.001);
+    }
+}
+
 double steady_rms(const std::vector<Sample>& x)
 {
     return grafite::test::signal_metrics(
@@ -912,6 +983,22 @@ void check_headroom()
     GRAFITE_CHECK_NEAR(ladder_hot.peak / ladder_quiet.peak, 50, 1e-3);
     std::cout << "ladder_stress_peak=" << ladder_quiet.peak
               << " ladder_overload_peak=" << ladder_hot.peak << '\n';
+    // Conservative application range: bounded ladder junction, FIR
+    // overshoot, envelope <=1 and master <=0.2. Test high drive
+    // and both subcritical and supercritical resonance explicitly.
+    setup.master = 0.2;
+    double max_peak = 0;
+    for (double cutoff : {20.0, 440.0, 18000.0}) {
+        setup.cutoff = cutoff;
+        for (double k : {0.0, 3.8, 6.0}) {
+            setup.resonance = k;
+            const auto stats = grafite::test::signal_metrics(
+                render("master", "audio", setup));
+            GRAFITE_CHECK(stats.nonfinite == 0 && stats.peak < 0.6);
+            max_peak = std::max(max_peak, stats.peak);
+        }
+    }
+    std::cout << "ladder_musical_domain_stress_max_peak=" << max_peak << '\n';
 }
 
 } // namespace
@@ -924,6 +1011,7 @@ int main()
     check_glide();
     check_retrigger();
     check_midi_and_envelopes();
+    check_shared_release_and_contour();
     check_filter(69, 600, 0.8);
     check_filter(105, 600, 0.8);
     check_filter(69, 440, 4);

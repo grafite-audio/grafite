@@ -120,6 +120,8 @@ def _controls():
                   "choice", 0, 1, ENABLE_MODES)
     yield Control("filter.keyboard_tracking", "filter_tracking", "depth",
                   "percent", 0, 100)
+    yield Control("contour.release_mode", "release_mode", "mode", "choice",
+                  0, 2, ("independent", "off", "decay"))
     for env in ("filter_env", "amp_env"):
         for stage in ("attack", "decay", "sustain", "release"):
             unit, maximum = ("percent", 100) if stage == "sustain" else ("s", 10)

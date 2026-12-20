@@ -80,6 +80,10 @@ class FakeClient:
                     for stage in ("attack", "decay", "sustain", "release")]
         self.scalars = [Scalar(inp, key, None, None, *bounds[key],
                                0.5, 0.5, None, True) for inp, key in targets]
+        self.scalars.append(Scalar("release_mode", "mode", None, None,
+            0, 2, 0, 0, None, True, tuple(ParameterChoice(i, k)
+                for i, k in enumerate(("independent", "off", "decay")))))
+        targets.append(("release_mode", "mode"))
         choices = tuple(ParameterChoice(i, key) for i, key in enumerate((
             "sine", "triangle", "saw", "square", "reverse_saw",
             "wide_pulse", "narrow_pulse", "triangle_saw")))
@@ -193,7 +197,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 50)
+        self.assertEqual(len(CONTROLS), 51)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -311,6 +315,16 @@ class ControllerTests(unittest.TestCase):
                             ("osc2.modulation_enabled", 0.5)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
+
+    def test_shared_release_mode(self):
+        for value, raw in (("independent", 0), ("off", 1), ("decay", 2)):
+            self.controller.set("contour.release_mode", value, frame=4000)
+            self.assertEqual(self.client.stream.commands[-1],
+                             Parameter("voice", "release_mode", "mode", raw,
+                                       Schedule(1, 4000)))
+        for value in (0.5, 3, "invalid"):
+            with self.assertRaises(ValueError):
+                self.controller.set("contour.release_mode", value)
 
     def test_ladder_controls(self):
         for name, value, key, raw in (

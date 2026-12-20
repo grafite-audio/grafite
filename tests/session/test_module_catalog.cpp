@@ -76,8 +76,8 @@ void test_catalog()
 {
     ModuleCatalog catalog;
     register_builtin_provider(catalog);
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 24);
-    GRAFITE_CHECK(catalog.contracts().size() == 24);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 26);
+    GRAFITE_CHECK(catalog.contracts().size() == 26);
     for (const auto& descriptor : catalog.registry().descriptors()) {
         const auto* provider = catalog.provider_for(descriptor.type);
         GRAFITE_CHECK(provider && provider->id == "grafite");
@@ -113,6 +113,15 @@ void test_catalog()
     GRAFITE_CHECK(os.parameter("parameters", "drive").default_value == 4);
     GRAFITE_CHECK(std::get<std::int64_t>(os.config.at("factor")) == 4);
     reject([&] { (void)catalog.contracts().require("grafite.oversampled_ladder", {1, 1}); });
+    const auto envelope = catalog.contracts().resolve(
+        catalog.registry(), "grafite.switchable_adsr", {1, 0}, {});
+    GRAFITE_CHECK(envelope.index(PortKind::audio_input, "release_mode") == 3);
+    GRAFITE_CHECK(envelope.index(PortKind::audio_output, "complete") == 1);
+    const auto policy = catalog.contracts().resolve(
+        catalog.registry(), "grafite.release_mode", {1, 0}, {{"mode", 2.0}});
+    GRAFITE_CHECK(policy.index(PortKind::audio_output, "mode") == 0);
+    GRAFITE_CHECK(policy.parameter("parameters", "mode").default_value == 2);
+    reject([&] { (void)catalog.contracts().require("grafite.switchable_adsr", {1, 1}); });
     reject([&] { register_builtin_provider(catalog); });
 
     const auto* original = catalog.registry().find("grafite.gain");
@@ -145,8 +154,8 @@ void test_catalog()
         return nullptr;
     };
     reject([&] { catalog.register_provider({"example", 1}, {bad}); });
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 24);
-    GRAFITE_CHECK(catalog.contracts().size() == 24);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 26);
+    GRAFITE_CHECK(catalog.contracts().size() == 26);
 
     auto external = recipe("example.good");
     auto value = std::make_shared<double>(0.5);
@@ -179,8 +188,8 @@ void test_catalog()
     catalog.register_provider({"other", 1}, {variant});
     reject([&] { (void)catalog.contracts().resolve(
         catalog.registry(), "other.variable", 1, {{"gain", 0.25}}); });
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 26);
-    GRAFITE_CHECK(catalog.contracts().size() == 26);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 28);
+    GRAFITE_CHECK(catalog.contracts().size() == 28);
 }
 
 }  // namespace

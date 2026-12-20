@@ -85,8 +85,7 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.3b | Nonlinear ladder drive, bounded feedback solve, resonance/self-oscillation, harmonic and aliasing characterization |
 | E4d.3b quality | Fixed-factor 2x/4x oversampled nonlinear ladder, explicit FIR latency and CV alignment, measured alias/cost and reset/partition/RT gates |
 | E4d.3c.1 | Integrate 4x ladder into shipped instrument, musical resonance and drive mapping, receiver/preset contract, signal and daemon regression |
-| E4d.3c.2 | Musical contour and decay/release switching, articulation and gate lifecycle |
-| E4d.3c.3 | Preset migration workflow, headroom, combined numerical/performance regression and review |
+| E4d.3c.2–3 | Shared release selection, contour and articulation, offline preset migration, headroom and combined regression (one gate) |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
@@ -105,7 +104,9 @@ E4d.3b native-rate reference is software accepted at `ffafdc7`
 (local checks and CI 50655210589, 8/8). The oversampled ladder
 quality follow-up is accepted at `ed92477` (focused local Release
 and CI 50657459515, 8/8); 4x chosen for the shipped instrument.
-E4d.3c.1 is the current integration candidate gate. The
+E4d.3c.1 is software accepted at `872e04f` (all local checks and
+CI 50659737156, 8/8). E4d.3c.2–3 is the combined candidate gate,
+then E4d.4. The
 consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

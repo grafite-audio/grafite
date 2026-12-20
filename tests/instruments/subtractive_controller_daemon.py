@@ -73,6 +73,7 @@ PATCH = (
     ("filter.modulation_depth", 2, 2),
     ("filter.modulation_enabled", "off", 0),
     ("filter.keyboard_tracking", 0, 0),
+    ("contour.release_mode", "independent", 0),
     ("filter_env.attack", 0.02, 0.02),
     ("filter_env.decay", 0.15, 0.15),
     ("filter_env.sustain", 50, 0.5),
@@ -80,7 +81,7 @@ PATCH = (
     ("amp_env.attack", 0.01, 0.01),
     ("amp_env.decay", 0.05, 0.05),
     ("amp_env.sustain", 100, 1),
-    ("amp_env.release", 0.05, 0.05),
+    ("amp_env.release", 0.15, 0.15),
     ("master.gain", 0.04, 0.04),
 )
 
@@ -306,7 +307,8 @@ def verify_capture(directory, phases, commands, log):
     kill = event_frames["kill"]
     require(all(v == 0 for v in samples[:first_note]),
             "nonzero output before first Note On")
-    # Release is 50 ms; the extra block avoids asserting its rounding rule.
+    # Shared decay mode selects 50 ms, NOT the 150 ms independent
+    # release. The extra block avoids asserting its rounding rule.
     release_end = pedal_up + RATE // 20 + BLOCK
     require(release_end < second_note
             and max(abs(v) for v in samples[pedal_up:pedal_up + RATE // 100]) > 1e-5
@@ -579,10 +581,13 @@ def experiment(args, root, output):
             submit("note_off", frame, instrument.note_off, 69)
             measure("sustained", frame + SETTLE, bent)
             frame = future()
+            submit("decay_switch", frame, instrument.set, "contour.release_mode", "decay")
             submit("pedal_up", frame, instrument.sustain, False)
+            observations["decay_switch"] = applied(frame, {"contour.release_mode": 2})
             measure("released", frame + SETTLE, None)
 
             frame = future()
+            submit("release_restore", frame, instrument.set, "contour.release_mode", "independent")
             submit("bend_center", frame, instrument.bend, 8192)
             submit("sine_wave", frame, instrument.waveform, 3, "sine")
             submit("range_up", frame, instrument.range, 3, 4)

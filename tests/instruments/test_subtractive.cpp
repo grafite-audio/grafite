@@ -17,6 +17,7 @@
 #include "grafite/session/preset.hpp"
 #include "grafite/session/preset_file.hpp"
 #include "grafite/session/session_file.hpp"
+#include "../../examples/instruments/subtractive/preset_migration.hpp"
 
 namespace sess = grafite::session;
 using namespace grafite;
@@ -88,7 +89,8 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                    id == "pitch_mod_depth1" || id == "pitch_mod_depth2" ||
                    id == "pitch_mod_enable1" || id == "pitch_mod_enable2" ||
                    id == "filter_mod_depth" || id == "filter_mod_enable" ||
-                   id == "filter_tracking" || id == "cutoff_octaves";
+                   id == "filter_tracking" || id == "cutoff_octaves" ||
+                   id == "release_mode";
         };
         std::erase_if(g.modules, [&](const auto& m) { return added(m.identity.id); });
         for (auto& link : g.audio_connections) {
@@ -111,7 +113,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         for (auto& m : g.modules) {
             if (m.type == "grafite.modulated_svf") m.type = "grafite.svf";
             if (m.type == "grafite.dynamic_oscillator") m.type = "grafite.oscillator";
-            if (m.type == "grafite.retrigger_adsr") m.type = "grafite.adsr";
+            if (m.type == "grafite.switchable_adsr") m.type = "grafite.adsr";
             if (m.type == "grafite.retrigger_midi_note_controller")
                 m.type = "grafite.midi_note_controller";
         }
@@ -197,6 +199,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         set("filter_tracking", "depth", 1800, 0.5);
         set("filter", "resonance", 1800, 3.0);
         set("filter", "drive", 1800, 2.0);
+        set("release_mode", "mode", 1800, 2.0);
     }
     auto& host = *built.runtime.host;
     io::OutputChannelRouter router(host.processor(), 1, block,
@@ -232,7 +235,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 50);
+        GRAFITE_CHECK(preset.parameters.size() == 51);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -259,6 +262,10 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                     value.input == "filter_tracking" ? 0.5 : 1));
                 ++found;
             }
+            if (value.input == "release_mode") {
+                GRAFITE_CHECK(value.value == 2);
+                ++found;
+            }
             if (value.input == "filter" && value.parameter != "cutoff") {
                 GRAFITE_CHECK(value.value == (value.parameter == "resonance" ? 3 : 2));
                 ++found;
@@ -273,7 +280,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
                 ++found;
             }
         }
-        GRAFITE_CHECK(found == 17);
+        GRAFITE_CHECK(found == 18);
     }
     if (wave) {
         const auto input = "osc" + std::to_string(wave);
@@ -288,7 +295,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 50);
+        GRAFITE_CHECK(preset.parameters.size() == 51);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -324,6 +331,12 @@ void check_filter_preset_contract()
     // raw feedback can be reinterpreted by generic preset validation.
     auto previous = current;
     restore_svf(previous);
+    auto& old_graph = previous.graphs.at(0);
+    for (auto& m : old_graph.modules)
+        if (m.type == "grafite.switchable_adsr") m.type = "grafite.retrigger_adsr";
+    std::erase_if(old_graph.audio_connections, [](const auto& link) {
+        return link.destination.port == "release_mode";
+    });
     auto earlier = previous;
     auto& graph = earlier.graphs.at(0);
     for (auto& m : graph.modules)
@@ -335,13 +348,16 @@ void check_filter_preset_contract()
     const auto preset = sess::make_preset(builder.resolve(earlier), "voice",
         {"earlier_filter", ""}, {
             {"voice", "filter", "cutoff", 800},
-            {"voice", "filter", "q", 1.25}
+            {"voice", "filter", "q", 1.25},
+            {"voice", "amp_env", "release", 0.3},
+            {"voice", "filter_env", "decay", 0.4},
+            {"voice", "level2", "gain", 0.4}
         });
     (void)builder.build(sess::with_preset(earlier, builder, "voice", preset));
 
     auto svf_preset = preset;
     for (auto& value : svf_preset.parameters)
-        value.type = "grafite.modulated_svf";
+        if (value.input == "filter") value.type = "grafite.modulated_svf";
     (void)builder.build(sess::with_preset(previous, builder, "voice", svf_preset));
     for (const auto& old : {preset, svf_preset}) {
         bool rejected = false;
@@ -353,28 +369,51 @@ void check_filter_preset_contract()
         GRAFITE_CHECK(rejected);
     }
 
-    // Explicit application migration example: preserve cutoff, discard
-    // Q, and require an independent resonance/drive selection. This is
-    // not a conversion formula or a generic alias for old receivers.
-    auto migrated = svf_preset;
-    std::erase_if(migrated.parameters, [](const auto& value) {
-        return value.input == "filter" && value.parameter == "q";
+    // Exercise the same application-only migration used by the CLI.
+    namespace app = grafite::example::subtractive;
+    const auto original_text = sess::serialize_preset(svf_preset);
+    const auto migrated = app::migrate_preset(svf_preset, current, builder,
+        app::LadderMigration{100.0 / 3, 1.5});
+    GRAFITE_CHECK(sess::serialize_preset(svf_preset) == original_text);
+    GRAFITE_CHECK(migrated.parameters.size() == 7);
+    const auto rejected = [&](const auto& old, auto settings) {
+        try {
+            (void)app::migrate_preset(old, current, builder, settings);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    GRAFITE_CHECK(rejected(svf_preset, std::optional<app::LadderMigration>{}));
+    GRAFITE_CHECK(rejected(svf_preset, app::LadderMigration{101, 1}));
+    auto q_only = svf_preset;
+    std::erase_if(q_only.parameters, [](const auto& v) {
+        return v.input != "filter" || v.parameter != "q";
     });
-    GRAFITE_CHECK(migrated.parameters.size() == 1);
-    auto& cutoff = migrated.parameters.front();
-    GRAFITE_CHECK(cutoff.input == "filter" && cutoff.module == "filter" &&
-                  cutoff.port == "parameters" && cutoff.parameter == "cutoff" &&
-                  cutoff.unit == "Hz" && cutoff.type == "grafite.modulated_svf");
-    cutoff.type = "grafite.oversampled_ladder";
-    auto resonance = cutoff;
-    resonance.parameter = "resonance";
-    resonance.unit = "ratio";
-    resonance.value = 2.0; // Explicit choice, NOT derived from Q.
-    migrated.parameters.push_back(resonance);
-    auto drive = resonance;
-    drive.parameter = "drive";
-    drive.value = 1.5;
-    migrated.parameters.push_back(drive);
+    const auto migrated_q = app::migrate_preset(q_only, current, builder,
+        app::LadderMigration{25, 1});
+    GRAFITE_CHECK(migrated_q.parameters.size() == 2);
+    bool wrong_target = false;
+    try {
+        (void)app::migrate_preset(q_only, previous, builder,
+            app::LadderMigration{25, 1});
+    } catch (const std::invalid_argument&) {
+        wrong_target = true;
+    }
+    GRAFITE_CHECK(wrong_target);
+    auto wrong = svf_preset;
+    for (auto& v : wrong.parameters)
+        if (v.parameter == "q") v.unit = "Hz";
+    GRAFITE_CHECK(rejected(wrong, app::LadderMigration{25, 1}));
+    auto envelope_only = svf_preset;
+    std::erase_if(envelope_only.parameters, [](const auto& v) {
+        return v.input == "filter";
+    });
+    const auto migrated_envelope = app::migrate_preset(envelope_only, current, builder);
+    GRAFITE_CHECK(migrated_envelope.parameters.size() == 4);
+    GRAFITE_CHECK(rejected(envelope_only, app::LadderMigration{25, 1}));
+    GRAFITE_CHECK(sess::serialize_preset(app::migrate_preset(migrated, current, builder))
+                  == sess::serialize_preset(migrated));
 
     const auto candidate = sess::with_preset(current, builder, "voice", migrated);
     auto built = builder.build(candidate);
@@ -387,14 +426,30 @@ void check_filter_preset_contract()
     unsigned found = 0;
     for (const auto& value : sess::capture_applied_state(built)) {
         if (value.input == "filter") {
-            GRAFITE_CHECK(value.value == (value.parameter == "cutoff" ? 800 :
-                value.parameter == "resonance" ? 2 : 1.5));
+            GRAFITE_CHECK_NEAR(value.value, (value.parameter == "cutoff" ? 800 :
+                value.parameter == "resonance" ? 2 : 1.5), 1e-12);
+            ++found;
+        }
+        if (value.input == "amp_env" && value.parameter == "release") {
+            GRAFITE_CHECK(value.value == 0.3);
+            ++found;
+        }
+        if (value.input == "filter_env" && value.parameter == "decay") {
+            GRAFITE_CHECK(value.value == 0.4);
+            ++found;
+        }
+        if (value.input == "level2") {
+            GRAFITE_CHECK(value.value == 0.4);
+            ++found;
+        }
+        if (value.input == "release_mode") {
+            GRAFITE_CHECK(value.value == 0);
             ++found;
         }
         if (value.input == "filter_tracking" || value.input == "filter_mod_enable")
             GRAFITE_CHECK(value.value == 0);
     }
-    GRAFITE_CHECK(found == 3);
+    GRAFITE_CHECK(found == 7);
 }
 
 void check_instrument()

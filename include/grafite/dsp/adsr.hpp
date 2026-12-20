@@ -33,6 +33,69 @@ struct AdsrSpec {
     double release = 0.15;
 };
 
+// A shared sampled release policy uses exact codes; invalid values
+// are neutral, including an unconnected (zero) input.
+enum class ReleaseMode { independent, off, decay };
+
+inline constexpr double short_release_seconds = 0.005;
+
+inline ReleaseMode release_mode_from_sample(Sample value) noexcept
+{
+    return value == 1 ? ReleaseMode::off :
+        value == 2 ? ReleaseMode::decay : ReleaseMode::independent;
+}
+
+/// Mono source of a sample-accurate discrete release policy. One
+/// event can drive any number of compatible envelope consumers.
+class ReleaseModeNode final : public Node {
+public:
+    static constexpr ParameterId mode_id{1};
+
+    explicit ReleaseModeNode(double mode = 0)
+        : parameters_({{mode_id, "mode", "Release mode", "", 0, 2, mode,
+                        {{0, "independent"}, {1, "off"}, {2, "decay"}}}})
+    {
+        (void)add_audio_output(1);
+        (void)add_event_input();
+    }
+
+    [[nodiscard]] std::span<const ParameterDescriptor> parameter_descriptors(
+        EventInputIndex index) const noexcept override
+    {
+        return index.value == 0 ? parameters_.descriptors() :
+            std::span<const ParameterDescriptor>{};
+    }
+
+    [[nodiscard]] std::optional<double> parameter_target(
+        EventInputIndex index, ParameterId id) const noexcept override
+    {
+        return index.value == 0 ? parameters_.target(id) : std::nullopt;
+    }
+
+    void prepare(const ProcessSpec&) override { reset(); }
+    void reset() noexcept override { parameters_.reset(); }
+    [[nodiscard]] bool supports_realtime_reset() const noexcept override
+    { return true; }
+
+    void process(const ProcessContext& context) noexcept override
+    {
+        auto output = context.audio_output(AudioOutputIndex{0});
+        const auto events = context.event_input(EventInputIndex{0});
+        std::size_t cursor = 0;
+        for (FrameCount i = 0; i < context.frames(); ++i) {
+            while (cursor < events.size() && events[cursor].frame_offset() <= i) {
+                if (events[cursor].frame_offset() == i)
+                    (void)parameters_.apply(events[cursor]);
+                ++cursor;
+            }
+            output(0, i) = static_cast<Sample>(parameters_.value(0));
+        }
+    }
+
+private:
+    ParameterBank parameters_;
+};
+
 /// Shared sample-domain ADSR state; used only by the processing owner.
 class AdsrState {
 public:
@@ -55,6 +118,7 @@ public:
         attack_ = samples(spec_.attack, spec.sample_rate);
         decay_ = samples(spec_.decay, spec.sample_rate);
         release_ = samples(spec_.release, spec.sample_rate);
+        short_release_ = samples(short_release_seconds, spec.sample_rate);
         rate_ = spec.sample_rate;
         reset();
     }
@@ -92,7 +156,8 @@ public:
             (stage_ == Stage::release && remaining_ == 0);
     }
 
-    [[nodiscard]] Sample next(Sample gate, bool retrigger = false) noexcept
+    [[nodiscard]] Sample next(Sample gate, bool retrigger = false,
+                              ReleaseMode mode = ReleaseMode::independent) noexcept
     {
         const bool on = std::isfinite(gate) && gate > 0;
         if (on != gate_ || (on && retrigger)) {
@@ -100,7 +165,11 @@ public:
             if (on) {
                 begin(Stage::attack, 1.0, attack_);
             } else {
-                begin(Stage::release, 0.0, release_);
+                // Latch the policy and duration on the falling edge;
+                // subsequent control changes never retime an active ramp.
+                const auto frames = mode == ReleaseMode::off ? short_release_ :
+                    mode == ReleaseMode::decay ? decay_ : release_;
+                begin(Stage::release, 0.0, frames);
             }
         }
         advance();
@@ -166,6 +235,7 @@ private:
     AdsrSpec spec_;
     double rate_ = 48000;
     std::uint64_t attack_ = 0, decay_ = 0, release_ = 0, remaining_ = 0;
+    std::uint64_t short_release_ = 0;
     Stage stage_ = Stage::idle;
     double level_ = 0, target_ = 0, step_ = 0;
     bool gate_ = false;
@@ -177,6 +247,9 @@ private:
 /// If gate is on at the same sample, attack starts from zero.
 /// Opt-in third mono input: positive finite retrigger restarts attack
 /// from the current level while gate is high, after kill handling.
+/// Opt-in fourth mono input: sampled ReleaseMode code, latched at
+/// gate fall. Off uses a fixed 5 ms anti-click release, decay uses
+/// the current decay duration, independent uses the configured release.
 /// Output 1 is mono completion (1 = idle, 0 = busy), after processing
 /// the current sample. Existing output 0 is unchanged.
 /// Event input 0: attack/decay/release in seconds, sustain as a ratio.
@@ -188,12 +261,16 @@ public:
     static constexpr ParameterId attack_id{1}, decay_id{2},
         sustain_id{3}, release_id{4};
 
-    explicit AdsrNode(AdsrSpec spec = {}, bool retrigger = false)
-        : state_(spec), parameters_(descriptors(spec)), retrigger_(retrigger)
+    explicit AdsrNode(AdsrSpec spec = {}, bool retrigger = false,
+                      bool switchable_release = false)
+        : state_(spec), parameters_(descriptors(spec)),
+          retrigger_(retrigger || switchable_release),
+          switchable_release_(switchable_release)
     {
         (void)add_audio_input(1);
         (void)add_audio_input(1);
         if (retrigger_) (void)add_audio_input(1);
+        if (switchable_release_) (void)add_audio_input(1);
         (void)add_audio_output(1);
         (void)add_audio_output(1);
         (void)add_event_input();
@@ -280,7 +357,10 @@ public:
                 const auto signal = context.audio_input(AudioInputIndex{2})(0, i);
                 trigger = std::isfinite(signal) && signal > 0;
             }
-            output(0, i) = state_.next(gate(0, i), trigger);
+            const auto mode = switchable_release_ && context.audio_input_count() > 3
+                ? release_mode_from_sample(context.audio_input(AudioInputIndex{3})(0, i))
+                : ReleaseMode::independent;
+            output(0, i) = state_.next(gate(0, i), trigger, mode);
             if (context.audio_output_count() > 1) {
                 context.audio_output(AudioOutputIndex{1})(0, i) =
                     state_.idle() ? 1.0F : 0.0F;
@@ -298,6 +378,7 @@ private:
     AdsrState state_;
     ParameterBank parameters_;
     const bool retrigger_;
+    const bool switchable_release_;
     bool prepared_ = false;
 };
 

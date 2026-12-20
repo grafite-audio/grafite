@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.3b oversampling `ed92477`; maintainer confirmed focused Release gate; CI 8/8 successful |
+| Validated software baseline | E4d.3c.1 ladder integration `872e04f`; maintainer confirmed all local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.3b quality `ed92477`, [50657459515](https://github.com/grafite-audio/grafite/actions/runs/50657459515), all eight jobs successful |
+| Latest complete successful software CI | E4d.3c.1 `872e04f`, [50659737156](https://github.com/grafite-audio/grafite/actions/runs/50659737156), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3c.1 ladder instrument integration candidate; local/CI acceptance pending; E4d native listening deferred |
-| Next milestone | E4d.3c.2 contour and decay/release switching, then E4d.3c.3 preset/headroom consolidation |
+| Current gate | E4d.3c.2–3 combined contour, preset migration and headroom candidate; local/CI acceptance pending; E4d native listening deferred |
+| Next milestone | E4d.4 external audio and bounded delayed feedback, then consolidated native gate and E4e graphical application |
 
 ## E3 follow-up and E4a.1
 
@@ -1052,7 +1052,7 @@ The standalone module default remains 2x. E4d.3b quality accepted
 on focused local and complete remote evidence; the next full
 local gate is required for the integration candidate.
 
-### E4d.3c.1 ladder instrument integration (candidate)
+### E4d.3c.1 ladder instrument integration (software accepted)
 
 Replace only the shipped filter receiver and configuration with
 grafite.oversampled_ladder@1.0, factor 4, cutoff 600 Hz,
@@ -1089,7 +1089,78 @@ with four poles; attenuation ratio gate remains <0.25, no
 threshold/timeouts/capture capacity changes. No generic
 preset migration or live recall added. User-facing migration
 workflow and broader headroom review remain E4d.3c.3.
-Full local and CI gates pending; do not promote main.
+Maintainer confirmed all local checks at
+872e04f2f2e676cdf43fc81f0320de1e09fb8f92. Focused Release:
+oversampled_ladder 0.23 s, subtractive_characterization 1.64 s,
+total 1.88 s, ALL INSTRUMENT CHARACTERIZATION CHECKS PASSED.
+CI [50659737156](https://github.com/grafite-audio/grafite/actions/runs/50659737156)
+8/8 successful. Actual graph-vs-module maximum error zero.
+For notes 57/69/81, pole gains at k=0:
+0.0624993/0.0624991/0.062499 (expected 0.0625); k=2:
+0.124990/0.124989/0.124989 (expected 0.125); k=3:
+0.249837/0.249837/0.249836 (expected 0.25).
+At 440 and 3520 Hz measured 0.105704/0.000198432 versus
+0.105721/0.000198465. Drive 8/1 RMS ratio 6.96964.
+Default/combined processing 233.486/230.715 ns per host sample;
+combined peak/RMS 0.00534799/0.00197115. Four-source mixer,
+filter and output peaks 0.327421/0.1659/0.0125802.
+Default peak/RMS 0.00655067/0.00150236; ladder stress/overload
+0.0793187/3.96593; historical SVF 0.315493/15.7747 unchanged.
+Oversampling spectral and numerical evidence unchanged; 4x
+fixed/active 180.687/183.184 ns per host sample. Approximately
+1.12 percent of one core's sample-time budget in this offline
+measurement at 48 kHz, not a native deadline certification.
+
+### E4d.3c.2–3 combined contours, preset migration and headroom (candidate)
+
+Combine the remaining filter-related increments at the maintainer's
+request. The existing additive contour stays in Hz (0..12000);
+cutoff modulation and tracking remain separate octave CVs.
+Preserve existing ADSR behavior by default and add two generic
+types, grafite.switchable_adsr@1.0 and grafite.release_mode@1.0,
+without changing existing module contracts. Both envelopes receive
+one shared sample-domain release policy from an event-controlled
+mono source. Exact choice codes independent=0 (configured release),
+off=1 (fixed 5 ms anti-click release), decay=2 (own decay duration).
+The selected duration latches at gate fall after parameter updates;
+changes during release do not retime the active ramp. Invalid CV
+is neutral. Sustain pedal, retrigger, completion and kill behavior
+remain unchanged. The VCA is immediate on CC120; the filter state
+is not cleared or delayed to follow it. Independent release remains
+the default; no circuit-level Model D equivalence is asserted.
+43 modules, 36 ingress queues, 51 musical scalar controls,
+26 built-in types. No daemon or SDK change.
+
+Offline application-owned grafite_subtractive_migrate_preset
+validates schema-2 presets and target receiver contracts. Explicit
+resonance percent and drive required for any legacy SVF entry;
+preserve cutoff, discard Q, preserve unrelated compatible entries.
+Known legacy ADSR receiver entries retain stage targets and migrate
+to switchable_adsr with independent release. A legacy ADSR may now
+receive the application's musical retrigger input. No blanket
+receiver aliases, no automatic tonal conversion or live recall.
+Reject inconsistent receiver metadata, invalid settings and existing
+output path; use the standard preset serializer/validator and staged
+save in a trusted directory with one writer. Existing current presets
+can be validated and copied without conversion settings.
+
+Tests: exact release slopes/completion, invalid codes, same-frame
+selection, zero-duration stages, zero-frame processing, partition,
+reset, allocation probe; shared graph fan-out and contour extremes;
+daemon selects a 50 ms decay release instead of 150 ms independent
+release and retains existing timing and acceptance thresholds.
+Preset migration covers sparse, malformed and current inputs and
+the real CLI, source/output preservation, explicit choices and
+target contracts. Prior SVF reference and actual ladder tests
+retained. Headroom: at factor 4, each internal stage stays bounded
+by 1 (up to roundoff), decimator absolute coefficient sum <3,
+envelope <=1, musical master <=0.2, hence conservative output
+bound <0.6 within this signal path and controller domain. No limiter,
+generic arbitrary master gain or feedback path guarantee.
+Exercise cutoff 20/440/18000 Hz, resonance 0/3.8/6 and drive 8
+with maximum musical master; retain explicit overload fixture.
+Native listening and deadline verification remain open.
+Full local and CI acceptance pending; do not promote main.
 
 ## Current acceptance
 

@@ -164,6 +164,20 @@ inline void register_builtin_module_recipes(Registry& registry)
                 number(c, "sustain"), number(c, "release")}, true);
         });
 
+    registry.register_module({"grafite.switchable_adsr", "Switchable release ADSR", {
+        {"attack", AdsrSpec{}.attack, {}}, {"decay", AdsrSpec{}.decay, {}},
+        {"sustain", AdsrSpec{}.sustain, {}}, {"release", AdsrSpec{}.release, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<AdsrNode>(AdsrSpec{
+                number(c, "attack"), number(c, "decay"),
+                number(c, "sustain"), number(c, "release")}, true, true);
+        });
+    registry.register_module({"grafite.release_mode", "Release mode source", {
+        {"mode", 0.0, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<ReleaseModeNode>(number(c, "mode"));
+        });
+
     const auto svf_factory = [=](const ModuleConfig& c, bool octave_modulation) {
         const auto& mode = choice(c, "mode");
         const auto filter = mode == "lowpass" ? FilterMode::lowpass :

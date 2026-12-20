@@ -131,7 +131,7 @@
         },
         {
           "id": "filter_env",
-          "type": "grafite.retrigger_adsr",
+          "type": "grafite.switchable_adsr",
           "contract_version": "1.0",
           "config": {
             "attack": 0.015,
@@ -167,7 +167,7 @@
         },
         {
           "id": "amp_env",
-          "type": "grafite.retrigger_adsr",
+          "type": "grafite.switchable_adsr",
           "contract_version": "1.0",
           "config": {
             "attack": 0.01,
@@ -432,6 +432,14 @@
             "scale": 1,
             "bias": 0
           }
+        },
+        {
+          "id": "release_mode",
+          "type": "grafite.release_mode",
+          "contract_version": "1.0",
+          "config": {
+            "mode": 0
+          }
         }
       ],
       "audio_outputs": [
@@ -545,6 +553,9 @@
         },
         {
           "id": "filter_tracking"
+        },
+        {
+          "id": "release_mode"
         }
       ],
       "audio_connections": [
@@ -767,6 +778,14 @@
         {
           "source": "cutoff_octaves:signal",
           "destination": "filter:cutoff_octaves"
+        },
+        {
+          "source": "release_mode:mode",
+          "destination": "filter_env:release_mode"
+        },
+        {
+          "source": "release_mode:mode",
+          "destination": "amp_env:release_mode"
         }
       ],
       "audio_output_connections": [
@@ -915,6 +934,10 @@
         {
           "source": "filter_tracking",
           "destination": "filter_tracking:parameters"
+        },
+        {
+          "source": "release_mode",
+          "destination": "release_mode:parameters"
         }
       ],
       "parameter_buses": [
@@ -1049,6 +1072,10 @@
         {
           "input": "filter_tracking",
           "destination": "filter_tracking:parameters"
+        },
+        {
+          "input": "release_mode",
+          "destination": "release_mode:parameters"
         }
       ],
       "parameters": [
@@ -1240,6 +1267,11 @@
     {
       "id": "filter_tracking_control",
       "input": "voice:filter_tracking",
+      "capacity": 64
+    },
+    {
+      "id": "release_mode_control",
+      "input": "voice:release_mode",
       "capacity": 64
     }
   ]

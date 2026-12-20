@@ -7,11 +7,10 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.3b oversampling software
-accepted at `ed92477` (focused local Release and CI 8/8).
-E4d.3c.1 is the integration candidate, with the 4x ladder and
-50 musical scalar controls. The following contour, preset and
-combined review increments remain open.
+Software checkpoint (2026-12-20): E4d.3c.1 ladder integration
+software accepted at `872e04f` (local checks and CI 8/8).
+E4d.3c.2–3 is the combined contour, preset and headroom candidate,
+with the 4x ladder and 51 musical scalar controls.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -68,7 +67,13 @@ plus envelope Hz, multiplied by 2^(sum of octave CVs), then clamped
 to [5,min(20000,0.45*sample_rate)]. Both new destinations default
 neutral; no changes to the legacy SVF or ladder module contracts.
 A separate amplitude ADSR feeds the VCA. Both ADSRs receive MIDI gate, kill
-and a separate musical retrigger pulse. Note priority, sustain,
+and a separate musical retrigger pulse. A shared release mode
+source feeds both switchable ADSRs: independent (default, each
+configured release), off (5 ms anti-click release), or decay
+(each envelope's own decay duration). It latches at gate fall;
+changing mode during release never retimes the current ramp.
+CC120 still silences the VCA at the event sample, not after
+5 ms. The filter can retain energy. Note priority, sustain,
 bend and glide use the generic retrigger MIDI note controller.
 The output is one logical mono bus; native stereo mapping is an explicit
 host binding, not a change to the instrument.
@@ -92,6 +97,7 @@ host binding, not a change to the instrument.
 | filter_mod_depth | depth (octaves 0..4) |
 | filter_mod_enable | enabled (off=0, on=1) |
 | filter_tracking | depth (ratio 0..1) |
+| release_mode | mode (independent=0, off=1, decay=2) |
 | filter_env, amp_env | attack, decay, release (seconds); sustain (ratio) |
 | master | gain (ratio) |
 
@@ -199,6 +205,7 @@ InstrumentController class without the shell. Select a daemon with
 | filter.modulation_depth | octaves, 0..4 |
 | filter.modulation_enabled | choice: off, on (0..1) |
 | filter.keyboard_tracking | percent, 0..100 |
+| contour.release_mode | choice: independent, off, decay (0..2) |
 | filter_env.*, amp_env.* | attack/decay/release 0..10 s; sustain 0..100 percent |
 | master.gain | linear ratio, 0..0.2 |
 
@@ -575,27 +582,43 @@ not a preset scalar. Native listening remains mandatory and pending.
 
 ## Historical E4d.2e/f SVF compatibility and native checks (deferred)
 
-The following SVF migration applies only to the earlier SVF-based
-sessions. For the shipped E4d.3c.1 ladder, generic preset validation
-rejects both SVF receiver types. Do not copy Q to resonance. On a
-copy of an old preset, preserve the cutoff value (Hz) and explicitly
-change its receiver type to grafite.oversampled_ladder, contract 1.0;
-remove the filter Q entry and choose new resonance/drive values
-independently (raw ratios 0..6 and 0.25..8). Preserve unaffected
-entries and validate with the normal preset validator against the
-new session. The tested sparse example uses cutoff 800 Hz, raw
-resonance 2 and drive 1.5. This is a migration policy, not an
-automatic tool or a promise of tonal equivalence. E4d.3c.3 will
-complete the user-facing workflow.
+The application provides an offline preset migrator. Build with
+GRAFITE_BUILD_EXAMPLES=ON and run from the checkout root:
 
+```bash
+build-release/grafite_subtractive_migrate_preset \
+    examples/instruments/subtractive/subtractive.session.json \
+    old.preset.json new.preset.json 25 1.5
+```
+
+The last two arguments explicitly select resonance percent (0..100,
+raw k=0..6) and drive (0.25..8). They are required for legacy SVF
+entries, even Q-only presets, and must be omitted when none are
+present. Cutoff is retained; old Q is discarded rather than mapped.
+Compatible older ADSR parameters retain their values and are migrated
+to the new switchable receiver with shared independent release.
+Old plain ADSR entries may now receive musical retrigger. Other
+compatible entries are preserved. The standard validator checks
+the entire resulting sparse overlay against the supplied current
+subtractive session. Schema 2 only; no live recall or tonal
+equivalence implied. Output must be a new file, in a trusted
+directory with one writer. Source and existing files are not changed
+by ordinary use. A current preset can be validated/copied by omitting
+the last two arguments.
+
+To audition the new switch with a connected controller, set
+contour.release_mode independent, then off and decay; compare
+note-off and pedal-up with deliberately different decay and release
+times. Test switching during a tail (no retiming) and CC120
+(immediate output silence).
 For native review of the ladder, begin at conservative output level,
 compare drive 1 with higher drive, then sweep resonance below and
 above the theoretical threshold with the VCA open. Verify wheel and
 tracking, decay/release and sample-domain kill behavior separately.
 Keep the physical output volume low and use host mute if needed.
 
-Earlier sessions with grafite.svf@1.0 are unchanged. The current
-instrument uses grafite.modulated_svf@1.0, which retains cutoff and Q
+Earlier sessions with grafite.svf@1.0 are unchanged. The earlier E4d.2
+instrument used grafite.modulated_svf@1.0, which retains cutoff and Q
 parameter keys, units and bounds but is deliberately a different
 receiver type. Generic with_preset rejects old cutoff/Q entries on
 the new receiver. To explicitly migrate a known older subtractive
@@ -605,7 +628,8 @@ port parameters, contract_version 1.0 and parameter cutoff (Hz)
 or q (ratio). Revalidate via the normal preset validator and apply
 against a fresh default session so omitted new controls stay neutral.
 Do not globally substitute unrelated types. The integration test
-covers this precise migration; no automatic migration tool/UI yet.
+covered this historical migration; use the application utility above
+for the current ladder and switchable ADSR session.
 
 Isolate a sine carrier, keep OSC3 fixed/low and its audio disabled.
 Set filter.modulation_depth 2, filter.modulation_enabled on,
