@@ -23,28 +23,35 @@ STARTED = time.monotonic()
 
 
 def anchor(client):
-    before = time.monotonic()
-    try:
-        status = client.status()
-    except Exception as exc:
+    # A successful read can overlap the audio writer's publication. Only
+    # a missing observation permits another bounded read; exceptions and
+    # any other invalid runtime state still fail immediately.
+    for attempt in range(4):
+        before = time.monotonic()
+        try:
+            status = client.status()
+        except Exception as exc:
+            TRACE.append(dict(elapsed_s=time.monotonic() - STARTED,
+                              duration_ms=(time.monotonic() - before) * 1000,
+                              error=type(exc).__name__))
+            raise
         TRACE.append(dict(elapsed_s=time.monotonic() - STARTED,
                           duration_ms=(time.monotonic() - before) * 1000,
-                          error=type(exc).__name__))
-        raise
-    TRACE.append(dict(elapsed_s=time.monotonic() - STARTED,
-                      duration_ms=(time.monotonic() - before) * 1000,
-                      frame=status.clock_anchor_frame, http=asdict(status.http)))
-    caps = client.capabilities
-    mute = status.host_mute
-    require(status.generation == caps.generation
-            and status.clock_epoch == caps.clock_epoch
-            and status.backend == "null" and status.graph_count == 2
-            and status.sample_rate == caps.sample_rate
-            and status.max_block == caps.max_block
-            and not (mute.requested_muted or mute.completed_muted or mute.pending)
-            and status.clock_anchor_frame is not None, "unexpected daemon status")
-    return status.clock_anchor_frame
-
+                          frame=status.clock_anchor_frame, http=asdict(status.http)))
+        caps = client.capabilities
+        mute = status.host_mute
+        require(status.generation == caps.generation
+                and status.clock_epoch == caps.clock_epoch
+                and status.backend == "null" and status.graph_count == 2
+                and status.sample_rate == caps.sample_rate
+                and status.max_block == caps.max_block
+                and not (mute.requested_muted or mute.completed_muted or mute.pending),
+                "unexpected daemon status")
+        if status.clock_anchor_frame is not None:
+            return status.clock_anchor_frame
+        if attempt < 3:
+            time.sleep(0.002)
+    raise RuntimeError("processing clock anchor unavailable")
 
 def main():
     instances = discover()

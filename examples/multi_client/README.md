@@ -30,7 +30,13 @@ a separate temporary directory and ephemeral loopback port; inherited
 GRAFITED_TOKEN is removed from the child environment. The daemon's
 capture has a fixed 30-second DSP-frame budget. The coordinator fails
 on timeouts, missing frames, unexpected receipts or bad diagnostics.
-It never automatically retries an uncertain mutation.
+It never automatically retries an uncertain mutation. A successful
+status response can lack a coherent processing-clock snapshot when
+publication overlaps the read. The example controllers validate the
+other status fields on each observation and allow at most four
+reads separated by 2 ms only for an absent anchor. A valid frame
+of zero is accepted. Exhaustion, invalid state and transport errors
+remain failures; no scheduling from a guessed or stale anchor.
 
 Both gain modules use zero smoothing. The 80 Hz LFO runs at 48000 Hz.
 Five stable 12000-frame windows (20 periods each) verify the baseline,

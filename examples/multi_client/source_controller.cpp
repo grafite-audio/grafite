@@ -4,14 +4,18 @@
 
 #include <grafite/client/client.hpp>
 
+#include "clock_observation.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <iostream>
 #include <limits>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 using namespace grafite::client;
@@ -23,15 +27,16 @@ void require(bool condition, const char* message)
 
 std::uint64_t anchor(const Client& client)
 {
-    const auto s = client.status();
-    const auto& c = client.capabilities();
-    require(s.generation == c.generation && s.clock_epoch == c.clock_epoch &&
-            s.backend == "null" && s.graph_count == 2 &&
-            s.sample_rate == c.sample_rate && s.max_block == c.max_block &&
-            !s.host_mute.requested_muted && !s.host_mute.completed_muted &&
-            !s.host_mute.pending && s.clock_anchor_frame.has_value(),
-            "unexpected daemon status");
-    return *s.clock_anchor_frame;
+    return multi_client::observe_anchor([&] {
+        const auto s = client.status();
+        const auto& c = client.capabilities();
+        require(s.generation == c.generation && s.clock_epoch == c.clock_epoch &&
+                s.backend == "null" && s.graph_count == 2 &&
+                s.sample_rate == c.sample_rate && s.max_block == c.max_block &&
+                !s.host_mute.requested_muted && !s.host_mute.completed_muted &&
+                !s.host_mute.pending, "unexpected daemon status");
+        return s.clock_anchor_frame;
+    }, [] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); });
 }
 
 void run()

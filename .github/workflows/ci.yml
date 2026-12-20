@@ -82,7 +82,7 @@ jobs:
           ' session_control grafited_session_http grafited_polyphonic_session_http \
             local_http_resilience python_client cpp_client python_client_daemon \
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
-            python_client_wheel signal_capture grafited_capture multi_client_demo \
+            python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
             subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder grafited_noise_smoke
@@ -166,7 +166,7 @@ jobs:
           ' session_control grafited_session_http grafited_polyphonic_session_http \
             local_http_resilience python_client cpp_client python_client_daemon \
             cpp_client_daemon installed_consumer subproject_consumer client_only_consumer \
-            python_client_wheel signal_capture grafited_capture multi_client_demo \
+            python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization grafited_subtractive_smoke \
             subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder grafited_noise_smoke

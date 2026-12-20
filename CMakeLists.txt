@@ -126,6 +126,8 @@ if(GRAFITE_BUILD_TESTS)
         add_test(NAME ${name} COMMAND test_${name})
     endfunction()
 
+    grafite_add_core_test(multi_client_anchor tests/client/test_multi_client_anchor.cpp)
+
     grafite_add_core_test(audio_robustness tests/io/test_audio_robustness.cpp)
 
     grafite_add_core_test(output_protection tests/io/test_output_protection.cpp)

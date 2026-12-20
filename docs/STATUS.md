@@ -13,7 +13,7 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.2 consolidation `686b5c4`, [50648218181](https://github.com/grafite-audio/grafite/actions/runs/50648218181), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3a linear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
+| Current gate | E4d.3a numerical characterization passed locally; CI 7/8, multi-client clock observation follow-up candidate; E4d native listening deferred |
 | Next milestone | E4d.3b nonlinear ladder after E4d.3a acceptance |
 
 ## E3 follow-up and E4a.1
@@ -865,7 +865,36 @@ event/CV ramp equivalence, partition invariance, extreme CV at
 multiple rates, channel isolation, invalid input and reset,
 registry/semantic metadata and allocation probe. Informational
 offline fixed/active coefficient timing; not a native deadline
-guarantee. Full build/test and CI acceptance pending.
+guarantee.
+
+Maintainer reported focused local Release checks on 2026-12-20:
+filter_modulation 0.03 s, linear_ladder 0.05 s,
+subtractive_characterization 0.46 s (0.55 s total). The pole gain
+at k=0/2/3.8 is 0.25/0.5/5, DC gain 1/0.333333/0.208333.
+Local fixed and active ladder timings 13.7275 and 12.7762 ns/sample;
+SVF legacy/neutral/active 8.36397/7.67725/12.2426 ns/sample.
+Instrument default/combined 66.5885/68.8468 ns/sample; all prior
+oscillator, cutoff, tracking, headroom and RMS observations match
+the E4d.2 record. Timings are descriptive, not a deadline proof.
+
+CI [50650051632](https://github.com/grafite-audio/grafite/actions/runs/50650051632)
+completed 7/8: Linux GCC Release failed multi_client_demo, not
+linear_ladder. Effect controller received a successful status
+response with clock_anchor_frame=null after observing frame 33792.
+The clock contract permits an absent snapshot when the reader
+overlaps the audio writer; the exact cause of this individual
+absence is not directly instrumented. Both example controllers
+incorrectly required an observation on every read. The follow-up
+allows at most four successful read attempts separated by 2 ms
+pauses only when a validated status lacks a clock anchor. Every
+attempt still validates generation, epoch, graph, rate, block and
+mute state; transport or other invalid status errors propagate
+immediately. A frame of zero remains valid. Exhaustion is an
+explicit error. No command retries, fabricated anchors, changes
+to SDK/daemon/core or deadline/acceptance relaxation. C++ and
+Python unit tests cover absence, exhaustion, valid zero and
+failure propagation. Full local/remote gates remain pending;
+do not start E4d.3b before software acceptance.
 
 ## Current acceptance
 

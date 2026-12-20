@@ -97,6 +97,12 @@ on a handled experiment failure; temporary CTest failures are printed
 to stderr. A missing final report is not evidence that counters are zero.
 An intermittent pass does not by itself establish the cause of an
 earlier failure. No implicit retry or relaxed numerical acceptance.
+The multi-client example controllers allow at most four successful
+status reads (2 ms spacing) when a validated response contains no
+coherent clock anchor. This is observation polling, not retrying
+a failed request or a mutation. Invalid identity/state, transport
+errors and exhaustion fail immediately. The CTest multi_client_anchor
+and Python development tests exercise this application-side policy.
 
 The subtractive timing follow-up uses a 150 s absolute experiment
 control/measurement deadline and 10 s without observed frame progress,
