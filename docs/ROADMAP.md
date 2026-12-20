@@ -91,8 +91,10 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 accepted at `1eb136f`; the maintainer confirmed the local gates and
 CI 50614051364 passed all eight jobs. The preliminary architecture
 review and E4d.2 split are agreed. E4d.2a is software accepted;
-E4d.2b/c/d are software accepted; E4d.2e and E4d.2f share one
-candidate gate. The consolidated E4d
+E4d.2b/c/d are software accepted; E4d.2e/f passed local gates at
+`5e77f85` with CI 7/8 (macOS Debug integration deadline). The
+E4d.2 timing consolidation is the current software candidate gate.
+The consolidated E4d
 native gate remains open; see [STATUS](STATUS.md) for the acceptance
 evidence and handoff. No main promotion is implied.
 

@@ -7,9 +7,10 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2d accepted at `0a9ec24`,
-maintainer-confirmed local tests and eight CI jobs successful.
-E4d.2e/f candidate adds filter modulation and tracking (49 musical controls).
+Software checkpoint (2026-12-20): E4d.2d accepted at `0a9ec24`.
+E4d.2e/f passed local Debug/Release at `5e77f85` (49 musical
+controls); CI 7/8, with macOS Debug experiment deadline failure.
+The timing consolidation is the current software candidate gate.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -328,9 +329,11 @@ pitch estimation from a detuned oscillator mix.
 | CC120 and client close | Silence; daemon remains alive |
 
 Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
-agree within 1 percent. Stable windows are 24000 frames after a
-12000-frame settling guard, except the CC120 window starts exactly
-at the admitted frame. Every raw sample must be finite and bounded;
+agree within 1 percent. Stationary pitch/gain/silence windows are
+12000 frames (0.25 s); noise, 10 Hz low-frequency, pitch plateaus
+and filter-modulation contrast use 24000 frames (0.5 s). The
+12000-frame settling guard is unchanged; the CC120 window starts
+exactly at the admitted frame. Every raw sample must be finite and bounded;
 all samples before the first Note On and from CC120 onward must be
 zero. Pedal release must produce a nonzero tail followed by silence;
 CC120 must interrupt a nonzero signal. This is a deterministic
@@ -353,8 +356,9 @@ new transport behavior. See DEVELOPMENT for repeated regression checks.
 The timing follow-up allows up to 150 s overall for control/measurement,
 with a ten-second no-observed-progress watchdog and rejection of clock
 regression. The daemon lifetime and CTest ceiling are 170 and 190 s.
-These are wall-clock limits; the 60 s DSP capture capacity and all
-sample-domain checks are unchanged. HTTP errors are not retried. See
+These are wall-clock limits; the 60 s DSP capture capacity,
+numerical thresholds and full-prefix checks are unchanged.
+HTTP errors are not retried. See
 STATUS for the measured slow hosted runner and local numerical record.
 
 ## Native output preparation (E4c.1)

@@ -17,7 +17,7 @@ from grafite_client import (
 from controller import CONTROLS, InstrumentController
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from subtractive_controller_daemon import wait_for_frame
+from subtractive_controller_daemon import measurement_window, wait_for_frame
 
 
 class Stream:
@@ -445,6 +445,22 @@ class ControllerTests(unittest.TestCase):
         self.assertIsInstance(receipt.outcome, Indeterminate)
         self.assertFalse(self.controller.close())
         self.assertTrue(self.client.stream.abandoned)
+
+
+class MeasurementWindowTests(unittest.TestCase):
+    def test_stationary_window_retains_coherent_cycles(self):
+        for hz in (220, 440, 640, 880):
+            frames = measurement_window(hz)
+            self.assertEqual(frames, 12000)
+            self.assertEqual((frames * hz) % 48000, 0)
+        self.assertEqual(measurement_window(None), 12000)
+        bent = 440 * 2 ** (2 / 12)
+        self.assertGreater(measurement_window(bent) * bent / 48000, 120)
+
+    def test_variable_sources_retain_half_second(self):
+        for name in ("noise", "low_frequency", "pitch_modulation",
+                     "filter_modulation"):
+            self.assertEqual(measurement_window(name), 24000)
 
 
 class ClockWaitTests(unittest.TestCase):

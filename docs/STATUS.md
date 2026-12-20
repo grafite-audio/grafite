@@ -13,7 +13,7 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.2d `0a9ec24`, [50642472379](https://github.com/grafite-audio/grafite/actions/runs/50642472379), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.2e/f combined candidate; local and CI acceptance pending; E4d native listening deferred by maintainer |
+| Current gate | E4d.2e/f locally accepted at `5e77f85`; CI 7/8, macOS Debug daemon deadline; timing consolidation candidate; E4d native listening deferred |
 | Next milestone | E4d.3 nonlinear ladder filter after E4d.2e/f acceptance and review |
 
 ## E3 follow-up and E4a.1
@@ -756,8 +756,72 @@ timelines with a stable sort before admission, retains all absolute
 frames and equal-frame order, adds failure diagnostics and checks
 the CC1 trajectory explicitly. No production code, queue policy,
 numerical tolerance, timeout or capacity changed.
-Full local/remote gates and native evidence remain pending; do not
-start E4d.3 until E4d.2 is accepted and reviewed.
+The maintainer confirmed the full local Debug/Release gates at
+5e77f85af37bd57f93ca92103fd864cc0f90c10a on 2026-12-20.
+Focused Release tests: filter_modulation 0.04 s,
+subtractive_characterization 0.46 s (0.51 s total).
+
+| Characterization | Local Release result |
+| --- | ---: |
+| Modulated cutoff range (Hz) | 306.25..10309.4 |
+| Full keyboard tracking gain, MIDI 57/69/81 | 0.8 / 0.8 / 0.8 |
+| Full-depth pitch ratios | 0.5 / 2 |
+| Combined modulation peak / RMS | 0.0103403 / 0.00365838 |
+| Legacy SVF (ns/sample) | 8.09521 |
+| Neutral modulated SVF (ns/sample) | 7.54606 |
+| Active modulated SVF (ns/sample) | 12.0288 |
+| Default instrument (ns/sample) | 65.3136 |
+| Combined instrument (ns/sample) | 66.4206 |
+
+Original oscillator, SVF response, source-mixer headroom and
+default/stress/overload metrics match the E4d.2d baseline.
+One offline timing observation, not a deadline or worst-case proof;
+the combined instrument observation is about 1.7% above default.
+
+CI [50646588587](https://github.com/grafite-audio/grafite/actions/runs/50646588587)
+completed 7/8: all four ordinary Linux configurations, ASan/UBSan,
+TSan and macOS Release passed. macOS Debug compiled and passed
+subtractive_characterization, but subtractive_controller_daemon
+exhausted its 150 s overall deadline in the killed phase, target
+frame 1555328. Final daemon diagnostics: 1512448 frames, 100 events
+delivered, zero late/dropped events, zero nonfinite or clipped output,
+healthy=1. Recent observed rates about 9537..10324 frames/s.
+This was an executed test failure, not runner cancellation or
+a completed integration proof; no full CI acceptance claimed.
+
+### E4d.2 consolidation (candidate)
+
+Review of the actual E4d.2 diff against 586a500: production changes
+are confined to generic DSP headers, built-in registration and
+semantic contracts. No core scheduler, daemon, transport or backend
+source changes. The example uses explicit acyclic sampled-signal
+routing, setup-only seed and reference configuration, exact
+neutral paths, and distinct unit-bearing parameter targets.
+The allocation probe and local/remote numerical results support
+bounded processing at tested operating points, not a guarantee of
+native real-time deadlines. Known follow-ups: native listening,
+explicit application-owned filter preset migration, pink/white
+level difference and pulse DC behavior (both intentional), and
+ladder-specific nonlinear stability and response validation.
+
+The real daemon integration experiment has grown as coverage
+increased. Retain all measured phases, command receipt checks,
+target-state checks, numerical thresholds, 12000-frame settling
+guard, full-prefix finite/bound/silence/kill verification, 60 s
+capture capacity and 150/170/190 s experiment/daemon/CTest deadlines.
+Use a 12000-frame stationary pitch/gain/silence window, coherent
+for 220/440/640/880 Hz, with >120 cycles for the bent note.
+Retain 24000 frames for white/pink noise, 10 Hz low frequency,
+pitch plateaus and filter modulation contrast. Compute RMS using
+the actual verified window length. Merge the unmeasured OSC3
+restore interval into the fixed-mode transition while still
+checking the enable, fixed mode and fine tuning targets. Unit
+tests pin the two window classes. This reduces planned DSP time
+by about 5.5 seconds, not counting variable request overhead,
+without changing frequency, gain, contrast or silence thresholds.
+No production source changes. The consolidated CI gate and
+native evidence remain pending; do not start E4d.3 until the
+software gate is accepted.
 
 ## Current acceptance
 

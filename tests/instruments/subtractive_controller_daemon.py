@@ -21,7 +21,8 @@ import time
 
 RATE = 48000
 BLOCK = 512
-WINDOW = 24000
+STATIONARY_WINDOW = RATE // 4
+MODULATION_WINDOW = RATE // 2
 SETTLE = 12000
 CAPACITY = 60 * RATE
 EXPERIMENT_TIMEOUT = 150
@@ -140,6 +141,20 @@ def near(a, b, relative=0.01):
     return abs(a - b) <= abs(b) * relative
 
 
+def measurement_window(expected_hz):
+    """Retain the longer observation for stochastic or time-varying tests.
+
+    Quarter-second stationary windows contain integer cycle counts at
+    220, 440, 640 and 880 Hz; the bent-note measurement still spans
+    more than 120 cycles. Silence uses the same stationary window.
+    The settling guard and all acceptance thresholds are unchanged.
+    """
+    if expected_hz in ("noise", "low_frequency", "pitch_modulation",
+                       "filter_modulation"):
+        return MODULATION_WINDOW
+    return STATIONARY_WINDOW
+
+
 def verify_capture(directory, phases, commands, log):
     info = json.loads((directory / "capture.json").read_text())
     require(info["format"] == "grafite.diagnostic.capture"
@@ -181,12 +196,13 @@ def verify_capture(directory, phases, commands, log):
     by_name = {}
     for phase in phases:
         start, end = phase["start"], phase["end"]
-        require(0 <= start < end <= count and end - start == WINDOW, phase)
+        expected = phase["expected_hz"]
+        window = measurement_window(expected)
+        require(0 <= start < end <= count and end - start == window, phase)
         x = samples[start:end]
-        rms = math.sqrt(math.fsum(v * v for v in x) / WINDOW)
+        rms = math.sqrt(math.fsum(v * v for v in x) / window)
         phase["rms"] = rms
         phase["peak"] = max(abs(v) for v in x)
-        expected = phase["expected_hz"]
         if expected is None:
             require(phase["peak"] <= 1e-8, ("expected silence", phase))
         elif expected == "low_frequency":
@@ -507,7 +523,7 @@ def experiment(args, root, output):
             def measure(name, start, hz):
                 nonlocal stage
                 stage = "measure " + name
-                end = start + WINDOW
+                end = start + measurement_window(hz)
                 require(not phases or start >= phases[-1]["end"],
                         "overlapping measurement windows")
                 before = time.monotonic()
@@ -585,14 +601,13 @@ def experiment(args, root, output):
             change("pink_noise", "noise.color", "pink", 1, "noise")
             change("sources_off", "noise.enabled", "off", 0, None)
             frame = future()
+            # No measurement was made between restore and fixed mode.
+            # Apply both at one frame and still verify all three targets.
             submit("osc3_restore", frame, instrument.set, "osc3.enabled", "on")
-            observations["osc3_restore"] = applied(frame, {"osc3.enabled": 1})
-            wait_frame(frame + SETTLE)
-            frame = future()
             submit("osc3_fixed", frame, instrument.set, "osc3.frequency_mode", "fixed")
             submit("osc3_fine_zero", frame, instrument.set, "osc3.fine", 0)
             observations["fixed_frequency"] = applied(frame, {
-                "osc3.frequency_mode": 1, "osc3.fine": 0})
+                "osc3.enabled": 1, "osc3.frequency_mode": 1, "osc3.fine": 0})
             measure("fixed_frequency", frame + SETTLE, 640.0)
             frame = future()
             submit("fixed_bend", frame, instrument.bend, 16383)

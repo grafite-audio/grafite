@@ -104,8 +104,12 @@ with clock regression rejected. Daemon lifetime is bounded to 170 s
 and CTest to 190 s; startup and applied-state polling limits stay 10 s.
 Slow frame progress can extend a phase, never the overall deadline.
 Transport failures propagate immediately. Capture capacity remains
-60 DSP seconds and all numerical criteria remain unchanged. The existing
-controller unit test covers the watchdog using a fake monotonic clock.
+60 DSP seconds and all numerical thresholds remain unchanged.
+The E4d.2 consolidation uses 12000-frame windows for stationary
+pitch/gain/silence and 24000 frames for stochastic, low-frequency
+and modulation measurements, with the original 12000-frame guard.
+The controller unit test pins the window classes and covers the
+watchdog using a fake monotonic clock.
 This is a numerical integration test, not a real-time throughput gate.
 
 ### Always-active C++ test checks
