@@ -685,7 +685,8 @@ if(GRAFITE_BUILD_DAEMON)
         add_executable(test_session_control tests/runtime/test_session_control.cpp)
         target_link_libraries(test_session_control PRIVATE grafite_session Threads::Threads)
         add_test(NAME session_control COMMAND test_session_control
-            ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/session/fixtures/dynamic_oscillator.session.json)
         set_tests_properties(session_control PROPERTIES TIMEOUT 20)
         add_test(NAME grafited_session_smoke COMMAND grafited
             --backend=null --seconds=1

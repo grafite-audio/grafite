@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 9, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 10, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -99,6 +99,18 @@ void test_registry()
         {{"initial_gain", std::numeric_limits<double>::quiet_NaN()}}); });
     rejects([&] { (void)registry.create("grafite.oscillator",
         {{"waveform", std::string("invalid")}}); });
+    const auto fixed = registry.inspect("grafite.oscillator");
+    GRAFITE_CHECK(fixed.size() == 2);
+    const auto dynamic = registry.inspect("grafite.dynamic_oscillator",
+        {{"waveform", std::string("wide_pulse")}});
+    GRAFITE_CHECK(dynamic.size() == 3 && dynamic[2].parameters.size() == 1);
+    const auto& wave = dynamic[2].parameters[0];
+    GRAFITE_CHECK(wave.discrete() && wave.default_value == 5 &&
+                  wave.choices.size() == 8 && wave.choices[5].key == "wide_pulse");
+    rejects([&] { (void)registry.create("grafite.dynamic_oscillator",
+        {{"waveform", std::string("invalid")}}); });
+    rejects([&] { (void)registry.create("grafite.dynamic_oscillator",
+        {{"transition_seconds", -0.01}}); });
     rejects([&] { (void)registry.create("grafite.midi_note_controller",
         {{"channel", std::int64_t{16}}}); });
     rejects([&] { (void)registry.create("grafite.modulation_depth",

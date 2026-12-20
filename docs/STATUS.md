@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4c.1 `39c1a3d`; full local gate and focused Debug/Release checks passed; CI 8/8 successful |
+| Validated software baseline | E4d.1a `f64de10`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4c.1 `39c1a3d`, [50465914696](https://github.com/grafite-audio/grafite/actions/runs/50465914696), all eight jobs successful |
+| Latest complete successful software CI | E4d.1a `f64de10`, [50486915948](https://github.com/grafite-audio/grafite/actions/runs/50486915948), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.1a discrete parameter foundation candidate; local and CI validation pending |
-| Next milestone | E4d.1b dynamic oscillator after E4d.1a acceptance |
+| Current gate | E4d.1b.1 generic dynamic oscillator candidate; local and CI validation pending |
+| Next milestone | E4d.1b.2 instrument waveform exposure, independent controller and native listening after E4d.1b.1 gate |
 
 ## E3 follow-up and E4a.1
 
@@ -342,7 +342,7 @@ waveform controls. Preserve old event representation, session
 compatibility and the validated native baseline. No DSP or protocol
 implementation in this documentation commit.
 
-### E4d.1a discrete parameter foundation (candidate)
+### E4d.1a discrete parameter foundation (accepted)
 
 Extend the existing numeric descriptor with a bounded optional list
 of stable int32 choices and symbolic keys. Exact membership validation
@@ -360,9 +360,40 @@ or instrument graph change yet. The public experimental C++ DTO layout
 changes and requires rebuilding consumers. Core, ingress, synthetic
 session/preset, prepared applied targets, allocation interception,
 voice compatibility, serializer and SDK regressions added to existing
-targets; full local and remote software validation pending. Manual
+targets. Manual
 native instrument examples now use port 8765, with a different explicit
 port if occupied; automated test ports and runtime defaults unchanged.
+
+On 2026-12-20 the maintainer confirmed all local tests passed at
+`f64de10`. Remote CI [50486915948](https://github.com/grafite-audio/grafite/actions/runs/50486915948)
+completed successfully on that exact head: all eight jobs, including
+both macOS configurations, Linux ASan/UBSan and TSan, inventory
+checks, mandatory wheel acceptance and independent application builds.
+No runner exception. E4d.1a accepted for develop. Main unchanged.
+
+### E4d.1b.1 generic dynamic oscillator (candidate)
+
+Preserve grafite.oscillator@1.0 and its two audio ports, defaults and
+sample formulas; factor the sample kernel and register the separate
+grafite.dynamic_oscillator@1.0 with an additional parameters event input.
+Eight discrete waveform codes are defined in the DSP reference.
+Normal updates crossfade from current shape weights at a shared phase
+over ceil(transition_seconds * sample_rate) samples (default 5 ms,
+0..1 s); initialization is immediate and repeated targets do not
+restart. Retargeting, invalid values, reset and invalid-frequency
+semantics are explicit; no allocation or new graph machinery in DSP.
+Pulse variants retain their mathematical DC offsets. No claim of
+alias-free modulation or inaudible switching for arbitrary controls.
+
+Existing oscillator_waveforms, module_registry, module_catalog,
+processing_allocations (shared probe) and session_control regressions
+extend coverage: fixed-waveform equivalence, residual energy, sample
+partitioning, interrupted crossfade, target/reset, real session startup
+and daemon admission/snapshot for a discrete waveform. The test fixture
+is not a shipped instrument. Local and CI gates pending. E4d.1b.2 will
+integrate three oscillator controls into the instrument, test the
+independent controller and listen on the previously accepted native
+path at port 8765. No instrument graph/controller change yet.
 
 ## Current acceptance
 

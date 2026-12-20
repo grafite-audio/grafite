@@ -274,6 +274,56 @@ void check_error(const AdmissionOutcome& outcome, E error)
     GRAFITE_CHECK(std::get<E>(outcome) == error);
 }
 
+void dynamic_oscillator_admission(const std::string& path)
+{
+    SessionRuntime s(path);
+    SessionEmergency emergency(s);
+    const auto frames = s.definition.processing.max_block_size;
+    SessionAppliedState applied(s, emergency, frames);
+    SessionControl::Mute mute(applied, frames, frames, s.inputs, s.outputs);
+    SessionControl control(s, emergency, applied, mute, generation);
+    const ScalarAddress wave{"processor", "parameters", "waveform"};
+    const auto caps = control.admission_capabilities();
+    const auto snapshot = [&] {
+        const auto state = accepted(control.parameters("processor"));
+        GRAFITE_CHECK(state.parameters.size() == 1);
+        return state.parameters.front();
+    };
+    auto initial = snapshot();
+    GRAFITE_CHECK(initial.choices.size() == 8 && initial.default_value == 0 &&
+                  initial.requested == 2 && !initial.applied);
+    GRAFITE_CHECK(initial.choices[5].value == 5 &&
+                  initial.choices[5].key == "wide_pulse");
+    rejected(control.set_parameter(wave, 2.5), E::parameter_out_of_range);
+    const io::HostTime now = 1000000000;
+    AudioBuffer frequency(1, frames), audio(1, frames);
+    for (FrameCount i = 0; i < frames; ++i) frequency.view()(0, i) = 440;
+    const std::array<ConstAudioBufferView, 1> in{frequency.view()};
+    std::array<AudioBufferView, 1> out{audio.view()};
+    const auto render = [&](unsigned block) {
+        mute.begin_render_batch(now + static_cast<io::HostTime>(
+            block * frames * 1000000000ULL / 48000));
+        mute.process(in, out, frames);
+        mute.end_render_batch();
+    };
+    render(0);
+    GRAFITE_CHECK(snapshot().applied == 2);
+    const auto command = [&](double value) {
+        return CommandEnvelope{generation,
+            ParameterCommand{wave, value, {caps.clock_epoch, caps.lead_frames}}};
+    };
+    check_error(control.admit(command(2.5), now), E::parameter_out_of_range);
+    check_error(control.admit(command(8), now), E::parameter_out_of_range);
+    GRAFITE_CHECK(snapshot().requested == 2);
+    const auto queued = std::get<TimedReceipt>(control.admit(command(5), now));
+    GRAFITE_CHECK(queued.scheduled_frame == caps.lead_frames);
+    GRAFITE_CHECK(snapshot().requested == 5 && snapshot().applied == 2);
+    for (unsigned i = 1; i <= 4; ++i) render(i);
+    const auto after = snapshot();
+    GRAFITE_CHECK(after.requested == 5 && after.applied == 5);
+    GRAFITE_CHECK(std::isfinite(audio.view()(0, 0)));
+}
+
 void admission(const std::string& path)
 {
     SessionRuntime s(path);
@@ -536,9 +586,10 @@ void sequenced_admission(const std::string& path)
 
 int main(int argc, char** argv)
 {
-    GRAFITE_CHECK(argc == 2);
+    GRAFITE_CHECK(argc == 3);
     bounded_pages();
     discrete_metadata();
+    dynamic_oscillator_admission(argv[2]);
     exercise(argv[1]);
     native_ownership(argv[1]);
     merged_ownership(argv[1]);

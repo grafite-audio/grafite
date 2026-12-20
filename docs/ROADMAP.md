@@ -70,7 +70,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4c.2 | CoreAudio playback via service-owned virtual MIDI, listening and note lifecycle with conservative volume |
 | E4c.3 | Physical MIDI acceptance, sustain, bend, controls, documented hardware configuration and measured timing where possible |
 | E4d.1a | Generic discrete parameter contract, metadata, ingress, persistence, SDK and compatibility checks |
-| E4d.1b | Dynamic waveforms (triangle, saw, reverse saw where appropriate, square and pulse variants); phase continuity, transitions and aliasing checks |
+| E4d.1b.1 | Generic dynamic oscillator module and stable waveform codes; phase continuity, transitions, spectral and real-time tests; real discrete parameter admission |
+| E4d.1b.2 | Expose three waveform controls in the subtractive instrument, independent controller, persisted targets and native listening |
 | E4d.1c | Oscillator ranges, master/fine tuning and independent instrument controller |
 | E4d.1d | Glide, keyboard priority/retrigger policy and numerical/native listening acceptance |
 | E4d.2 | Generic white/pink noise, source enable/level, oscillator 3 independent frequency and low range, modulation mix/wheel and pitch/filter destinations, keyboard tracking; deterministic modulation and noise tests |

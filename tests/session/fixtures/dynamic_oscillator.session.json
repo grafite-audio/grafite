@@ -1,0 +1,105 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "dynamic_oscillator_test",
+  "label": "Dynamic oscillator control test",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "graphs": [
+    {
+      "id": "processor",
+      "label": "Frequency to waveform",
+      "modules": [
+        {
+          "id": "oscillator",
+          "label": "Dynamic oscillator",
+          "type": "grafite.dynamic_oscillator",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "waveform": "sine",
+            "transition_seconds": 0.005
+          }
+        }
+      ],
+      "audio_inputs": [
+        {
+          "id": "in",
+          "label": "Frequency in Hz",
+          "channels": 1
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "out",
+          "label": "Output",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "parameters",
+          "label": "Parameters"
+        }
+      ],
+      "audio_input_connections": [
+        {
+          "source": "in",
+          "destination": "oscillator:frequency"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "oscillator:audio",
+          "destination": "out"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "parameters",
+          "destination": "oscillator:parameters"
+        }
+      ],
+      "parameters": [
+        {
+          "input": "parameters",
+          "destination": "oscillator:parameters",
+          "parameter": "waveform"
+        }
+      ]
+    }
+  ],
+  "audio_inputs": [
+    {
+      "id": "input",
+      "label": "Input",
+      "endpoint": "processor:in"
+    }
+  ],
+  "audio_outputs": [
+    {
+      "id": "output",
+      "label": "Output",
+      "endpoint": "processor:out"
+    }
+  ],
+  "event_inputs": [
+    {
+      "id": "control",
+      "label": "Control",
+      "input": "processor:parameters",
+      "capacity": 256
+    }
+  ],
+  "parameter_state": [
+    {
+      "graph": "processor",
+      "input": "parameters",
+      "parameter": "waveform",
+      "value": 2
+    }
+  ]
+}

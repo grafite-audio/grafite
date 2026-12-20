@@ -26,6 +26,53 @@ namespace grafite::dsp {
 
 enum class Waveform { sine, triangle, saw, square };
 
+namespace detail {
+
+// Polynomial correction to a unit-normalized discontinuity.
+inline double blep(double p, double dt) noexcept
+{
+    if (dt <= 0) return 0;
+    if (p < dt) {
+        const double x = 1 - p / dt;
+        return -x * x;
+    }
+    if (p > 1 - dt) {
+        const double x = 1 + (p - 1) / dt;
+        return x * x;
+    }
+    return 0;
+}
+
+// Integral of BLEP across the wrap, for slope discontinuities.
+inline double blamp(double p, double dt) noexcept
+{
+    if (dt <= 0) return 0;
+    const double distance = p < 0.5 ? p : 1 - p;
+    if (distance >= dt) return 0;
+    const double x = 1 - distance / dt;
+    return dt * x * x * x / 3;
+}
+
+inline double oscillator_sample(Waveform waveform, double phase, double dt) noexcept
+{
+    const double half = phase < 0.5 ? phase + 0.5 : phase - 0.5;
+    switch (waveform) {
+    case Waveform::sine:
+        return std::sin(2.0 * std::numbers::pi_v<double> * phase);
+    case Waveform::saw:
+        return 2 * phase - 1 - blep(phase, dt);
+    case Waveform::square:
+        return (phase < 0.5 ? 1.0 : -1.0) +
+            blep(phase, dt) - blep(half, dt);
+    case Waveform::triangle:
+        return 4 * std::abs(phase - 0.5) - 1 +
+            4 * (blamp(half, dt) - blamp(phase, dt));
+    }
+    return 0;
+}
+
+}  // namespace detail
+
 /// Phase-continuous oscillator with setup-selected waveform. Mono frequency input in Hz; identical
 /// output in each requested channel. Phase starts at zero and advances
 /// after rendering each sample. Nonfinite, negative and above-Nyquist
@@ -74,7 +121,8 @@ public:
             Sample value = 0;
             if (std::isfinite(hz) && hz >= 0 && hz <= sample_rate_ * 0.5) {
                 const double dt = hz / sample_rate_;
-                value = static_cast<Sample>(sample(dt));
+                value = static_cast<Sample>(
+                    detail::oscillator_sample(waveform_, phase_, dt));
                 phase_ += dt;
                 if (phase_ >= 1.0) {
                     phase_ -= 1.0;
@@ -87,49 +135,6 @@ public:
     }
 
 private:
-    // Polynomial correction to a unit-normalized discontinuity.
-    static double blep(double p, double dt) noexcept
-    {
-        if (dt <= 0) return 0;
-        if (p < dt) {
-            const double x = 1 - p / dt;
-            return -x * x;
-        }
-        if (p > 1 - dt) {
-            const double x = 1 + (p - 1) / dt;
-            return x * x;
-        }
-        return 0;
-    }
-
-    // Integral of BLEP across the wrap, for slope discontinuities.
-    static double blamp(double p, double dt) noexcept
-    {
-        if (dt <= 0) return 0;
-        const double distance = p < 0.5 ? p : 1 - p;
-        if (distance >= dt) return 0;
-        const double x = 1 - distance / dt;
-        return dt * x * x * x / 3;
-    }
-
-    double sample(double dt) const noexcept
-    {
-        const double half = phase_ < 0.5 ? phase_ + 0.5 : phase_ - 0.5;
-        switch (waveform_) {
-        case Waveform::sine:
-            return std::sin(2.0 * std::numbers::pi_v<double> * phase_);
-        case Waveform::saw:
-            return 2 * phase_ - 1 - blep(phase_, dt);
-        case Waveform::square:
-            return (phase_ < 0.5 ? 1.0 : -1.0) +
-                blep(phase_, dt) - blep(half, dt);
-        case Waveform::triangle:
-            return 4 * std::abs(phase_ - 0.5) - 1 +
-                4 * (blamp(half, dt) - blamp(phase_, dt));
-        }
-        return 0;
-    }
-
     const Waveform waveform_;
     double sample_rate_ = 48000;
     double phase_ = 0;

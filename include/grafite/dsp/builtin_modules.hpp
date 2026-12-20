@@ -20,6 +20,7 @@
 #include "grafite/core/module_registry.hpp"
 #include "grafite/dsp/adsr.hpp"
 #include "grafite/dsp/control_math.hpp"
+#include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/dsp/gain.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -79,6 +80,17 @@ inline void register_builtin_module_recipes(Registry& registry)
                 wave == "triangle" ? Waveform::triangle :
                 wave == "saw" ? Waveform::saw : Waveform::square;
             return std::make_unique<OscillatorNode>(channels(c), waveform);
+        });
+
+    registry.register_module({"grafite.dynamic_oscillator", "Dynamic oscillator", {
+        channel_option, {"waveform", std::string("sine"),
+            std::vector<std::string>(dynamic_waveform_keys.begin(),
+                                     dynamic_waveform_keys.end())},
+        {"transition_seconds", DynamicOscillatorNode::default_transition_seconds, {}}}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<DynamicOscillatorNode>(channels(c),
+                dynamic_waveform_from_key(choice(c, "waveform")),
+                number(c, "transition_seconds"));
         });
 
     registry.register_module({"grafite.vca", "VCA", {channel_option}},

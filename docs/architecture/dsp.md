@@ -20,15 +20,57 @@ No implicit clipping or normalization by the core.
 
 OscillatorNode preserves its original sine default and mono frequency
 input. An immutable setup waveform selects sine, triangle, rising saw
-or 50% square. Render before advancing phase. Use local polynomial
+or 50% square. Its grafite.oscillator@1.0 port and option contract is
+unchanged. Render before advancing phase. Use local polynomial
 band-edge corrections (PolyBLEP for step discontinuities, integrated
 PolyBLEP/PolyBLAMP for slope discontinuities) at the instantaneous
 normalized frequency. Corrections approximate bandlimiting, especially
 under rapid modulation; no claim of alias-free output. Zero frequency
-freezes phase and evaluates the uncorrected shape; invalid frequencies
-silence and freeze phase. Output channels are identical. No runtime waveform switching, pulse width, oversampling or sync.
-Reset sets phase zero; invalid or above-Nyquist frequencies silence
-and freeze phase.
+freezes phase and evaluates the uncorrected shape; nonfinite,
+negative or above-Nyquist frequencies silence and freeze phase.
+Output channels are identical. Reset sets phase zero.
+
+DynamicOscillatorNode (grafite.dynamic_oscillator@1.0) shares the
+same sample kernel and audio ports (frequency, audio) and adds a
+parameters event input. Setup waveform (default sine) selects the
+initial/default target, channels selects output width, and
+transition_seconds (default 0.005, finite 0..1) sets the fade duration.
+The parameter waveform has local ID 1, unitless discrete choices:
+
+| Code | Key | Definition |
+| ---: | --- | --- |
+| 0 | sine | Sinusoid |
+| 1 | triangle | Existing corrected triangle |
+| 2 | saw | Existing corrected rising saw |
+| 3 | square | Existing corrected 50% square |
+| 4 | reverse_saw | Negative rising saw |
+| 5 | wide_pulse | Corrected 25% positive duty |
+| 6 | narrow_pulse | Corrected 12.5% positive duty |
+| 7 | triangle_saw | Equal linear mixture of triangle and rising saw |
+
+Pulse BLEP corrections act at phase zero and the falling edge.
+Bipolar pulses retain DC mean 2*duty-1 at coherent stationary
+frequencies (no implicit DC blocker or amplitude normalization).
+The triangle/saw mixture is a defined generic shape, not a circuit
+model. No arbitrary pulse-width modulation, oversampling or sync.
+
+All valid events precede the addressed sample; nonmembers are ignored.
+The authoritative parameter target changes immediately. Ordinary
+updates ramp the shape weights from the current mix to a one-hot
+target over N=ceil(transition_seconds * sample_rate) samples;
+the update sample advances one step and the Nth reaches the target.
+Zero duration switches directly. Every evaluated shape uses the same
+phase/frequency; phase advances once per valid frequency sample.
+Retarget from the current weights, not the original source or a
+held sample; repeated targets do not restart. Equal-offset ordinary
+updates coalesce to the last target, initialization acts immediately
+in event order. Reset restores the configured target and phase zero;
+initialization restores the target immediately without resetting phase.
+Invalid frequency still advances control time; it does not advance
+oscillator phase. The transition uses fixed-size arrays, no allocation,
+and evaluates at most eight shapes per sample (one when settled).
+This limits transition-induced steps but cannot guarantee absence
+of all audible artifacts under arbitrary modulation or switching.
 
 ## Combined envelope
 

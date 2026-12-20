@@ -14,12 +14,14 @@
 namespace grafite::session {
 
 /// Companion to dsp::register_builtin_modules(). Explicit semantic names
-/// for the nine current built-in module recipes. No factory registration
+/// for the current built-in module recipes. No factory registration
 /// or dependency on DSP implementations in this header.
 inline void register_builtin_contracts(ModuleContracts& contracts)
 {
     contracts.add({"grafite.gain", 1, {"audio"}, {"audio"}, {"parameters"}, {}});
     contracts.add({"grafite.oscillator", 1, {"frequency"}, {"audio"}, {}, {}});
+    contracts.add({"grafite.dynamic_oscillator", 1, {"frequency"}, {"audio"},
+                   {"parameters"}, {}});
     contracts.add({"grafite.vca", 1, {"audio", "gain"}, {"audio"}, {}, {}});
     contracts.add({"grafite.adsr", 1, {"gate", "kill"}, {"envelope", "complete"},
                    {"parameters"}, {}});

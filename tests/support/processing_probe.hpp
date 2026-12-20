@@ -11,6 +11,7 @@
 #include "grafite/core/engine.hpp"
 #include "grafite/core/graph.hpp"
 #include "grafite/dsp/gain.hpp"
+#include "grafite/dsp/dynamic_oscillator.hpp"
 #include "grafite/event/parameter_event.hpp"
 
 namespace grafite::test {
@@ -59,6 +60,34 @@ void exercise_processing(Run&& run)
         }
     }
     GRAFITE_CHECK(engine.frame_position() == 177);
+
+    // Prepared oscillator, including rapid retargets during a crossfade.
+    Graph oscillator;
+    const auto frequency = oscillator.add_audio_input("Hz", 1);
+    const auto wave_control = oscillator.add_event_input("Waveform");
+    const auto wave_out = oscillator.add_audio_output("Audio", 1);
+    auto& node = oscillator.add_node<dsp::DynamicOscillatorNode>();
+    oscillator.connect(frequency, node, AudioInputIndex{0});
+    oscillator.connect(wave_control, node, EventInputIndex{0});
+    oscillator.connect(node, AudioOutputIndex{0}, wave_out);
+    Engine wave_engine(std::move(oscillator).compile(probe_spec));
+    auto hz = wave_engine.audio_input_buffer(frequency);
+    auto wave = wave_engine.audio_output_buffer(wave_out);
+    unsigned choice = 0;
+    for (FrameCount frames : {64, 1, 17, 0, 32, 63, 64}) {
+        wave_engine.clear_event_inputs();
+        if (frames)
+            GRAFITE_CHECK(wave_engine.event_input_buffer(wave_control).push(
+                event::ParameterEvent::make(0, dsp::DynamicOscillatorNode::waveform_id,
+                                            ++choice % 8)));
+        run([&] {
+            wave_engine.clear_audio_inputs(frames);
+            for (FrameCount i = 0; i < frames; ++i) hz(0, i) = 440;
+            wave_engine.process(frames);
+        });
+        for (FrameCount i = 0; i < frames; ++i)
+            GRAFITE_CHECK(std::isfinite(wave(0, i)) && std::abs(wave(0, i)) <= 1.000001);
+    }
 
     // Independent source graphs fan in to one destination, exercising
     // the same-block routing plan and deterministic reduction.
