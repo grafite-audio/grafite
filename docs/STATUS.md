@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.3a and multi-client observation fix `e39a403`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.3b native-rate nonlinear ladder `ffafdc7`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.3a follow-up `e39a403`, [50653471728](https://github.com/grafite-audio/grafite/actions/runs/50653471728), all eight jobs successful |
+| Latest complete successful software CI | E4d.3b `ffafdc7`, [50655210589](https://github.com/grafite-audio/grafite/actions/runs/50655210589), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3b nonlinear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
-| Next milestone | E4d.3b alias/quality review, then E4d.3c instrument integration |
+| Current gate | E4d.3b quality follow-up: oversampled nonlinear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
+| Next milestone | E4d.3c instrument integration after oversampling acceptance and quality/cost review |
 
 ## E3 follow-up and E4a.1
 
@@ -902,7 +902,7 @@ ALL CHECKS PASSED. CI
 completed 8/8, including Linux GCC Release. E4d.3a is accepted;
 no native or main promotion evidence implied.
 
-### E4d.3b nonlinear ladder (candidate)
+### E4d.3b nonlinear ladder (native-rate reference accepted)
 
 Introduce grafite.nonlinear_ladder@1.0, a separate four-pole TPT
 module with a single soft-saturating input/feedback junction.
@@ -955,9 +955,78 @@ NaN/Inf neutrality, channel reset and isolation, block partition,
 registry/semantic metadata and prepared allocation/reset probe.
 Informational fixed and active timing, no machine-dependent gate.
 23 registered built-ins. Shipped session still uses modulated SVF
-with 42 modules, 35 ingress queues and 49 controls. Full
-build/test/CI acceptance pending. E4d.3c integration and any
-oversampling contract changes require the quality review first.
+with 42 modules, 35 ingress queues and 49 controls.
+
+Maintainer confirmed full local gates and focused Release tests at
+ffafdc763f391c40015ce47f1a5832ee4683dbc0. Four focused tests in
+0.69 s: filter_modulation 0.03, linear_ladder 0.05, nonlinear_ladder
+0.12, subtractive_characterization 0.48 s. CI
+[50655210589](https://github.com/grafite-audio/grafite/actions/runs/50655210589)
+completed 8/8. Solver maximum error 9.99312e-13, residual
+9.99645e-13. Small-signal pole gains 0.25/0.5/4.99999 at
+k=0/2/3.8; complex errors 3.82138e-14/3.02199e-13/6.10465e-6.
+At 44.1/48/96 kHz, respectively, seeded k=4.5 oscillation
+999.924/999.923/999.921 Hz, RMS 0.094461/0.094462/0.0944692;
+k=6 oscillation 999.261/999.254/999.226 Hz, RMS
+0.157224/0.157231/0.157297. Quiet/loud third harmonic ratios
+4.69387e-9/0.077614, loud second harmonic ratio 1.98745e-16.
+Folded 3 kHz component -20.7773/-38.7578/-67.9969 dBc at
+48/96/192 kHz native processing. Stress peaks at 8/44.1/48/96
+kHz 1.67034/1.98984/1.04738/0.118622; a primitive is not a
+limiter. All previous instrument response and headroom metrics
+unchanged. Offline fixed/active nonlinear timings 32.2987/33.0613
+ns/sample, linear 14.3156/12.9361, active SVF 12.3068.
+Native-rate reference accepted as software, not an alias-free
+or physical-real-time qualification.
+
+### E4d.3b quality follow-up: fixed-factor oversampling (candidate)
+
+Add grafite.oversampled_ladder@1.0, a distinct module with the
+same scalar and sampled-CV interface as nonlinear_ladder plus
+immutable integer factor=2 or 4 (default 2). The native module
+retains its parameter/port contract and numerical sample kernel;
+extract the common nonlinear channel function, preserving its
+operation order. No new dependency or graph/backend scheduling.
+Use streaming polyphase interpolation and symmetric decimation
+FIRs, 64*factor+1 Blackman-windowed sinc taps, normalized DC,
+cutoff 0.44 times host rate. Phase zero decimation preserves
+64 host frames of FIR group delay (32 + 32). This is in addition
+to the ladder phase response, not automatic graph compensation.
+Host-domain smoothing, cutoff clamping and parameter admission
+are unchanged; effective control tuples are delayed by 32 host
+frames and held for the factor internal steps to align nominal
+input FIR group delay. Targets reflect the admitted host timeline,
+not delayed output. Immutable setup factor; no live switching,
+implicit interpolation of CVs, fractional delay or automatic
+latency compensation. Per-channel FIR/ladder state and control
+history reset without allocation; nonfinite audio clears only
+the affected channel including FIR history.
+
+Independent exploratory Python/SciPy convolution and nonlinear
+recurrence at 48 kHz host reproduced the native alias case and
+estimated 3 kHz folded components -20.7773/-38.7577/-68.0056 dBc
+for factors 1/2/4, fundamental amplitudes 0.99027/0.78985/0.74833.
+Thus oversampling changes more than alias magnitude: prewarping
+and saturation sampling also change the high-frequency response.
+At 18 kHz the designed FIR pair is nearly flat; transition near
+20..24 kHz is intentional. At 48 kHz, nominal FIR delay 1.333 ms;
+at other rates the delay remains 64 frames, not fixed seconds.
+Model estimates are not compiled C++ results. Focused gates require
+alias below -35 dBc at 2x and -60 dBc at 4x for the measured case,
+independent FIR convolution/phase/DC/passband/image/stopband
+checks, offline high-rate reference including delayed drive and
+CV, small-signal complex pole response including FIR delay,
+seeded oscillation, smoothing/rejections, partition invariance,
+extreme CV and finite input, channel-local invalid input reset,
+registry/semantic metadata and prepared allocation/reset probes.
+Timings at both factors in host ns/sample are informational.
+
+24 built-ins; shipped SVF session and controller unchanged.
+No claim of alias-free output, circuit emulation or measured
+native deadlines. No choice of instrument default factor until
+measured local/CI quality and cost are reviewed; subsequent
+integration must account for headroom and the explicit FIR delay.
+Full local/remote gates pending.
 
 ## Current acceptance
 

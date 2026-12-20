@@ -60,6 +60,41 @@ inline double solve_nonlinear_ladder_input(double p, double a) noexcept
     return (lo + hi) * 0.5;
 }
 
+// Shared channel kernel. The input is finite, including interpolated
+// double samples derived from finite binary32 audio. Coefficients and
+// parameters are validated by the owning node. The solver and stage
+// update order are identical at native and oversampled rates.
+inline double nonlinear_ladder_sample(std::array<double, 4>& s,
+                                      double x, double drive, double k,
+                                      double G, double B,
+                                      double feedback) noexcept
+{
+    // The four stages are linear for a given u, so only
+    // the input/feedback junction requires a scalar solve.
+    // u = S(drive*x - k*(G^4*u + memory)).
+    double p = drive * x;
+    if (k != 0) {
+        const double memory =
+            B * (((s[0] * G + s[1]) * G + s[2]) * G + s[3]);
+        p -= k * memory;
+    }
+    double y = detail::solve_nonlinear_ladder_input(p, feedback);
+
+    bool valid = true;
+    for (auto& state : s) {
+        y = G * y + B * state;
+        state = 2 * y - state;
+        valid = valid && std::isfinite(state);
+        if (std::abs(state) < 1e-30) state = 0;
+    }
+    if (!valid || !std::isfinite(y) ||
+        std::abs(y) > std::numeric_limits<Sample>::max()) {
+        s = {};
+        y = 0;
+    }
+    return y;
+}
+
 } // namespace detail
 
 struct NonlinearLadderSpec {
@@ -197,29 +232,8 @@ public:
                     continue;
                 }
 
-                // The four stages are linear for a given u, so only
-                // the input/feedback junction requires a scalar solve.
-                // u = S(drive*x - k*(G^4*u + memory)).
-                double p = drive * x;
-                if (k != 0) {
-                    const double memory =
-                        B_ * (((s[0] * G_ + s[1]) * G_ + s[2]) * G_ + s[3]);
-                    p -= k * memory;
-                }
-                double y = detail::solve_nonlinear_ladder_input(p, feedback);
-
-                bool valid = true;
-                for (auto& state : s) {
-                    y = G_ * y + B_ * state;
-                    state = 2 * y - state;
-                    valid = valid && std::isfinite(state);
-                    if (std::abs(state) < 1e-30) state = 0;
-                }
-                if (!valid || !std::isfinite(y) ||
-                    std::abs(y) > std::numeric_limits<Sample>::max()) {
-                    s = {};
-                    y = 0;
-                }
+                const double y = detail::nonlinear_ladder_sample(
+                    s, x, drive, k, G_, B_, feedback);
                 output(ch, i) = static_cast<Sample>(y);
             }
         }

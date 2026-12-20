@@ -99,7 +99,7 @@ restored run.
 Node::parameter_target is optional quiescent/processing-owner
 introspection, not a thread-safe live read. ParameterBank-based gain,
 ADSR, LFO, dynamic oscillator, noise, signal enable, frequency source, pitch scale, crossfade, pitch modulation, modulation depth,
-frequency tracking, SVF, modulated SVF, linear and nonlinear ladder,
+frequency tracking, SVF, modulated SVF, linear, nonlinear and oversampled ladder,
 articulated/retrigger MIDI note controller, retrigger ADSR and
 PolyphonicVoiceNode expose the
 authoritative applied target, not the instantaneous smoothed value.

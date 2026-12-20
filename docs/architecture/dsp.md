@@ -388,6 +388,79 @@ Any optional oversampling must have an explicit rate-conversion,
 latency and state/reset contract. Do not silently substitute this
 module into the shipped SVF instrument or migrate Q presets.
 
+## Fixed-factor oversampled nonlinear ladder
+
+grafite.oversampled_ladder@1.0 (OversampledLadderNode) is a
+separate latency-bearing type, not a modification of the
+native-rate nonlinear_ladder@1.0 contract. It has the same
+parameters, CV ports, defaults and ranges, plus setup-only
+integer factor (2 or 4, default 2). The internal rate is
+factor*host_rate, while the effective cutoff remains capped
+by the host rate [5,min(20000,0.45*host_rate)]. The scalar
+solver and four stage update operations are shared verbatim
+with the native-rate channel kernel. The input saturation is
+evaluated at each internal sample, not on the host signal
+before interpolation.
+
+For factor L, the internal symmetric FIR has 64*L+1 taps
+with center 32*L, cutoff 0.44/L cycles/internal sample, a
+Blackman window, zero endpoints and normalization to unit
+DC gain. Interpolation scales the coefficients by L and
+evaluates the L polyphase branches from one host-rate history.
+Decimation filters the high-rate ladder output, evaluating
+the symmetric dot product at phase zero (absolute internal
+frame n*L for host frame n). Both filters use bounded mirrored
+ring storage and fixed coefficient arrays, with no sample
+movement, allocation or per-sample design. The two FIRs each
+have 32 host frames of group delay; total added FIR group
+delay 64 host frames (1.333 ms at 48 kHz), independent of L.
+The ladder itself has frequency-dependent phase; 64 is not
+a promise that all output features are pure delayed copies.
+The FIRs are causal, with pre/post ringing relative to their
+center delay. No graph-wide automatic delay compensation,
+new host clock, additional audio graph rates or live factor
+switch. Applications comparing or summing parallel paths
+must explicitly account for the difference.
+
+Event handling, scalar smoothing, CV validity, additive Hz and
+octave law and resonance clamping run once per host frame.
+Store the effective cutoff, resonance and drive in a 32-frame
+control delay, initially filled with the clamped configured
+values. Use the delayed tuple for all L substeps (sample and
+hold); no CV oversampling filter or interpolation. This
+aligns control updates with the nominal input FIR center,
+not the entire spread of its impulse response. Initialization
+snaps the host smoother, but the effective internal tuple
+still follows the same delay. Parameter targets and ingress
+timestamps refer to the host timeline; they are not delayed
+readbacks. Zero-frame processing advances no state. Per-channel
+audio invalidity clears FIR and ladder state and emits zero
+for that frame, without resetting another channel or shared
+control history. Reset restores configured targets, clears both
+FIRs and ladder states and fills the control delay again.
+No allocation or blocking during process/reset.
+
+For L>=2 and host cutoff <=0.45*host_rate, the internal
+cutoff/rate <=0.225, hence G<1/2. With the bounded input
+junction and initial state zero, each ladder state update
+is a convex combination and its magnitude is bounded by
+1 (up to roundoff). The decimation FIR may overshoot; its
+absolute tap sum bounds finite output and is less than 3
+for both factors. This is not a limiter or normalized
+headroom guarantee. Finite input interpolation uses double
+arithmetic and may exceed the binary32 range internally;
+the saturator's double argument remains safe.
+
+The pair's transition starts near 0.4*host_rate; do not
+infer a flat response to Nyquist. For the measured 48 kHz
+case, the pair is approximately flat at 18 kHz and attenuates
+towards 24 kHz. A higher internal rate reduces folding but
+does not eliminate all aliases; sample-held modulation,
+input spectra and saturation generate additional artifacts.
+Acceptance includes actual resampled host-rate alias tests,
+not just a higher native-rate comparison, and benchmarks
+reported per host sample. See STATUS for measured evidence.
+
 ## Modular control operators
 
 AdsrState provides the same sample-domain stage machine to AdsrNode

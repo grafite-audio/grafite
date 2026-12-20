@@ -29,6 +29,7 @@
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/linear_ladder.hpp"
 #include "grafite/dsp/nonlinear_ladder.hpp"
+#include "grafite/dsp/oversampled_ladder.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -201,6 +202,21 @@ inline void register_builtin_module_recipes(Registry& registry)
                 NonlinearLadderSpec{number(c, "cutoff"), number(c, "resonance"),
                                     number(c, "drive")},
                 number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.oversampled_ladder", "Oversampled ladder low-pass", {
+        channel_option, {"cutoff", NonlinearLadderSpec{}.cutoff, {}},
+        {"resonance", NonlinearLadderSpec{}.resonance, {}},
+        {"drive", NonlinearLadderSpec{}.drive, {}}, smoothing,
+        {"factor", std::int64_t{2}, {}}}},
+        [](const ModuleConfig& c) {
+            const auto factor = std::get<std::int64_t>(c.at("factor"));
+            if (factor != 2 && factor != 4)
+                throw std::invalid_argument("Oversampling factor must be 2 or 4");
+            return std::make_unique<OversampledLadderNode>(channels(c),
+                NonlinearLadderSpec{number(c, "cutoff"), number(c, "resonance"),
+                                    number(c, "drive")},
+                number(c, "smoothing_seconds"), static_cast<unsigned>(factor));
         });
 
     registry.register_module({"grafite.frequency_tracking", "Frequency tracking", {

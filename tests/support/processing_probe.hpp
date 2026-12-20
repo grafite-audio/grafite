@@ -21,6 +21,7 @@
 #include "grafite/dsp/state_variable_filter.hpp"
 #include "grafite/dsp/linear_ladder.hpp"
 #include "grafite/dsp/nonlinear_ladder.hpp"
+#include "grafite/dsp/oversampled_ladder.hpp"
 #include "grafite/dsp/crossfade.hpp"
 #include "grafite/dsp/pitch_modulation.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -266,6 +267,46 @@ void exercise_processing(Run&& run)
         run([&] { ladder.reset(); });
         GRAFITE_CHECK(ladder.parameter_target(EventInputIndex{0},
                       dsp::NonlinearLadderNode::drive_id) == 2);
+    }
+
+    // Both oversampling factors, FIR history, delayed controls and
+    // nonlinear solver are exercised inside the prepared probe.
+    for (unsigned factor : {2U, 4U}) {
+        Graph g;
+        const auto signal = g.add_audio_input("Oversampled signal", 2);
+        const auto cv = g.add_audio_input("Oversampled cutoff", 1);
+        const auto control = g.add_event_input("Oversampled parameters");
+        const auto out = g.add_audio_output("Oversampled output", 2);
+        auto& ladder = g.add_node<dsp::OversampledLadderNode>(
+            2, dsp::NonlinearLadderSpec{15000, 5, 2}, 0.02, factor);
+        g.connect(signal, ladder, AudioInputIndex{0});
+        g.connect(cv, ladder, AudioInputIndex{1});
+        g.connect(control, ladder, EventInputIndex{0});
+        g.connect(ladder, AudioOutputIndex{0}, out);
+        Engine e(std::move(g).compile(probe_spec));
+        auto audio = e.audio_input_buffer(signal);
+        auto cutoff = e.audio_input_buffer(cv);
+        auto y = e.audio_output_buffer(out);
+        for (FrameCount frames : {64, 1, 17, 0, 32, 63, 64}) {
+            e.clear_event_inputs();
+            if (frames)
+                GRAFITE_CHECK(e.event_input_buffer(control).push(
+                    event::ParameterEvent::make(0, dsp::OversampledLadderNode::drive_id,
+                                                frames % 2 ? 8 : 0.25)));
+            run([&] {
+                e.clear_audio_inputs(frames);
+                for (FrameCount i = 0; i < frames; ++i) {
+                    audio(0, i) = i % 2 ? 4.0F : -4.0F;
+                    cutoff(0, i) = i % 2 ? 10000.0F : -10000.0F;
+                }
+                e.process(frames);
+            });
+            for (FrameCount i = 0; i < frames; ++i)
+                GRAFITE_CHECK(std::isfinite(y(0, i)) && y(1, i) == 0);
+        }
+        run([&] { ladder.reset(); });
+        GRAFITE_CHECK(ladder.parameter_target(EventInputIndex{0},
+                      dsp::OversampledLadderNode::drive_id) == 2);
     }
 
     Graph noise;

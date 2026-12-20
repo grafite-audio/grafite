@@ -44,6 +44,9 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
     contracts.add({"grafite.nonlinear_ladder", 1,
                    {"audio", "cutoff_cv", "resonance_cv", "cutoff_octaves"},
                    {"audio"}, {"parameters"}, {}});
+    contracts.add({"grafite.oversampled_ladder", 1,
+                   {"audio", "cutoff_cv", "resonance_cv", "cutoff_octaves"},
+                   {"audio"}, {"parameters"}, {}});
     contracts.add({"grafite.frequency_tracking", 1, {"frequency"}, {"octaves"},
                    {"parameters"}, {}});
     contracts.add({"grafite.lfo", 1, {}, {"signal"}, {"parameters"}, {}});

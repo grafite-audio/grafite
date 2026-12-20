@@ -7,10 +7,11 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint (2026-12-20): E4d.2 consolidated and E4d.3a
-software accepted at `e39a403`, including local checks and CI 8/8.
-E4d.3b is a standalone nonlinear ladder candidate. This example
-retains the modulated SVF (49 musical controls) until E4d.3c.
+Software checkpoint (2026-12-20): E4d.2, E4d.3a and E4d.3b
+native-rate nonlinear reference software accepted at `ffafdc7`,
+including local checks and CI 8/8. The 2x/4x oversampled ladder
+quality follow-up is a standalone candidate. This example retains
+the modulated SVF (49 musical controls) until E4d.3c.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and

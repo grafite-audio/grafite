@@ -83,6 +83,7 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.2f | Continuous keyboard tracking and combined numerical, performance and integration review |
 | E4d.3a | Generic four-pole linear TPT/ZDF ladder, analytic response, sample-accurate controls, bounded allocation-free processing and reference timings |
 | E4d.3b | Nonlinear ladder drive, bounded feedback solve, resonance/self-oscillation, harmonic and aliasing characterization |
+| E4d.3b quality | Fixed-factor 2x/4x oversampled nonlinear ladder, explicit FIR latency and CV alignment, measured alias/cost and reset/partition/RT gates |
 | E4d.3c | Instrument integration, musical resonance mapping, contour and decay/release switching, preset migration, headroom and combined regression |
 | E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
@@ -98,8 +99,10 @@ accepted at `686b5c4` (maintainer-confirmed local checks and CI
 50648218181, 8/8). E4d.3a and the independent multi-client
 clock observation correction are software accepted at `e39a403`
 (local checks and five repeated runs, CI 50653471728, 8/8).
-E4d.3b is the current candidate gate; review measured aliasing
-and the need for optional oversampling before E4d.3c. The
+E4d.3b native-rate reference is software accepted at `ffafdc7`
+(local checks and CI 50655210589, 8/8). The oversampled ladder
+quality follow-up is the current candidate gate; review measured
+aliasing, FIR latency and cost before E4d.3c. The
 consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

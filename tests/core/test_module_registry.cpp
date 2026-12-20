@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 23, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 24, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -229,6 +229,28 @@ void test_registry()
         {{"channels", std::int64_t{0}}}); });
     rejects([&] { (void)registry.create("grafite.nonlinear_ladder",
         {{"smoothing_seconds", -0.01}}); });
+    const auto os = registry.inspect("grafite.oversampled_ladder",
+        {{"channels", std::int64_t{2}}, {"resonance", 5.0}, {"drive", 2.0},
+         {"factor", std::int64_t{4}}});
+    GRAFITE_CHECK(os.size() == nonlinear.size());
+    GRAFITE_CHECK(os[0].port.channels() == 2 && os[4].port.channels() == 2);
+    for (std::size_t i = 1; i < 4; ++i)
+        GRAFITE_CHECK(os[i].port.channels() == 1);
+    GRAFITE_CHECK(os[5].parameters.size() == nonlinear[5].parameters.size());
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto& a = os[5].parameters[i];
+        const auto& b = nonlinear[5].parameters[i];
+        GRAFITE_CHECK(a.id == b.id && a.key == b.key && a.unit == b.unit &&
+            a.minimum == b.minimum && a.maximum == b.maximum &&
+            a.default_value == b.default_value);
+    }
+    const auto os_default = registry.resolve("grafite.oversampled_ladder", {});
+    GRAFITE_CHECK(std::get<std::int64_t>(os_default.at("factor")) == 2);
+    for (std::int64_t f : {-1, 0, 1, 3, 5, 8})
+        rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"factor", f}}); });
+    rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"factor", 4.0}}); });
+    rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"drive", 0.0}}); });
+    rejects([&] { (void)registry.create("grafite.oversampled_ladder", {{"resonance", 7.0}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);
     GRAFITE_CHECK(pitch[2].parameters[0].choices.size() == 6);
