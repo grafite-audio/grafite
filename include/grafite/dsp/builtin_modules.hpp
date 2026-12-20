@@ -28,6 +28,7 @@
 #include "grafite/dsp/frequency_tracking.hpp"
 #include "grafite/dsp/lfo.hpp"
 #include "grafite/dsp/linear_ladder.hpp"
+#include "grafite/dsp/nonlinear_ladder.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
@@ -188,6 +189,17 @@ inline void register_builtin_module_recipes(Registry& registry)
         [](const ModuleConfig& c) {
             return std::make_unique<LinearLadderNode>(channels(c),
                 LinearLadderSpec{number(c, "cutoff"), number(c, "resonance")},
+                number(c, "smoothing_seconds"));
+        });
+
+    registry.register_module({"grafite.nonlinear_ladder", "Nonlinear ladder low-pass", {
+        channel_option, {"cutoff", NonlinearLadderSpec{}.cutoff, {}},
+        {"resonance", NonlinearLadderSpec{}.resonance, {}},
+        {"drive", NonlinearLadderSpec{}.drive, {}}, smoothing}},
+        [](const ModuleConfig& c) {
+            return std::make_unique<NonlinearLadderNode>(channels(c),
+                NonlinearLadderSpec{number(c, "cutoff"), number(c, "resonance"),
+                                    number(c, "drive")},
                 number(c, "smoothing_seconds"));
         });
 

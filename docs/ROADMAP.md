@@ -95,7 +95,11 @@ CI 50614051364 passed all eight jobs. The preliminary architecture
 review and E4d.2 split are agreed. E4d.2a is software accepted;
 All E4d.2 increments and the timing consolidation are software
 accepted at `686b5c4` (maintainer-confirmed local checks and CI
-50648218181, 8/8). E4d.3a is the current candidate gate. The
+50648218181, 8/8). E4d.3a and the independent multi-client
+clock observation correction are software accepted at `e39a403`
+(local checks and five repeated runs, CI 50653471728, 8/8).
+E4d.3b is the current candidate gate; review measured aliasing
+and the need for optional oversampling before E4d.3c. The
 consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

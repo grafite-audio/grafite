@@ -76,8 +76,8 @@ void test_catalog()
 {
     ModuleCatalog catalog;
     register_builtin_provider(catalog);
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 22);
-    GRAFITE_CHECK(catalog.contracts().size() == 22);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 23);
+    GRAFITE_CHECK(catalog.contracts().size() == 23);
     for (const auto& descriptor : catalog.registry().descriptors()) {
         const auto* provider = catalog.provider_for(descriptor.type);
         GRAFITE_CHECK(provider && provider->id == "grafite");
@@ -96,6 +96,14 @@ void test_catalog()
     GRAFITE_CHECK(ladder.parameter("parameters", "resonance").default_value == 2);
     reject([&] { (void)ladder.parameter("parameters", "q"); });
     reject([&] { (void)catalog.contracts().require("grafite.linear_ladder", {1, 1}); });
+    const auto nonlinear = catalog.contracts().resolve(
+        catalog.registry(), "grafite.nonlinear_ladder", {1, 0},
+        {{"resonance", 5.0}, {"drive", 4.0}});
+    GRAFITE_CHECK(nonlinear.index(PortKind::audio_input, "cutoff_octaves") == 3);
+    GRAFITE_CHECK(nonlinear.index(PortKind::audio_input, "resonance_cv") == 2);
+    GRAFITE_CHECK(nonlinear.parameter("parameters", "resonance").default_value == 5);
+    GRAFITE_CHECK(nonlinear.parameter("parameters", "drive").default_value == 4);
+    reject([&] { (void)catalog.contracts().require("grafite.nonlinear_ladder", {1, 1}); });
     reject([&] { register_builtin_provider(catalog); });
 
     const auto* original = catalog.registry().find("grafite.gain");
@@ -128,8 +136,8 @@ void test_catalog()
         return nullptr;
     };
     reject([&] { catalog.register_provider({"example", 1}, {bad}); });
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 22);
-    GRAFITE_CHECK(catalog.contracts().size() == 22);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 23);
+    GRAFITE_CHECK(catalog.contracts().size() == 23);
 
     auto external = recipe("example.good");
     auto value = std::make_shared<double>(0.5);
@@ -162,8 +170,8 @@ void test_catalog()
     catalog.register_provider({"other", 1}, {variant});
     reject([&] { (void)catalog.contracts().resolve(
         catalog.registry(), "other.variable", 1, {{"gain", 0.25}}); });
-    GRAFITE_CHECK(catalog.registry().descriptors().size() == 24);
-    GRAFITE_CHECK(catalog.contracts().size() == 24);
+    GRAFITE_CHECK(catalog.registry().descriptors().size() == 25);
+    GRAFITE_CHECK(catalog.contracts().size() == 25);
 }
 
 }  // namespace

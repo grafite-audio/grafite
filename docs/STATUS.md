@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.2 consolidation `686b5c4`; maintainer confirmed local gates; CI 8/8 successful |
+| Validated software baseline | E4d.3a and multi-client observation fix `e39a403`; maintainer confirmed local gates; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.2 consolidation `686b5c4`, [50648218181](https://github.com/grafite-audio/grafite/actions/runs/50648218181), all eight jobs successful |
+| Latest complete successful software CI | E4d.3a follow-up `e39a403`, [50653471728](https://github.com/grafite-audio/grafite/actions/runs/50653471728), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3a numerical characterization passed locally; CI 7/8, multi-client clock observation follow-up candidate; E4d native listening deferred |
-| Next milestone | E4d.3b nonlinear ladder after E4d.3a acceptance |
+| Current gate | E4d.3b nonlinear ladder candidate; local and CI acceptance pending; E4d native listening deferred |
+| Next milestone | E4d.3b alias/quality review, then E4d.3c instrument integration |
 
 ## E3 follow-up and E4a.1
 
@@ -832,7 +832,7 @@ completed 8/8, including the formerly failing macOS Debug job.
 The consolidated E4d.2 software gate is accepted; no native
 hardware evidence or main promotion is implied.
 
-### E4d.3a linear ladder (candidate)
+### E4d.3a linear ladder (software accepted)
 
 Introduce grafite.linear_ladder@1.0, a standalone multichannel
 four-pole low-pass TPT filter with analytically solved instantaneous
@@ -893,8 +893,71 @@ immediately. A frame of zero remains valid. Exhaustion is an
 explicit error. No command retries, fabricated anchors, changes
 to SDK/daemon/core or deadline/acceptance relaxation. C++ and
 Python unit tests cover absence, exhaustion, valid zero and
-failure propagation. Full local/remote gates remain pending;
-do not start E4d.3b before software acceptance.
+failure propagation. The maintainer confirmed full Debug/Release
+local gates and five consecutive Release multi_client_demo runs
+on e39a40399b3410a0c092a4739fe54be047819d69: 5.82, 5.80, 5.82,
+5.77, 5.78 s (28.99 s total), ALL STABILITY CHECKS PASSED and
+ALL CHECKS PASSED. CI
+[50653471728](https://github.com/grafite-audio/grafite/actions/runs/50653471728)
+completed 8/8, including Linux GCC Release. E4d.3a is accepted;
+no native or main promotion evidence implied.
+
+### E4d.3b nonlinear ladder (candidate)
+
+Introduce grafite.nonlinear_ladder@1.0, a separate four-pole TPT
+module with a single soft-saturating input/feedback junction.
+Keep the linear reference and the subtractive session unchanged.
+Input gain drive d (ratio 0.25..8, default 1) multiplies the
+external input only; feedback k (ratio 0..6, default 0)
+operates inside the saturation S(z)=z/sqrt(1+z*z). For fixed
+state and coefficients the four-pole output is G^4*u+m; solve
+u=S(d*x-k*m-k*G^4*u) with a monotonic scalar residual.
+Eight safeguarded Newton iterations and at most forty bisection
+iterations, no unbounded convergence loop. Zero feedback uses a
+direct saturation, exact rest remains zero even for k>4.
+The small-signal model is d times the linear transfer, and
+the oscillation threshold remains k=4. Seeded oscillation is
+intentional above threshold, with amplitude determined by the
+nonlinearity; no implicit excitation or output limiter.
+Four stage states per channel; shared coefficients and smoothers.
+No callback allocations, no graph feedback cycle, no added
+dependency, no circuit-level equivalence claim.
+
+Same cutoff and mono CV law as the linear reference, except
+resonance is clamped to 0..6. Drive is a persistent sample-
+accurate scalar (ID 3), not a new audio-rate CV port. Setup
+channels and smoothing semantics unchanged. No oversampling or
+gain compensation. A conservative uniform state/output bound
+for finite input follows from the saturation and the allowed
+TPT cutoff range (see architecture/dsp.md); this is not a
+guarantee of normalized amplitude or arbitrary musical quality.
+
+Before the candidate, a separate Python recurrence experiment
+at 44.1/48/96 kHz, 1000 Hz cutoff, drive=1 and a 0.01 impulse
+showed decay at k=3.8, sustained RMS about 0.0945 at k=4.5 and
+0.157 at k=6, with frequencies near 1000 Hz. At 48 kHz,
+cutoff 3000 Hz, k=1, drive=4, a 440 Hz tone gave third-harmonic
+ratio about 0.0776 at amplitude 0.5. At cutoff 18000 Hz, k=0,
+drive=4, 9000 Hz amplitude 0.8, the folded 3 kHz component was
+about -20.8/-38.8/-68.0 dBc at 48/96/192 kHz native processing
+rates respectively. These are exploratory model results, not
+compiled C++ or native hardware evidence. The significant
+48 kHz alias is a quality follow-up, not a passed anti-aliasing
+criterion. Review oversampling/filtering before selecting
+instrument defaults or claiming high-drive alias performance.
+
+Tests: independent extended-precision bisection oracle and residual,
+small-signal complex response against the accepted linear module,
+zero-state invariance and seeded oscillation at three rates,
+harmonic compression and alias diagnostic, sample-accurate
+cutoff/resonance/drive ramp and init/rejection, variable CV stress,
+NaN/Inf neutrality, channel reset and isolation, block partition,
+registry/semantic metadata and prepared allocation/reset probe.
+Informational fixed and active timing, no machine-dependent gate.
+23 registered built-ins. Shipped session still uses modulated SVF
+with 42 modules, 35 ingress queues and 49 controls. Full
+build/test/CI acceptance pending. E4d.3c integration and any
+oversampling contract changes require the quality review first.
 
 ## Current acceptance
 

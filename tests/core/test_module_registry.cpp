@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 22, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 23, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -206,6 +206,28 @@ void test_registry()
     rejects([&] { (void)registry.create("grafite.linear_ladder",
         {{"channels", std::int64_t{0}}}); });
     rejects([&] { (void)registry.create("grafite.linear_ladder",
+        {{"smoothing_seconds", -0.01}}); });
+    const auto nonlinear = registry.inspect("grafite.nonlinear_ladder",
+        {{"channels", std::int64_t{2}}, {"resonance", 5.0}, {"drive", 2.0}});
+    GRAFITE_CHECK(nonlinear.size() == 6 && nonlinear[5].parameters.size() == 3);
+    GRAFITE_CHECK(nonlinear[0].port.channels() == 2 &&
+                  nonlinear[4].port.channels() == 2);
+    for (std::size_t i = 1; i < 4; ++i)
+        GRAFITE_CHECK(nonlinear[i].port.channels() == 1);
+    const auto& nr = nonlinear[5].parameters[1];
+    const auto& nd = nonlinear[5].parameters[2];
+    GRAFITE_CHECK(nr.key == "resonance" && nr.unit == "ratio" &&
+        nr.minimum == 0 && nr.maximum == 6 && nr.default_value == 5);
+    GRAFITE_CHECK(nd.key == "drive" && nd.unit == "ratio" &&
+        nd.minimum == 0.25 && nd.maximum == 8 && nd.default_value == 2);
+    for (double d : {0.0, 9.0, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.nonlinear_ladder", {{"drive", d}}); });
+    for (double k : {-1.0, 6.01, std::numeric_limits<double>::quiet_NaN()})
+        rejects([&] { (void)registry.create("grafite.nonlinear_ladder", {{"resonance", k}}); });
+    rejects([&] { (void)registry.create("grafite.nonlinear_ladder", {{"cutoff", 0.0}}); });
+    rejects([&] { (void)registry.create("grafite.nonlinear_ladder",
+        {{"channels", std::int64_t{0}}}); });
+    rejects([&] { (void)registry.create("grafite.nonlinear_ladder",
         {{"smoothing_seconds", -0.01}}); });
     const auto pitch = registry.inspect("grafite.pitch_scale");
     GRAFITE_CHECK(pitch.size() == 3 && pitch[2].parameters.size() == 2);

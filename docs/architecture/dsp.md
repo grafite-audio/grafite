@@ -308,9 +308,85 @@ Nonfinite audio resets only its channel and emits zero, as do
 nonfinite state/output or output beyond Sample representation.
 Suppress state tails below 1e-30. These guards are not a limiter.
 No saturation, drive, self-oscillation, automatic gain compensation,
-oversampling or filter bypass. The future nonlinear model is a
-separate contract and will be validated against this small-signal
-reference; do not use linear feedback at or above 4.
+oversampling or filter bypass. The nonlinear model is a
+separate contract, validated against this small-signal reference;
+do not use linear feedback at or above 4.
+
+## Nonlinear four-pole ladder
+
+grafite.nonlinear_ladder@1.0 (NonlinearLadderNode) uses the same
+linear TPT stage topology with one nonlinear junction inside the
+instantaneous feedback loop. It is an abstract musical filter,
+not a transistor model or four separately saturated integrators.
+
+Let d be external input drive, k the raw feedback coefficient,
+m=B*(G^3*s0 + G^2*s1 + G*s2 + s3), and a=k*G^4. Define
+
+    S(z) = z/sqrt(1+z*z)
+    u = S(d*x - k*y4)
+    y4 = G^4*u + m
+    p = d*x - k*m
+    F(u) = u - S(p-a*u)
+
+The rational saturation is odd, smooth, asymptotically bounded
+by +/-1 and has slope 1 at zero. Drive affects the input only:
+it is not a multiplier on k and does not change the small-signal
+oscillation threshold. For finite p and a>=0, F is monotonic:
+F(-1)<=0, F(1)>=0 and F'(u)=1+a/(1+(p-a*u)^2)^(3/2)>=1.
+The unique solution is bracketed in [-1,1]. Start with
+S(p/(1+a)); use at most eight safeguarded Newton evaluations,
+falling back to the bracket midpoint if a step leaves the
+bracket. Stop at absolute residual <=1e-12; otherwise use at
+most forty bisection evaluations and return the final midpoint
+if needed (absolute root error <=2e-12 by bracket width).
+a=0 takes the direct saturator path. Advance all four stage
+states exactly once, after the solve, never during iteration.
+No stale output approximation or open-ended convergence loop.
+The input range comes from finite Sample values (binary32),
+drive <=8 and bounded states; the squared arguments fit double.
+
+For small signals below the oscillation threshold, the model
+approaches d/( (1+j*r)^4 + k ) with r as in the linear ladder.
+At k>4 the zero solution is linearly unstable but remains exactly
+zero without excitation. A nonzero impulse can seed a sustained
+oscillation; the saturation controls amplitude. Frequency,
+amplitude and distortion depend on cutoff, feedback, signal
+level and sample rate. No injected noise or deterministic seed.
+Do not equate feedback k with SVF Q.
+
+Uniform bound under arbitrary allowed sample-domain CV: for
+one stage, s'=(1-2G)*s+2G*u. For G<=1/2 this is a convex
+combination of s and u; for G>1/2, an invariant state bound
+M*U holds for |u|<=U if M>=G/(1-G). Since cutoff/rate<=0.45,
+M=tan(0.45*pi)>1 is sufficient. The output y=G*u+B*s
+is also bounded by M*U. Apply the argument recursively to
+four stages starting at reset, using |u|<=1. Thus M^4 is
+a conservative bound on output, not a normalized headroom
+or quality guarantee. Nonfinite audio clears its channel;
+state/output guards and tail suppression match the linear
+module. No clipping, limiting or implicit normalization.
+
+Contract: same port order and cutoff/Hz/octave semantics as
+linear_ladder; separate module type and independent metadata.
+Parameters cutoff=1 (Hz 5..20000 default 1000), resonance=2
+(ratio 0..6 default 0), drive=3 (ratio 0.25..8 default 1).
+Additive resonance CV clamped after smoothing. Drive has no
+sampled CV input in this contract. The three scalar controls
+share the configured smoothing_seconds (0..60, default 0);
+initialization, ordinary event coalescing and reset follow
+ParameterSmoother. Positive channels, finite sample rate
+>=20 Hz. Per-channel four double states allocated at setup.
+No allocation or blocking during process/reset, and no
+mandatory third-party dependency.
+
+No oversampling in this baseline. The nonlinearity can produce
+harmonics above Nyquist which fold into the audible band. Measure
+folded spectral components and performance before deciding
+oversampling quality and latency; higher-native-rate comparisons
+are diagnostics, not equivalent to a resampled 48 kHz render.
+Any optional oversampling must have an explicit rate-conversion,
+latency and state/reset contract. Do not silently substitute this
+module into the shipped SVF instrument or migrate Q presets.
 
 ## Modular control operators
 
