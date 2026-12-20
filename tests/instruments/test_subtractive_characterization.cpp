@@ -146,11 +146,16 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
     const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
     auto built = builder.build(d);
     auto& queue = *built.runtime.event_queues.at("keyboard");
+    // Compose independent test timelines before admission. This is
+    // offline fixture setup, not part of the processing callback.
+    struct ScheduledMidi {
+        FrameCount frame;
+        unsigned status, a, b;
+    };
+    std::vector<ScheduledMidi> timeline;
     const auto midi = [&](FrameCount frame, unsigned status, unsigned a,
                           unsigned b) {
-        GRAFITE_CHECK(queue.submit(frame, event::MidiEvent::make(
-            0, static_cast<std::uint8_t>(status), static_cast<std::uint8_t>(a),
-            static_cast<std::uint8_t>(b))) == event::SubmitResult::accepted);
+        timeline.push_back({frame, status, a, b});
     };
     midi(first_note, 0x90, setup.note, 100);
     if (setup.modulation) {
@@ -177,6 +182,22 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         midi(pedal_off, 0xb0, 64, 0);
         midi(second_attack, 0x90, 69, 100);
         midi(kill, 0xb0, 120, 0);
+    }
+    // A strict producer queue rejects decreasing timestamps. Stable
+    // sorting merges the timelines without moving any event or changing
+    // the relative order of equal-frame events.
+    std::stable_sort(timeline.begin(), timeline.end(),
+        [](const auto& a, const auto& b) { return a.frame < b.frame; });
+    for (const auto& m : timeline) {
+        const auto result = queue.submit(m.frame, event::MidiEvent::make(
+            0, static_cast<std::uint8_t>(m.status),
+            static_cast<std::uint8_t>(m.a),
+            static_cast<std::uint8_t>(m.b)));
+        const auto message = "MIDI fixture admission at frame " +
+            std::to_string(m.frame) + ", status " + std::to_string(m.status) +
+            ", result " + std::to_string(static_cast<int>(result));
+        GRAFITE_CHECK_MSG(result == event::SubmitResult::accepted,
+                          message.c_str());
     }
     if (setup.retune) {
         const auto& p = built.resolved.parameter({"voice", "tune2", "gain"});
@@ -627,6 +648,8 @@ void check_filter_modulation()
         const double k = 0.5 + 0.5 * progress(n, 14000, 960);
         const double d = 2 - progress(n, 10000, 960);
         const double e = 1 - progress(n, 32000, 240);
+        const double expected_wheel = n >= 4096 && n < 30000 ? 1 : 0;
+        GRAFITE_CHECK(wheel[n] == expected_wheel);
         GRAFITE_CHECK_NEAR(track[n], k * std::log2(hz[n] / 440.0), 1e-6);
         GRAFITE_CHECK_NEAR(cv[n], d * e * wheel[n] * source[n], 1e-6);
         GRAFITE_CHECK_NEAR(sum[n], cv[n] + track[n], 1e-6);

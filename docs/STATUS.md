@@ -740,8 +740,24 @@ round trip, allocation probe, discovery and real daemon RMS checks.
 Informational offline timings for legacy/neutral/active SVF and
 default/combined instrument; not callback deadline certification.
 No hard machine-dependent timing assertions, new deadlines or
-capture-capacity changes. Full local/remote gates and native evidence
-pending; do not start E4d.3 until E4d.2 is accepted and reviewed.
+capture-capacity changes. On 2026-12-20 the maintainer reported a
+successful Debug build and 112/114 tests passing, one failing
+(subtractive_characterization) and one skipped (python_client_wheel).
+The new filter_modulation, state_variable_filter, allocation and
+subtractive_instrument tests passed; the real daemon regression
+passed in 33.47 s. CI run
+[50644926164](https://github.com/grafite-audio/grafite/actions/runs/50644926164)
+on 4b037c8 completed with seven failed jobs and TSan successful;
+inspected Linux/macOS and ASan/UBSan logs reproduce MIDI admission
+failure. The combined fixture had submitted CC1 at frame 30000
+before performance events starting at frame 16000, violating strict
+nondecreasing queue timestamps. The follow-up merges fixture
+timelines with a stable sort before admission, retains all absolute
+frames and equal-frame order, adds failure diagnostics and checks
+the CC1 trajectory explicitly. No production code, queue policy,
+numerical tolerance, timeout or capacity changed.
+Full local/remote gates and native evidence remain pending; do not
+start E4d.3 until E4d.2 is accepted and reviewed.
 
 ## Current acceptance
 
