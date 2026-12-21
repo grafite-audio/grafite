@@ -13,7 +13,7 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.4a `7b88231`, [50845133053](https://github.com/grafite-audio/grafite/actions/runs/50845133053), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4b.1 CoreAudio opt-in capture candidate; full maintainer local and CI acceptance pending |
+| Current gate | E4d.4b.1 CoreAudio opt-in capture `87eda57`; full maintainer local gate passed, CI pending |
 | Next milestone | E4d.4b.2 continuous ALSA capture, E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
@@ -1276,7 +1276,26 @@ underrun yields 273 missing output frames and one recovery in
 both builds. External input mixer peak remains 0.0833333.
 Physical capture, device authorization, rate negotiation,
 latency, drift on real clocks and acoustic feedback are deferred.
-Full maintainer local gate and CI acceptance pending.
+On 2026-12-21 the maintainer reported ALL CHECKS PASSED at
+`87eda573e3b583544cb6c2ed3f3a3f09e1a5c35c` and supplied the
+10/10 focused macOS Release transcript (5.59 s total), confirming
+2400/9600 FIFO target/capacity, 0.25 output, one deliberately induced
+underflow (273 missing frames) and one recovery. External mixer peak
+0.0833333, output peak 0.00185364 and RMS 0.000812724 match E4d.4a.
+The existing simulated +/-100 ppm drift regression reports fixed
+occupancy errors +306/-309 frames versus adaptive +50/-50 frames,
+corrections +99.70/-99.70 ppm, and no underflows in either case.
+These are numerical, not native device, measurements.
+
+Development paused by agreement before E4d.4b.2. At the checkpoint
+inspection, CI [50849863044](https://github.com/grafite-audio/grafite/actions/runs/50849863044)
+for `87eda57` had five successful Linux jobs (including ASan+UBSan
+and TSan), Linux GCC Release still running, and both macOS jobs
+queued. Recheck exact job outcomes on resumption; do not treat
+unexecuted jobs as passes. Apply the documented runner-availability
+policy only once its conditions are met. E4d.4a remains the last
+fully accepted software baseline at this inspection. No hardware
+or MIDI validation claimed; main remains unchanged.
 
 ## Current acceptance
 
