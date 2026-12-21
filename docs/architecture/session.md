@@ -11,8 +11,9 @@ and [STATUS](../STATUS.md). Future work belongs to the roadmap.
 The session layer is setup-only. The static grafite::session target
 provides the compiled codec and migration; typed definitions and
 SessionBuilder remain header-only in grafite::core. SessionDefinition
-contains schema version, identity/label, ProcessSpec, graphs and intergraph
-audio routes, ordered logical input/output bindings and named ingress
+contains schema version, identity/label, ProcessSpec, graphs, instantaneous
+and explicit delayed domain audio routes, ordered logical input/output
+bindings and named ingress
 queues. Graphs declare modules, symbolic boundary ports, six typed link
 categories and individual/bus parameter exposures. IDs are case-sensitive
 ASCII 1–128 characters (first letter or underscore; subsequent letters,
@@ -44,7 +45,12 @@ constructs a fresh prepared host; graph/domain validators remain
 responsible for connection/cycle semantics. Caller retains definition,
 chooses driver and controls replacement while stopped. Factories may
 instantiate during inspection and again during construction; use
-consistent configured interfaces. No live graph mutation.
+consistent configured interfaces. No live graph mutation. The optional
+root delayed_audio_connections array maps qualified symbolic endpoints
+and fixed frame delays to the typed domain routes. Domain validation
+remains authoritative for cross-route constraints, storage limits and
+instantaneous acyclicity. Only the declaration persists; reset and fresh
+builds start with silent delay history. Preset overlays retain topology.
 
 ## Hierarchy and declarative polyphony
 

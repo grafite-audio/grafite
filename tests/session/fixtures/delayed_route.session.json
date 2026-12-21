@@ -1,0 +1,51 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "delayed_route",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 64,
+    "max_events_per_port": 16
+  },
+  "graphs": [
+    {
+      "id": "source",
+      "modules": [
+        {
+          "id": "gain",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {"initial_gain": 0.5, "smoothing_seconds": 0.0}
+        }
+      ],
+      "audio_inputs": [{"id": "in", "channels": 1}],
+      "audio_outputs": [{"id": "out", "channels": 1}],
+      "event_inputs": [{"id": "control"}],
+      "audio_input_connections": [{"source": "in", "destination": "gain:audio"}],
+      "audio_output_connections": [{"source": "gain:audio", "destination": "out"}],
+      "event_input_connections": [{"source": "control", "destination": "gain:parameters"}],
+      "parameters": [{"input": "control", "destination": "gain:parameters", "parameter": "gain"}]
+    },
+    {
+      "id": "sink",
+      "modules": [
+        {
+          "id": "gain",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {"initial_gain": 0.5}
+        }
+      ],
+      "audio_inputs": [{"id": "in", "channels": 1}],
+      "audio_outputs": [{"id": "out", "channels": 1}],
+      "audio_input_connections": [{"source": "in", "destination": "gain:audio"}],
+      "audio_output_connections": [{"source": "gain:audio", "destination": "out"}]
+    }
+  ],
+  "delayed_audio_connections": [
+    {"source": "source:out", "destination": "sink:in", "delay_frames": 79}
+  ],
+  "audio_inputs": [{"id": "input", "endpoint": "source:in"}],
+  "audio_outputs": [{"id": "main", "endpoint": "sink:out"}],
+  "event_inputs": [{"id": "gain_control", "input": "source:control", "capacity": 16}]
+}

@@ -118,8 +118,10 @@ feedback. E4d.4a is software accepted at `7b88231` (local and CI
 under the documented runner-availability policy (local gate and all
 six Linux CI jobs; macOS jobs not executed). E4d.4b.2 is software
 accepted at `64e0599` (maintainer local gate, ten focused Release
-tests and CI 50903286031, 8/8). E4d.4c.1 is the typed delayed
-routing candidate; E4d.4c.2 will expose it through sessions. The consolidated E4d
+tests and CI 50903286031, 8/8). E4d.4c.1 is software accepted
+at `072bd91` (maintainer local gate, 12 focused Release tests and
+CI 50906865047, 8/8). E4d.4c.2 is the declarative routing candidate;
+stop before E4d.4d as agreed with the maintainer. The consolidated E4d
 native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

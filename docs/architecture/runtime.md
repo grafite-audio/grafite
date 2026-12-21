@@ -135,8 +135,9 @@ ProcessSpec and builds the existing ExecutionDomain. First declared graph
 is primary; DomainBindings resolves symbolic names into build-scoped
 addresses. Require at least one graph. The same domain validation applies.
 DomainDefinition.delayed_audio_connections names typed delayed links;
-DomainBuilder resolves them with the same boundary bindings. Session JSON
-does not yet expose these links (E4d.4c.2).
+DomainBuilder resolves them with the same boundary bindings. The optional
+session root delayed_audio_connections array exposes these typed links;
+see [session format](../SESSION_FORMAT.md#delayed-domain-audio-connections).
 
 RuntimeDefinition adds ordered logical audio bus bindings and named
 SPSC ingress queues with capacity. RuntimeBuilder returns a stationary

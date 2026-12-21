@@ -71,7 +71,9 @@ inline void check_session_budget(const session::SessionDefinition& d)
         queue_slots += queue.capacity;
     }
     if (modules > 256 || ports > 256 || links > 2048 || queue_slots > 131072 ||
-        d.audio_connections.size() > 256 || d.parameter_state.size() > 2048)
+        d.audio_connections.size() > 256 ||
+        d.delayed_audio_connections.size() > 256 - d.audio_connections.size() ||
+        d.parameter_state.size() > 2048)
         throw std::invalid_argument("Session exceeds daemon topology limits");
 }
 

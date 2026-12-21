@@ -431,6 +431,16 @@ template<class S, class D> struct Codec<GraphLinkDefinition<S, D>> {
     }
 };
 
+template<> struct Codec<DomainDelayedAudioLinkDefinition> {
+    template<class A, class V>
+    static void fields(A& a, V& v)
+    {
+        a("source", v.source);
+        a("destination", v.destination);
+        a("delay_frames", v.delay_frames);
+    }
+};
+
 template<> struct Codec<ParameterExposure> {
     template<class A, class V>
     static void fields(A& a, V& v)
@@ -562,6 +572,7 @@ template<> struct Codec<SessionDefinition> {
         a("graphs", v.graphs);
         a.optional("composites", v.composites);
         a.optional("audio_connections", v.audio_connections);
+        a.optional("delayed_audio_connections", v.delayed_audio_connections);
         a.optional("audio_inputs", v.audio_inputs);
         a.optional("audio_outputs", v.audio_outputs);
         a.optional("event_inputs", v.event_inputs);
@@ -832,6 +843,7 @@ inline void graph(Json::Object& value)
 
 inline void session(Json::Object& value)
 {
+    absent(value, "delayed_audio_connections");
     identity(value);
     each(value, "graphs", graph, true);
     each(value, "composites", [](Json::Object& composite) {

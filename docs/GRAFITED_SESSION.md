@@ -240,8 +240,11 @@ The daemon applies initial policy limits: sample rate 8–192 kHz,
 block 16–4096, max events per port 1–4096, up to 32 graphs, 256
 modules, 256 declared boundary ports, 32 input and 32 output buses,
 32 channels per module/boundary, 2048 graph links/exposures, 256
-intergraph routes, 128 queues (16384 entries each; 131072 total) and
-2048 initial targets. These are not a complete untrusted-factory
+domain routes in total (instantaneous plus explicitly delayed), 128 queues
+(16384 entries each; 131072 total) and
+2048 initial targets. The domain also enforces its delayed-route sample
+storage limit; see [session format](SESSION_FORMAT.md#delayed-domain-audio-connections).
+These are not a complete untrusted-factory
 sandbox or memory/CPU budget. Only trusted local input is supported.
 
 ## Local HTTP v2

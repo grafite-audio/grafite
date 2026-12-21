@@ -274,6 +274,8 @@ void malformed()
     bad("\"module\": \"gain\"", "\"module\": \"gain\", \"extra\": 1");
     bad("\"format\": \"grafite.session\"", "\"format\": \"grafite.host\"");
     bad("\"format\": \"grafite.session\"", "\"format\": \"grafite.session\", \"unknown\": 1");
+    bad("\"format\": \"grafite.session\"",
+        "\"format\": \"grafite.session\", \"delayed_audio_connections\": []");
     const auto poly = fixture("polyphonic.session.json");
     reject([&] { (void)sess::migrate_schema1(replace_one(poly, "\"polyphony\": {",
         "\"polyphony\": {\"voice_interface\": {}, ")); });

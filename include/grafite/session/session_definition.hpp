@@ -156,6 +156,8 @@ struct SessionDefinition {
     std::vector<EventQueue> event_inputs;
     std::vector<ParameterValue> parameter_state;
     std::vector<CompositeDefinition> composites;
+    // Explicit fixed-frame domain links; no serialized delay history.
+    std::vector<DomainDelayedAudioLinkDefinition> delayed_audio_connections;
 };
 
 /// Semantic destination plus a build-side typed local port index.
@@ -276,6 +278,11 @@ private:
             check_boundary(definition, link.source, PortKind::audio_output);
             check_boundary(definition, link.destination, PortKind::audio_input);
             result.runtime.domain.audio_connections.push_back(link);
+        }
+        for (const auto& link : definition.delayed_audio_connections) {
+            check_boundary(definition, link.source, PortKind::audio_output);
+            check_boundary(definition, link.destination, PortKind::audio_input);
+            result.runtime.domain.delayed_audio_connections.push_back(link);
         }
         resolve_audio_bindings(definition, definition.audio_inputs,
             PortKind::audio_input, result.audio_inputs,

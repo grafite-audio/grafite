@@ -10,7 +10,8 @@ state, device indices or credentials. Use the conventional extension
 
 A document contains format (exactly "grafite.session"), schema_version
 (integer 2), id, optional label, processing and graphs. Optional root arrays are
-audio_connections, audio_inputs, audio_outputs and event_inputs.
+audio_connections, delayed_audio_connections, audio_inputs, audio_outputs
+and event_inputs (also composites and parameter_state, described below).
 Object members may be reordered. Array order is preserved and may
 affect execution construction or logical bus order. The serializer
 sorts object keys and omits empty optional members; output is stable
@@ -47,6 +48,42 @@ endpoints. Root audio bindings have id, optional label and endpoint.
 Event queues have id, optional label, input (boundary endpoint) and
 capacity (unsigned integer). The link category determines port direction
 and kind; a string is not an expression or a path language.
+
+### Delayed domain audio connections
+
+The optional root array delayed_audio_connections declares explicitly
+delayed transfers between existing graph boundary ports. For example:
+
+```json
+"delayed_audio_connections": [
+  {"source": "producer:out", "destination": "consumer:in", "delay_frames": 1024}
+]
+```
+
+All three fields are required; delay_frames is an unsigned integer JSON
+token in frames (not milliseconds, decimal fractions, exponent notation
+or a string). The normal structural reader checks types, fields and
+endpoint syntax. SessionBuilder build validates directed audio ports,
+equal nonzero channel counts, and a positive delay no smaller than
+processing.max_block_size. Same-graph delayed links are allowed;
+instantaneous graph and domain edges still have to be acyclic.
+Duplicate source/destination pairs, including across instantaneous and
+delayed arrays, reject; a routed input cannot also be bound as a logical
+external input. The domain limits delayed links to 256 and their total
+history plus scratch storage to 1,048,576 samples (4 MiB), with
+overflow-safe validation at setup. See the [runtime contract](architecture/runtime.md).
+
+The delay is fixed on the prepared timeline regardless of the actual
+block partition. There is no implicit gain, limiter, stability guarantee
+or latency compensation. The file stores only the link declaration, not
+history or cursor state. The optional empty array is omitted on canonical
+serialization. This additive extension to experimental schema 2 preserves
+existing schema-2 files and canonical encodings that omit it; older strict
+readers reject documents using the new field rather than silently dropping
+a route. Schema-1 migration does not accept or synthesize this field.
+Presets and module contracts are unchanged.
+
+### Module connections and configuration
 
 For example, a module-to-module audio connection is:
 

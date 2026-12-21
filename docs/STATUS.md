@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4b.2 `64e0599`; maintainer local gate and all eight CI jobs passed |
+| Validated software baseline | E4d.4c.1 `072bd91`; maintainer local gate and all eight CI jobs passed |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.4b.2 `64e0599`, [50903286031](https://github.com/grafite-audio/grafite/actions/runs/50903286031), all eight jobs successful |
+| Latest complete successful software CI | E4d.4c.1 `072bd91`, [50906865047](https://github.com/grafite-audio/grafite/actions/runs/50906865047), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4c.1 fixed delayed domain routing candidate; maintainer full local gate and CI pending |
-| Next milestone | E4d.4c.2 session declaration, E4d.4d feedback integration; consolidated native gate deferred |
+| Current gate | E4d.4c.2 declarative delayed domain routing candidate; maintainer full local gate and CI pending |
+| Next milestone | E4d.4d bounded instrument feedback integration; development paused before it; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1348,7 +1348,7 @@ under Linux, sanitizers and both macOS configurations.
 Hardware, ALSA plugin behavior on actual devices, physical clock
 drift, audio and MIDI remain deferred.
 
-### E4d.4c.1 fixed delayed domain routing (candidate)
+### E4d.4c.1 fixed delayed domain routing (accepted)
 
 Implement a generic explicit delayed graph-boundary route in the
 typed execution domain and DomainBuilder. Instantaneous edges retain
@@ -1381,8 +1381,53 @@ Delayed routes transport raw samples; feedback gain
 and nonfinite protection belong to the subsequent instrument design.
 No JSON session changes, instrument topology or controls yet; no
 device access. E4d.4c.2 adds declarative session routing; E4d.4d
-integrates bounded default-off feedback. The maintainer full local
-gate and candidate CI remain pending. Main remains unchanged.
+integrates bounded default-off feedback. The maintainer confirmed the
+full local macOS gate and 12/12 focused Release regressions at
+`072bd91`, including exact 79-frame delay, echoes 0.5/0.25 and
+partition error zero. Existing ladder modulation reference error
+remains zero; default/combined offline cost 231.789/228.939 ns per
+sample, stress max peak 0.198297 and overload peak 3.96593. External
+mixer/output peak/RMS remain 0.0833333/0.00185364/0.000812724.
+Workflow [50906865047](https://github.com/grafite-audio/grafite/actions/runs/50906865047)
+passed all eight jobs including both macOS configurations and
+Linux ASan+UBSan and TSan. Main remains unchanged.
+
+### E4d.4c.2 declarative delayed domain routing (candidate)
+
+Expose typed delayed links as the optional root array
+delayed_audio_connections in experimental schema 2. Use existing
+qualified boundary syntax and a required unsigned integer delay_frames.
+The reader and writer remain structural; SessionBuilder delegates
+semantic routing and budget checks to the prepared domain. Older
+strict readers reject files using this field; existing schema-2 files
+without it remain unchanged and no migration is needed. Schema-1
+migration rejects the new field. The daemon applies its existing
+256-route budget to both route kinds together. No new module,
+instrument topology, receiver, preset schema or protocol change.
+
+The new session_delayed_routing and grafited_delayed_session tests are
+mandatory in ordinary and ASan+UBSan CI. Test a gain-to-gain fixture
+with a 79-frame delay, exact first impulse 0.25 and post-event impulse
+0.125 (gain event at frame 2), partition error zero including
+samplewise blocks and graph reordering. Cover both JSON readers,
+canonical omission, edge order, legacy immediate response, strict
+numeric/endpoint errors, domain constraints, host reset, preset recall
+and daemon null-backend save/reload with applied state and rejection
+without overwriting saved files. Use the existing allocation probe;
+the JSON path runs solely during setup. Isolated macOS builds passed
+20/20 non-HTTP focused CTest tests in Debug and Release, Python tools
+9/9 and the Node web regression. Both configurations register 125
+CTest tests including all 40 mandatory portable CI names. Two existing
+HTTP integration tests (grafited_session_http and
+grafited_polyphonic_session_http) failed to start in the restricted
+execution environment: local loopback bind denied (Operation not
+permitted); the same failure was reproduced with the validated
+`072bd91` Release executable, and an independent socket bind probe
+was denied. They are not passed tests and require the unrestricted
+maintainer gate and CI. The maintainer full local gate and candidate
+CI remain pending. At maintainer request, stop before
+E4d.4d: no instrument feedback integration or hardware/MIDI/audio
+acceptance performed. Main remains unchanged.
 
 ## Current acceptance
 
