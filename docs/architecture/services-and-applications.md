@@ -14,8 +14,8 @@ adapters. No synth-specific factory, instrument routes or frontend assets.
 SessionNullDriver is software paced with preallocated zero logical inputs
 and discarded outputs, including heterogeneous bus widths. Native
 CoreAudio/ALSA playback requires one logical output bus. Logical
-inputs receive silence from a prepared SilentInputProcessor when present;
-no physical input is opened. Capture binding is separate work.
+inputs receive silence from a prepared SilentInputProcessor by default;
+no physical input is opened without explicit capture binding.
 The physical output is stereo; without explicit mapping the logical
 bus must be stereo. The optional prepared output router follows mute,
 selects two logical channels (duplicates allowed), and preserves logical
@@ -47,12 +47,13 @@ future events on shutdown.
 
 Native input in grafited is a startup-only host binding, not a musical
 parameter: the default remains prepared zero input with no capture
-device. An explicit CoreAudio mono binding uses the existing capture
-and playback backend contracts, with a prepared SPSC/SRC bridge and a
+device. An explicit CoreAudio or ALSA mono binding uses the respective
+capture and playback backend contracts, with a prepared SPSC/SRC bridge and a
 single playback-owned timeline. See [backends](backends.md#explicit-native-input-binding-in-grafited)
 and the [daemon guide](../GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental).
 The binding is not saved with a session or preset and does not change
-client discovery or control. ALSA input integration remains separate.
+client discovery or control. ALSA input PCM selection is separate
+from playback PCM selection.
 
 ## Generic control ownership
 

@@ -22,7 +22,7 @@ and ALSA playback require one logical output bus. Any declared
 logical inputs receive zero-filled samples from a prepared adapter by default;
 the daemon reports native_input_mode=silence and
 silent_input_invalid_blocks at stop. No physical input is opened.
-A musical external-input enable does not activate a device. CoreAudio
+A musical external-input enable does not activate a device. Native
 capture requires a separate explicit binding (see below).
 A stereo logical output works directly by default; other widths require
 an explicit two-index native channel map (see below). The sample rate
@@ -68,7 +68,7 @@ audio system:
 This opens the system default input device using the existing mono
 CoreAudio client stream. It binds to the sole logical input bus, whose
 ID must match exactly. Multiple buses, a wider input, an unknown ID or
-null/ALSA with capture requested are rejected; there is no GRAFITE
+null with capture requested are rejected; there is no GRAFITE
 downmix, physical channel selection or fallback to silence.
 OS authorization and native format acceptance remain prerequisites.
 This is acquisition even if the instrument's external gain and enable
@@ -99,6 +99,50 @@ underflow. A healthy run is not proof of hardware deadlines or safe
 acoustic levels. Physical checks remain deferred; do not activate capture
 for numerical validation. An open microphone and loudspeaker can create
 an acoustic feedback loop independent of the DSP graph.
+
+### Opt-in ALSA input (experimental)
+
+On Linux with ALSA compiled, the same logical input, mono capture and
+FIFO policy apply. Select the input PCM independently of stereo output:
+
+```sh
+./build-release/grafited --backend=alsa --no-midi --no-listen \
+    --audio-input=external --input-pcm=default --pcm=default --output-map=0,0 \
+    --session=examples/instruments/subtractive/subtractive.session.json
+```
+
+This is a hardware example, not a software test command. The capture
+PCM defaults independently to "default"; --pcm remains playback only.
+--input-pcm requires both ALSA and an explicit logical input binding.
+Host input_pcm is cleared together with audio_input by --no-audio-input;
+explicit CLI --input-pcm and --no-audio-input conflict in either order.
+Both native streams require the integer session rate to be accepted
+exactly by the respective PCM endpoints. Requested period and buffer
+sizes apply to both, but are negotiated separately. Applied sizes are
+reported at startup. No automatic downmix or fallback to another PCM.
+Literal ALSA "null" is rejected for both daemon directions because it
+is unpaced; use the paced null backend for software-only runs.
+
+Separate one-shot capture/playback workers stream continuously until
+stop or terminal error. Capture starts first and joins after playback;
+no new DSP owner or graph edge. Capture's delivered-frame progress and
+both workers' transfer-completion flags are observed by the control
+owner; early termination or two seconds of stalled capture progress
+fail the run. Full diagnostics are only read after both join. The
+existing capture worker delivers each completed read (including a partial
+read), uses nonblocking PCM with bounded wait/progress policy, recovers
+EPIPE when possible and treats suspend/disconnect/other errors as terminal.
+Neither polling nor join establishes a hard bound on ALSA/plugin calls.
+For this opt-in duplex path, any PCM XRUN in either direction is also
+unhealthy even if recovered: PCM continuity may have been lost. The
+existing playback-only XRUN policy remains unchanged. Stop reports
+capture/delivery counts, partial reads, waits, errors and recovery,
+playback counts/errors and shared FIFO diagnostics. Frame-accounting
+mismatches, missing consumption, FIFO loss and invalid blocks are
+unhealthy as in CoreAudio. Normal cancellation is not an error and
+does not drain either continuous stream. As with other unhealthy
+runs, do not overwrite a saved session. Device and hardware checks
+remain deferred.
 
 ### Bounded null-backend diagnostic capture (experimental)
 
@@ -450,8 +494,10 @@ maximum block remain session properties.
 
 The daemon additionally accepts output_map (two integer channel indices,
 CLI --output-map overrides the entire array), audio_input (nonempty
-logical mono input ID, CoreAudio only; CLI --audio-input=BUS
-overrides it, --no-audio-input clears it), and midi_bindings, an array of
+logical mono input ID, native backend only; CLI --audio-input=BUS
+overrides it), input_pcm (optional ALSA capture PCM name, CLI
+--input-pcm=NAME overrides it; --no-audio-input clears both fields),
+and midi_bindings, an array of
 {queue, mode, source}, with mode exclusive or merged. The standalone
 synth instead accepts one midi selector. Each selector contains
 exactly one of uid (nonzero signed CoreMIDI unique ID), name (exact

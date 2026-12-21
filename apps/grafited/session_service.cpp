@@ -37,6 +37,7 @@
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
 #endif
 #ifdef GRAFITED_ALSA
+#include "grafite/backend/alsa/alsa_capture.hpp"
 #include "grafite/backend/alsa/alsa_playback.hpp"
 #endif
 
@@ -61,6 +62,32 @@ HttpResponse request(std::string_view backend, SessionControl& control,
     return v2::request(control, method, target, body, diagnostics, shutdown);
 }
 
+#endif
+
+#if defined(GRAFITED_COREAUDIO) || defined(GRAFITED_ALSA)
+void report_input_binding(const std::string& bus, const NativeInputBridge& bridge)
+{
+    const auto buffer = bridge.buffer_spec();
+    std::cout << "native_input_mode=capture native_input_bus=" << bus
+              << " input_fifo_target=" << buffer.target
+              << " input_fifo_capacity=" << buffer.capacity << std::endl;
+}
+
+void report_input_bridge(const NativeInputBridge::Diagnostics& b)
+{
+    std::cout << " capture_received_frames=" << b.capture.received_frames
+              << " capture_written_frames=" << b.capture.written_frames
+              << " capture_dropped_frames=" << b.capture.dropped_frames
+              << " capture_overflow_events=" << b.capture.overflow_events
+              << " capture_invalid_blocks=" << b.capture.invalid_blocks
+              << " input_invalid_blocks=" << b.invalid_blocks
+              << " input_underflow_events=" << b.underflow_events
+              << " input_underflow_frames=" << b.underflow_frames
+              << " input_recovery_events=" << b.recovery_events
+              << " input_fifo_pending=" << b.pending_frames
+              << " input_fifo_peak=" << b.peak_occupancy
+              << " input_drift_ppm=" << b.drift_ppm << '\n';
+}
 #endif
 
 template<class Driver, class Finished, class Report>
@@ -236,10 +263,7 @@ int launch_session(const Options& o
             auto output = std::make_unique<Playback>(bridge,
                 spec.sample_rate, spec.max_block_size);
             auto driver = std::make_unique<Driver>(std::move(input), std::move(output));
-            const auto buffer = bridge.buffer_spec();
-            std::cout << "native_input_mode=capture native_input_bus=" << *o.audio_input
-                      << " input_fifo_target=" << buffer.target
-                      << " input_fifo_capacity=" << buffer.capacity << std::endl;
+            report_input_binding(*o.audio_input, bridge);
             CaptureProgress progress;
             return run(o, s, meter, protection, mute, emergency, applied, selected,
                 std::move(driver), [&](const auto& d) {
@@ -253,19 +277,8 @@ int launch_session(const Options& o
                               << " capture_frames=" << a.frames
                               << " capture_render_errors=" << a.render_errors
                               << " capture_last_render_status=" << d.capture().last_render_status()
-                              << " capture_maximum_gap_ns=" << a.maximum_callback_gap_ns
-                              << " capture_received_frames=" << b.capture.received_frames
-                              << " capture_written_frames=" << b.capture.written_frames
-                              << " capture_dropped_frames=" << b.capture.dropped_frames
-                              << " capture_overflow_events=" << b.capture.overflow_events
-                              << " capture_invalid_blocks=" << b.capture.invalid_blocks
-                              << " input_invalid_blocks=" << b.invalid_blocks
-                              << " input_underflow_events=" << b.underflow_events
-                              << " input_underflow_frames=" << b.underflow_frames
-                              << " input_recovery_events=" << b.recovery_events
-                              << " input_fifo_pending=" << b.pending_frames
-                              << " input_fifo_peak=" << b.peak_occupancy
-                              << " input_drift_ppm=" << b.drift_ppm << '\n';
+                              << " capture_maximum_gap_ns=" << a.maximum_callback_gap_ns;
+                    report_input_bridge(b);
                     const bool mapping_ok = mapping_healthy();
                     return mapping_ok && b.healthy() && a.frames && !a.render_errors &&
                         a.frames == b.capture.received_frames && !d.playback().diagnostics().invalid_output_callbacks;
@@ -299,6 +312,71 @@ int launch_session(const Options& o
         const auto [period, buffer] = alsa_sizes(o, spec.max_block_size);
         config.period_frames = period;
         config.buffer_frames = buffer;
+        if (o.audio_input) {
+            NativeInputBridge bridge(mapped, spec);
+            using Capture = io::alsa::AlsaCapture;
+            using Playback = io::alsa::AlsaPlayback;
+            using Driver = CapturePlaybackDriver<Capture, Playback>;
+            auto input_config = config;
+            input_config.device = o.input_pcm.value_or("default");
+            input_config.direction = io::alsa::Direction::capture;
+            input_config.channels = 1;
+            auto input = std::make_unique<Capture>(input_config, bridge.sink(),
+                spec.max_block_size, std::nullopt);
+            auto output = std::make_unique<Playback>(config, bridge,
+                spec.max_block_size, std::nullopt);
+            std::cout << "alsa_capture_period=" << input->config().period_frames
+                      << " alsa_capture_buffer=" << input->config().buffer_frames
+                      << " alsa_playback_period=" << output->config().period_frames
+                      << " alsa_playback_buffer=" << output->config().buffer_frames
+                      << std::endl;
+            auto driver = std::make_unique<Driver>(std::move(input), std::move(output));
+            report_input_binding(*o.audio_input, bridge);
+            CaptureProgress progress;
+            return run(o, s, meter, protection, mute, emergency, applied, selected,
+                std::move(driver), [&](const auto& d) {
+                    return d.capture().transfer_finished() ||
+                        d.playback().transfer_finished() ||
+                        progress.stalled(d.capture().delivered_frames(),
+                                         CaptureProgress::Clock::now());
+                }, [&](const auto& d) {
+                    const auto a = d.capture().diagnostics();
+                    const auto p = d.playback().diagnostics();
+                    const auto b = bridge.diagnostics();
+                    std::cout << "alsa_capture_frames=" << a.captured_frames
+                              << " alsa_capture_delivered=" << a.delivered_frames
+                              << " alsa_capture_reads=" << a.read_calls
+                              << " alsa_capture_partial_reads=" << a.partial_reads
+                              << " alsa_capture_wait_timeouts=" << a.wait_timeouts
+                              << " alsa_capture_xruns=" << a.xruns
+                              << " alsa_capture_recoveries=" << a.recoveries
+                              << " alsa_capture_error=" << a.error
+                              << " alsa_capture_cleanup_error=" << a.cleanup_error
+                              << " alsa_capture_cancelled=" << a.cancelled
+                              << '\n';
+                    std::cout << "alsa_processed_frames=" << p.processed_frames
+                              << " alsa_written_frames=" << p.written_frames
+                              << " alsa_xruns=" << p.xruns
+                              << " alsa_recoveries=" << p.recoveries
+                              << " alsa_error=" << p.error
+                              << " alsa_cleanup_error=" << p.cleanup_error
+                              << " alsa_cancelled=" << p.cancelled;
+                    report_input_bridge(b);
+                    const bool mapping_ok = mapping_healthy();
+                    // A recovered PCM XRUN in either direction can break
+                    // continuity even when the FIFO reports no loss.
+                    return mapping_ok && b.healthy() && a.continuous &&
+                        a.cancelled && !a.error && !a.cleanup_error && !a.xruns &&
+                        a.captured_frames == a.delivered_frames &&
+                        a.delivered_frames == b.capture.received_frames &&
+                        p.continuous && p.cancelled && !p.error &&
+                        !p.cleanup_error && !p.xruns && p.written_frames > 0;
+                }
+#ifdef GRAFITED_LOCAL_HTTP
+                , listener
+#endif
+                );
+        }
         return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<io::alsa::AlsaPlayback>(config, playback,
                 spec.max_block_size, std::nullopt),

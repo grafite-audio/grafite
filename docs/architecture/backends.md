@@ -26,7 +26,7 @@ buffering and diagnostics remain specific to each backend.
 | Contract | CoreAudio | ALSA | File |
 | --- | --- | --- | --- |
 | Scheduling | OS callback | PCM worker | Caller thread |
-| Lifetime | start/stop, restartable | finite one-shot, start/wait/stop | synchronous run to EOF |
+| Lifetime | start/stop, restartable | one-shot finite or continuous, start/wait/stop | synchronous run to EOF |
 | DSP-facing layout | planar Float32 | planar Float32 | planar Float32 |
 | Diagnostic access | atomic snapshots | after join, selected atomic flags | offline |
 | Hardware ownership | AudioUnit | ALSA PCM | none |
@@ -72,18 +72,20 @@ CoreAudio start/stop are control-thread operations; a successful stop
 quiesces callbacks, not a drain promise. Repeated start while running
 and stop while stopped are no-ops; an existing unit can be restarted.
 Its diagnostic counters are cumulative over the object's lifetime.
-ALSA capture/playback are finite one-shot objects; wait joins a
-started worker without cancellation, stop requests cancellation and
-joins, and stop before start makes subsequent start invalid. Neither
-wait nor the transfer_finished flag is a general running-state API.
+ALSA capture/playback are one-shot objects with finite or continuous
+limits; wait joins a started worker without cancellation, stop requests
+cancellation and joins, and stop before start makes subsequent start
+invalid. A continuous stream must normally be stopped, not waited on
+indefinitely. Neither wait nor the transfer_finished flag is a general
+running-state API.
 Inspect full diagnostics only after join; playback can drain on
 natural completion, while cancellation discards queued audio.
 FileAudioBackend runs synchronously to EOF using its reader state;
 no native lifecycle or general rewind/restart contract is implied.
 
-These lifecycle semantics are deliberately distinct. A future native
-stream lifecycle API should be driven by continuous ALSA streaming,
-actual application requirements and explicit error/recovery contracts.
+These lifecycle semantics are deliberately distinct. No common native
+stream lifecycle API is introduced; future abstractions must be driven
+by actual application requirements and explicit error/recovery contracts.
 
 ## Explicit native input binding in grafited
 
@@ -104,10 +106,13 @@ The daemon reuses the bounded drift controller and diagnostic linear
 SRC; see the [daemon guide](../GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental)
 for buffer and health policy. No new scheduling thread, graph cycle,
 public session schema, or common native driver abstraction.
-CoreAudio is opt-in. The composite RuntimeSession driver starts
-capture first and stops playback first, with RAII quiescence on failure.
-Both backends borrow the bridge, which outlives them. ALSA continuous
-capture remains a separate contract and increment.
+CoreAudio and ALSA are opt-in. The composite RuntimeSession driver
+starts capture first and stops playback first, with RAII quiescence on
+failure. Both backends borrow the bridge, which outlives them. ALSA
+uses two independently negotiated PCM endpoints and the same logical
+rate and mono input/stereo output policy. Only atomic delivered-frame
+progress and transfer-finished flags are read during streaming;
+combined diagnostics require both joins.
 
 ## Continuous ALSA processor playback
 
@@ -118,6 +123,26 @@ stop; runs until cancellation or terminal error, retains pending PCM data
 across partial writes, skips finite drain. stop joins after cancellation/drop.
 The null PCM test is unpaced, not a real-time device. grafited rejects
 literal ALSA "null" PCM in favor of its paced null backend.
+
+## Continuous ALSA capture
+
+AlsaCapture preserves its finite positive-count constructor and adds a
+nullable frame limit. Finite mode still delivers exactly the requested
+frames on healthy natural completion (including the last short block).
+In continuous mode requested_frames=0 and continuous=true; the worker reads
+up to its prepared block size until cancellation or a terminal error.
+The sink receives exactly the returned complete frames in planar layout.
+Successful delivery publishes a lock-free cumulative frame count;
+transfer_finished becomes true at the end of the read phase, before
+cleanup. It is false before start, and neither atomic substitutes for
+join or permits reading the worker-owned full diagnostics. The one-shot
+stop/cancel/join policy remains unchanged and drop discards unread PCM
+data. Read errors, cleanup errors and recovered XRUNs are distinct.
+Nonblocking polling and progress deadlines do not bound third-party
+plugin calls. The daemon treats any capture/playback PCM XRUN as unhealthy
+in the opt-in duplex path, even if recovery succeeded. The unpaced
+ALSA null capture regression verifies transfer/lifecycle only; it is
+not an audio device or a clock-quality test.
 
 ## Stream adaptation and offline I/O
 

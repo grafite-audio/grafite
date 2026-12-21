@@ -113,8 +113,10 @@ CI 50659737156, 8/8). E4d.3c.2–3 is software accepted at
 `1a15a36` (reported local gate and complete CI). E4d.4 is split
 into logical input, CoreAudio and ALSA capture, delayed routing and
 feedback. E4d.4a is software accepted at `7b88231` (local and CI
-50845133053, 8/8). The
-consolidated E4d native gate remains open; see [STATUS](STATUS.md)
+50845133053, 8/8). E4d.4b.1 is software accepted at `87eda57`
+under the documented runner-availability policy (local gate and all
+six Linux CI jobs; macOS jobs not executed). The consolidated E4d
+native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
 Model D baseline coverage includes three oscillators with range,

@@ -52,14 +52,25 @@ AlsaCapture::AlsaCapture(
     const PcmConfig& requested, AudioInputSink& sink,
     FrameCount max_block_size, std::uint64_t frames
 )
+    : AlsaCapture(requested, sink, max_block_size,
+                  std::optional<std::uint64_t>{frames})
+{}
+
+AlsaCapture::AlsaCapture(
+    const PcmConfig& requested, AudioInputSink& sink,
+    FrameCount max_block_size, std::optional<std::uint64_t> frames
+)
     : pcm_(validate_config(requested)), sink_(sink)
 {
     const auto& config = pcm_.config();
     if (config.sample_rate != requested.sample_rate) {
         throw std::runtime_error("Capture sample rate differs from requested");
     }
-    if (max_block_size == 0 || frames == 0) {
+    if (max_block_size == 0 || (frames && *frames == 0)) {
         throw std::invalid_argument("Invalid capture block or frame count");
+    }
+    if (!delivered_frames_.is_lock_free()) {
+        throw std::runtime_error("Capture progress counter must be lock-free");
     }
     block_size_ = std::min<std::uint64_t>(
         max_block_size, config.period_frames
@@ -70,7 +81,8 @@ AlsaCapture::AlsaCapture(
     }
     interleaved_.resize(block_size_ * config.channels);
     planar_.resize(config.channels, block_size_);
-    diagnostics_.requested_frames = frames;
+    diagnostics_.continuous = !frames.has_value();
+    diagnostics_.requested_frames = frames.value_or(0);
 
     snd_pcm_sw_params_t* params = nullptr;
     snd_pcm_sw_params_alloca(&params);
@@ -128,15 +140,17 @@ void AlsaCapture::run() noexcept
     }
 
     auto deadline = Clock::now() + progress_timeout;
-    while (d.error == 0 && d.captured_frames < d.requested_frames &&
+    while (d.error == 0 &&
+           (d.continuous || d.captured_frames < d.requested_frames) &&
            !cancelled()) {
         if (Clock::now() >= deadline) {
             d.error = -ETIMEDOUT;
             break;
         }
         const auto count = static_cast<snd_pcm_uframes_t>(
-            std::min<std::uint64_t>(block_size_,
-                d.requested_frames - d.captured_frames)
+            d.continuous ? block_size_ :
+                std::min<std::uint64_t>(block_size_,
+                    d.requested_frames - d.captured_frames)
         );
         // Some virtual PCM implementations do not populate capture
         // samples. Clear the requested prefix before each read.
@@ -168,6 +182,8 @@ void AlsaCapture::run() noexcept
                 ), frames
             );
             d.delivered_frames += frames;
+            delivered_frames_.store(d.delivered_frames,
+                                    std::memory_order_release);
             deadline = Clock::now() + progress_timeout;
             continue;
         }
@@ -202,8 +218,9 @@ void AlsaCapture::run() noexcept
         d.error = result;
     }
 
+    transfer_finished_.store(true, std::memory_order_release);
     d.cancelled = cancelled() && d.error == 0 &&
-                  d.captured_frames < d.requested_frames;
+                  (d.continuous || d.captured_frames < d.requested_frames);
     const int result = snd_pcm_drop(handle);
     if (result < 0) {
         d.cleanup_error = result;

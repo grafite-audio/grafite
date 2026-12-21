@@ -81,12 +81,12 @@ The output is one logical mono bus; native stereo mapping is an explicit
 host binding, not a change to the instrument. The external logical
 input receives silence from null and playback-only native drivers;
 musical enabling never opens a physical input. E4d.4b.1 adds an
-explicit CoreAudio host binding `--audio-input=external` (candidate,
-see [daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental)).
+explicit CoreAudio host binding `--audio-input=external`; E4d.4b.2
+extends it to ALSA with optional `--input-pcm=NAME` (candidate,
+see [daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-alsa-input-experimental)).
 Omit it during offline tests. Capture does not enable the musical
 source or open its VCA; both the external level and enable remain
-zero/off by default. ALSA capture and delayed feedback are subsequent
-E4d.4 gates. The external signal follows the same ladder and
+zero/off by default. Delayed feedback is the subsequent E4d.4 gate. The external signal follows the same ladder and
 MIDI-controlled VCA as the oscillators.
 
 | Parameter input | Keys / units |

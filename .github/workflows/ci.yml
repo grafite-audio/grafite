@@ -75,6 +75,8 @@ jobs:
           import json, sys
           present = {t["name"] for t in json.load(sys.stdin)["tests"]}
           required = set(sys.argv[1:])
+          if sys.platform.startswith("linux"):
+              required.update(("alsa_capture", "alsa_playback"))
           missing = sorted(required - present)
           if missing:
               sys.exit("Missing required CTest tests: " + ", ".join(missing))
@@ -159,6 +161,8 @@ jobs:
           import json, sys
           present = {t["name"] for t in json.load(sys.stdin)["tests"]}
           required = set(sys.argv[1:])
+          if sys.platform.startswith("linux"):
+              required.update(("alsa_capture", "alsa_playback"))
           missing = sorted(required - present)
           if missing:
               sys.exit("Missing required CTest tests: " + ", ".join(missing))

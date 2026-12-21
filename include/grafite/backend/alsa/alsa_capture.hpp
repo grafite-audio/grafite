@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -39,21 +40,29 @@ struct CaptureDiagnostics {
     int error = 0;
     int cleanup_error = 0;
     bool cancelled = false;
+    bool continuous = false;
 };
 
-/// One-shot Float32 capture with a finite target frame count.
+/// One-shot Float32 capture with a finite target frame count or nullopt
+/// for continuous capture until cancellation or a terminal error.
+/// requested_frames is zero only in continuous mode.
 /// The sink receives one planar bus, with the requested channel count.
 /// The requested sample rate must match the applied PCM rate.
 /// Block buffers are allocated before start; no allocations or logging
 /// in our worker loop. ALSA/plugin calls are not hard real-time certified.
 /// Lifecycle calls belong to one control thread. The sink must outlive
 /// the backend and must not be accessed concurrently without synchronization.
-/// Read diagnostics only after wait() or stop() has returned.
+/// After start(), only the worker accesses the PCM until it is joined.
+/// Read full diagnostics only after wait() or stop() has returned.
 class AlsaCapture final {
 public:
     AlsaCapture(
         const PcmConfig& requested, AudioInputSink& sink,
         FrameCount max_block_size, std::uint64_t frames
+    );
+    AlsaCapture(
+        const PcmConfig& requested, AudioInputSink& sink,
+        FrameCount max_block_size, std::optional<std::uint64_t> frames
     );
     ~AlsaCapture();
 
@@ -74,10 +83,23 @@ public:
 
     /// Start the capture worker once.
     void start();
-    /// Join after natural completion.
+    /// Join after natural completion; for continuous capture use stop()
+    /// rather than waiting indefinitely.
     void wait();
     /// Request cancellation and join; unread audio is discarded.
     void stop();
+
+    /// Delivered progress and completion of the read phase are the only
+    /// live diagnostics. Completion is not a join or cleanup guarantee.
+    [[nodiscard]] std::uint64_t delivered_frames() const noexcept
+    {
+        return delivered_frames_.load(std::memory_order_acquire);
+    }
+
+    [[nodiscard]] bool transfer_finished() const noexcept
+    {
+        return transfer_finished_.load(std::memory_order_acquire);
+    }
 
     [[nodiscard]] CaptureDiagnostics diagnostics() const noexcept
     {
@@ -94,6 +116,8 @@ private:
     FrameCount block_size_ = 0;
     CaptureDiagnostics diagnostics_;
     std::atomic<bool> stop_requested_{false};
+    std::atomic<std::uint64_t> delivered_frames_{0};
+    std::atomic<bool> transfer_finished_{false};
     std::thread worker_;
     bool started_ = false;
 };

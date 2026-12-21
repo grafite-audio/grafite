@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4a `7b88231`; maintainer reported local success; CI 8/8 successful |
+| Validated software baseline | E4d.4b.1 `87eda57`; maintainer local gate and all six Linux jobs passed; macOS CI unavailable under documented exception |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4d.4a `7b88231`, [50845133053](https://github.com/grafite-audio/grafite/actions/runs/50845133053), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4b.1 CoreAudio opt-in capture `87eda57`; full maintainer local gate passed, CI pending |
-| Next milestone | E4d.4b.2 continuous ALSA capture, E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
+| Current gate | E4d.4b.2 continuous ALSA capture candidate; maintainer local and Linux CI validation pending |
+| Next milestone | E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1244,7 +1244,7 @@ configurations and Linux ASan+UBSan and TSan. Software accepted.
 No physical audio/MIDI or native deadline measurements. Do not
 promote main.
 
-### E4d.4b.1 explicit CoreAudio capture (candidate)
+### E4d.4b.1 explicit CoreAudio capture (accepted under CI availability policy)
 
 Separate capture and playback streams using the existing CoreAudio
 backends; playback remains the only processing clock owner.
@@ -1296,6 +1296,47 @@ unexecuted jobs as passes. Apply the documented runner-availability
 policy only once its conditions are met. E4d.4a remains the last
 fully accepted software baseline at this inspection. No hardware
 or MIDI validation claimed; main remains unchanged.
+
+On resumption, both workflow 50849863044 (implementation) and
+[50851815736](https://github.com/grafite-audio/grafite/actions/runs/50851815736)
+(document-only `b766725`) had all six Linux jobs successful, including
+ASan+UBSan and TSan. The macOS Debug/Release jobs 156943716261 /
+156943716271 and 156950555000 / 156950554537 were cancelled with no
+recorded steps; individual step lists were empty and logs unavailable
+(404). They are missing evidence, not successful tests. Full local
+macOS acceptance is recorded above. With no known software failure,
+the documented pre-execution runner-availability exception permits
+advancing on develop. Last complete green CI remains E4d.4a; no main
+promotion.
+
+### E4d.4b.2 continuous ALSA capture (candidate)
+
+Preserve the finite AlsaCapture constructor and one-shot semantics.
+Add optional frame limit (nullopt for continuous), atomic delivered
+progress and read-phase completion; all other diagnostics after join.
+Reuse the existing NativeInputBridge and composite driver, with separate
+mono input and stereo output PCM names, exact logical rate, shared
+requested sizes and independent applied sizes. Capture is explicit and
+default-off; literal unpaced null PCM rejected in the daemon. A recovered
+PCM XRUN marks opt-in duplex unhealthy in either direction; existing
+playback-only policy is unchanged. No graph, session, preset, SDK or
+wire schema changes. The device-free ALSA null test exercises finite
+and continuous transfer, progress, stop/join, one-shot lifecycle, and
+invalid configuration and exact mono null-PCM FIFO delivery/overflow.
+Ordinary Linux and ASan+UBSan inventories require both ALSA streaming
+tests. The portable bridge and actual daemon CLI regression remain
+mandatory, including binding rejection before a native device is
+opened. Isolated macOS source builds: 10/10 focused CTest tests
+passed in each of Debug and Release; Python tools 9/9 and Node web
+regression passed. Both builds register 122 CTest tests, all 37
+portable mandatory names present. Bridge target/capacity 2400/9600,
+constant output 0.25, deliberate underflow 273 frames and one
+recovery unchanged; external mixer peak remains 0.0833333.
+The ALSA-specific source/worker test cannot be compiled or executed
+on this macOS host; Linux CI must verify it and the ALSA CLI branch.
+The full maintainer local gate and candidate CI remain pending.
+Hardware, ALSA plugin behavior, physical clock drift, audio and MIDI
+remain deferred.
 
 ## Current acceptance
 

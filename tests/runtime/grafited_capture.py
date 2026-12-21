@@ -102,7 +102,7 @@ def main():
             result = subprocess.run(base + invalid + ["--seconds=1"],
                                     capture_output=True, timeout=10)
             require(result.returncode != 0 and
-                    b"Audio input currently requires CoreAudio" in result.stderr,
+                    b"Audio input requires native playback" in result.stderr,
                     (invalid, result.returncode, result.stderr))
         for invalid in (["--audio-input=external", "--no-audio-input"],
                         ["--no-audio-input", "--audio-input=external"],
@@ -115,6 +115,56 @@ def main():
                                           "--no-audio-input", "--seconds=1"],
                                   capture_output=True, timeout=10)
         require(override.returncode == 0, override.stderr)
+
+        # Input PCM configuration is separate from the logical binding;
+        # neither option may silently activate capture on the null backend.
+        native_host.write_text(json.dumps({"format": "grafite.host",
+                                           "version": 1, "audio_input": "external",
+                                           "input_pcm": "test-input"}))
+        for invalid in (["--input-pcm=test-input"],
+                        ["--no-audio-input", "--input-pcm=test-input"],
+                        ["--input-pcm=test-input", "--no-audio-input"],
+                        ["--input-pcm="]):
+            result = subprocess.run(base + invalid + ["--seconds=1"],
+                                    capture_output=True, timeout=10)
+            require(result.returncode != 0, (invalid, result.stderr))
+        override = subprocess.run(base + ["--no-audio-input",
+                                          "--host=" + str(native_host),
+                                          "--seconds=1"],
+                                  capture_output=True, timeout=10)
+        require(override.returncode == 0, override.stderr)
+
+        # Exercise the actual compiled native CLI without reaching any PCM:
+        # this fixture has no logical input bus, so a valid selection still
+        # fails at the binding gate, before hardware construction.
+        help_text = subprocess.check_output([binary, "--help"], text=True)
+        for backend in ("coreaudio", "alsa"):
+            if "|" + backend not in help_text:
+                continue
+            native = [binary, "--backend=" + backend, "--session=" + fixture,
+                      "--no-listen", "--no-midi", "--seconds=1"]
+            cases = [
+                (["--audio-input=external"],
+                 b"Native capture requires the explicitly named sole mono input bus"),
+                (["--input-pcm=test-input"],
+                 b"Input PCM requires enabled ALSA audio input"),
+            ]
+            if backend == "alsa":
+                cases.extend([
+                    (["--audio-input=external", "--input-pcm=test-input"],
+                     b"Native capture requires the explicitly named sole mono input bus"),
+                    (["--audio-input=external", "--input-pcm=null"],
+                     b"ALSA null input is unpaced"),
+                    (["--host=" + str(native_host)],
+                     b"Native capture requires the explicitly named sole mono input bus"),
+                ])
+            else:
+                cases.append((["--audio-input=external", "--input-pcm=test-input"],
+                              b"Input PCM requires enabled ALSA audio input"))
+            for flags, message in cases:
+                result = subprocess.run(native + flags, capture_output=True, timeout=10)
+                require(result.returncode != 0 and message in result.stderr,
+                        (backend, flags, result.returncode, result.stderr))
 
         # No overwrite and incomplete or excessive CLI requests are rejected.
         for invalid in (args, args[:1], ["--capture-frames=12000"],
