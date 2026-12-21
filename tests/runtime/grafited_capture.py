@@ -93,6 +93,29 @@ def main():
                     b"Output map requires native playback" in result.stderr,
                     (invalid, result.returncode, result.stderr))
 
+        # Native acquisition is opt-in and cannot silently fall back to null.
+        native_host = Path(root) / "native-input.host.json"
+        native_host.write_text(json.dumps({"format": "grafite.host",
+                                           "version": 1, "audio_input": "external"}))
+        for invalid in (["--audio-input=external"],
+                        ["--host=" + str(native_host)]):
+            result = subprocess.run(base + invalid + ["--seconds=1"],
+                                    capture_output=True, timeout=10)
+            require(result.returncode != 0 and
+                    b"Audio input currently requires CoreAudio" in result.stderr,
+                    (invalid, result.returncode, result.stderr))
+        for invalid in (["--audio-input=external", "--no-audio-input"],
+                        ["--no-audio-input", "--audio-input=external"],
+                        ["--audio-input=external", "--audio-input=external"],
+                        ["--audio-input="]):
+            result = subprocess.run(base + invalid + ["--seconds=1"],
+                                    capture_output=True, timeout=10)
+            require(result.returncode != 0, (invalid, result.stderr))
+        override = subprocess.run(base + ["--host=" + str(native_host),
+                                          "--no-audio-input", "--seconds=1"],
+                                  capture_output=True, timeout=10)
+        require(override.returncode == 0, override.stderr)
+
         # No overwrite and incomplete or excessive CLI requests are rejected.
         for invalid in (args, args[:1], ["--capture-frames=12000"],
                         ["--capture-dir=" + str(Path(root) / "too_big"),

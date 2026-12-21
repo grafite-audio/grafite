@@ -85,7 +85,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization subtractive_external subtractive_preset_migration grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon output_channel_router native_input_bridge noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
@@ -169,7 +169,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization subtractive_external subtractive_preset_migration grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon output_channel_router native_input_bridge noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
 
       - name: Run instrumented software tests
         run: ctest --test-dir build --output-on-failure --timeout 120
@@ -198,8 +198,8 @@ jobs:
           test_event_ingress test_timed_midi_input test_midi_packet_input
           test_state_publication test_shared_voice_parameters
           test_runtime_host test_grafited_panic test_output_mute test_session_sources
-          test_signal_capture
+          test_signal_capture test_native_input_bridge
       - name: Run concurrency regression tests
         run: >-
           ctest --test-dir build --output-on-failure --timeout 120
-          -R '^(event_ingress|timed_midi_input|midi_packet_input|state_publication|shared_voice_parameters|runtime_host|grafited_panic|output_mute|session_sources|signal_capture)$'
+          -R '^(event_ingress|timed_midi_input|midi_packet_input|state_publication|shared_voice_parameters|runtime_host|grafited_panic|output_mute|session_sources|signal_capture|native_input_bridge)$'

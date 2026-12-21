@@ -7,8 +7,8 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint: E4d.3c.2–3 software accepted at `1a15a36`.
-E4d.4a adds the logical external input and two controls (53 total);
+Software checkpoint: E4d.4a software accepted at `7b88231`.
+The logical external input has two controls (53 total);
 see STATUS for acceptance evidence.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
@@ -80,9 +80,14 @@ bend and glide use the generic retrigger MIDI note controller.
 The output is one logical mono bus; native stereo mapping is an explicit
 host binding, not a change to the instrument. The external logical
 input receives silence from null and playback-only native drivers;
-musical enabling never opens a physical input. Physical capture and
-feedback are subsequent E4d.4 gates. The external signal follows the
-same ladder and MIDI-controlled VCA as the oscillators.
+musical enabling never opens a physical input. E4d.4b.1 adds an
+explicit CoreAudio host binding `--audio-input=external` (candidate,
+see [daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental)).
+Omit it during offline tests. Capture does not enable the musical
+source or open its VCA; both the external level and enable remain
+zero/off by default. ALSA capture and delayed feedback are subsequent
+E4d.4 gates. The external signal follows the same ladder and
+MIDI-controlled VCA as the oscillators.
 
 | Parameter input | Keys / units |
 | --- | --- |

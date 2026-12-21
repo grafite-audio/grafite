@@ -26,6 +26,7 @@ struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file, capture_dir;
     std::optional<unsigned> capture_frames;
     std::optional<OutputMap> output_map;
+    std::optional<std::string> audio_input;
     std::map<std::string, unsigned> midi_sources;
     std::multimap<std::string, unsigned> merged_midi_sources;
     std::vector<app::service::host_config::MidiBinding> configured_midi;

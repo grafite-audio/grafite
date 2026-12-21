@@ -10,6 +10,7 @@
 #include "session_emergency.hpp"
 #include "session_applied_state.hpp"
 #include "native_midi_sources.hpp"
+#include "native_input.hpp"
 #include "session_null_driver.hpp"
 #include "signal_capture.hpp"
 #include "../common/audio_meter.hpp"
@@ -32,6 +33,7 @@
 #include "session_v2.hpp"
 #endif
 #ifdef GRAFITED_COREAUDIO
+#include "grafite/backend/coreaudio/coreaudio_input_backend.hpp"
 #include "grafite/backend/coreaudio/coreaudio_output_backend.hpp"
 #endif
 #ifdef GRAFITED_ALSA
@@ -164,6 +166,8 @@ int launch_session(const Options& o
     SessionRuntime s(*o.session_file, std::move(exclusive), std::move(merged));
     const auto* selected = inventory ? &*inventory : nullptr;
     const auto spec = s.definition.processing;
+    if (o.audio_input)
+        validate_native_input_binding(*o.audio_input, s.definition.audio_inputs, s.inputs);
     SessionEmergency emergency(s);
     SessionAppliedState applied(s, emergency,
         static_cast<FrameCount>(std::ceil(0.05 * spec.sample_rate)));
@@ -200,7 +204,7 @@ int launch_session(const Options& o
     io::AudioProcessor& mapped = router ?
         static_cast<io::AudioProcessor&>(*router) : mute;
     std::unique_ptr<io::SilentInputProcessor> silent;
-    if (!s.inputs.empty()) {
+    if (!s.inputs.empty() && !o.audio_input) {
         silent = std::make_unique<io::SilentInputProcessor>(
             mapped, s.inputs, spec.max_block_size);
         std::cout << "native_input_mode=silence" << std::endl;
@@ -222,6 +226,55 @@ int launch_session(const Options& o
                   << " native_channels=2" << std::endl;
 #ifdef GRAFITED_COREAUDIO
     if (o.backend == "coreaudio") {
+        if (o.audio_input) {
+            NativeInputBridge bridge(mapped, spec);
+            using Capture = io::CoreAudioInputBackend;
+            using Playback = io::CoreAudioOutputBackend;
+            using Driver = CapturePlaybackDriver<Capture, Playback>;
+            auto input = std::make_unique<Capture>(bridge.sink(),
+                spec.sample_rate, spec.max_block_size);
+            auto output = std::make_unique<Playback>(bridge,
+                spec.sample_rate, spec.max_block_size);
+            auto driver = std::make_unique<Driver>(std::move(input), std::move(output));
+            const auto buffer = bridge.buffer_spec();
+            std::cout << "native_input_mode=capture native_input_bus=" << *o.audio_input
+                      << " input_fifo_target=" << buffer.target
+                      << " input_fifo_capacity=" << buffer.capacity << std::endl;
+            CaptureProgress progress;
+            return run(o, s, meter, protection, mute, emergency, applied, selected,
+                std::move(driver), [&](const auto& d) {
+                    const auto stats = d.capture().diagnostics();
+                    return stats.render_errors ||
+                        progress.stalled(stats.frames, CaptureProgress::Clock::now());
+                }, [&](const auto& d) {
+                    const auto a = d.capture().diagnostics();
+                    const auto b = bridge.diagnostics();
+                    std::cout << "capture_callbacks=" << a.callbacks
+                              << " capture_frames=" << a.frames
+                              << " capture_render_errors=" << a.render_errors
+                              << " capture_last_render_status=" << d.capture().last_render_status()
+                              << " capture_maximum_gap_ns=" << a.maximum_callback_gap_ns
+                              << " capture_received_frames=" << b.capture.received_frames
+                              << " capture_written_frames=" << b.capture.written_frames
+                              << " capture_dropped_frames=" << b.capture.dropped_frames
+                              << " capture_overflow_events=" << b.capture.overflow_events
+                              << " capture_invalid_blocks=" << b.capture.invalid_blocks
+                              << " input_invalid_blocks=" << b.invalid_blocks
+                              << " input_underflow_events=" << b.underflow_events
+                              << " input_underflow_frames=" << b.underflow_frames
+                              << " input_recovery_events=" << b.recovery_events
+                              << " input_fifo_pending=" << b.pending_frames
+                              << " input_fifo_peak=" << b.peak_occupancy
+                              << " input_drift_ppm=" << b.drift_ppm << '\n';
+                    const bool mapping_ok = mapping_healthy();
+                    return mapping_ok && b.healthy() && a.frames && !a.render_errors &&
+                        a.frames == b.capture.received_frames && !d.playback().diagnostics().invalid_output_callbacks;
+                }
+#ifdef GRAFITED_LOCAL_HTTP
+                , listener
+#endif
+                );
+        }
         return run(o, s, meter, protection, mute, emergency, applied, selected,
             std::make_unique<io::CoreAudioOutputBackend>(playback,
                 spec.sample_rate, spec.max_block_size),

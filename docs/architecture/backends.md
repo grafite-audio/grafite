@@ -85,6 +85,30 @@ These lifecycle semantics are deliberately distinct. A future native
 stream lifecycle API should be driven by continuous ALSA streaming,
 actual application requirements and explicit error/recovery contracts.
 
+## Explicit native input binding in grafited
+
+RingBufferInputSink is a generic prepared AudioInputSink for one
+producer of a borrowed SPSC AudioRingBuffer. It validates channel/frame
+metadata, rejects invalid blocks, and reports received, retained and
+dropped frames plus overflow events and invalid blocks after producer
+quiescence. It never waits for space or overwrites unread input.
+
+The daemon's internal NativeInputBridge is separate from the graph:
+native mono capture -> RingBufferInputSink -> AudioRingBuffer ->
+RingBufferPlaybackProcessor -> RingBufferEngineProcessor -> mapped
+session processor -> native stereo playback. It validates playback
+metadata before consuming input and forwards render-batch hooks.
+One playback owner advances the session; capture does not advance DSP
+or inject events. FIFO storage and scratch are prepared before start.
+The daemon reuses the bounded drift controller and diagnostic linear
+SRC; see the [daemon guide](../GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental)
+for buffer and health policy. No new scheduling thread, graph cycle,
+public session schema, or common native driver abstraction.
+CoreAudio is opt-in. The composite RuntimeSession driver starts
+capture first and stops playback first, with RAII quiescence on failure.
+Both backends borrow the bridge, which outlives them. ALSA continuous
+capture remains a separate contract and increment.
+
 ## Continuous ALSA processor playback
 
 ALSA processor playback additionally accepts nullopt frame limit. Finite

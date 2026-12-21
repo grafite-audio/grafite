@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.3c.2–3 `1a15a36`; maintainer reported local success; CI 8/8 successful |
+| Validated software baseline | E4d.4a `7b88231`; maintainer reported local success; CI 8/8 successful |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.3c.2–3 `1a15a36`, [50663590631](https://github.com/grafite-audio/grafite/actions/runs/50663590631), all eight jobs successful |
+| Latest complete successful software CI | E4d.4a `7b88231`, [50845133053](https://github.com/grafite-audio/grafite/actions/runs/50845133053), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4a external audio logical input candidate; full maintainer local and CI acceptance pending |
-| Next milestone | E4d.4b native capture, E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
+| Current gate | E4d.4b.1 CoreAudio opt-in capture candidate; full maintainer local and CI acceptance pending |
+| Next milestone | E4d.4b.2 continuous ALSA capture, E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1190,7 +1190,7 @@ and explicitly bounded delayed feedback, retaining the graph DAG;
 keep native verification deferred until the consolidated gate.
 
 
-### E4d.4a external audio path (candidate)
+### E4d.4a external audio path (accepted)
 
 The maintainer approved the split of E4d.4 on 2026-12-21 after an
 additional architecture/workflow review. Native audio and physical
@@ -1232,9 +1232,51 @@ External mixer peak 0.0833333, isolated output peak 0.00185364,
 output RMS 0.000812724 in both configurations. The assistant's
 subtractive_controller_daemon attempt failed at loopback bind
 (Operation not permitted in sandbox), before executing the numerical
-experiment; not a pass. Full maintainer local gate and CI pending;
-no physical audio/MIDI or native deadline measurements. Do not
+experiment; not a pass. The maintainer subsequently reported ALL CHECKS PASSED for the full
+macOS gate and 4/4 focused Release tests at `7b88231`. The external
+mixer/output peak and RMS above agree exactly with the maintainer's
+log. Default/combined processing cost was 233.404/231.28 ns/sample,
+ladder modulation reference maximum error 0, musical stress peak
+0.198297 and overload peak 3.96593. CI
+[50845133053](https://github.com/grafite-audio/grafite/actions/runs/50845133053)
+was verified successful in all eight jobs, including both macOS
+configurations and Linux ASan+UBSan and TSan. Software accepted.
+No physical audio/MIDI or native deadline measurements. Do not
 promote main.
+
+### E4d.4b.1 explicit CoreAudio capture (candidate)
+
+Separate capture and playback streams using the existing CoreAudio
+backends; playback remains the only processing clock owner.
+The daemon accepts an opt-in machine-local binding to the sole mono
+logical input bus. Native playback remains silent at logical inputs
+unless capture is explicitly requested. There are no session,
+preset, controller, graph or protocol contract changes.
+A generic RingBufferInputSink writes complete frames into the
+existing SPSC AudioRingBuffer. The daemon-owned bridge uses the
+existing linear SRC, bounded drift controller and engine adapter.
+Lifecycle, device selection, FIFO sizing, invalid-block and health
+policy are specified in GRAFITED_SESSION and architecture/backends.
+Continuous ALSA capture is a separate E4d.4b.2 increment.
+No delayed graph routing or feedback is yet implemented.
+
+Device-free tests cover exact mono-to-stereo signal transfer through a
+prepared graph, priming, varying block sizes, invalid and zero blocks,
+overflow without overwrite, underflow and recovery, concurrent FIFO
+transfer, capture/playback start and stop failures, watchdog and CLI
+override. Both callbacks are included in the replacement-allocation
+probe; native_input_bridge is mandatory in ordinary, ASan+UBSan and
+TSan CI. Isolated macOS source build: 10/10 focused tests passed
+in each of Debug and Release, Python tool tests 9/9 and Node web
+regression passed. Both builds register 122 CTest tests, all 37
+required ordinary/ASan+UBSan names present. The fixture at 48 kHz
+targets 2400 frames (capacity 9600); 0.5 input and 0.5 graph gain
+produce 0.25 on both output channels. One deliberately induced
+underrun yields 273 missing output frames and one recovery in
+both builds. External input mixer peak remains 0.0833333.
+Physical capture, device authorization, rate negotiation,
+latency, drift on real clocks and acoustic feedback are deferred.
+Full maintainer local gate and CI acceptance pending.
 
 ## Current acceptance
 

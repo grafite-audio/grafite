@@ -4,6 +4,7 @@
 
 #include "processing_probe.hpp"
 #include "../../apps/grafited/signal_capture.hpp"
+#include "../../apps/grafited/native_input.hpp"
 #include "grafite/io/output_channel_router.hpp"
 #include "grafite/io/silent_input_processor.hpp"
 #include "grafite/dsp/signal_clamp.hpp"
@@ -148,6 +149,16 @@ int main()
     for (FrameCount n : {64, 17, 0, 32})
         measured([&] { silent.process({}, stereo_out, n); });
     GRAFITE_CHECK(silent.invalid_blocks() == 0);
+    daemon::NativeInputBridge bridge(router, grafite::test::probe_spec);
+    AudioBuffer capture_input(1, bridge.buffer_spec().target);
+    measured([&] { bridge.sink().process_input(capture_input.view(),
+                                               capture_input.frames()); });
+    for (FrameCount n : {64, 17, 0, 32}) {
+        measured([&] { bridge.sink().process_input(input.view(), n); });
+        measured([&] { bridge.process({}, stereo_out, n); });
+    }
+    GRAFITE_CHECK(bridge.diagnostics().healthy());
+
 
     Graph clamp;
     const auto clamp_in = clamp.add_audio_input("in", 2);

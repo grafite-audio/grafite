@@ -45,6 +45,15 @@ proof of audible output or hardware deadline; no OS daemonization or
 automatic restart. No guarantee of draining musical releases or pending
 future events on shutdown.
 
+Native input in grafited is a startup-only host binding, not a musical
+parameter: the default remains prepared zero input with no capture
+device. An explicit CoreAudio mono binding uses the existing capture
+and playback backend contracts, with a prepared SPSC/SRC bridge and a
+single playback-owned timeline. See [backends](backends.md#explicit-native-input-binding-in-grafited)
+and the [daemon guide](../GRAFITED_SESSION.md#opt-in-coreaudio-input-experimental).
+The binding is not saved with a session or preset and does not change
+client discovery or control. ALSA input integration remains separate.
+
 ## Generic control ownership
 
 All handlers run on the single control owner. The internal SessionControl

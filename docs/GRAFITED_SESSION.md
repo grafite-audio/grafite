@@ -19,10 +19,11 @@ grafited requires --session.
 Null supplies zero-filled logical input buses and discards all output
 buses, including multiple buses and different channel widths. CoreAudio
 and ALSA playback require one logical output bus. Any declared
-logical inputs receive zero-filled samples from a prepared adapter;
+logical inputs receive zero-filled samples from a prepared adapter by default;
 the daemon reports native_input_mode=silence and
 silent_input_invalid_blocks at stop. No physical input is opened.
-A musical external-input enable does not activate a device.
+A musical external-input enable does not activate a device. CoreAudio
+capture requires a separate explicit binding (see below).
 A stereo logical output works directly by default; other widths require
 an explicit two-index native channel map (see below). The sample rate
 and maximum block come from the session; ALSA
@@ -52,6 +53,52 @@ remain upstream of mapping; physical channels do not change the
 logical bus width. Invalid mapped blocks are counted after stop.
 This is a fixed startup binding, not live routing or hardware latency
 certification. Start at low playback volume.
+
+### Opt-in CoreAudio input (experimental)
+
+Only when native input is intentionally requested on a configured macOS
+audio system:
+
+```sh
+./build-release/grafited --backend=coreaudio --no-midi --no-listen \
+    --audio-input=external --output-map=0,0 \
+    --session=examples/instruments/subtractive/subtractive.session.json
+```
+
+This opens the system default input device using the existing mono
+CoreAudio client stream. It binds to the sole logical input bus, whose
+ID must match exactly. Multiple buses, a wider input, an unknown ID or
+null/ALSA with capture requested are rejected; there is no GRAFITE
+downmix, physical channel selection or fallback to silence.
+OS authorization and native format acceptance remain prerequisites.
+This is acquisition even if the instrument's external gain and enable
+are zero. To avoid opening input, omit the option or explicitly use
+`--no-audio-input` (including when overriding a host file).
+
+Capture is a producer only. Playback owns the DSP timeline and reads
+the prepared FIFO via the existing diagnostic linear SRC, unity gain
+and bounded occupancy-based drift compensation (±300 ppm; proportional
+0.1, smoothing time 0.25 s). Target frames are
+max(4 × maximum block, ceil(0.05 × session sample rate)); capacity is
+four times target. At 48 kHz / 512 this is 2400 / 9600 frames;
+these values do not measure analog latency. Startup produces zeros until
+primed. Excess capture frames are discarded rather than overwriting unread
+samples. After starvation, zeros continue until re-primed; DSP and
+events do not stop. Actual physical clocks, gain and signal quality
+remain to be characterized; the SRC is not a band-limited converter.
+
+Capture starts before playback and stops after playback; full diagnostics
+are read after both stop. Capture render errors or two seconds of stalled
+capture progress cause run failure. Invalid blocks, dropped capture frames,
+post-start underflow, no consumed input, capture frame-accounting mismatch
+or invalid native output callbacks make the completed run unhealthy, so
+session save is not performed. Stop reports callback/frame counts,
+render status, maximum callback gap, FIFO losses, recovery, pending/peak
+occupancy and drift correction. Initial priming silence is not an
+underflow. A healthy run is not proof of hardware deadlines or safe
+acoustic levels. Physical checks remain deferred; do not activate capture
+for numerical validation. An open microphone and loudspeaker can create
+an acoustic feedback loop independent of the DSP graph.
 
 ### Bounded null-backend diagnostic capture (experimental)
 
@@ -402,7 +449,9 @@ policy; no false device selection guarantee. DSP sample rate and
 maximum block remain session properties.
 
 The daemon additionally accepts output_map (two integer channel indices,
-CLI --output-map overrides the entire array) and midi_bindings, an array of
+CLI --output-map overrides the entire array), audio_input (nonempty
+logical mono input ID, CoreAudio only; CLI --audio-input=BUS
+overrides it, --no-audio-input clears it), and midi_bindings, an array of
 {queue, mode, source}, with mode exclusive or merged. The standalone
 synth instead accepts one midi selector. Each selector contains
 exactly one of uid (nonzero signed CoreMIDI unique ID), name (exact
@@ -434,7 +483,8 @@ Precedence: built-in defaults, explicit host file, CLI overrides
 configured listener. Any CLI --midi-source/--merge-midi-source
 replaces the whole host MIDI plan; --no-midi clears it. For standalone,
 --midi=INDEX overrides its configured selector. Conflicting explicit
-disable/enable flags reject. Backend changes do not silently discard
+disable/enable flags reject, including audio input. Backend changes
+do not silently discard
 ALSA-only fields; use an appropriate host file. Session topology,
 parameter state, duration and application-specific synth controls
 remain outside this format.

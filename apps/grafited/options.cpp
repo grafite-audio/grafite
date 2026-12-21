@@ -35,6 +35,10 @@ Options parse(int argc, char** argv)
         o.output_map = host_output_map(it->second);
         config.erase(it);
     }
+    if (const auto it = config.find("audio_input"); it != config.end()) {
+        o.audio_input = hc::text(it->second);
+        config.erase(it);
+    }
     hc::require_empty(config);
     bool cli_midi = false;
     std::set<std::string> seen;
@@ -70,7 +74,15 @@ Options parse(int argc, char** argv)
         if (key == "--session" && !value.empty()) o.session_file = value;
         else if (key == "--save-session" && !value.empty()) o.save_session_file = value;
         else if (key == "--output-map") o.output_map = parse_output_map(value);
-        else if (key == "--capture-dir" && !value.empty()) o.capture_dir = value;
+        else if (key == "--audio-input" && !value.empty()) {
+            if (seen.count("--no-audio-input"))
+                throw std::invalid_argument("Conflicting audio input options");
+            o.audio_input = value;
+        } else if (arg == "--no-audio-input") {
+            if (seen.count("--audio-input"))
+                throw std::invalid_argument("Conflicting audio input options");
+            o.audio_input.reset();
+        } else if (key == "--capture-dir" && !value.empty()) o.capture_dir = value;
         else if (key == "--capture-frames")
             o.capture_frames = number(value, 1, SignalCapture::max_samples);
         else throw std::invalid_argument("Unknown or incomplete option: " + arg);
@@ -78,6 +90,8 @@ Options parse(int argc, char** argv)
     app::service::validate_common(o, seen);
     if (o.output_map && o.backend == "null")
         throw std::invalid_argument("Output map requires native playback");
+    if (o.audio_input && o.backend != "coreaudio")
+        throw std::invalid_argument("Audio input currently requires CoreAudio");
     if (!o.session_file) throw std::invalid_argument("--session is required");
     if (o.capture_dir.has_value() != o.capture_frames.has_value())
         throw std::invalid_argument("Capture requires both directory and frame capacity");
@@ -102,6 +116,7 @@ void usage()
               << "] [--seconds=N] [--state] [--pcm=NAME]\n"
                  "         [--host=FILE] [--output-protection=on|off] [--listen=PORT|--no-listen]\n"
                  "         [--output-map=LEFT,RIGHT] (native only)\n"
+                 "         [--audio-input=BUS|--no-audio-input] (CoreAudio capture only)\n"
                  "         [--capture-dir=DIR --capture-frames=N] (null only)\n"
                  "         [--period-frames=N] [--buffer-frames=N] [--no-midi]\n"
                  "         [--midi-source=QUEUE:INDEX] (repeat for distinct queues)\n"
