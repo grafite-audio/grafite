@@ -4,7 +4,7 @@ For the versioned independent-client API, see [Control protocol v2](CONTROL_PROT
 The generic daemon supports only HTTP v2; standalone synth retains its separate API.
 
 The required --session=FILE path is independent of the standalone synth. The daemon loads local trusted UTF-8 session definitions,
-registers the nine built-in module contracts, constructs a fresh runtime
+registers the built-in module contracts, constructs a fresh runtime
 and manages the selected backend. It does not interpret instrument
 recipes or frontend layouts. The polyphonic prototype is a separate executable, grafite_synth;
 grafited requires --session.
@@ -18,7 +18,11 @@ grafited requires --session.
 
 Null supplies zero-filled logical input buses and discards all output
 buses, including multiple buses and different channel widths. CoreAudio
-and ALSA playback require no input buses and one logical output bus.
+and ALSA playback require one logical output bus. Any declared
+logical inputs receive zero-filled samples from a prepared adapter;
+the daemon reports native_input_mode=silence and
+silent_input_invalid_blocks at stop. No physical input is opened.
+A musical external-input enable does not activate a device.
 A stereo logical output works directly by default; other widths require
 an explicit two-index native channel map (see below). The sample rate
 and maximum block come from the session; ALSA
@@ -42,7 +46,7 @@ The same mapping applies to ALSA. Indices must be 0..31 and within the
 single logical bus width. Repetition duplicates samples; no sum, gain,
 normalization or sample-rate conversion is performed. Without a map
 only a stereo logical bus is accepted (unchanged direct path).
-The map is rejected for null, multiple output buses or any input bus.
+The map is rejected for null or multiple output buses.
 Logical bus discovery, saved session, raw meter, protection and mute
 remain upstream of mapping; physical channels do not change the
 logical bus width. Invalid mapped blocks are counted after stop.

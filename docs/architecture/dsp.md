@@ -72,6 +72,18 @@ and evaluates at most eight shapes per sample (one when settled).
 This limits transition-induced steps but cannot guarantee absence
 of all audible artifacts under arbitrary modulation or switching.
 
+## Signal clamp
+
+grafite.signal_clamp@1.0 (SignalClampNode) has matching N-channel
+audio input and output and channels (default 1) as its sole option.
+The normalized sample contract is explicit: pass finite samples in
+[-1, 1] unchanged, saturate finite samples outside that interval at
+the respective endpoint, and replace NaN and infinity with zero.
+Stateless, allocation-free and RT-resettable; no dynamic limiting,
+gain control, implicit normalization or physical safety guarantee.
+Use intentionally at a selected input/return boundary, not as an
+implicit graph, host or device policy.
+
 ## Signal enable
 
 grafite.signal_enable@1.0 (SignalEnableNode) has matching N-channel

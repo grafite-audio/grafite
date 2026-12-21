@@ -101,6 +101,9 @@ def _controls():
     yield Control("noise.level", "noise_level", "gain", "percent", 0, 100)
     yield Control("noise.enabled", "enable_noise", "enabled", "choice", 0, 1,
                   ENABLE_MODES)
+    yield Control("external.level", "external_level", "gain", "percent", 0, 100)
+    yield Control("external.enabled", "enable_external", "enabled", "choice",
+                  0, 1, ENABLE_MODES)
     yield Control("noise.color", "noise", "color", "choice", 0, 1, NOISE_COLORS)
     yield Control("master.tune", "master_pitch", "cents", "cent", -100, 100)
     yield Control("keyboard.glide", "articulation", "glide", "s", 0, 5)
@@ -167,11 +170,17 @@ class InstrumentController:
                  "required control capabilities unavailable")
         _require(any(g.id == GRAPH for g in _items(client.graphs())),
                  "missing voice graph")
-        buses = [b for b in _items(client.buses()) if b.direction == "output"]
+        all_buses = list(_items(client.buses()))
+        buses = [b for b in all_buses if b.direction == "output"]
         _require(len(buses) == 1 and buses[0].id == "main"
                  and buses[0].graph == GRAPH and buses[0].port == "mono"
                  and buses[0].channels == 1, "missing logical mono output")
         self.output_bus = buses[0]
+        inputs = [b for b in all_buses if b.direction == "input"]
+        _require(len(inputs) == 1 and inputs[0].id == "external"
+                 and inputs[0].graph == GRAPH and inputs[0].port == "external"
+                 and inputs[0].channels == 1, "missing logical external input")
+        self.input_bus = inputs[0]
         _require(any(m.id == "notes" for m in _items(client.modules(GRAPH))),
                  "missing MIDI note controller")
         queues = {q.id: q for q in _items(client.queues())}
@@ -210,6 +219,7 @@ class InstrumentController:
         self._check_open()
         return {"status": asdict(self.client.status()),
                 "logical_output": asdict(self.output_bus),
+                "logical_input": asdict(self.input_bus),
                 "midi_source": self.midi_source,
                 "midi_writable": self.midi_writable}
 

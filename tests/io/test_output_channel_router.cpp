@@ -6,6 +6,7 @@
 #include "../../apps/grafited/native_output_mapping.hpp"
 #include "../../apps/common/service/output_mute.hpp"
 #include "grafite/io/output_channel_router.hpp"
+#include "grafite/io/silent_input_processor.hpp"
 #include "grafite/io/output_protection_processor.hpp"
 
 #include <array>
@@ -38,6 +39,11 @@ public:
         GRAFITE_CHECK(outputs.size() == 1);
         GRAFITE_CHECK(inputs.size() == expected_inputs);
         ++calls;
+        if (check_silence)
+            for (const auto& bus : inputs)
+                for (ChannelCount ch = 0; ch < bus.channels(); ++ch)
+                    for (FrameCount i = 0; i < frames; ++i)
+                        GRAFITE_CHECK(bus(ch, i) == 0);
         if (!write) return;
         for (ChannelCount ch = 0; ch < outputs[0].channels(); ++ch)
             for (FrameCount i = 0; i < frames; ++i)
@@ -48,7 +54,7 @@ public:
 
     FrameCount position = 0;
     unsigned calls = 0, begins = 0, ends = 0, expected_inputs = 0;
-    bool write = true, constant = false;
+    bool write = true, constant = false, check_silence = false;
     std::optional<io::HostTime> anchor;
 };
 
@@ -65,14 +71,13 @@ void mapping_policy()
     for (const auto* invalid : {"[]", "[0]", "[0,0,0]", "[true,0]", "[-1,0]"})
         reject([&] { (void)host_output_map(parse(invalid)); });
 
-    GRAFITE_CHECK(!native_output_mapping({}, {2}, std::nullopt));
-    GRAFITE_CHECK(native_output_mapping({}, {1}, OutputMap{0, 0}));
-    GRAFITE_CHECK(native_output_mapping({}, {3}, OutputMap{2, 1}));
-    reject([] { (void)native_output_mapping({}, {1}, std::nullopt); });
-    reject([] { (void)native_output_mapping({}, {1}, OutputMap{0, 1}); });
-    reject([] { (void)native_output_mapping({}, {1, 1}, OutputMap{0, 0}); });
-    reject([] { (void)native_output_mapping({1}, {1}, OutputMap{0, 0}); });
-    reject([] { (void)native_output_mapping({}, {}, OutputMap{0, 0}); });
+    GRAFITE_CHECK(!native_output_mapping({2}, std::nullopt));
+    GRAFITE_CHECK(native_output_mapping({1}, OutputMap{0, 0}));
+    GRAFITE_CHECK(native_output_mapping({3}, OutputMap{2, 1}));
+    reject([] { (void)native_output_mapping({1}, std::nullopt); });
+    reject([] { (void)native_output_mapping({1}, OutputMap{0, 1}); });
+    reject([] { (void)native_output_mapping({1, 1}, OutputMap{0, 0}); });
+    reject([] { (void)native_output_mapping({}, OutputMap{0, 0}); });
 }
 
 void routing()
@@ -146,6 +151,34 @@ void render_batch()
     GRAFITE_CHECK(router.invalid_blocks() == 0);
 }
 
+void silent_input()
+{
+    Source source;
+    source.expected_inputs = 2;
+    source.check_silence = true;
+    io::OutputChannelRouter router(source, 1, 4, io::ChannelRouting({0, 0}));
+    const std::array<ChannelCount, 2> widths{1, 3};
+    io::SilentInputProcessor adapter(router, widths, 4);
+    AudioBuffer stereo(2, 6);
+    std::array<AudioBufferView, 1> out{stereo.view()};
+    stereo(0, 5) = stereo(1, 5) = 123;
+    adapter.begin_render_batch(123);
+    adapter.process({}, out, 4);
+    adapter.process({}, out, 1);
+    adapter.end_render_batch();
+    GRAFITE_CHECK(source.calls == 2 && source.position == 5);
+    GRAFITE_CHECK(source.begins == 1 && source.ends == 1 && source.anchor == 123);
+    GRAFITE_CHECK(stereo(0, 0) == 4 && stereo(1, 0) == 4);
+    adapter.process({}, out, 0);
+    adapter.process({}, out, 5);
+    const std::array<ConstAudioBufferView, 1> unexpected{stereo.view()};
+    adapter.process(unexpected, out, 1);
+    GRAFITE_CHECK(source.calls == 2 && adapter.invalid_blocks() == 2);
+    GRAFITE_CHECK(stereo(0, 0) == 0 && stereo(1, 4) == 0);
+    GRAFITE_CHECK(stereo(0, 5) == 123 && stereo(1, 5) == 123);
+    GRAFITE_CHECK(router.invalid_blocks() == 0);
+}
+
 void safety_chain()
 {
     Source source;
@@ -175,5 +208,6 @@ int main()
     mapping_policy();
     routing();
     render_batch();
+    silent_input();
     safety_chain();
 }

@@ -82,10 +82,10 @@ struct Driver {
     void start() {}
     void stop() {}
     io::AudioProcessor& inner;
-    AudioBuffer audio{1, block};
+    AudioBuffer audio{1, block}, input{1, block};
     void render()
     {
-        const std::array<ConstAudioBufferView, 0> in{};
+        const std::array<ConstAudioBufferView, 1> in{input.view()};
         std::array<AudioBufferView, 1> out{audio.view()};
         inner.process(in, out, block);
     }

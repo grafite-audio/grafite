@@ -5,9 +5,12 @@
 #include "processing_probe.hpp"
 #include "../../apps/grafited/signal_capture.hpp"
 #include "grafite/io/output_channel_router.hpp"
+#include "grafite/io/silent_input_processor.hpp"
+#include "grafite/dsp/signal_clamp.hpp"
 #include "grafite/control/parameter_bank.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <cstdlib>
 #include <new>
 
@@ -140,4 +143,30 @@ int main()
     for (FrameCount n : {64, 17, 0, 32})
         measured([&] { router.process(in, stereo_out, n); });
     GRAFITE_CHECK(router.invalid_blocks() == 0);
+    const std::array<ChannelCount, 1> widths{1};
+    io::SilentInputProcessor silent(router, widths, 64);
+    for (FrameCount n : {64, 17, 0, 32})
+        measured([&] { silent.process({}, stereo_out, n); });
+    GRAFITE_CHECK(silent.invalid_blocks() == 0);
+
+    Graph clamp;
+    const auto clamp_in = clamp.add_audio_input("in", 2);
+    const auto clamp_out = clamp.add_audio_output("out", 2);
+    auto& node = clamp.add_node<dsp::SignalClampNode>(2);
+    clamp.connect(clamp_in, node, AudioInputIndex{0});
+    clamp.connect(node, AudioOutputIndex{0}, clamp_out);
+    Engine clamp_engine(std::move(clamp).compile(grafite::test::probe_spec));
+    auto samples = clamp_engine.audio_input_buffer(clamp_in);
+    samples(0, 0) = 100;
+    samples(0, 1) = -100;
+    samples(0, 2) = std::numeric_limits<Sample>::quiet_NaN();
+    samples(1, 0) = -0.5;
+    samples(1, 1) = std::numeric_limits<Sample>::infinity();
+    samples(1, 2) = 0.25;
+    for (FrameCount n : {64, 17, 0, 32})
+        measured([&] { clamp_engine.process(n); });
+    const auto clamped = clamp_engine.audio_output_buffer(clamp_out);
+    GRAFITE_CHECK(clamped(0, 0) == 1 && clamped(0, 1) == -1 && clamped(0, 2) == 0);
+    GRAFITE_CHECK(clamped(1, 0) == -0.5 && clamped(1, 1) == 0 &&
+                  clamped(1, 2) == 0.25);
 }

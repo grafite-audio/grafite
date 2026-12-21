@@ -63,6 +63,7 @@ class FakeClient:
         self.identity = SessionIdentity("generation", "subtractive", None, 2)
         self.backend = "null"
         self.bus = Bus("main", "voice", "mono", "output", 1)
+        self.input_bus = Bus("external", "voice", "external", "input", 1)
         self.stream = Stream()
         self.opens = 0
         self.open_error = None
@@ -75,7 +76,8 @@ class FakeClient:
                    for kind in ("tune", "level")]
         targets += [("filter", "cutoff"), ("filter", "resonance"),
                     ("filter", "drive"), ("contour", "depth"),
-                    ("master", "gain"), ("noise_level", "gain")]
+                    ("master", "gain"), ("noise_level", "gain"),
+                    ("external_level", "gain")]
         targets += [(env, stage) for env in ("filter_env", "amp_env")
                     for stage in ("attack", "decay", "sustain", "release")]
         self.scalars = [Scalar(inp, key, None, None, *bounds[key],
@@ -93,7 +95,7 @@ class FakeClient:
         targets += [(f"osc{i}", "waveform") for i in (1, 2, 3)]
         switches = (ParameterChoice(0, "off"), ParameterChoice(1, "on"))
         for inp, default in (("enable1", 1), ("enable2", 1), ("enable3", 1),
-                             ("enable_noise", 0)):
+                             ("enable_noise", 0), ("enable_external", 0)):
             self.scalars.append(Scalar(inp, "enabled", None, None, 0, 1,
                                        default, default, None, True, switches))
             targets.append((inp, "enabled"))
@@ -160,7 +162,7 @@ class FakeClient:
         return [SimpleNamespace(items=(Graph("voice", None),))]
 
     def buses(self):
-        return [SimpleNamespace(items=(self.bus,))]
+        return [SimpleNamespace(items=(self.bus, self.input_bus))]
 
     def status(self):
         return BackendStatus(self.backend)
@@ -197,7 +199,7 @@ class ControllerTests(unittest.TestCase):
         self.controller = InstrumentController(self.client)
 
     def test_all_controls(self):
-        self.assertEqual(len(CONTROLS), 51)
+        self.assertEqual(len(CONTROLS), 53)
         self.assertEqual({(s.input, s.key) for s in CONTROLS},
                          {(p.input, p.key) for p in self.client.scalars})
         for spec in CONTROLS:
@@ -281,6 +283,18 @@ class ControllerTests(unittest.TestCase):
                             ("osc1.enabled", 2), ("noise.level", 101)):
             with self.assertRaises(ValueError):
                 self.controller.set(name, value)
+
+    def test_external_controls(self):
+        self.controller.set("external.level", 75)
+        self.assertEqual(self.client.stream.commands[-1].value, 0.75)
+        self.controller.set("external.enabled", "on")
+        self.assertEqual(self.client.stream.commands[-1].value, 1)
+        for name, value in (("external.level", 101), ("external.enabled", 0.5)):
+            with self.assertRaises(ValueError):
+                self.controller.set(name, value)
+        self.client.input_bus = replace(self.client.input_bus, channels=2)
+        with self.assertRaisesRegex(RuntimeError, "logical external input"):
+            InstrumentController(self.client)
 
     def test_independent_frequency(self):
         for name, value, key, raw in (
@@ -421,6 +435,7 @@ class ControllerTests(unittest.TestCase):
             status = c.playback_status()
             self.assertEqual(status["status"]["backend"], backend)
             self.assertEqual(status["logical_output"]["channels"], 1)
+            self.assertEqual(status["logical_input"]["channels"], 1)
         self.client.bus = replace(self.client.bus, channels=2)
         with self.assertRaisesRegex(RuntimeError, "logical mono output"):
             InstrumentController(self.client)

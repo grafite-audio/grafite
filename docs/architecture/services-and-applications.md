@@ -13,7 +13,9 @@ resolves a trusted local file, constructs RuntimeHost and producer
 adapters. No synth-specific factory, instrument routes or frontend assets.
 SessionNullDriver is software paced with preallocated zero logical inputs
 and discarded outputs, including heterogeneous bus widths. Native
-CoreAudio/ALSA playback requires no input and one logical output bus.
+CoreAudio/ALSA playback requires one logical output bus. Logical
+inputs receive silence from a prepared SilentInputProcessor when present;
+no physical input is opened. Capture binding is separate work.
 The physical output is stereo; without explicit mapping the logical
 bus must be stereo. The optional prepared output router follows mute,
 selects two logical channels (duplicates allowed), and preserves logical

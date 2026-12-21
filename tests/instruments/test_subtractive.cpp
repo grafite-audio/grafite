@@ -31,15 +31,15 @@ constexpr FrameCount kill = 3001;
 
 struct Driver {
     Driver(io::AudioProcessor& inner, FrameCount block, ChannelCount channels)
-        : inner(inner), block(block), audio(channels, block) {}
+        : inner(inner), block(block), audio(channels, block), input(1, block) {}
     void start() {}
     void stop() {}
     io::AudioProcessor& inner;
     FrameCount block;
-    AudioBuffer audio;
+    AudioBuffer audio, input;
     void render()
     {
-        const std::array<ConstAudioBufferView, 0> in{};
+        const std::array<ConstAudioBufferView, 1> in{input.view()};
         std::array<AudioBufferView, 1> out{audio.view()};
         inner.process(in, out, block);
     }
@@ -235,7 +235,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 51);
+        GRAFITE_CHECK(preset.parameters.size() == 53);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -295,7 +295,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 51);
+        GRAFITE_CHECK(preset.parameters.size() == 53);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);

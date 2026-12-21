@@ -32,6 +32,7 @@
 #include "grafite/dsp/oversampled_ladder.hpp"
 #include "grafite/dsp/noise.hpp"
 #include "grafite/dsp/signal_enable.hpp"
+#include "grafite/dsp/signal_clamp.hpp"
 #include "grafite/dsp/midi_note_controller.hpp"
 #include "grafite/dsp/pitch_scale.hpp"
 #include "grafite/dsp/modulation_depth.hpp"
@@ -87,6 +88,11 @@ inline void register_builtin_module_recipes(Registry& registry)
         [](const ModuleConfig& c) {
             return std::make_unique<SignalEnableNode>(channels(c),
                 number(c, "enabled"), number(c, "transition_seconds"));
+        });
+
+    registry.register_module({"grafite.signal_clamp", "Signal clamp", {
+        channel_option}}, [](const ModuleConfig& c) {
+            return std::make_unique<SignalClampNode>(channels(c));
         });
 
     registry.register_module({"grafite.oscillator", "Oscillator", {

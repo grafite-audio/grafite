@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-20. Single rolling acceptance record. See
+Updated: 2026-12-21. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -13,8 +13,8 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.3c.2–3 `1a15a36`, [50663590631](https://github.com/grafite-audio/grafite/actions/runs/50663590631), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.3c.2–3 software accepted for develop; E4d native listening deferred; resume E4d.4 |
-| Next milestone | E4d.4 external audio and bounded delayed feedback, then consolidated native gate and E4e graphical application |
+| Current gate | E4d.4a external audio logical input candidate; full maintainer local and CI acceptance pending |
+| Next milestone | E4d.4b native capture, E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1189,6 +1189,52 @@ complete CI. Main remains unchanged. Resume E4d.4 with external audio
 and explicitly bounded delayed feedback, retaining the graph DAG;
 keep native verification deferred until the consolidated gate.
 
+
+### E4d.4a external audio path (candidate)
+
+The maintainer approved the split of E4d.4 on 2026-12-21 after an
+additional architecture/workflow review. Native audio and physical
+MIDI checks remain deferred. Integrate the fifth source using a mono
+logical input, explicit generic normalized sample clamp, existing
+20 ms gain and 5 ms enable, both default zero/off. Preserve the mixer
+scale and prior patch exactly. 47 modules, 38 ingress queues, 53
+musical scalar controls, 27 built-in types. Existing sparse presets
+remain valid with new defaults; no automatic tonal conversion or
+session/protocol schema change.
+
+Native playback supplies preallocated silent input buses by default,
+without opening a capture device. Null remains silent. Input source
+and capture lifetime are separate from musical enable; actual
+capture integration E4d.4b is not implemented. CoreAudio and ALSA
+have different capture lifetime contracts; do not assume interchangeability.
+
+E4d.4c design direction: explicit delayed domain boundary routing,
+separate from instantaneous DAG edges, read before traversal/write
+after all graphs. Initial fixed delay in frames at least the maximum
+block size; independent of actual block partition. Develop a bounded
+prepared routing contract and declarative validation before integration.
+E4d.4d will use a bounded, default-off feedback return from post-VCA,
+pre-master audio. No arbitrary graph cycles, scheduler changes,
+or feedback state are implemented by this increment.
+
+Regression: shipped graph numeric injected input (including excessive
+and nonfinite samples), exact old-patch equality and partition
+invariance, scheduled gain and enable, VCA/CC120 silence, preset
+round trip, independent client discovery and controls. Native silent
+adapter is exercised without opening devices, including invalid/zero
+blocks, render batch forwarding and allocation checks. New
+subtractive_external test required in ordinary and ASan+UBSan CI.
+Assistant isolated macOS source build: 10/10 focused CTest tests
+passed in both Debug and Release, Python tool tests 9/9 and Node web
+regression passed. Registered inventory 121 tests in both configurations,
+all 36 required E3/E4 names present (ordinary and ASan+UBSan lists).
+External mixer peak 0.0833333, isolated output peak 0.00185364,
+output RMS 0.000812724 in both configurations. The assistant's
+subtractive_controller_daemon attempt failed at loopback bind
+(Operation not permitted in sandbox), before executing the numerical
+experiment; not a pass. Full maintainer local gate and CI pending;
+no physical audio/MIDI or native deadline measurements. Do not
+promote main.
 
 ## Current acceptance
 

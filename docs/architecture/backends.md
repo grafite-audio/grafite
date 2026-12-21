@@ -47,6 +47,14 @@ silences available prefixes, increments a quiescent diagnostic, and
 does not invoke DSP. Zero frames do nothing; render-batch hooks forward
 unchanged. No implicit mixing, gain or SRC.
 
+SilentInputProcessor adapts a playback-only driver to an inner
+processor with declared logical input buses. It owns fixed, immutable
+zero-filled planar storage, rejects nonempty external inputs or blocks
+above the prepared maximum, and forwards valid blocks and render-batch
+hooks. Output validation belongs to the inner processor. No allocation
+during processing, capture opening, acquisition, or shared mutable
+state. Use quiescent invalid-block diagnostics.
+
 Portable contracts, adapters, FIFO, routing, SRC and WAV utilities
 remain in include/grafite/io. Concrete public backend declarations
 are organized under include/grafite/backend/{coreaudio,alsa,file}.

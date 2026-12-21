@@ -17,6 +17,7 @@
 #include "../common/service/output_mute.hpp"
 #include "grafite/io/output_protection_processor.hpp"
 #include "grafite/io/output_channel_router.hpp"
+#include "grafite/io/silent_input_processor.hpp"
 
 #include <array>
 #include <chrono>
@@ -191,18 +192,29 @@ int launch_session(const Options& o
 #endif
             );
     }
-    auto mapping = native_output_mapping(s.inputs, s.outputs, o.output_map);
+    auto mapping = native_output_mapping(s.outputs, o.output_map);
     std::unique_ptr<io::OutputChannelRouter> router;
     if (mapping)
         router = std::make_unique<io::OutputChannelRouter>(
             mute, s.outputs[0], spec.max_block_size, std::move(*mapping));
-    [[maybe_unused]] io::AudioProcessor& playback = router ?
+    io::AudioProcessor& mapped = router ?
         static_cast<io::AudioProcessor&>(*router) : mute;
+    std::unique_ptr<io::SilentInputProcessor> silent;
+    if (!s.inputs.empty()) {
+        silent = std::make_unique<io::SilentInputProcessor>(
+            mapped, s.inputs, spec.max_block_size);
+        std::cout << "native_input_mode=silence" << std::endl;
+    }
+    [[maybe_unused]] io::AudioProcessor& playback = silent ?
+        static_cast<io::AudioProcessor&>(*silent) : mapped;
     [[maybe_unused]] const auto mapping_healthy = [&] {
-        if (!router) return true;
-        const auto invalid = router->invalid_blocks();
-        std::cout << "output_mapping_invalid_blocks=" << invalid << '\n';
-        return invalid == 0;
+        const auto invalid = router ? router->invalid_blocks() : 0;
+        const auto invalid_input = silent ? silent->invalid_blocks() : 0;
+        if (router)
+            std::cout << "output_mapping_invalid_blocks=" << invalid << '\n';
+        if (silent)
+            std::cout << "silent_input_invalid_blocks=" << invalid_input << '\n';
+        return invalid == 0 && invalid_input == 0;
     };
     if (o.output_map)
         std::cout << "native_output_map=" << (*o.output_map)[0] << ','

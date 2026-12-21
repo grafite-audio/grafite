@@ -67,7 +67,7 @@ void test_registry()
     ModuleRegistry registry;
     GRAFITE_CHECK_MSG(registry.descriptors().empty(), "Empty registry");
     dsp::register_builtin_modules(registry);
-    GRAFITE_CHECK_MSG(registry.descriptors().size() == 26, "Built-in count");
+    GRAFITE_CHECK_MSG(registry.descriptors().size() == 27, "Built-in count");
     for (const auto& descriptor : registry.descriptors()) {
         auto a = registry.create(descriptor.type);
         auto b = registry.create(descriptor.type);
@@ -129,6 +129,12 @@ void test_registry()
     rejects([&] { (void)registry.create("grafite.noise", {{"seed", 1.0}}); });
     rejects([&] { (void)registry.create("grafite.noise",
         {{"transition_seconds", 1.01}}); });
+    const auto clamp = registry.inspect("grafite.signal_clamp",
+        {{"channels", std::int64_t{2}}});
+    GRAFITE_CHECK(clamp.size() == 2 && clamp[0].port.channels() == 2 &&
+                  clamp[1].port.channels() == 2);
+    rejects([&] { (void)registry.create("grafite.signal_clamp",
+        {{"channels", std::int64_t{0}}}); });
     const auto enable = registry.inspect("grafite.signal_enable",
         {{"channels", std::int64_t{2}}, {"enabled", 0.0}});
     GRAFITE_CHECK(enable.size() == 3 && enable[0].port.channels() == 2 &&

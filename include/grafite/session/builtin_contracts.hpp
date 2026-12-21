@@ -20,6 +20,7 @@ inline void register_builtin_contracts(ModuleContracts& contracts)
 {
     contracts.add({"grafite.gain", 1, {"audio"}, {"audio"}, {"parameters"}, {}});
     contracts.add({"grafite.signal_enable", 1, {"audio"}, {"audio"}, {"parameters"}, {}});
+    contracts.add({"grafite.signal_clamp", 1, {"audio"}, {"audio"}, {}, {}});
     contracts.add({"grafite.oscillator", 1, {"frequency"}, {"audio"}, {}, {}});
     contracts.add({"grafite.dynamic_oscillator", 1, {"frequency"}, {"audio"},
                    {"parameters"}, {}});

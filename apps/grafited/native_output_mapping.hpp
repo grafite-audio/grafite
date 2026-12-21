@@ -38,13 +38,11 @@ inline OutputMap host_output_map(const app::service::host_config::Json& value)
 /// Native playback currently exposes one stereo device bus. Preserve
 /// the direct stereo path unless an explicit channel map was supplied.
 inline std::optional<io::ChannelRouting> native_output_mapping(
-    const std::vector<ChannelCount>& inputs,
     const std::vector<ChannelCount>& outputs,
     const std::optional<OutputMap>& map)
 {
-    if (!inputs.empty() || outputs.size() != 1)
-        throw std::invalid_argument(
-            "Native playback requires no input buses and one output bus");
+    if (outputs.size() != 1)
+        throw std::invalid_argument("Native playback requires one output bus");
     if (!map) {
         if (outputs[0] != 2)
             throw std::invalid_argument(

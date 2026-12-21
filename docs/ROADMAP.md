@@ -86,7 +86,10 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.3b quality | Fixed-factor 2x/4x oversampled nonlinear ladder, explicit FIR latency and CV alignment, measured alias/cost and reset/partition/RT gates |
 | E4d.3c.1 | Integrate 4x ladder into shipped instrument, musical resonance and drive mapping, receiver/preset contract, signal and daemon regression |
 | E4d.3c.2–3 | Shared release selection, contour and articulation, offline preset migration, headroom and combined regression (one gate) |
-| E4d.4 | External audio input and level/enable, bounded optional output feedback/drive with explicit delay and safety policy; integration and native I/O checks |
+| E4d.4a | Logical external input, normalized clamp, independent level/enable, default-patch preservation, silent native playback, numerical and client regressions |
+| E4d.4b | Explicit native capture binding and lifetime, FIFO/drift bridge and diagnostics; CoreAudio and ALSA contracts validated separately |
+| E4d.4c | Generic explicit delayed domain routes; independent fixed delay, prepared bounded storage, DAG preserved; declarative session and numerical regressions |
+| E4d.4d | Bounded default-off output feedback, musical control, preset and combined characterization; native verification separately |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
@@ -105,8 +108,9 @@ E4d.3b native-rate reference is software accepted at `ffafdc7`
 quality follow-up is accepted at `ed92477` (focused local Release
 and CI 50657459515, 8/8); 4x chosen for the shipped instrument.
 E4d.3c.1 is software accepted at `872e04f` (all local checks and
-CI 50659737156, 8/8). E4d.3c.2–3 is the combined candidate gate,
-then E4d.4. The
+CI 50659737156, 8/8). E4d.3c.2–3 is software accepted at
+`1a15a36` (reported local gate and complete CI). E4d.4 is split
+into logical input, native capture, delayed routing and feedback. The
 consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

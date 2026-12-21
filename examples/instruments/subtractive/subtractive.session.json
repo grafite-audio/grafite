@@ -440,6 +440,44 @@
           "config": {
             "mode": 0
           }
+        },
+        {
+          "id": "external_clamp",
+          "type": "grafite.signal_clamp",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1
+          }
+        },
+        {
+          "id": "external_level",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "enable_external",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "sum3external",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 1,
+            "bias": 0
+          }
         }
       ],
       "audio_outputs": [
@@ -556,6 +594,12 @@
         },
         {
           "id": "release_mode"
+        },
+        {
+          "id": "external_level"
+        },
+        {
+          "id": "enable_external"
         }
       ],
       "audio_connections": [
@@ -700,7 +744,7 @@
           "destination": "sum3noise:b"
         },
         {
-          "source": "sum3noise:signal",
+          "source": "sum3external:signal",
           "destination": "mix:b"
         },
         {
@@ -786,6 +830,22 @@
         {
           "source": "release_mode:mode",
           "destination": "amp_env:release_mode"
+        },
+        {
+          "source": "external_clamp:audio",
+          "destination": "external_level:audio"
+        },
+        {
+          "source": "external_level:audio",
+          "destination": "enable_external:audio"
+        },
+        {
+          "source": "sum3noise:signal",
+          "destination": "sum3external:a"
+        },
+        {
+          "source": "enable_external:audio",
+          "destination": "sum3external:b"
         }
       ],
       "audio_output_connections": [
@@ -938,6 +998,14 @@
         {
           "source": "release_mode",
           "destination": "release_mode:parameters"
+        },
+        {
+          "source": "external_level",
+          "destination": "external_level:parameters"
+        },
+        {
+          "source": "enable_external",
+          "destination": "enable_external:parameters"
         }
       ],
       "parameter_buses": [
@@ -1076,6 +1144,14 @@
         {
           "input": "release_mode",
           "destination": "release_mode:parameters"
+        },
+        {
+          "input": "external_level",
+          "destination": "external_level:parameters"
+        },
+        {
+          "input": "enable_external",
+          "destination": "enable_external:parameters"
         }
       ],
       "parameters": [
@@ -1083,6 +1159,18 @@
           "input": "master_pitch",
           "destination": "master_pitch:parameters",
           "parameter": "cents"
+        }
+      ],
+      "audio_inputs": [
+        {
+          "id": "external",
+          "channels": 1
+        }
+      ],
+      "audio_input_connections": [
+        {
+          "source": "external",
+          "destination": "external_clamp:audio"
         }
       ]
     }
@@ -1273,6 +1361,22 @@
       "id": "release_mode_control",
       "input": "voice:release_mode",
       "capacity": 64
+    },
+    {
+      "id": "external_level_control",
+      "input": "voice:external_level",
+      "capacity": 64
+    },
+    {
+      "id": "enable_external_control",
+      "input": "voice:enable_external",
+      "capacity": 64
+    }
+  ],
+  "audio_inputs": [
+    {
+      "id": "external",
+      "endpoint": "voice:external"
     }
   ]
 }
