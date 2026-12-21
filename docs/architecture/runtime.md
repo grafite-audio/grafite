@@ -44,7 +44,8 @@ views; transferred graphs are destroyed if setup fails. The descriptor
 span need not outlive setup. Steps store graph registration indices, not
 movable graph addresses. Before each graph, copy the first contributor's
 active prefix and accumulate subsequent contributors in Sample precision.
-Sort by destination graph/port then source graph/port at setup. This
+For instantaneous routes, sort by destination graph/port then source
+graph/port at setup. This
 gives deterministic summation order for fixed IDs regardless of route
 descriptor permutation, not cross-platform bitwise equality. No extra
 buffer or block delay, channel conversion, normalization, clipping or
@@ -52,6 +53,40 @@ per-route gain. Routed inputs are exclusive to the domain and reject
 external writable lookup; callers must not use old pretransfer views.
 External unrouted inputs remain explicit. No-connection path executes
 registration order without installing a routing plan.
+
+### Explicit delayed routes
+
+DomainDelayedAudioConnection is a separate route kind between qualified
+output/input ports, including ports of the same graph. The delay is a
+fixed positive integer number of frames D, at least the prepared maximum
+block size. Ports must exist, have matching nonzero channel counts and
+be correctly directed. Duplicate endpoint pairs within or across both
+route kinds reject, even if the delays differ. Only instantaneous routes
+constrain topological order; instantaneous cycles still reject.
+
+Before each valid block, read each route's D-frame history into its
+prepared scratch buffer. After all graphs execute, write the corresponding
+source samples back into history at the old cursor, then advance by the
+actual processed frame count. Thus delayed samples always come from a
+previous block, and D does not depend on the block partition. Initial
+history is zero. Reset clears history and scratch and restores the cursor;
+zero and oversized requests do not change history or timeline. Cached
+views and history survive supported ownership moves.
+
+Each delayed route reserves D history frames and max_block_size scratch
+frames per channel. At setup reject more than 256 delayed routes or an
+aggregate of more than 1,048,576 Sample values (4 MiB of float sample
+storage, excluding metadata), with overflow-safe checks before history
+allocation. No allocation, locks, dynamic rebinding, graph sub-blocking,
+resampling or implicit delay compensation on the processing path.
+
+For mixed fan-in, sum instantaneous sources first, then delayed sources,
+each in source graph/port order. The existing instantaneous order and
+routed-input ownership contract remain unchanged. The route transports
+raw Sample values, including nonfinite data; it is not a limiter or a
+gain stage. Feedback stability and output protection are properties of
+the complete DSP path, not of this transport. See
+[decision 0007](../decisions/0007-explicit-delayed-domain-routes.md).
 
 DomainAudioProcessor resolves qualified buses at setup; duplicate or
 routed input bindings reject, duplicate output bindings are allowed.
@@ -99,6 +134,9 @@ qualified audio routes. DomainBuilder compiles each graph using a common
 ProcessSpec and builds the existing ExecutionDomain. First declared graph
 is primary; DomainBindings resolves symbolic names into build-scoped
 addresses. Require at least one graph. The same domain validation applies.
+DomainDefinition.delayed_audio_connections names typed delayed links;
+DomainBuilder resolves them with the same boundary bindings. Session JSON
+does not yet expose these links (E4d.4c.2).
 
 RuntimeDefinition adds ordered logical audio bus bindings and named
 SPSC ingress queues with capacity. RuntimeBuilder returns a stationary
@@ -114,7 +152,7 @@ live graph. No extra execution model.
 
 | Guaranteed | Not guaranteed |
 | --- | --- |
-| Serial acyclic same-block audio routing and deterministic fan-in order | Arbitrary graph-level cycles, implicit feedback delay, intergraph event routing |
+| Serial acyclic same-block audio routing, explicit fixed delayed edges and deterministic fan-in order | Instantaneous cycles, implicit feedback delay, sub-block feedback, automatic stability or intergraph event routing |
 | Shared timeline and fixed prepared plan | Multiple physical clocks without explicit bridges |
 | Scoped driver ownership and stopped reset | Live mutation, automatic restart/hotplug or universal device lifecycle |
 | Prebound queues/views | Thread-safe live diagnostic reads or hard real-time deadline certification |

@@ -206,6 +206,7 @@ if(GRAFITE_BUILD_TESTS)
     grafite_add_core_test(domain_execution_plan tests/core/test_domain_execution_plan.cpp)
 
     grafite_add_core_test(domain_audio_routing tests/core/test_domain_audio_routing.cpp)
+    grafite_add_core_test(domain_delayed_routing tests/core/test_domain_delayed_routing.cpp)
 
     grafite_add_core_test(graph_io tests/core/test_graph_io.cpp)
 

@@ -12,5 +12,6 @@ availability. Supersede an ADR by a new linked decision, not silent edits.
 | 0004 | [Serial reference, future parallel execution](0004-serial-reference.md) | Accepted |
 | 0005 | [Portable session and machine-local policy](0005-portable-session.md) | Accepted direction |
 | 0006 | [Extension and control boundaries](0006-extension-boundaries.md) | Accepted direction; future details provisional |
+| 0007 | [Explicit delayed domain routes](0007-explicit-delayed-domain-routes.md) | Accepted direction |
 
 Implementation and test evidence: [STATUS](../STATUS.md).

@@ -41,11 +41,17 @@ struct GraphBoundaryEndpoint {
 using DomainAudioLinkDefinition =
     GraphLinkDefinition<GraphBoundaryEndpoint, GraphBoundaryEndpoint>;
 
+struct DomainDelayedAudioLinkDefinition {
+    GraphBoundaryEndpoint source, destination;
+    FrameCount delay_frames = 0;
+};
+
 /// One fixed execution domain. Registration order determines graph IDs;
 /// the existing domain compiler determines the actual processing order.
 struct DomainDefinition {
     std::vector<GraphInstanceDefinition> graphs;
     std::vector<DomainAudioLinkDefinition> audio_connections;
+    std::vector<DomainDelayedAudioLinkDefinition> delayed_audio_connections;
 };
 
 struct DomainGraphBinding {
@@ -152,9 +158,17 @@ public:
                               bindings.audio_input(link.destination)});
         }
 
+        std::vector<DomainDelayedAudioConnection> delayed;
+        delayed.reserve(definition.delayed_audio_connections.size());
+        for (const auto& link : definition.delayed_audio_connections) {
+            delayed.push_back({bindings.audio_output(link.source),
+                               bindings.audio_input(link.destination),
+                               link.delay_frames});
+        }
+
         // Move each graph once into the existing domain constructor.
         // Its compiler validates channels, duplicates and cycles, and
-        // binds the same-block copy/accumulation operations.
+        // binds the same-block and delayed copy/accumulation operations.
         auto primary = std::move(compiled.front());
         std::vector<CompiledGraph> additional;
         additional.reserve(compiled.size() - 1);
@@ -162,7 +176,7 @@ public:
             additional.push_back(std::move(compiled[i]));
         }
         return {ExecutionDomain(std::move(primary), std::move(additional),
-                                routes), std::move(bindings)};
+                                routes, delayed), std::move(bindings)};
     }
 
 private:

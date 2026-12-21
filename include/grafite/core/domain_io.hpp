@@ -16,6 +16,7 @@
 #ifndef GRAFITE_CORE_DOMAIN_IO_HPP
 #define GRAFITE_CORE_DOMAIN_IO_HPP
 
+#include <cstddef>
 #include <cstdint>
 
 #include "grafite/core/graph_io.hpp"
@@ -60,6 +61,19 @@ struct DomainAudioConnection {
     DomainAudioOutputAddress source;
     DomainAudioInputAddress destination;
 };
+
+/// Explicit previous-sample route between graph boundary ports. Same-graph
+/// routes are allowed here only; this never adds an instantaneous dependency.
+/// delay_frames is fixed and must be at least the domain maximum block size.
+struct DomainDelayedAudioConnection {
+    DomainAudioOutputAddress source;
+    DomainAudioInputAddress destination;
+    FrameCount delay_frames = 0;
+};
+
+/// Initial prepared-storage limits (history plus read scratch, in Samples).
+inline constexpr std::size_t max_domain_delayed_connections = 256;
+inline constexpr std::size_t max_domain_delay_storage_samples = 1048576;
 
 }  // namespace grafite
 

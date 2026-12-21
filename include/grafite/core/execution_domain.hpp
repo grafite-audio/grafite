@@ -39,12 +39,15 @@ namespace grafite {
 
 /// Executes compiled graphs on a shared sample timeline.
 ///
-/// Membership and optional audio connections are fixed at construction.
+/// Membership and optional instantaneous/delayed audio routes are fixed
+/// at construction. Only instantaneous routes constrain topological order.
 /// All graphs share sample rate and maximum block size; event capacities
 /// may differ. Connected graphs execute in compiled topological order,
 /// otherwise in registration order. The domain creates no threads.
 /// Routed inputs sum their internal sources at unity gain and are not
-/// external inputs. Accumulation order is fixed by source graph and port ID.
+/// external inputs. Accumulation order is instantaneous first, then delayed,
+/// each in source graph and port ID order. Delayed histories are initialized
+/// to silence, read before traversal and written only after all graphs.
 ///
 /// Real-time execution contract:
 /// - Construct the domain and resolve external audio buffer views before
@@ -97,7 +100,6 @@ public:
     }
 
     /// Constructs a fixed domain with validated same-block audio routes.
-    ///
     /// The descriptors are consumed during setup, not retained by reference.
     /// Throws for incompatible graphs, invalid routes or cyclic topology.
     /// Graph ownership transfers even if construction fails.
@@ -106,56 +108,75 @@ public:
         std::vector<CompiledGraph> additional,
         std::span<const DomainAudioConnection> connections
     )
+        : ExecutionDomain(std::move(primary), std::move(additional),
+                          connections, {})
+    {}
+
+    /// Adds explicitly delayed graph-boundary routes. Each delay is fixed,
+    /// at least max_block_size frames; same-graph delayed routes are valid.
+    /// Duplicate endpoint pairs (including across route kinds) reject.
+    /// All instantaneous dependencies remain a DAG. No graph sub-blocking,
+    /// gain, saturation, interpolation or automatic delay is introduced.
+    ExecutionDomain(
+        CompiledGraph primary,
+        std::vector<CompiledGraph> additional,
+        std::span<const DomainAudioConnection> connections,
+        std::span<const DomainDelayedAudioConnection> delayed
+    )
         : ExecutionDomain(std::move(primary), std::move(additional))
     {
-        if (connections.empty()) {
-            return;
-        }
-
+        if (connections.empty() && delayed.empty()) return;
+        const auto lookup = [this](DomainGraphId id) -> const CompiledGraph& {
+            return graph(id);
+        };
         const auto order = detail::compile_domain_order(
-            graph_count(),
-            [this](DomainGraphId id) -> const CompiledGraph& {
-                return graph(id);
-            },
-            connections
+            graph_count(), lookup, connections
         );
-        // Group routes by destination and order contributors canonically.
-        // Sorting and deciding copy vs. accumulation are setup operations.
-        std::vector<DomainAudioConnection> sorted(
-            connections.begin(), connections.end()
+        detail::validate_delayed_domain_connections(
+            lookup, spec().max_block_size, connections, delayed
         );
-        const auto key = [](const DomainAudioConnection& connection) {
+
+        struct Route {
+            DomainAudioOutputAddress source;
+            DomainAudioInputAddress destination;
+            FrameCount delay;
+        };
+        std::vector<Route> sorted;
+        // The zero delay sentinel is internal only; public delayed routes
+        // were validated above. Preserve existing instantaneous reduction.
+        for (const auto& route : connections)
+            sorted.push_back({route.source, route.destination, 0});
+        for (const auto& route : delayed)
+            sorted.push_back({route.source, route.destination, route.delay_frames});
+        const auto key = [](const Route& route) {
             return std::tuple{
-                connection.destination.graph.value,
-                connection.destination.port.value,
-                connection.source.graph.value,
-                connection.source.port.value
+                route.destination.graph.value,
+                route.destination.port.value,
+                route.delay != 0,
+                route.source.graph.value,
+                route.source.port.value
             };
         };
-        std::sort(
-            sorted.begin(), sorted.end(),
-            [&key](const auto& a, const auto& b) {
-                return key(a) < key(b);
-            }
-        );
+        std::sort(sorted.begin(), sorted.end(),
+            [&key](const auto& a, const auto& b) { return key(a) < key(b); });
 
+        delayed_.reserve(delayed.size());
         runtime_plan_.reserve(order.size());
         for (const auto id : order) {
             const auto index = graph_index(id);
             RuntimeStep step{index, {}};
-            for (const auto& connection : sorted) {
-                if (connection.destination.graph.value != id.value) {
-                    continue;
-                }
+            for (const auto& route : sorted) {
+                if (route.destination.graph.value != id.value) continue;
                 const bool accumulate = !step.inputs.empty() &&
-                    step.inputs.back().port.value ==
-                        connection.destination.port.value;
+                    step.inputs.back().port.value == route.destination.port.value;
+                auto source = qualified_audio_output_buffer(route.source);
+                if (route.delay) {
+                    delayed_.emplace_back(source, route.delay, spec().max_block_size);
+                    source = delayed_.back().scratch.view();
+                }
                 step.inputs.push_back(AudioTransfer{
-                    connection.destination.port,
-                    qualified_audio_output_buffer(connection.source),
-                    graph_at(index).audio_input_buffer(
-                        connection.destination.port
-                    ),
+                    route.destination.port, source,
+                    graph_at(index).audio_input_buffer(route.destination.port),
                     accumulate
                 });
             }
@@ -413,6 +434,8 @@ public:
             return;
         }
 
+        for (auto& route : delayed_) route.read(frames);
+
         if (runtime_plan_.empty()) {
             graph_.process(frames, frame_position_);
             for (auto& member : additional_graphs_) {
@@ -440,6 +463,9 @@ public:
             }
         }
 
+        // All graph outputs are now complete. Histories have not been
+        // written during traversal, including when source == destination graph.
+        for (auto& route : delayed_) route.write(frames);
         frame_position_ += frames;
     }
 
@@ -452,10 +478,50 @@ public:
         for (auto& member : additional_graphs_) {
             member.reset();
         }
+        for (auto& route : delayed_) route.reset();
         frame_position_ = 0;
     }
 
 private:
+    /// Ring position is the next old sample to read and then replace.
+    /// The prepared delay >= max_block guarantees that read and write
+    /// spans never require current-block samples, even across ring wrap.
+    struct DelayedTransfer {
+        ConstAudioBufferView source;
+        AudioBuffer history, scratch;
+        FrameCount position = 0;
+
+        DelayedTransfer(ConstAudioBufferView src, FrameCount delay, FrameCount block)
+            : source(src), history(src.channels(), delay),
+              scratch(src.channels(), block) {}
+
+        void read(FrameCount frames) noexcept
+        {
+            const auto first = std::min(frames, history.frames() - position);
+            for (ChannelCount ch = 0; ch < source.channels(); ++ch) {
+                std::copy_n(history.channel(ch) + position, first, scratch.channel(ch));
+                std::copy_n(history.channel(ch), frames - first, scratch.channel(ch) + first);
+            }
+        }
+
+        void write(FrameCount frames) noexcept
+        {
+            const auto first = std::min(frames, history.frames() - position);
+            for (ChannelCount ch = 0; ch < source.channels(); ++ch) {
+                std::copy_n(source.channel(ch), first, history.channel(ch) + position);
+                std::copy_n(source.channel(ch) + first, frames - first, history.channel(ch));
+            }
+            position = (position + frames) % history.frames();
+        }
+
+        void reset() noexcept
+        {
+            history.clear();
+            scratch.clear();
+            position = 0;
+        }
+    };
+
     struct AudioTransfer {
         GraphAudioInputId port;
         ConstAudioBufferView source;
@@ -507,6 +573,7 @@ private:
 
     CompiledGraph graph_;
     std::vector<CompiledGraph> additional_graphs_;
+    std::vector<DelayedTransfer> delayed_;
     std::vector<RuntimeStep> runtime_plan_;
     FrameIndex frame_position_ = 0;
 };

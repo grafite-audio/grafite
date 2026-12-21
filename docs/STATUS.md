@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4b.1 `87eda57`; maintainer local gate and all six Linux jobs passed; macOS CI unavailable under documented exception |
+| Validated software baseline | E4d.4b.2 `64e0599`; maintainer local gate and all eight CI jobs passed |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.4a `7b88231`, [50845133053](https://github.com/grafite-audio/grafite/actions/runs/50845133053), all eight jobs successful |
+| Latest complete successful software CI | E4d.4b.2 `64e0599`, [50903286031](https://github.com/grafite-audio/grafite/actions/runs/50903286031), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4b.2 continuous ALSA capture candidate; maintainer local and Linux CI validation pending |
-| Next milestone | E4d.4c delayed routing, E4d.4d feedback integration; consolidated native gate deferred |
+| Current gate | E4d.4c.1 fixed delayed domain routing candidate; maintainer full local gate and CI pending |
+| Next milestone | E4d.4c.2 session declaration, E4d.4d feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1309,7 +1309,7 @@ the documented pre-execution runner-availability exception permits
 advancing on develop. Last complete green CI remains E4d.4a; no main
 promotion.
 
-### E4d.4b.2 continuous ALSA capture (candidate)
+### E4d.4b.2 continuous ALSA capture (accepted)
 
 Preserve the finite AlsaCapture constructor and one-shot semantics.
 Add optional frame limit (nullopt for continuous), atomic delivered
@@ -1334,9 +1334,55 @@ constant output 0.25, deliberate underflow 273 frames and one
 recovery unchanged; external mixer peak remains 0.0833333.
 The ALSA-specific source/worker test cannot be compiled or executed
 on this macOS host; Linux CI must verify it and the ALSA CLI branch.
-The full maintainer local gate and candidate CI remain pending.
-Hardware, ALSA plugin behavior, physical clock drift, audio and MIDI
-remain deferred.
+The maintainer subsequently confirmed ALL CHECKS PASSED and all ten
+focused Release characterization tests passed. Native bridge target/
+capacity 2400/9600 frames, constant output 0.25, deliberate underflow
+273 frames and one recovery. External mixer peak 0.0833333, output
+peak 0.00185364 and RMS 0.000812724. At +/-100 ppm, fixed FIFO error
++306/-309 frames versus adaptive +50/-50 frames; correction
++/-99.70 ppm without underflows. Null-backend instrument smoke was
+healthy (no nonfinite or clipped output); connected capture passed.
+Workflow [50903286031](https://github.com/grafite-audio/grafite/actions/runs/50903286031)
+at `64e0599` passed all eight jobs, including native ALSA regressions
+under Linux, sanitizers and both macOS configurations.
+Hardware, ALSA plugin behavior on actual devices, physical clock
+drift, audio and MIDI remain deferred.
+
+### E4d.4c.1 fixed delayed domain routing (candidate)
+
+Implement a generic explicit delayed graph-boundary route in the
+typed execution domain and DomainBuilder. Instantaneous edges retain
+the existing acyclic plan; delayed edges (including a self-route)
+never introduce same-block dependencies. Fixed integer delay at least
+the prepared maximum block size; history read before traversal and
+updated after all graphs. Delay is independent of the actual block
+partition; no gain, interpolation, normalization, clipping or
+automatic compensation. Storage is bounded at setup (256 routes,
+1,048,576 history plus scratch samples total). Reset clears history
+without allocation. Deterministic fan-in: instantaneous contributors
+first, then delayed, each sorted by source graph/port. Duplicate
+endpoint pairs across both kinds reject. Routed inputs remain
+exclusive. See [runtime contract](architecture/runtime.md) and
+[ADR 0007](decisions/0007-explicit-delayed-domain-routes.md).
+
+The new mandatory domain_delayed_routing test covers exact stereo
+echoes, self and multi-graph loops, variable/single-sample blocks and
+different prepared maxima, canonical fan-in and fan-out, reset/move,
+invalid and oversized requests, resource limits, typed build/bus
+ownership and nonfinite transport semantics. The processing allocation
+probe covers delayed wrap and reset. Release impulse characterization:
+79-frame delay, first two echoes 0.5 and 0.25, maximum partition
+difference zero in Debug and Release. Isolated macOS builds passed
+12/12 focused CTest tests in each configuration (domain, host, typed
+builder, session serialization and definition, instrument and daemon
+smoke); Python tools 9/9 and Node web regression passed. Both builds
+register 123 CTest tests with all 38 portable mandatory CI names.
+Delayed routes transport raw samples; feedback gain
+and nonfinite protection belong to the subsequent instrument design.
+No JSON session changes, instrument topology or controls yet; no
+device access. E4d.4c.2 adds declarative session routing; E4d.4d
+integrates bounded default-off feedback. The maintainer full local
+gate and candidate CI remain pending. Main remains unchanged.
 
 ## Current acceptance
 

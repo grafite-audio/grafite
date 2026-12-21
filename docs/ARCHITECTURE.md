@@ -20,6 +20,8 @@ are separate. See [documentation index](INDEX.md),
 - Explicit ownership and borrowed lifetimes; one producer per SPSC,
   one serial processing owner, no concurrent mutable DSP inspection.
 - Keep physical devices, graphs, domains and threads distinct.
+- Preserve the instantaneous processing DAG; explicit domain-boundary
+  delay may transport only prior samples across the block boundary.
 - Deterministic reference execution, bounded operations and measured
   validation; no hard real-time or physical-latency claim from design alone.
 

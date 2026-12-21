@@ -404,6 +404,32 @@ void exercise_processing(Run&& run)
         }
     }
     GRAFITE_CHECK(domain.frame_position() == 114);
+
+    // Prepared delay read, wrap, write and reset use no allocation.
+    GainFixture delayed_source(0.5), delayed_sink(2);
+    std::vector<CompiledGraph> delayed_members;
+    delayed_members.push_back(std::move(delayed_sink.graph).compile(probe_spec));
+    const std::array delayed_routes{
+        DomainDelayedAudioConnection{{{1}, delayed_source.output}, {{2}, delayed_sink.input}, 79}
+    };
+    ExecutionDomain delayed(std::move(delayed_source.graph).compile(probe_spec),
+                            std::move(delayed_members), {}, delayed_routes);
+    const auto source_in = delayed.audio_input_buffer(delayed_source.input);
+    const auto delayed_out = delayed.qualified_audio_output_buffer({{2}, delayed_sink.output});
+    FrameCount position = 0;
+    for (FrameCount frames : {64, 17, 1, 32, 64, 3}) {
+        run([&] {
+            delayed.clear_audio_inputs(frames);
+            for (FrameCount i = 0; i < frames; ++i) source_in(0, i) = 1;
+            delayed.process(frames);
+        });
+        for (FrameCount i = 0; i < frames; ++i)
+            GRAFITE_CHECK(delayed_out(0, i) == (position + i >= 79 ? 1 : 0));
+        position += frames;
+    }
+    run([&] { delayed.reset(); });
+    GRAFITE_CHECK(delayed.frame_position() == 0);
+
 }
 
 } // namespace grafite::test

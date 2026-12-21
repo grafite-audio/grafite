@@ -89,7 +89,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.4a | Logical external input, normalized clamp, independent level/enable, default-patch preservation, silent native playback, numerical and client regressions |
 | E4d.4b.1 | Explicit opt-in CoreAudio capture binding and lifetime, FIFO/drift bridge and diagnostics; device-free validation |
 | E4d.4b.2 | Continuous ALSA capture contract, stop/join and error semantics, reuse of native capture bridge and device-free validation |
-| E4d.4c | Generic explicit delayed domain routes; independent fixed delay, prepared bounded storage, DAG preserved; declarative session and numerical regressions |
+| E4d.4c.1 | Generic typed explicit delayed domain routes; fixed frame delay independent of actual block partition, bounded prepared storage, instantaneous DAG preserved; numerical and allocation regressions |
+| E4d.4c.2 | Optional declarative session links, strict delay and resource validation, existing session compatibility and round-trip regressions |
 | E4d.4d | Bounded default-off output feedback, musical control, preset and combined characterization; native verification separately |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
@@ -115,7 +116,10 @@ into logical input, CoreAudio and ALSA capture, delayed routing and
 feedback. E4d.4a is software accepted at `7b88231` (local and CI
 50845133053, 8/8). E4d.4b.1 is software accepted at `87eda57`
 under the documented runner-availability policy (local gate and all
-six Linux CI jobs; macOS jobs not executed). The consolidated E4d
+six Linux CI jobs; macOS jobs not executed). E4d.4b.2 is software
+accepted at `64e0599` (maintainer local gate, ten focused Release
+tests and CI 50903286031, 8/8). E4d.4c.1 is the typed delayed
+routing candidate; E4d.4c.2 will expose it through sessions. The consolidated E4d
 native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
