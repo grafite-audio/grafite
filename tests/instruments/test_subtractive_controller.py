@@ -18,7 +18,8 @@ from controller import CONTROLS, InstrumentController
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from subtractive_controller_daemon import (CAPACITY, measurement_window,
-                                           observe_clock_anchor, wait_for_frame)
+                                           next_phase_frame, observe_clock_anchor,
+                                           wait_for_frame)
 
 
 class Stream:
@@ -519,6 +520,12 @@ class ControllerTests(unittest.TestCase):
 
 
 class MeasurementWindowTests(unittest.TestCase):
+    def test_phase_frame_respects_pending_window_and_original_margin(self):
+        self.assertEqual(next_phase_frame(100, 24000), 24100)
+        self.assertEqual(next_phase_frame(100, 24000, 30000), 30000)
+        self.assertEqual(next_phase_frame(100, 24000, 12000), 24100)
+        self.assertEqual(next_phase_frame(100, 72000, 30000), 72100)
+
     def test_stationary_window_retains_coherent_cycles(self):
         for hz in (220, 440, 640, 880):
             frames = measurement_window(hz)

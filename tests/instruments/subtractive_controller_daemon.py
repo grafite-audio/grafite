@@ -194,6 +194,17 @@ def measurement_window(expected_hz):
     return STATIONARY_WINDOW
 
 
+def next_phase_frame(anchor, margin, previous_end=None):
+    """Schedule after any pending analysis window, with the original lead.
+
+    Only schedule future mutations, never shorten a guard/window or
+    reuse a receipt. A pending phase must still finish before the next
+    state observation or before recording the following phase.
+    """
+    frame = anchor + margin
+    return frame if previous_end is None else max(frame, previous_end)
+
+
 def verify_capture(directory, phases, commands, log):
     info = json.loads((directory / "capture.json").read_text())
     require(info["format"] == "grafite.diagnostic.capture"
@@ -307,6 +318,18 @@ def verify_capture(directory, phases, commands, log):
     require(near(ratios["tracking_a5_to_a4"], 1), ratios)
     ratios["filter_mod_wheel_zero"] = ratio("filter_mod_wheel_zero", "tracking_a4")
     require(near(ratios["filter_mod_wheel_zero"], 1), ratios)
+    # Same held sine, cutoff, drive and master; only the internal
+    # feedback switch or level changes. The final phase restores the
+    # active loop and halves master, which is outside the loop.
+    ratios["feedback_on_to_off"] = ratio("feedback_on", "feedback_baseline")
+    ratios["feedback_zero_to_off"] = ratio("feedback_zero", "feedback_baseline")
+    ratios["feedback_master_half"] = ratio("feedback_master_half", "feedback_on")
+    # For this particular sine/drive/cutoff, the delayed return is
+    # predominantly out of phase. Use a broad attenuation interval,
+    # not a fitted reference or a monotonic-gain claim for other patches.
+    require(0.55 < ratios["feedback_on_to_off"] < 0.85, ratios)
+    require(near(ratios["feedback_zero_to_off"], 1), ratios)
+    require(near(ratios["feedback_master_half"], 0.5), ratios)
     ratios["pink_to_white"] = ratio("pink_noise", "white_noise")
     # Filtered noise is not RMS-equalized. Broad bound, not a pure PSD test.
     require(0.1 < ratios["pink_to_white"] < 2, ratios)
@@ -387,6 +410,7 @@ def experiment(args, root, output):
     last_frame = None
     last_http = None
     pending_target = None
+    pending_phase = None
     commands = []
     phases = []
 
@@ -398,6 +422,7 @@ def experiment(args, root, output):
         return dict(elapsed_s=time.monotonic() - started, stage=stage,
                     last_frame=last_frame, last_http=last_http,
                     pending_target=pending_target,
+                    pending_measurement=pending_phase,
                     experiment_timeout_s=EXPERIMENT_TIMEOUT,
                     clock_progress_timeout_s=CLOCK_PROGRESS_TIMEOUT,
                     status_count=status_count, status_max_ms=status_max_ms,
@@ -488,13 +513,18 @@ def experiment(args, root, output):
                 return reached_frame
 
             def future(margin=RATE // 2):
-                return clock() + margin
+                # Admission can overlap the preceding capture window,
+                # but the scheduled mutation must never enter it.
+                end = pending_phase["end"] if pending_phase else None
+                return next_phase_frame(clock(), margin, end)
 
             stream_id = None
 
             def submit(name, frame, callback, *values):
                 nonlocal stream_id, stage
                 stage = "submit " + name
+                require(pending_phase is None or frame >= pending_phase["end"],
+                        "mutation overlaps pending measurement")
                 before = time.monotonic()
                 try:
                     receipt = callback(*values, frame=frame)
@@ -521,6 +551,7 @@ def experiment(args, root, output):
 
             def applied(frame, expected):
                 nonlocal stage
+                finish_measurement()
                 stage = "applied " + ",".join(expected)
                 # Do not repeatedly enumerate all parameters before the
                 # scheduled frame can possibly have been processed.
@@ -557,19 +588,31 @@ def experiment(args, root, output):
                     return found if set(found) == set(expected) else None
                 return wait_until(observed, deadline, "applied parameter targets")
 
+            def finish_measurement():
+                nonlocal pending_phase, stage
+                if pending_phase is None:
+                    return
+                phase = pending_phase
+                stage = "measure " + phase["name"]
+                before = time.monotonic()
+                wait_frame(phase["end"])
+                phases.append(dict(**phase,
+                                   elapsed_s=time.monotonic() - started,
+                                   wait_s=time.monotonic() - before))
+                record("phase completed", start=phase["start"], end=phase["end"])
+                pending_phase = None
+
             def measure(name, start, hz):
-                nonlocal stage
-                stage = "measure " + name
+                nonlocal pending_phase, stage
+                finish_measurement()
+                stage = "plan measurement " + name
                 end = start + measurement_window(hz)
                 require(not phases or start >= phases[-1]["end"],
                         "overlapping measurement windows")
-                before = time.monotonic()
-                wait_frame(end)
-                phases.append(dict(name=name, start=start, end=end,
-                                   expected_hz=hz,
-                                   elapsed_s=time.monotonic() - started,
-                                   wait_s=time.monotonic() - before))
-                record("phase completed", start=start, end=end)
+                require(end + BLOCK < CAPACITY, "capture budget")
+                pending_phase = dict(name=name, start=start, end=end,
+                                     expected_hz=hz)
+                record("phase planned", start=start, end=end)
 
             # Silence is measured before any Note On, including initial patch
             # changes. The shared producer can schedule equal-frame events.
@@ -702,14 +745,43 @@ def experiment(args, root, output):
             frame = future()
             submit("filter_mod_wheel_zero", frame, instrument.modulation_wheel, 0)
             measure("filter_mod_wheel_zero", frame + SETTLE, 440.0)
+
+            # A stationary 440 Hz sine at a higher cutoff and drive
+            # gives a measurable delayed-loop effect, without operating
+            # near ladder self-oscillation. Keep the existing guard,
+            # capture capacity, deadlines and numerical phase checks.
+            frame = future(RATE * 3 // 2)
+            submit("feedback_cutoff", frame, instrument.set, "filter.cutoff", 3000)
+            submit("feedback_resonance", frame, instrument.set, "filter.resonance", 0)
+            submit("feedback_drive", frame, instrument.set, "filter.drive", 4)
+            submit("feedback_tracking_off", frame, instrument.set,
+                   "filter.keyboard_tracking", 0)
+            submit("feedback_filter_mod_off", frame, instrument.set,
+                   "filter.modulation_enabled", "off")
+            submit("feedback_prepare_level", frame, instrument.set, "feedback.level", 4)
+            observations["feedback_baseline"] = applied(frame, {
+                "filter.cutoff": 3000, "filter.resonance": 0, "filter.drive": 4,
+                "filter.keyboard_tracking": 0, "filter.modulation_enabled": 0,
+                "feedback.level": 4, "feedback.enabled": 0})
+            measure("feedback_baseline", frame + SETTLE, 440.0)
+            change("feedback_on", "feedback.enabled", "on", 1, 440.0)
+            change("feedback_zero", "feedback.level", 0, 0, 440.0)
+            frame = future()
+            submit("feedback_restore", frame, instrument.set, "feedback.level", 4)
+            submit("feedback_master", frame, instrument.set, "master.gain", 0.04)
+            observations["feedback_master_half"] = applied(frame, {
+                "feedback.level": 4, "feedback.enabled": 1, "master.gain": 0.04})
+            measure("feedback_master_half", frame + SETTLE, 440.0)
             frame = future()
             submit("kill", frame, instrument.kill)
             measure("killed", frame, None)
+            finish_measurement()
 
             stage = "controller close"
             require(instrument.close(), "controller stream close")
             after_close = clock()
             measure("after_close", after_close + BLOCK, None)
+            finish_measurement()
             # Administration belongs to the test harness, never to the
             # ordinary application close path. No implicit shutdown/retry.
             stage = "daemon shutdown"

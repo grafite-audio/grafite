@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4c.2 and clock-observation follow-up `18e2771`; maintainer local gate, repeated Release checks and complete CI |
+| Validated software baseline | E4d.4d.1 `2d47e21`; maintainer full gate, 12 focused Release passes and complete CI |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | Clock-observation follow-up `18e2771`, [51936684329](https://github.com/grafite-audio/grafite/actions/runs/51936684329), all eight jobs successful |
+| Latest complete successful software CI | E4d.4d.1 `2d47e21`, [51948652171](https://github.com/grafite-audio/grafite/actions/runs/51948652171), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4d.1 bounded instrument feedback integration; maintainer and CI gate pending |
-| Next milestone | E4d.4d.2 combined feedback characterization and active real-daemon control; consolidated native gate deferred |
+| Current gate | E4d.4d.2 combined feedback characterization and E4d software review; maintainer and CI gate pending |
+| Next milestone | E4e design/prototype after software gate; consolidated E4d native gate separately pending |
 
 ## E3 follow-up and E4a.1
 
@@ -1581,6 +1581,97 @@ declarative-session regressions (79 frames, partition error 0), and
 the preset migration CLI passed using the new shipped definition.
 No fresh full build, full CTest gate or physical I/O claimed;
 maintainer and candidate CI acceptance pending.
+
+The maintainer confirmed the full gate at `2d47e21` on 2026-12-26
+(126 registered CTest entries, optional python_client_wheel skipped
+in the supplied local output; Python tools 9/9 and Node web passed).
+The retained local focused Release CTest log independently contains
+12/12 substantive passes, including exact 512-frame/zero partition
+error, feedback return and overload peaks matching the above,
+subtractive_controller_daemon, allocation probe and declarative
+daemon save/reload. Default/combined offline cost 236.88/236.059
+ns/sample. Workflow [51948652171](https://github.com/grafite-audio/grafite/actions/runs/51948652171)
+passed all eight jobs, including both macOS configurations,
+ASan+UBSan and TSan. The required GCC Release wheel acceptance step
+passed; no local wheel pass claimed. E4d.4d.1 is software accepted.
+
+### E4d.4d.2 combined characterization and E4d software review (candidate)
+
+Extend the existing mandatory subtractive_feedback test rather than
+add another CTest executable. The combined 26 operating points
+(24 combinations of cutoff 20/440/18000 Hz, k=0/3.8/4/6, drive
+0.25/8, gain 4; nominal cutoff 3000/k=3/drive=1/gain=1; and
+a sustained/released cutoff 440/k=6/drive=8/gain=4 case)
+exercise all six sources at bounded musical gains, OSC3 fixed/low,
+noise/OSC3 modulation mix, both pitch destinations, filter modulation,
+tracking, dynamic contour/depth/mix, wheel and bend. At every point:
+exact regular/irregular partition equality and delayed-return
+equation, finite main/send/return/mix, return <=1 and mixer <=6/12,
+master 0.2 with regression peak <0.6, sample-accurate kill and
+delayed history drain. The longer 97536-frame case verifies nonzero
+early and late natural 180 ms release, then exact silence and history
+drain before a new note. The observed max peaks in Debug and Release:
+mixer 0.470623, return 1, main 0.191822; sustained output 0.124887,
+early/late release tail 0.091618/0.00241542, partition error zero.
+These are finite offline trajectories, not a proof over all parameter
+settings or native deadlines/acoustic safety.
+
+Extend subtractive_controller_daemon with four stationary windows:
+440 Hz sine, cutoff 3000 Hz, resonance 0, drive 4, feedback gain
+4/off; enable return (RMS ratio expected 0.55..0.85); level zero with
+enable on (restore baseline); restore level 4 and halve master
+(RMS ratio 0.5). Verify requested/applied targets, pitch, raw capture
+and kill while feedback active. Prior numerical criteria unchanged.
+The initial all-55-control patch still uses zero/off feedback.
+No daemon, SDK, session, DSP or public contract change.
+
+The previous accepted run's macOS Debug/Release real-daemon test
+took 140.18/126.20 s respectively, close to the 150 s experiment
+deadline. To avoid expanding deadlines or compromising the additional
+coverage, admit the next phase's future events during the preceding
+pending capture, with the original lead margin and no mutation
+scheduled inside a pending measurement. Finish each pending window
+before the next applied-state observation or phase record; flush
+before close/shutdown, distinguish planned/completed diagnostics,
+and retain all settling guards, measurement lengths, capacity,
+watchdog, acceptance bounds, transport and mutation policy. Add a
+deterministic scheduling helper test (38 controller unit cases).
+This is a test-harness efficiency change, not a production scheduler
+or new control-plane batching contract.
+
+Final isolated macOS Debug and Release builds of the changed C++
+test passed the two focused CTest regressions each (2.60/0.41 s);
+38/38 controller unit cases including the schedule rule. Inventory
+unchanged: 126 registered tests, 41 portable mandatory names in each
+ordinary and ASan+UBSan CI list. Using the existing validated daemon
+binaries (no production source changes), three consecutive Release
+and one Debug null-backend tests with the final harness passed in
+19.45–19.62 s each, vs 32.57–32.84 s for the initial sequential
+28-window candidate. Every run had 121 delivered events, zero
+late/dropped/nonfinite/clipped samples, healthy=1, no pending
+measurement at shutdown, 926720–935936 captured frames and peak
+0.0121644. Feedback active/off RMS ratio 0.67862559–0.67862562,
+zero/off 1.0, active master-halved/active 0.49999977–0.49999979.
+The existing validated Release binaries also passed the unchanged
+processing allocation, instrument, characterization, external,
+delayed domain, delayed session, preset migration, null smoke
+and declarative daemon save/reload regressions against the candidate
+source tree. Python tools 9/9 and Node web passed. No full fresh
+build/CTest gate or physical I/O claimed; maintainer and candidate CI
+acceptance remain pending.
+
+Review: no additional framework primitives, schema or protocol
+changes required for Model D functional baseline. E4d now has the
+software paths and independent control contract needed for the
+first GUI prototype. The consolidated E4d native audio/MIDI and
+real-time behavior gate remains unexecuted; the instrument README
+adds the deferred input/feedback listening group. Continue to E4e
+after candidate software acceptance (null-backend development while
+hardware is unavailable), retain native acceptance and E4f review
+before any final E4 acceptance or main promotion. GUI toolkit and
+visual design, event-loop/SDK ownership and live preset semantics
+belong to E4e, not the processing graph. No extra production changes
+or GUI dependencies introduced here.
 
 ## Current acceptance
 

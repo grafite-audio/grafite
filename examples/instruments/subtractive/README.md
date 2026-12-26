@@ -138,9 +138,18 @@ The test checks the actual send/return equation, exact legacy patch,
 sample schedules, kill/retrigger, reset with live history, master
 independence, serialization and preset recall, single-sample and
 variable blocks and deliberate overload. A full instrument processing
-allocation probe includes scheduled feedback changes. Further combined
-operating-point characterization and active real-daemon control are
-the E4d.4d.2 gate; native listening remains deferred.
+allocation probe includes scheduled feedback changes. E4d.4d.2 adds
+combined feedback characterization: 24 points across base cutoff
+20/440/18000 Hz, resonance k=0/3.8/4/6, drive 0.25/8 with return
+gain 4, plus a nominal unity-return point and a sustained/released
+high-resonance case. All six sources participate, the first five at
+unity and feedback bounded as above; pitch/filter modulation, tracking,
+wheel, bend, contour and mix changes are active. It compares regular
+and irregular blocks at every point, checks the exact delayed return,
+finite values, mixer headroom, note kill and natural release, and
+reports the observed peaks. These are selected operating trajectories,
+not global stability or real-time certification. Native listening
+remains deferred.
 
 | Parameter input | Keys / units |
 | --- | --- |
@@ -171,8 +180,8 @@ frequency ratios and constrain musical gain ranges. The underlying
 generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
-the stable code/key table and pulse DC behavior. Further feedback characterization and deferred native audio/MIDI
-acceptance are tracked in the roadmap.
+the stable code/key table and pulse DC behavior. Deferred native
+audio/MIDI acceptance is tracked in the roadmap.
 
 ## Software smoke and focused regression
 
@@ -365,7 +374,10 @@ topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
 all 55 musical controls, including enabling the external path with
-a silent null input and explicitly retaining zero/off feedback. A lower note pressed after the high
+a silent null input and explicitly setting zero/off initial feedback.
+Later it activates the internal return, zeros its level with the
+switch on, restores the level and halves master, then kills the note
+with feedback still active. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the
@@ -416,10 +428,16 @@ pitch estimation from a detuned oscillator mix.
 | Full keyboard tracking at A4 and A5, base cutoff 440 Hz | Equal RMS |
 | Filter modulation, square ±2 octaves | RMS contrast >5 |
 | CC1=0, tracking A4 | Restore A4 RMS |
-| CC120 and client close | Silence; daemon remains alive |
+| Sine 440 Hz, cutoff 3000 Hz, resonance 0, drive 4, return gain 4 with switch off | Feedback baseline |
+| Return enabled | Same pitch; RMS ratio 0.55..0.85 relative to off |
+| Return level zero, switch still on | Restore baseline RMS |
+| Return level 4, master halved | RMS ratio 0.5 relative to active feedback |
+| CC120 with active return and client close | Silence; daemon remains alive |
 
 Frequency tolerance is 0.25 Hz; gain and sustained RMS ratios must
-agree within 1 percent. Stationary pitch/gain/silence windows are
+agree within 1 percent. The feedback attenuation interval is specific
+to the tested sine, delay and filter settings, not a rule that feedback
+always reduces RMS. Stationary pitch/gain/silence windows are
 12000 frames (0.25 s); noise, 10 Hz low-frequency, pitch plateaus
 and filter-modulation contrast use 24000 frames (0.5 s). The
 12000-frame settling guard is unchanged; the CC120 window starts
@@ -448,8 +466,13 @@ with a ten-second no-observed-progress watchdog and rejection of clock
 regression. The daemon lifetime and CTest ceiling are 170 and 190 s.
 These are wall-clock limits; the 60 s DSP capture capacity,
 numerical thresholds and full-prefix checks are unchanged.
-HTTP errors are not retried. See
-STATUS for the measured slow hosted runner and local numerical record.
+HTTP errors are not retried. To accommodate the additional feedback
+phases without expanding the deadlines, the harness can admit commands
+during a pending capture window only for frames at or beyond its end,
+with the original lead margin. It still waits for each complete window
+before the next applied-state observation or phase record, and before
+close/shutdown. See STATUS for hosted runner and local numerical
+evidence.
 
 ## Native output preparation (E4c.1)
 
@@ -714,3 +737,33 @@ legacy, neutral and active octave CV. subtractive_characterization
 also reports prepared instrument processing ns/sample for default
 and combined modulation. These are descriptive local measurements,
 not native callback deadline or worst-case guarantees.
+
+## E4d.4 consolidated native input and feedback listening (deferred)
+
+This is part of the one consolidated E4d hardware gate, not evidence
+that physical checks have run. Use the documented native output and
+explicit opt-in input binding where applicable; keep physical volume
+low and avoid an uncontrolled acoustic loop. Start with feedback
+zero/off and external input zero/off. Verify playback and physical
+MIDI in that baseline before changing source controls.
+
+- Supply a known external line signal with appropriate device gain,
+  and verify independent gain/enable, filter and envelope response,
+  silence with no note, and capture bridge diagnostics. Do not
+  conflate a connected input device with an enabled musical source.
+- Turn external input off; with a sustained isolated oscillator at
+  low master level, gradually raise feedback.level from zero while
+  comparing feedback.enabled off/on. Compare cutoff, resonance and
+  drive settings, and verify that master changes listening level
+  independently of the loop. Then repeat with external and modulation
+  sources enabled conservatively.
+- Check normal note release, quick retrigger, sustain/pedal release,
+  CC120 and host mute. Confirm immediate VCA silence on CC120;
+  retained filter/history on a quick retrigger is intentional.
+  Check device underrun/overrun, nonfinite/replacement and clipping
+  diagnostics and actual callback/timing behavior; do not infer them
+  from offline peak or timing numbers. Restore feedback zero/off
+  and external zero/off after the trial.
+
+Record device/OS, rate, block size, native binding, MIDI source,
+patch/settings and observed measurements separately from software CI.

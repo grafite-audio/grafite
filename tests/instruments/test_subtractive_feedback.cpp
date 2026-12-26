@@ -16,6 +16,7 @@
 #include <iostream>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -32,6 +33,20 @@ constexpr FrameCount kill = 7001;
 constexpr FrameCount restart = kill + 257;
 constexpr FrameCount final_kill = 13001;
 constexpr FrameCount total = 14336;
+
+struct Timeline {
+    FrameCount first_end = kill;
+    FrameCount next_note = restart;
+    FrameCount last_kill = final_kill;
+    FrameCount end = total;
+    // The standard timeline uses two CC120 events. The longer musical
+    // case lets the first note release naturally before the next note.
+    bool natural_release = false;
+};
+constexpr Timeline standard{};
+constexpr Timeline sustained{48001, 60001, 96001, 97536, true};
+constexpr FrameCount release_frames = 8640; // 180 ms at 48 kHz
+
 constexpr std::array<FrameCount, 1> regular{512};
 constexpr std::array<FrameCount, 5> irregular{127, 512, 1, 63, 241};
 
@@ -64,6 +79,12 @@ void tap(sess::SessionDefinition& d, const std::string& id,
     d.audio_outputs.push_back({{id, ""}, {"voice", id}});
 }
 
+struct MusicalPoint {
+    double cutoff;
+    double resonance;
+    double drive;
+};
+
 struct Setup {
     double level = 0;
     bool enabled = false;
@@ -72,6 +93,7 @@ struct Setup {
     bool overload = false;
     bool legacy = false;
     bool external = true;
+    std::optional<MusicalPoint> combined = std::nullopt;
 };
 
 struct Trace {
@@ -98,6 +120,31 @@ void configure(sess::SessionDefinition& d, Setup s)
         config(d, "filter", "drive", 8);
         config(d, "filter", "cutoff", 5000);
     }
+    if (s.combined) {
+        // Maximum musical source gains and modulation depths, not the
+        // generic overload gains. The external waveform remains bounded.
+        for (const auto* id : {"level1", "level2", "level3", "noise_level",
+                              "external_level"})
+            config(d, id, "initial_gain", 1);
+        config(d, "enable_noise", "enabled", 1);
+        config(d, "filter", "cutoff", s.combined->cutoff);
+        config(d, "filter", "resonance", s.combined->resonance);
+        config(d, "filter", "drive", s.combined->drive);
+        config(d, "amp_env", "sustain", 1);
+        config(d, "amp_env", "release", 0.18);
+        config(d, "contour", "initial", 0);
+        config(d, "osc3_frequency", "mode", 1);
+        config(d, "osc3_frequency", "frequency", 640);
+        config(d, "osc3_frequency", "range", 1); // 10 Hz modulation
+        config(d, "mod_mix", "mix", 0.5);
+        for (const auto* id : {"pitch_mod_depth1", "pitch_mod_depth2"})
+            config(d, id, "initial", 12);
+        for (const auto* id : {"pitch_mod_enable1", "pitch_mod_enable2",
+                              "filter_mod_enable"})
+            config(d, id, "enabled", 1);
+        config(d, "filter_mod_depth", "initial", 4);
+        config(d, "filter_tracking", "depth", 1);
+    }
     if (!s.legacy) {
         // Test-only ports; the shipped driver still has exactly one input
         // and one output. The real delayed route remains connected.
@@ -108,14 +155,18 @@ void configure(sess::SessionDefinition& d, Setup s)
     }
 }
 
-Sample stimulus(FrameCount n, bool overload)
+Sample stimulus(FrameCount n, const Setup& s)
 {
-    if (overload) {
+    if (s.overload) {
         if (n % 11 == 0) return std::numeric_limits<Sample>::quiet_NaN();
         if (n % 13 == 0) return std::numeric_limits<Sample>::infinity();
         return n % 17 < 8 ? std::numeric_limits<Sample>::max() :
             -std::numeric_limits<Sample>::max();
     }
+    if (s.combined)
+        return static_cast<Sample>(0.85 * std::sin(
+            2 * std::numbers::pi * 440 * n / 48000) + 0.15 * std::sin(
+            2 * std::numbers::pi * 997 * n / 48000));
     return static_cast<Sample>(0.25 * std::sin(
         2 * std::numbers::pi * 440 * n / 48000));
 }
@@ -130,15 +181,36 @@ void submit(sess::BuiltSession& built, const std::string& input,
 }
 
 Trace run(sess::BuiltSession& built, std::span<const FrameCount> partition,
-          Setup s, FrameCount end = total)
+          Setup s, FrameCount end = total, Timeline life = standard)
 {
     auto& notes = *built.runtime.event_queues.at("keyboard");
-    for (auto frame : {start, kill, restart, final_kill}) {
-        const auto playing = frame == start || frame == restart;
-        GRAFITE_CHECK(notes.submit(frame, event::MidiEvent::make(
-            0, playing ? 0x90 : 0xb0, playing ? 69 : 120, playing ? 100 : 0))
-            == event::SubmitResult::accepted);
+    const auto midi = [&](FrameCount frame, unsigned status, unsigned a,
+                          unsigned b) {
+        GRAFITE_CHECK(notes.submit(frame, event::MidiEvent::make(0, status, a, b))
+                      == event::SubmitResult::accepted);
+    };
+    midi(start, 0x90, 69, 100);
+    if (s.combined) {
+        // Vary wheel and pitch while the feedback loop is active.
+        midi(348, 0xb0, 1, 127);
+        midi(1711, 0xe0, 127, 127);
+        midi(3901, 0xb0, 1, 64);
     }
+    if (life.natural_release) midi(life.first_end, 0x80, 69, 0);
+    else midi(life.first_end, 0xb0, 120, 0);
+    midi(life.next_note, 0x90, s.combined ? 81 : 69, 100);
+    if (s.combined) {
+        midi(life.next_note + 701, 0xe0, 0, 64);
+        midi(life.next_note + 1301, 0xb0, 1, 127);
+        submit(built, "contour", "depth", 801, 12000);
+        submit(built, "contour", "depth", 4401, 0);
+        submit(built, "contour", "depth", life.next_note + 521, 4000);
+        submit(built, "mod_mix", "mix", 2503, 1);
+        submit(built, "mod_mix", "mix", life.next_note + 121, 0.5);
+        submit(built, "filter_mod_depth", "depth", 2501, 1);
+        submit(built, "filter_mod_depth", "depth", 4701, 4);
+    }
+    midi(life.last_kill, 0xb0, 120, 0);
     if (s.scheduled) {
         submit(built, "feedback_level", "gain", 123, 4);
         submit(built, "enable_feedback", "enabled", 1201, 1);
@@ -160,7 +232,7 @@ Trace run(sess::BuiltSession& built, std::span<const FrameCount> partition,
     for (FrameCount n = 0; n < end;) {
         const auto frames = std::min(partition[next++ % partition.size()], end - n);
         for (FrameCount i = 0; i < frames; ++i)
-            input(0, i) = stimulus(n + i, s.overload);
+            input(0, i) = stimulus(n + i, s);
         host.processor().process(in, std::span(out).first(s.legacy ? 1 : 5), frames);
         collect(trace.main, main, frames);
         if (!s.legacy) {
@@ -176,7 +248,8 @@ Trace run(sess::BuiltSession& built, std::span<const FrameCount> partition,
 }
 
 Trace render(std::span<const FrameCount> partition, Setup setup,
-             bool check_reset = false, FrameCount prepared_max = delay)
+             bool check_reset = false, FrameCount prepared_max = delay,
+             Timeline life = standard)
 {
     Fixture f;
     configure(f.definition, setup);
@@ -185,12 +258,12 @@ Trace render(std::span<const FrameCount> partition, Setup setup,
     auto built = builder.build(f.definition);
     if (check_reset) {
         // Reset while the delay history and the filter contain energy.
-        const auto seeded = run(built, partition, setup, 2048);
+        const auto seeded = run(built, partition, setup, 2048, life);
         GRAFITE_CHECK(test::signal_metrics(
             std::span(seeded.send).last(delay)).peak > 0);
         built.runtime.host->reset();
     }
-    return run(built, partition, setup);
+    return run(built, partition, setup, life.end, life);
 }
 
 Sample clamp(Sample x)
@@ -204,16 +277,23 @@ void check_equal(const Trace& a, const Trace& b)
                   a.returned == b.returned && a.mix == b.mix);
 }
 
-void check_finite(const Trace& t, double mixer_bound)
+void check_finite(const Trace& t, double mixer_bound, Timeline life = standard)
 {
-    for (FrameCount n = 0; n < total; ++n) {
+    GRAFITE_CHECK(t.main.size() == life.end);
+    const auto silent_from = life.first_end +
+        (life.natural_release ? release_frames + 1 : 0);
+    for (FrameCount n = 0; n < life.end; ++n) {
         GRAFITE_CHECK(std::isfinite(t.main[n]) && std::isfinite(t.amp[n]));
         GRAFITE_CHECK(t.send[n] == clamp(t.amp[n]));
         GRAFITE_CHECK(std::abs(t.returned[n]) <= 1);
         GRAFITE_CHECK(std::isfinite(t.mix[n]) && std::abs(t.mix[n]) <= mixer_bound + 1e-6);
-        if (n < start || (n >= kill && n < restart) || n >= final_kill) {
+        if (n < start || (n >= silent_from && n < life.next_note) ||
+            n >= life.last_kill) {
             GRAFITE_CHECK(t.main[n] == 0 && t.send[n] == 0);
         }
+        if (n >= life.last_kill + delay ||
+            (n >= silent_from + delay && n < life.next_note))
+            GRAFITE_CHECK(t.returned[n] == 0);
     }
 }
 
@@ -273,6 +353,59 @@ void check_preset()
         rejected = true;
     }
     GRAFITE_CHECK(rejected);
+}
+
+void check_combined()
+{
+    // Sweep selected musical operating points, including the nominal
+    // ladder threshold k=4 and the supercritical end of the range.
+    // These are finite stress trajectories, not a proof over all patches.
+    double max_main = 0, max_mix = 0, max_return = 0;
+    unsigned cases = 0;
+    const auto check_point = [&](MusicalPoint point, double gain, Timeline life) {
+        const Setup setup{.level = gain, .enabled = true, .master = 0.2,
+                          .combined = point};
+        const auto a = render(regular, setup, false, delay, life);
+        const auto b = render(irregular, setup, false, delay, life);
+        check_equal(a, b);
+        check_finite(a, 6.0 / 12, life);
+        for (FrameCount n = 0; n < life.end; ++n) {
+            const auto expected = n < delay ? 0 :
+                clamp(static_cast<Sample>(gain) * a.send[n - delay]);
+            GRAFITE_CHECK(a.returned[n] == expected);
+        }
+        const auto main = test::signal_metrics(a.main);
+        const auto mix = test::signal_metrics(a.mix);
+        const auto returned = test::signal_metrics(a.returned);
+        GRAFITE_CHECK(main.peak > 1e-5 && main.peak < 0.6);
+        GRAFITE_CHECK(returned.peak > 1e-5 && returned.peak <= 1);
+        max_main = std::max(max_main, main.peak);
+        max_mix = std::max(max_mix, mix.peak);
+        max_return = std::max(max_return, returned.peak);
+        ++cases;
+        if (life.natural_release) {
+            const auto tail = test::signal_metrics(std::span(a.main).subspan(
+                life.first_end, 480));
+            const auto late_tail = test::signal_metrics(std::span(a.main).subspan(
+                life.first_end + release_frames - 480, 480));
+            GRAFITE_CHECK(tail.peak > 1e-5 && late_tail.peak > 1e-5);
+            std::cout << "feedback_sustained_frames=" << life.end
+                      << " feedback_release_tail_peak=" << tail.peak
+                      << " feedback_late_release_tail_peak=" << late_tail.peak
+                      << " feedback_sustained_output_peak=" << main.peak << '\n';
+        }
+    };
+    for (double cutoff : {20.0, 440.0, 18000.0})
+        for (double resonance : {0.0, 3.8, 4.0, 6.0})
+            for (double drive : {0.25, 8.0})
+                check_point({cutoff, resonance, drive}, 4, standard);
+    check_point({3000, 3, 1}, 1, standard);
+    check_point({440, 6, 8}, 4, sustained);
+    std::cout << "feedback_combined_cases=" << cases
+              << " feedback_combined_partition_max_error=0"
+              << " feedback_combined_mixer_max_peak=" << max_mix
+              << " feedback_combined_return_max_peak=" << max_return
+              << " feedback_combined_output_max_peak=" << max_main << '\n';
 }
 
 } // namespace
@@ -348,4 +481,5 @@ int main()
               << " feedback_overload_mixer_peak=" << test::signal_metrics(hot.mix).peak
               << " feedback_overload_output_peak=" << test::signal_metrics(hot.main).peak
               << '\n';
+    check_combined();
 }

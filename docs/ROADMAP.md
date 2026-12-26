@@ -126,8 +126,10 @@ under the documented runner-availability policy (local acceptance,
 ten focused Release passes and all six Linux CI jobs; macOS jobs not
 executed). The clock-observation follow-up at `18e2771` is software
 accepted (maintainer full local gate and repeated Release checks; CI
-51936684329, 8/8). E4d.4d.1 integrates the instrument feedback path;
-its acceptance is pending. E4d.4d.2 follows that gate.
+51936684329, 8/8). E4d.4d.1 is software accepted at `2d47e21`
+(maintainer full gate, 12 focused Release passes and CI 51948652171,
+8/8). E4d.4d.2 closes the feedback software characterization and E4d
+software review in one candidate; its acceptance is pending.
 The consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
@@ -148,6 +150,21 @@ separate. E4a–c are playable interim prototypes, not Model D
 feature-complete acceptance. GUI work can overlap sound shaping
 after the control contract is clear. No mandatory GUI dependency
 in core or daemon, no new protocol without demonstrated need.
+
+After E4d.4d.2 software acceptance, start E4e design/prototyping with
+the null backend even if the consolidated hardware gate is still
+deferred. This does not accept E4d native behavior or finish E4.
+The first prototype should reuse the independent instrument controller
+and its 55 control descriptors: one serialized SDK owner off the UI
+thread, bounded/coalesced unsubmitted scalar updates, ordered MIDI
+note edges, requested/applied observations, generation/discovery
+and explicit failure handling. Do not imply that closing a client
+releases notes or stops the service. GUI toolkit and original visual
+design are separate application choices. Offline preset preparation
+and save/reload already exist; live preset batch/recall, if required,
+needs an explicit application contract (including partial admission
+and stale generations), not an implicit new daemon endpoint.
+Keep physical validation and final E4f review as separate evidence gates.
 
 ### Application consolidation and ecosystem
 

@@ -113,6 +113,13 @@ control/measurement deadline and 10 s without observed frame progress,
 with clock regression rejected. Daemon lifetime is bounded to 170 s
 and CTest to 190 s; startup and applied-state polling limits stay 10 s.
 Slow frame progress can extend a phase, never the overall deadline.
+The feedback characterization adds stationary windows without changing
+their guards or lengths. Admit subsequent commands while a preceding
+measurement is pending, only for frames at or beyond the prior window
+end and with the original lead margin. Wait for the complete prior
+window before the following applied-state observation or phase record,
+and flush the final window before controller close/service shutdown.
+The diagnostic trace distinguishes planned and completed phases.
 Transport failures propagate immediately. Capture capacity remains
 60 DSP seconds and all numerical thresholds remain unchanged.
 The E4d.2 consolidation uses 12000-frame windows for stationary
