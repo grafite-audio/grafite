@@ -96,7 +96,7 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
 
-**Checkpoint (2026-12-20).** E4d.1a through E4d.1d.2 are software
+**Checkpoint (2026-12-26).** E4d.1a through E4d.1d.2 are software
 accepted at `1eb136f`; the maintainer confirmed the local gates and
 CI 50614051364 passed all eight jobs. The preliminary architecture
 review and E4d.2 split are agreed. E4d.2a is software accepted;
@@ -120,9 +120,11 @@ six Linux CI jobs; macOS jobs not executed). E4d.4b.2 is software
 accepted at `64e0599` (maintainer local gate, ten focused Release
 tests and CI 50903286031, 8/8). E4d.4c.1 is software accepted
 at `072bd91` (maintainer local gate, 12 focused Release tests and
-CI 50906865047, 8/8). E4d.4c.2 is the declarative routing candidate;
-stop before E4d.4d as agreed with the maintainer. The consolidated E4d
-native gate remains open; see [STATUS](STATUS.md)
+CI 50906865047, 8/8). E4d.4c.2 is software accepted at `02a43db`
+under the documented runner-availability policy (local acceptance,
+ten focused Release passes and all six Linux CI jobs; macOS jobs not
+executed). Resume with E4d.4d design review before implementation.
+The consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
 Model D baseline coverage includes three oscillators with range,

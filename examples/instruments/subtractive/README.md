@@ -7,9 +7,8 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-Software checkpoint: E4d.4a software accepted at `7b88231`.
-The logical external input has two controls (53 total);
-see STATUS for acceptance evidence.
+The logical external input has two controls (53 total).
+See STATUS for software acceptance evidence.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
 acceptance. See [STATUS](../../../docs/STATUS.md) and
@@ -82,8 +81,8 @@ host binding, not a change to the instrument. The external logical
 input receives silence from null and playback-only native drivers;
 musical enabling never opens a physical input. E4d.4b.1 adds an
 explicit CoreAudio host binding `--audio-input=external`; E4d.4b.2
-extends it to ALSA with optional `--input-pcm=NAME` (candidate,
-see [daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-alsa-input-experimental)).
+extends it to ALSA with optional `--input-pcm=NAME` (see
+[daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-alsa-input-experimental)).
 Omit it during offline tests. Capture does not enable the musical
 source or open its VCA; both the external level and enable remain
 zero/off by default. Delayed feedback is the subsequent E4d.4 gate. The external signal follows the same ladder and
@@ -117,8 +116,9 @@ frequency ratios and constrain musical gain ranges. The underlying
 generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
-the stable code/key table and pulse DC behavior. The remaining Model D
-baseline gaps (native capture, feedback, etc.) are tracked in the roadmap.
+the stable code/key table and pulse DC behavior. Controlled output
+feedback and the deferred native audio/MIDI acceptance are tracked
+in the roadmap.
 
 ## Software smoke and focused regression
 

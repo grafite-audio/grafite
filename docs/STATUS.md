@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-21. Single rolling acceptance record. See
+Updated: 2026-12-26. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4c.1 `072bd91`; maintainer local gate and all eight CI jobs passed |
+| Validated software baseline | E4d.4c.2 `02a43db`; maintainer local acceptance and all six Linux jobs passed; macOS CI unavailable under documented exception |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4d.4c.1 `072bd91`, [50906865047](https://github.com/grafite-audio/grafite/actions/runs/50906865047), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4c.2 declarative delayed domain routing candidate; maintainer full local gate and CI pending |
-| Next milestone | E4d.4d bounded instrument feedback integration; development paused before it; consolidated native gate deferred |
+| Current gate | E4d.4c.2 accepted under the documented CI runner-availability policy; E4d.4d design review before implementation |
+| Next milestone | E4d.4d bounded instrument feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1392,7 +1392,7 @@ Workflow [50906865047](https://github.com/grafite-audio/grafite/actions/runs/509
 passed all eight jobs including both macOS configurations and
 Linux ASan+UBSan and TSan. Main remains unchanged.
 
-### E4d.4c.2 declarative delayed domain routing (candidate)
+### E4d.4c.2 declarative delayed domain routing (accepted under CI availability policy)
 
 Expose typed delayed links as the optional root array
 delayed_audio_connections in experimental schema 2. Use existing
@@ -1425,9 +1425,51 @@ permitted); the same failure was reproduced with the validated
 `072bd91` Release executable, and an independent socket bind probe
 was denied. They are not passed tests and require the unrestricted
 maintainer gate and CI. The maintainer full local gate and candidate
-CI remain pending. At maintainer request, stop before
-E4d.4d: no instrument feedback integration or hardware/MIDI/audio
-acceptance performed. Main remains unchanged.
+CI remained pending at that inspection. At maintainer request,
+development stopped before E4d.4d.
+
+The maintainer subsequently confirmed the local checks passed and
+supplied the 10/10 focused Release transcript on 2026-12-21 at
+`02a43dbf9c7a9de32221acf0d659c8955c82574b`, including both HTTP
+regressions and daemon save/reload (7.03 s total). The delayed route
+and declarative impulse results above agree exactly. On 2026-12-26
+the local Debug CTest log (21 Dec, 23:12–23:14 CET) was independently
+inspected: 125 registered entries, 124 substantive passes and one
+explicit optional Python wheel skip (build tools unavailable), no
+failures. The retained Release log contains the ten focused passes;
+the maintainer's full local gate confirmation is not a retained full
+Release transcript. All 40 portable mandatory test names occur in
+the Debug log and both CI inventories agree. The assistant reran
+domain_delayed_routing, session_delayed_routing and
+processing_allocations directly from the existing Debug and Release
+builds: 3/3 in each, with the same exact 79-frame/zero partition-error
+measurements. No fresh full build or full CTest gate claimed.
+
+CI [50910960732](https://github.com/grafite-audio/grafite/actions/runs/50910960732)
+completed with all six Linux jobs successful (GCC and Clang Debug
+and Release, ASan+UBSan and TSan). GCC Release also passed the
+mandatory offline Python wheel acceptance step. Both hosted macOS
+jobs were cancelled without recorded steps; Release 157155231059,
+Debug 157155231233, empty individual step lists and unavailable logs
+(404). These are missing results, not successful tests. With local
+macOS acceptance and no known software failure, apply the
+pre-execution runner-availability policy for ordinary development on
+develop. E4d.4c.2 is accepted under that policy; the last complete
+green CI remains E4d.4c.1. On resumption the local and remote
+develop and main heads matched (`02a43db` and `cdc3979`);
+develop was 40 commits ahead and zero behind main, and the local
+working tree was clean. No main promotion.
+
+Resume with an E4d.4d design review before implementation: bounded
+default-off post-VCA/pre-master return, a dedicated internal graph
+feedback boundary (not the native external input), fixed delay and
+gain staging, nonfinite protection, block-partition invariance,
+sample-accurate kill and re-excitation semantics, compatibility of
+default patch/presets/controller, costs and allocations. The
+instrument still has 47 modules, 38 ingress queues and 53 musical
+controls, with no delayed routes in the shipped session. Hardware
+audio/MIDI acceptance remains deferred; the 22 Dec Axiom 49
+example was an unexecuted command guide, not validation evidence.
 
 ## Current acceptance
 
