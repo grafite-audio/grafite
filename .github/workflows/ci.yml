@@ -87,7 +87,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization subtractive_external subtractive_feedback subtractive_preset_migration grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router native_input_bridge domain_delayed_routing session_delayed_routing grafited_delayed_session noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon subtractive_panel output_channel_router native_input_bridge domain_delayed_routing session_delayed_routing grafited_delayed_session noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
 
       - name: Run deterministic software tests
         run: ctest --test-dir build --output-on-failure
@@ -102,7 +102,9 @@ jobs:
         run: python3 -m unittest discover -s tools/tests
 
       - name: Run frontend controller tests
-        run: node tests/runtime/grafited_web.cjs
+        run: |
+          node tests/runtime/grafited_web.cjs
+          node tests/runtime/subtractive_panel_web.cjs
 
       - name: Verify independent daemon and synth builds
         if: runner.os == 'Linux' && matrix.toolchain.compiler == 'gcc' && matrix.build_type == 'Release'
@@ -173,7 +175,7 @@ jobs:
             python_client_wheel signal_capture grafited_capture multi_client_demo multi_client_anchor \
             grafited_discovery grafite_synth_discovery \
             subtractive_instrument subtractive_characterization subtractive_external subtractive_feedback subtractive_preset_migration grafited_subtractive_smoke \
-            subtractive_controller subtractive_controller_daemon output_channel_router native_input_bridge domain_delayed_routing session_delayed_routing grafited_delayed_session noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
+            subtractive_controller subtractive_controller_daemon subtractive_panel output_channel_router native_input_bridge domain_delayed_routing session_delayed_routing grafited_delayed_session noise signal_enable frequency_source pitch_modulation filter_modulation linear_ladder nonlinear_ladder oversampled_ladder switchable_adsr grafited_noise_smoke
 
       - name: Run instrumented software tests
         run: ctest --test-dir build --output-on-failure --timeout 120

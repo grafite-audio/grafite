@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4d.1 `2d47e21`; maintainer full gate, 12 focused Release passes and complete CI |
+| Validated software baseline | E4d.4d.2 `90728ab`; maintainer confirms all checks, 12 focused Release passes and complete CI |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.4d.1 `2d47e21`, [51948652171](https://github.com/grafite-audio/grafite/actions/runs/51948652171), all eight jobs successful |
+| Latest complete successful software CI | E4d.4d.2 `90728ab`, [51951217281](https://github.com/grafite-audio/grafite/actions/runs/51951217281), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4d.2 combined feedback characterization and E4d software review; maintainer and CI gate pending |
-| Next milestone | E4e design/prototype after software gate; consolidated E4d native gate separately pending |
+| Current gate | E4e.1 independent local browser panel prototype; candidate validation pending |
+| Next milestone | E4e.2 preset workflow and panel refinement; consolidated E4d native gate separately pending |
 
 ## E3 follow-up and E4a.1
 
@@ -1595,7 +1595,7 @@ passed all eight jobs, including both macOS configurations,
 ASan+UBSan and TSan. The required GCC Release wheel acceptance step
 passed; no local wheel pass claimed. E4d.4d.1 is software accepted.
 
-### E4d.4d.2 combined characterization and E4d software review (candidate)
+### E4d.4d.2 combined characterization and E4d software review (accepted)
 
 Extend the existing mandatory subtractive_feedback test rather than
 add another CTest executable. The combined 26 operating points
@@ -1657,8 +1657,7 @@ processing allocation, instrument, characterization, external,
 delayed domain, delayed session, preset migration, null smoke
 and declarative daemon save/reload regressions against the candidate
 source tree. Python tools 9/9 and Node web passed. No full fresh
-build/CTest gate or physical I/O claimed; maintainer and candidate CI
-acceptance remain pending.
+build/CTest gate or physical I/O claimed at that stage.
 
 Review: no additional framework primitives, schema or protocol
 changes required for Model D functional baseline. E4d now has the
@@ -1672,6 +1671,46 @@ before any final E4 acceptance or main promotion. GUI toolkit and
 visual design, event-loop/SDK ownership and live preset semantics
 belong to E4e, not the processing graph. No extra production changes
 or GUI dependencies introduced here.
+
+The maintainer subsequently confirmed all checks and supplied the
+complete 12/12 focused macOS Release result (25.34 s total,
+subtractive_controller_daemon 19.56 s, ALL E4D CHARACTERIZATION
+CHECKS PASSED). CI [51951217281](https://github.com/grafite-audio/grafite/actions/runs/51951217281)
+at `90728ab` succeeded in all eight jobs. E4d is software accepted.
+No physical audio/MIDI, listening or native deadline acceptance is
+inferred; main remains at `cdc3979`.
+
+### E4e.1 independent local browser panel (candidate)
+
+Maintainer selected the independent local browser application rather
+than an optional native toolkit. The example uses Python's standard
+library and the existing public SDK / instrument controller. No
+changes to the framework DSP, daemon, session, SDK or protocol.
+The private loopback adapter, explicit discovery and instance
+selection, ephemeral application capability and single tab lease,
+bounded/coalesced unsubmitted scalar control, ordered MIDI edges,
+per-page requested/applied state and failure behavior are described
+in the [instrument guide](../examples/instruments/subtractive/README.md#independent-local-browser-panel).
+No live preset application or native hardware acceptance in this
+increment.
+
+Candidate checks: six headless Python tests passed against each of
+the existing validated macOS Debug and Release daemon binaries
+(unchanged C++ source), exercising bounded admission and coalescing, owner-thread ordering, per-page observations,
+note cleanup, indeterminate failure, authorization and lease, and
+the real null daemon through the private HTTP adapter. The browser
+controller test exercises bounded intent, keyboard source overlap
+and control grouping. The existing 38 controller unit tests, nine
+Python development tests, and standalone browser regression also
+passed. Isolated Release CMake configuration registers 127 CTest
+entries and both CI inventory checks list the same 42 portable
+mandatory names. In an isolated real macOS browser smoke test
+with a null daemon, discovery and explicit connection succeeded,
+55 controls were rendered, and a cutoff edit to 1200 Hz yielded
+a queued receipt and requested/applied 1200 Hz. No browser console
+errors were reported in that smoke. This is not a native audio/MIDI
+or real-time test, or a full cross-browser acceptance. Remaining
+maintainer full gate and candidate CI evidence pending.
 
 ## Current acceptance
 

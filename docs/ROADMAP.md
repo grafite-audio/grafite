@@ -94,7 +94,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.4d.1 | Bounded default-off post-VCA/pre-master internal feedback via explicit delayed route, control/preset compatibility, exact delay, reset, kill, partition and allocation regressions |
 | E4d.4d.2 | Combined feedback operating-point characterization, active independent controller/daemon regression and software review; native verification separately |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
-| E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
+| E4e.1 | Independent local browser prototype using the public SDK/controller; all 55 musical controls, discovery, requested/applied observations, virtual/computer keyboard, bounded serialized control, failure and lifecycle handling |
+| E4e.2 | Preset workflow and panel refinement, including explicit live recall semantics if supported; integrated application acceptance |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
 
 **Checkpoint (2026-12-26).** E4d.1a through E4d.1d.2 are software
@@ -129,7 +130,8 @@ accepted (maintainer full local gate and repeated Release checks; CI
 51936684329, 8/8). E4d.4d.1 is software accepted at `2d47e21`
 (maintainer full gate, 12 focused Release passes and CI 51948652171,
 8/8). E4d.4d.2 closes the feedback software characterization and E4d
-software review in one candidate; its acceptance is pending.
+software review, accepted at `90728ab` (maintainer confirms all
+checks, 12 focused Release passes and CI 51951217281, 8/8).
 The consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
@@ -159,8 +161,10 @@ and its 55 control descriptors: one serialized SDK owner off the UI
 thread, bounded/coalesced unsubmitted scalar updates, ordered MIDI
 note edges, requested/applied observations, generation/discovery
 and explicit failure handling. Do not imply that closing a client
-releases notes or stops the service. GUI toolkit and original visual
-design are separate application choices. Offline preset preparation
+releases notes or stops the service. The maintainer selected an independent local browser application
+(Python standard-library loopback adapter; no new daemon protocol).
+The first E4e.1 prototype covers the control and keyboard paths; live
+preset handling and further visual refinement belong to E4e.2. Offline preset preparation
 and save/reload already exist; live preset batch/recall, if required,
 needs an explicit application contract (including partial admission
 and stale generations), not an implicit new daemon endpoint.

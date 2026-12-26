@@ -248,6 +248,7 @@ cmake --build build-release --parallel &&
 ctest --test-dir build-release --output-on-failure &&
 python3 -m unittest discover -s tools/tests &&
 node tests/runtime/grafited_web.cjs &&
+node tests/runtime/subtractive_panel_web.cjs &&
 git status &&
 echo "ALL CHECKS PASSED"
 ```
@@ -542,7 +543,8 @@ test count so an empty selection is not mistaken for success.
 The escaped pipes in the table are literal regular-expression
 alternatives, not Markdown cell separators. The two HTTP integrations
 and discovery tests require Python; frontend checks require Node.js.
-Run `node tests/runtime/grafited_web.cjs` explicitly and
+Run `node tests/runtime/grafited_web.cjs` and
+`node tests/runtime/subtractive_panel_web.cjs` explicitly and
 `python3 -m unittest discover -s tools/tests` as in the full gate.
 TSan includes event ingress, runtime_host, grafited_panic, output_mute,
 session_sources and signal_capture; consult the actual CI workflow for

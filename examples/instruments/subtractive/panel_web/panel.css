@@ -1,0 +1,77 @@
+:root {
+  color-scheme: dark;
+  --bg: #14191d; --panel: #20272c; --edge: #3a464d;
+  --text: #e5ecee; --muted: #aab8bf; --accent: #73cfb8;
+  font: 14px/1.45 system-ui, sans-serif;
+  background: var(--bg); color: var(--text);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  padding: 18px 24px; border-bottom: 1px solid var(--edge); gap: 18px; }
+h1 { margin: 0; font-size: 24px; letter-spacing: .08em; }
+h1 span { color: var(--accent); font-weight: 400; letter-spacing: 0; margin-left: .4em; }
+h2 { font-size: 16px; font-weight: 650; margin: 0 0 12px; }
+p { margin: 4px 0; color: var(--muted); }
+.connection, .performance { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+button, select, input[type=number] {
+  border: 1px solid var(--edge); border-radius: 5px; background: #171e22;
+  color: var(--text); padding: 7px 10px; font: inherit; max-width: 100%;
+}
+button:enabled { cursor: pointer; }
+button:enabled:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled, select:disabled, input:disabled { opacity: .48; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); }
+main { max-width: 1600px; margin: auto; padding: 18px 24px; }
+.status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px;
+  border-bottom: 1px solid var(--edge); margin-bottom: 16px; padding-bottom: 10px; }
+#status { color: var(--accent); }
+#notice { flex: 1 1 100%; color: #ffcc91; min-height: 1.4em; }
+#queue, #generation { color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; align-items: start; }
+.module, .keyboard-panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 15px; }
+.module h2 { color: var(--accent); border-bottom: 1px solid var(--edge); padding-bottom: 8px; }
+.control { display: grid; grid-template-columns: minmax(0, 1fr) 106px; gap: 3px 8px; margin-bottom: 9px; }
+.control label { align-self: center; }
+.control input, .control select { width: 100%; min-width: 0; }
+.control select { grid-column: 2; }
+.control input[type=range] { grid-column: 1; }
+.observed { color: var(--muted); font-size: 11px; grid-column: 1 / -1; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.module:last-child { align-self: start; }
+.keyboard-panel { margin-top: 15px; }
+.keyboard-header { display: flex; justify-content: space-between; gap: 8px; }
+.performance label { display: flex; align-items: center; gap: 6px; }
+.performance input[type=range] { width: 110px; }
+.danger { color: #ffb49a; border-color: #965f50; }
+.keyboard { display: grid; grid-template-columns: repeat(20, minmax(18px, 1fr));
+  overflow-x: auto; margin-top: 12px; touch-action: none; }
+.key { grid-row: 1; min-height: 115px; background: #d6e0e1; color: #192025;
+  display: flex; flex-direction: column; justify-content: end; align-items: center; user-select: none; }
+.key.black { background: #303b41; color: #edf3f4; min-height: 73px; align-self: start;
+  z-index: 1; justify-self: center; width: 65%; padding: 4px; }
+.key.held { background: var(--accent); color: #172023; }
+footer { padding: 4px 24px 20px; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) {
+  header, main { padding: 12px; }
+  .connection { width: 100%; }
+}
+
+.key:nth-child(1) { grid-column: 1 / span 2; }
+.key:nth-child(2) { grid-column: 2 / span 2; }
+.key:nth-child(3) { grid-column: 3 / span 2; }
+.key:nth-child(4) { grid-column: 4 / span 2; }
+.key:nth-child(5) { grid-column: 5 / span 2; }
+.key:nth-child(6) { grid-column: 7 / span 2; }
+.key:nth-child(7) { grid-column: 8 / span 2; }
+.key:nth-child(8) { grid-column: 9 / span 2; }
+.key:nth-child(9) { grid-column: 10 / span 2; }
+.key:nth-child(10) { grid-column: 11 / span 2; }
+.key:nth-child(11) { grid-column: 12 / span 2; }
+.key:nth-child(12) { grid-column: 13 / span 2; }
+.key:nth-child(13) { grid-column: 15 / span 2; }
+.key:nth-child(14) { grid-column: 16 / span 2; }
+.key:nth-child(15) { grid-column: 17 / span 2; }
+.key:nth-child(16) { grid-column: 18 / span 2; }
+.key:nth-child(17) { grid-column: 19 / span 2; }

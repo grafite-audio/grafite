@@ -20,6 +20,7 @@ Start with the [README](../README.md) for installation and examples.
 | Terminology | [Glossary](GLOSSARY.md) |
 | JSON session/preset schema | [SESSION_FORMAT](SESSION_FORMAT.md) |
 | Generic daemon CLI and HTTP reference | [GRAFITED_SESSION](GRAFITED_SESSION.md) |
+| Independent subtractive panel | [Instrument guide](../examples/instruments/subtractive/README.md#independent-local-browser-panel) |
 | Standalone synth and browser | [Standalone guide](guides/standalone.md) |
 | Native examples, listening and benchmarks | [Native validation guide](guides/native-validation.md) |
 | Install and consume from CMake | [Embedding guide](guides/embedding.md) |

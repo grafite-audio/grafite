@@ -207,6 +207,83 @@ silence before note-on and after CC120, and compares 64/512 sample
 blocks. The default patch is intentionally quiet. Native listening and the independent instrument controller are
 separate gates; no hard real-time claim.
 
+## Independent local browser panel
+
+E4e.1 is an original functional prototype, separate from the daemon
+and standalone synth application. It needs Python 3 and a current
+browser; no third-party GUI packages, browser audio or audio devices
+are required. From the repository root, start the actual null daemon
+in one terminal:
+
+```sh
+./build-release/grafited --backend=null --no-midi --listen=0 --state \
+    --session=examples/instruments/subtractive/subtractive.session.json
+```
+
+In a second terminal:
+
+```sh
+PYTHONPATH="$PWD/python" python3 examples/instruments/subtractive/panel.py
+```
+
+Open the **complete** URL printed by the application, including its
+fragment. Do not share the URL; its ephemeral capability belongs to
+this panel process only. Click Attach panel, Discover, explicitly
+select the daemon instance, then Connect. Verify the backend shown
+is null during software-only checks. The null backend produces no
+physical sound. All 55 musical controls are available, grouped by
+oscillator, mixer, modulation, ladder, contours and articulation.
+Drag sliders or enter values; positive Hz sliders are logarithmic.
+Requested / applied state is observed per SDK page, not an atomic
+snapshot, and the latest receipt describes command admission, not
+application. MIDI wheel, bend and sustain widgets are commands,
+not readback. The keyboard supports pointer and computer key edges
+(A W S E D F T G Y H U J K O L P ; from C4 to E5); exclusive native
+MIDI disables virtual MIDI, merged service/native MIDI is shared.
+No live preset load, save or replay is implemented in this prototype;
+existing offline session/preset preparation stays unchanged.
+
+The browser talks to a private, ephemeral IPv4 loopback adapter
+with exact Host and POST Origin, random per-launch capability in
+the URL fragment/custom header (not the daemon bearer), no CORS
+or cookies, fixed static assets, bounded request body, no external
+scripts, one active browser tab lease and no remote listener.
+This is a local development application, not protection against
+a hostile same-user process; never proxy or port-forward it.
+One background worker is the sole SDK and controller owner. Both
+UI and worker bound pending commands (64 scalar threshold, 128
+total); only adjacent unsubmitted writes to the same scalar may
+coalesce. Note edges remain ordered; queue refusal is visible.
+The adapter polls observations independently of browser rendering,
+and reports domain rejection and uncertain failures. No automatic
+reconnection, replay or stream renewal after failure.
+
+Disconnect discards unsubmitted intent and attempts note-off for
+admitted panel-held note numbers before closing a healthy stream.
+Blur/hidden releases panel key edges; page departure requests
+detach, and lease expiration (8 s, checked between HTTP requests)
+provides best-effort cleanup if the page stops contacting the app.
+A throttled background tab may expire. Multiple sources share MIDI
+note numbers, not scoped note ownership; sustain may hold released
+notes. Neither disconnect nor closing the panel resets shared
+sustain, wheels, host mute, other clients, or the daemon. If a
+submission or release is uncertain, no automatic compensating
+daemon mutation is attempted on that stream. Inspect the error,
+then explicitly rediscover/reconnect; note state can be unresolved.
+CC123, CC120 and host mute/unmute are explicit shared operations,
+not a per-client panic. Ctrl-C stops the panel application, not
+grafited; stop the test daemon separately. No audio/MIDI hardware
+or native deadline validation is implied by these checks.
+
+Focused regression:
+
+```sh
+ctest --test-dir build-release --no-tests=error --output-on-failure --verbose \
+    -R '^(subtractive_panel|subtractive_controller|subtractive_controller_daemon)$' &&
+node tests/runtime/subtractive_panel_web.cjs &&
+echo "ALL PANEL CHECKS PASSED"
+```
+
 ## E4a.2 offline characterization
 
 Run from the checkout root:

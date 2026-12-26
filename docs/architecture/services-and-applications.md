@@ -126,6 +126,18 @@ rejects; no live bind/hotplug. Service source precedes ascending native
 indices at equal frames. Bounds and API details in daemon guide; merge
 mechanism in [control reference](events-and-control.md).
 
+## Independent subtractive panel
+
+E4e provides an example application distinct from both executables.
+The browser is presentation only, with a private same-origin local
+adapter in the Python application. A single worker owns synchronous
+SDK operations and the independent instrument controller. The
+adapter never exposes daemon bearer credentials or executes DSP.
+The private adapter is not another public daemon protocol, remote
+service, or extension of the session schema. See the
+[instrument guide](../../examples/instruments/subtractive/README.md#independent-local-browser-panel)
+for launch, lifecycle and safety boundaries.
+
 ## Local host policy
 
 An explicit grafite.host v1 file provides machine-local defaults for

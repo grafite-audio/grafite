@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GRAFITE | Subtractive</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script defer src="/panel.js"></script>
+</head>
+<body>
+  <header>
+    <div><h1>GRAFITE <span>Subtractive</span></h1>
+      <p>Independent instrument panel</p></div>
+    <div class="connection">
+      <button id="attach" type="button">Attach panel</button>
+      <button id="discover" type="button" disabled>Discover</button>
+      <select id="instances" aria-label="Daemon instance" disabled></select>
+      <button id="connect" type="button" disabled>Connect</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+    </div>
+  </header>
+  <main>
+    <section class="status" aria-label="Connection status">
+      <strong id="status">Not attached</strong>
+      <span id="generation"></span>
+      <span id="queue"></span>
+      <p id="notice" role="status" aria-live="polite"></p>
+    </section>
+    <div id="controls" class="modules"></div>
+    <section class="keyboard-panel">
+      <div class="keyboard-header">
+        <h2>Keyboard</h2>
+        <span id="midi-source">Virtual MIDI unavailable</span>
+      </div>
+      <div class="performance">
+        <label>Pitch bend (command) <input id="bend" type="range" min="0" max="16383" value="8192" disabled></label>
+        <button id="center-bend" type="button" disabled>Center bend</button>
+        <label>Mod wheel (command) <input id="modulation_wheel" type="range" min="0" max="127" value="0" disabled></label>
+        <label><input id="sustain" type="checkbox" disabled> Sustain (command)</label>
+        <button id="all_notes_off" type="button" disabled>All notes off (CC123)</button>
+        <button id="kill" type="button" class="danger" disabled>Kill (CC120)</button>
+        <button id="mute" type="button" disabled>Host mute</button>
+        <button id="unmute" type="button" disabled>Host unmute</button>
+      </div>
+      <p>Mouse or A W S E D F T G Y H U J K O L P ;. Shared MIDI keyboard; release, sustain, kill and host mute can affect other clients.</p>
+      <div class="keyboard" id="keyboard" aria-label="Virtual keyboard"></div>
+    </section>
+  </main>
+  <footer>Requested and applied values are per-page daemon observations, not an atomic snapshot. No physical audio or MIDI is opened by this panel.</footer>
+</body>
+</html>
