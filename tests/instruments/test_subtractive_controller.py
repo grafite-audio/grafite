@@ -17,7 +17,8 @@ from grafite_client import (
 from controller import CONTROLS, InstrumentController
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from subtractive_controller_daemon import measurement_window, wait_for_frame
+from subtractive_controller_daemon import (CAPACITY, measurement_window,
+                                           observe_clock_anchor, wait_for_frame)
 
 
 class Stream:
@@ -513,6 +514,106 @@ class MeasurementWindowTests(unittest.TestCase):
         for name in ("noise", "low_frequency", "pitch_modulation",
                      "filter_modulation"):
             self.assertEqual(measurement_window(name), 24000)
+
+
+class ClockAnchorTests(unittest.TestCase):
+    def setUp(self):
+        self.elapsed = 0.0
+        self.calls = 0
+        self.caps = SimpleNamespace(generation="test", clock_epoch=1,
+                                    sample_rate=48000, max_block=512)
+        self.mute = SimpleNamespace(pending=False, requested_muted=False,
+                                    completed_muted=False)
+
+    def now(self):
+        return self.elapsed
+
+    def sleep(self, seconds):
+        self.elapsed += seconds
+
+    def status(self, frame, **changes):
+        status = dict(generation="test", clock_epoch=1, backend="null",
+                      graph_count=1, sample_rate=48000, max_block=512,
+                      host_mute=self.mute, clock_anchor_frame=frame)
+        status.update(changes)
+        return SimpleNamespace(**status)
+
+    def observe(self, values, deadline=1):
+        observations = iter(values)
+
+        def read():
+            self.calls += 1
+            value = next(observations)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        return observe_clock_anchor(read, self.caps, deadline,
+                                    now=self.now, sleep=self.sleep)
+
+    def test_zero_frame_is_a_valid_observation(self):
+        self.assertEqual(self.observe([self.status(0)]), 0)
+        self.assertEqual(self.calls, 1)
+        self.assertEqual(self.elapsed, 0)
+
+    def test_missing_observations_can_recover(self):
+        self.assertEqual(self.observe([self.status(None)] * 3 +
+                                      [self.status(512)]), 512)
+        self.assertEqual(self.calls, 4)
+        self.assertAlmostEqual(self.elapsed, 0.006)
+
+    def test_missing_observation_budget_is_bounded(self):
+        with self.assertRaisesRegex(RuntimeError, "anchor unavailable"):
+            self.observe([self.status(None)] * 4)
+        self.assertEqual(self.calls, 4)
+        self.assertAlmostEqual(self.elapsed, 0.006)
+
+    def test_invalid_runtime_state_is_not_polled(self):
+        for changes in (dict(generation="stale"), dict(clock_epoch=2),
+                        dict(backend="native"), dict(graph_count=2),
+                        dict(sample_rate=44100), dict(max_block=64),
+                        dict(host_mute=SimpleNamespace(
+                            pending=True, requested_muted=False,
+                            completed_muted=False)),
+                        dict(host_mute=SimpleNamespace(
+                            pending=False, requested_muted=True,
+                            completed_muted=True))):
+            with self.subTest(changes=changes):
+                self.calls = 0
+                self.elapsed = 0
+                with self.assertRaisesRegex(RuntimeError, "runtime state"):
+                    self.observe([self.status(None),
+                                  self.status(None, **changes)])
+                self.assertEqual(self.calls, 2)
+                self.assertAlmostEqual(self.elapsed, 0.002)
+
+    def test_capture_budget_is_checked(self):
+        for frame in (-1, CAPACITY):
+            with self.subTest(frame=frame):
+                self.calls = 0
+                with self.assertRaisesRegex(RuntimeError, "capture budget"):
+                    self.observe([self.status(frame)])
+                self.assertEqual(self.calls, 1)
+
+    def test_transport_failure_is_not_retried(self):
+        with self.assertRaisesRegex(TransportError, "lost read"):
+            self.observe([self.status(None), TransportError("lost read")])
+        self.assertEqual(self.calls, 2)
+
+    def test_absolute_deadline_prevents_another_observation(self):
+        with self.assertRaisesRegex(RuntimeError, "overall experiment deadline"):
+            self.observe([self.status(None)], deadline=0.001)
+        self.assertEqual(self.calls, 1)
+        self.assertAlmostEqual(self.elapsed, 0.001)
+
+    def test_response_after_deadline_is_not_accepted(self):
+        def read():
+            self.elapsed = 2
+            return self.status(512)
+
+        with self.assertRaisesRegex(RuntimeError, "overall experiment deadline"):
+            observe_clock_anchor(read, self.caps, 1,
+                                 now=self.now, sleep=self.sleep)
 
 
 class ClockWaitTests(unittest.TestCase):

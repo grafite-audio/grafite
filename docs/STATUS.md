@@ -13,7 +13,7 @@ for detailed E2c1–E2c4 evidence.
 | Latest complete successful software CI | E4d.4c.1 `072bd91`, [50906865047](https://github.com/grafite-audio/grafite/actions/runs/50906865047), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4d.4c.2 accepted under the documented CI runner-availability policy; E4d.4d design review before implementation |
+| Current gate | Subtractive real-daemon clock observation follow-up; maintainer and CI gate pending before E4d.4d |
 | Next milestone | E4d.4d bounded instrument feedback integration; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
@@ -1470,6 +1470,44 @@ instrument still has 47 modules, 38 ingress queues and 53 musical
 controls, with no delayed routes in the shipped session. Hardware
 audio/MIDI acceptance remains deferred; the 22 Dec Axiom 49
 example was an unexecuted command guide, not validation evidence.
+
+### E4d.4c.2 validation follow-up (2026-12-26)
+
+The subsequent documentation-only checkpoint `96f3727` triggered
+CI [51935088301](https://github.com/grafite-audio/grafite/actions/runs/51935088301).
+All six Linux jobs and macOS Debug passed. macOS Release job
+160572689198 ran the tests but failed subtractive_controller_daemon
+at the sources_off measurement with "unexpected runtime state";
+the failure report had last_frame=null. The owned daemon terminated
+normally with healthy=1, zero late/dropped events, nonfinite values
+and output clipping. This is an actual test failure, not runner
+unavailability; repair and validate before E4d.4d.
+
+ProcessingClock::snapshot() may legitimately lack a coherent anchor
+during publication. The test required a frame in every single
+successful status read, so the recorded null anchor is sufficient
+to explain its assertion (the old log did not record every state
+predicate). Match the established multi-client observation policy:
+at most four validated successful status reads, spaced by 2 ms,
+only when the anchor is absent. Reject invalid identity/state,
+out-of-capacity frames, deadline expiration, transport errors and
+polling exhaustion; add state predicates to the failure trace.
+No mutation retries, deadline extensions, numerical threshold,
+DSP, SDK, session or CI inventory changes. Eight deterministic
+unit cases cover this policy, including absence, recovery,
+exhaustion, invalid state, transport failure and deadlines.
+
+The assistant's controller unit suite (36/36), tools Python suite
+(9/9) and web controller test passed. The revised real-daemon
+test also passed once against the existing local Release executable
+(no C++ changes), using the null backend, in 27.50 s: 1313280 frames,
+109 delivered events, zero late/dropped events, nonfinite values
+and output clipping, healthy=1, master gain ratio 2.0. No fresh
+full build or full CTest gate claimed. The maintainer full gate
+and repeated real-daemon Release checks, plus candidate CI, remain
+required. Do not advance functional development while the known
+failure remains unresolved. Native audio/MIDI acceptance remains
+deferred independently.
 
 ## Current acceptance
 

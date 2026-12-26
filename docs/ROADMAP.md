@@ -123,7 +123,9 @@ at `072bd91` (maintainer local gate, 12 focused Release tests and
 CI 50906865047, 8/8). E4d.4c.2 is software accepted at `02a43db`
 under the documented runner-availability policy (local acceptance,
 ten focused Release passes and all six Linux CI jobs; macOS jobs not
-executed). Resume with E4d.4d design review before implementation.
+executed). A subtractive real-daemon clock-observation follow-up is
+the current validation gate before E4d.4d; see STATUS. Resume with
+E4d.4d design review after this gate.
 The consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 

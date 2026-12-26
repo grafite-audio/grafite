@@ -103,6 +103,39 @@ def wait_until(predicate, deadline, description):
     raise RuntimeError("deadline: " + description)
 
 
+def observe_clock_anchor(read_status, caps, deadline, *,
+                         now=time.monotonic, sleep=time.sleep):
+    """Observe a coherent frame without retrying failures or mutations.
+
+    A successful status response can contain no clock anchor when the
+    atomic publication overlaps the reader. Like the multi-client
+    example, permit at most four validated observations, 2 ms apart.
+    Identity, operating state, capacity and the absolute deadline remain
+    strict on every observation.
+    """
+    for attempt in range(4):
+        require(now() < deadline, "overall experiment deadline: clock anchor")
+        status = read_status()
+        mute = status.host_mute
+        require(status.generation == caps.generation
+                and status.clock_epoch == caps.clock_epoch
+                and status.backend == "null" and status.graph_count == 1
+                and status.sample_rate == caps.sample_rate
+                and status.max_block == caps.max_block
+                and not (mute.pending or mute.requested_muted
+                         or mute.completed_muted),
+                "unexpected runtime state")
+        frame = status.clock_anchor_frame
+        require(frame is None or 0 <= frame < CAPACITY,
+                "clock anchor outside capture budget")
+        require(now() < deadline, "overall experiment deadline: clock anchor")
+        if frame is not None:
+            return frame
+        if attempt < 3:
+            sleep(min(0.002, max(0, deadline - now())))
+    raise RuntimeError("processing clock anchor unavailable")
+
+
 def wait_for_frame(read_frame, target, deadline, *,
                    now=time.monotonic, sleep=time.sleep):
     """Wait for a monotonic frame target with a bounded no-progress guard.
@@ -407,7 +440,7 @@ def experiment(args, root, output):
                     and instrument.midi_writable
                     and instrument.midi_source == "service", "instrument capabilities")
 
-            def clock():
+            def read_status():
                 nonlocal status_count, status_max_ms, last_frame, last_http
                 alive()
                 before = time.monotonic()
@@ -423,17 +456,14 @@ def experiment(args, root, output):
                 last_frame = status.clock_anchor_frame
                 last_http = asdict(status.http)
                 record("status", frame=last_frame, duration_ms=duration,
-                       http=last_http)
-                mute = status.host_mute
-                require(status.generation == caps.generation
-                        and status.clock_epoch == caps.clock_epoch
-                        and status.backend == "null"
-                        and not (mute.pending or mute.requested_muted
-                                 or mute.completed_muted)
-                        and status.clock_anchor_frame is not None
-                        and 0 <= status.clock_anchor_frame < CAPACITY,
-                        "unexpected runtime state")
-                return status.clock_anchor_frame
+                       generation=status.generation, clock_epoch=status.clock_epoch,
+                       backend=status.backend, graph_count=status.graph_count,
+                       sample_rate=status.sample_rate, max_block=status.max_block,
+                       host_mute=asdict(status.host_mute), http=last_http)
+                return status
+
+            def clock():
+                return observe_clock_anchor(read_status, caps, deadline)
 
             def wait_frame(target):
                 nonlocal pending_target
