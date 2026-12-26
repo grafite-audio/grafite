@@ -104,6 +104,9 @@ def _controls():
     yield Control("external.level", "external_level", "gain", "percent", 0, 100)
     yield Control("external.enabled", "enable_external", "enabled", "choice",
                   0, 1, ENABLE_MODES)
+    yield Control("feedback.level", "feedback_level", "gain", "ratio", 0, 4)
+    yield Control("feedback.enabled", "enable_feedback", "enabled", "choice",
+                  0, 1, ENABLE_MODES)
     yield Control("noise.color", "noise", "color", "choice", 0, 1, NOISE_COLORS)
     yield Control("master.tune", "master_pitch", "cents", "cent", -100, 100)
     yield Control("keyboard.glide", "articulation", "glide", "s", 0, 5)

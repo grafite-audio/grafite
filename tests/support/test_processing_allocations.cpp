@@ -9,6 +9,8 @@
 #include "grafite/io/silent_input_processor.hpp"
 #include "grafite/dsp/signal_clamp.hpp"
 #include "grafite/control/parameter_bank.hpp"
+#include "grafite/session/builtin_catalog.hpp"
+#include "grafite/session/session_file.hpp"
 
 #include <cstddef>
 #include <limits>
@@ -180,4 +182,46 @@ int main()
     GRAFITE_CHECK(clamped(0, 0) == 1 && clamped(0, 1) == -1 && clamped(0, 2) == 0);
     GRAFITE_CHECK(clamped(1, 0) == -0.5 && clamped(1, 1) == 0 &&
                   clamped(1, 2) == 0.25);
+
+    // Exercise the actual shipped instrument, including the delayed
+    // self-route and scheduled gain/enable changes; setup is unmeasured.
+    namespace sess = grafite::session;
+    sess::ModuleCatalog catalog;
+    sess::register_builtin_provider(catalog);
+    const auto definition = sess::load_session(
+        "examples/instruments/subtractive/subtractive.session.json",
+        catalog.registry());
+    const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
+    auto instrument = builder.build(definition);
+    const auto set = [&](const char* input_id, const char* key,
+                         FrameCount frame, double value) {
+        const auto id = instrument.resolved.parameter({"voice", input_id, key}).id;
+        GRAFITE_CHECK(instrument.runtime.event_queues.at(
+            std::string(input_id) + "_control")->submit(
+                frame, event::ParameterEvent::make(0, id, value)) ==
+                event::SubmitResult::accepted);
+    };
+    set("feedback_level", "gain", 37, 4);
+    set("enable_feedback", "enabled", 19, 1);
+    set("enable_feedback", "enabled", 1537, 0);
+    auto& notes = *instrument.runtime.event_queues.at("keyboard");
+    GRAFITE_CHECK(notes.submit(0, event::MidiEvent::make(0, 0x90, 69, 100)) ==
+                  event::SubmitResult::accepted);
+    GRAFITE_CHECK(notes.submit(2001, event::MidiEvent::make(0, 0xb0, 120, 0)) ==
+                  event::SubmitResult::accepted);
+    auto& instrument_host = *instrument.runtime.host;
+    AudioBuffer instrument_in(1, 512), instrument_out(1, 512);
+    const std::array<ConstAudioBufferView, 1> instrument_inputs{instrument_in.view()};
+    std::array<AudioBufferView, 1> instrument_outputs{instrument_out.view()};
+    for (FrameCount n : {512, 127, 512, 1, 512, 512, 17})
+        measured([&] { instrument_host.processor().process(
+            instrument_inputs, instrument_outputs, n); });
+    GRAFITE_CHECK(instrument_host.stopped_frame_position() == 2193);
+    GRAFITE_CHECK(notes.stats().delivered == 2);
+    GRAFITE_CHECK(instrument.runtime.event_queues.at("enable_feedback_control")
+                  ->stats().delivered == 2);
+    measured([&] { instrument_host.reset(); });
+    measured([&] { instrument_host.processor().process(
+        instrument_inputs, instrument_outputs, 512); });
+    GRAFITE_CHECK(instrument_out(0, 0) == 0);
 }

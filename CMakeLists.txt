@@ -138,6 +138,9 @@ if(GRAFITE_BUILD_TESTS)
     # runtimes and from all production targets.
     if(UNIX AND NOT _grafite_sanitizer_flags)
         grafite_add_core_test(processing_allocations tests/support/test_processing_allocations.cpp)
+        target_link_libraries(test_processing_allocations PRIVATE grafite_session)
+        set_tests_properties(processing_allocations PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
 
     if(GRAFITE_ENABLE_RTSAN)
@@ -297,6 +300,11 @@ if(GRAFITE_BUILD_TESTS)
         tests/instruments/test_subtractive_external.cpp)
     target_link_libraries(test_subtractive_external PRIVATE grafite_session)
     set_tests_properties(subtractive_external PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    grafite_add_core_test(subtractive_feedback
+        tests/instruments/test_subtractive_feedback.cpp)
+    target_link_libraries(test_subtractive_feedback PRIVATE grafite_session)
+    set_tests_properties(subtractive_feedback PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     target_link_libraries(test_session_definition PRIVATE grafite_session)

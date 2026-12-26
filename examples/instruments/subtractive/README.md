@@ -7,7 +7,8 @@ dynamic oscillators, pitch scaling, articulated MIDI and retriggerable
 envelopes without application-specific DSP, transport API or
 third-party dependency.
 
-The logical external input has two controls (53 total).
+The logical external input and the internal feedback each have two
+controls (55 total).
 See STATUS for software acceptance evidence.
 The deferred physical listening groups below remain mandatory for the
 consolidated E4d native gate; software acceptance is not hardware
@@ -35,16 +36,17 @@ neutrality at zero CV. OSC3 cannot modulate itself; the graph is a DAG.
 No automatic DC removal, equal-power law or RMS compensation. Wheel
 steps are sample-accurate, not implicitly smoothed; mix/depth use
 20 ms ramps and enable uses 5 ms. The mixer sums three
-oscillators, a white/pink noise source and a mono logical external
-audio input, each with a separate level and smoothed on/off switch. Default oscillators on, noise off, white,
+oscillators, a white/pink noise source, a mono logical external
+audio input and a delayed internal feedback return, each with a separate
+level and smoothed on/off switch. Default oscillators on, noise off, white,
 noise level 50 percent (seed 1). Switches do not stop the sources or
 change their stored level. The fixed 1/12 scale preserves the previous
-patch with noise and external off. The external input explicitly
+patch with noise, external and feedback off. The external input explicitly
 clamps finite samples to [-1, 1] and replaces nonfinite samples
 with zero before applying its 20 ms gain and 5 ms enable. Both
-default zero/off. Five unity-level sources have a mixer bound of
-5/12, while five generic receiver gains of 4 can reach 20/12. No automatic
-RMS compensation or normalization; pink is quieter than white at the
+default zero/off. With feedback off, five unity-level sources have a
+mixer bound of 5/12, while five generic receiver gains of 4 can reach
+20/12. No automatic RMS compensation or normalization; pink is quieter than white at the
 same level. This is input headroom, not a clipping guarantee.
 The 4x oversampled nonlinear four-pole ladder receives the filter ADSR
 via a depth in Hz. Default cutoff 600 Hz, feedback k=1, drive=1,
@@ -85,8 +87,60 @@ extends it to ALSA with optional `--input-pcm=NAME` (see
 [daemon guide](../../../docs/GRAFITED_SESSION.md#opt-in-alsa-input-experimental)).
 Omit it during offline tests. Capture does not enable the musical
 source or open its VCA; both the external level and enable remain
-zero/off by default. Delayed feedback is the subsequent E4d.4 gate. The external signal follows the same ladder and
+zero/off by default. The external signal follows the same ladder and
 MIDI-controlled VCA as the oscillators.
+
+### Controlled delayed feedback (E4d.4d.1)
+
+A separate internal mono boundary pair carries post-VCA, pre-master
+audio back into the mixer. The send clamp maps nonfinite samples to
+zero and bounds the stored sample to [-1, 1]. The existing explicit
+delayed domain self-route has 512 frames of history: 10.667 ms at
+48 kHz, independent of the actual block partition or any smaller
+prepared block size. The delay is a fixed frame count, not a time
+control; the rate determines its duration and a prepared maximum above
+512 is rejected. This transport delay is separate from the ladder's
+64-frame FIR group delay. There is no instantaneous graph cycle.
+
+At return, apply the 20 ms smoothed gain (ratio 0..4, unity at 1),
+then another normalized finite clamp, then the 5 ms enable ramp.
+The returned sample is bounded by 1 even at maximum gain; the
+unchanged 1/12 mixer scale gives it at most 1/12 contribution.
+Five unity-level sources plus feedback have a mixer bound of 6/12;
+with all five generic gains at 4 the bound is 21/12. Neither is
+a bound on the resonant filter or final output. No automatic gain
+compensation, acoustic feedback protection or clipping guarantee.
+Both feedback targets start at zero/off; the existing default patch
+is exactly preserved. Master gain does not change the loop.
+
+The send keeps recording while feedback is disabled; enabling can
+return recent output as the switch ramps. CC120 still silences the
+VCA and the audible output at the event sample. The history is not
+flushed by CC120; the previous send can return for at most 512 frames
+after kill if there is no new note. A rapid new note can encounter
+delayed history and retained filter energy. Full host reset clears the
+history and filter. No change to note kill or global reset semantics.
+The internal boundary is not a native input or driver bus and does not
+open any device. Older sessions without the route still load; sparse
+older presets applied to the shipped definition leave the new targets
+at their default zero/off. Presets and saved sessions store targets
+and topology, not transient delay history. The new controller requires
+the two additional advertised receivers, as with previous increments.
+
+Focused regression:
+
+```sh
+ctest --test-dir build-release --no-tests=error --output-on-failure --verbose \
+    -R '^(subtractive_feedback|subtractive_external|subtractive_characterization|processing_allocations)$'
+```
+
+The test checks the actual send/return equation, exact legacy patch,
+sample schedules, kill/retrigger, reset with live history, master
+independence, serialization and preset recall, single-sample and
+variable blocks and deliberate overload. A full instrument processing
+allocation probe includes scheduled feedback changes. Further combined
+operating-point characterization and active real-daemon control are
+the E4d.4d.2 gate; native listening remains deferred.
 
 | Parameter input | Keys / units |
 | --- | --- |
@@ -100,7 +154,8 @@ MIDI-controlled VCA as the oscillators.
 | pitch_mod_enable1, pitch_mod_enable2 | enabled (off=0, on=1) |
 | osc1, osc2, osc3 | waveform (discrete code 0..7) |
 | level1, level2, level3, noise_level, external_level | gain (linear amplitude ratio) |
-| enable1, enable2, enable3, enable_noise, enable_external | enabled (off=0, on=1) |
+| enable1, enable2, enable3, enable_noise, enable_external, enable_feedback | enabled (off=0, on=1) |
+| feedback_level | gain (linear amplitude ratio 0..4) |
 | noise | color (white=0, pink=1) |
 | filter | cutoff (Hz), resonance (raw ratio 0..6), drive (ratio 0.25..8) |
 | contour | depth (Hz) |
@@ -116,9 +171,8 @@ frequency ratios and constrain musical gain ranges. The underlying
 generic module domains are not the instrument's eventual UI ranges.
 Waveforms are independently writable discrete parameters with
 5 ms shared-phase crossfades by default. See the DSP reference for
-the stable code/key table and pulse DC behavior. Controlled output
-feedback and the deferred native audio/MIDI acceptance are tracked
-in the roadmap.
+the stable code/key table and pulse DC behavior. Further feedback characterization and deferred native audio/MIDI
+acceptance are tracked in the roadmap.
 
 ## Software smoke and focused regression
 
@@ -126,7 +180,7 @@ From the checkout root after configuring and building:
 
 ```sh
 ctest --test-dir build-release --output-on-failure --no-tests=error \
-    -R '^(subtractive_instrument|subtractive_external|grafited_subtractive_smoke)$'
+    -R '^(subtractive_instrument|subtractive_external|subtractive_feedback|grafited_subtractive_smoke)$'
 ```
 
 For manual silent startup:
@@ -194,6 +248,8 @@ InstrumentController class without the shell. Select a daemon with
 | osc1.tune, osc2.tune, osc3.tune | semitones, -36..24 |
 | osc1.level, osc2.level, osc3.level, noise.level, external.level | percent, 0..100 |
 | osc1.enabled, osc2.enabled, osc3.enabled, noise.enabled, external.enabled | choice: off, on (0..1) |
+| feedback.level | linear ratio, 0..4 (1 = unity) |
+| feedback.enabled | choice: off, on (0..1) |
 | noise.color | choice: white, pink (0..1) |
 | osc3.frequency_mode | choice: follow, fixed (0..1) |
 | osc3.frequency | Hz, 0.1..20000 (before OSC3 tuning) |
@@ -308,8 +364,8 @@ The independent consumer runs the shipped JSON without modifying the
 topology or module configuration. The test copies only the
 public Python SDK and instrument controller, launches its own null
 daemon with isolated discovery, and applies a deterministic patch via
-all 53 musical controls, including enabling the external path with
-a silent null input. A lower note pressed after the high
+all 55 musical controls, including enabling the external path with
+a silent null input and explicitly retaining zero/off feedback. A lower note pressed after the high
 note must not steal it under high priority. The final sine phase also checks
 combined octave, base tune, master and fine tuning. An isolated oscillator changes from
 square to sine; coherent windows at 440 Hz check suppression of the

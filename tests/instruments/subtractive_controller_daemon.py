@@ -60,6 +60,8 @@ PATCH = (
     ("noise.color", "white", 0),
     ("external.enabled", "on", 1),
     ("external.level", 100, 1),
+    ("feedback.level", 0, 0),
+    ("feedback.enabled", "off", 0),
     ("osc3.frequency_mode", "follow", 0),
     ("osc3.frequency", 640, 640),
     ("osc3.frequency_range", "normal", 0),

@@ -235,7 +235,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
     }
     if (sources) {
         const auto preset = sess::capture_applied_preset(built, "voice", {"sources", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 53);
+        GRAFITE_CHECK(preset.parameters.size() == 55);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);
@@ -295,7 +295,7 @@ std::vector<Sample> render(FrameCount block, unsigned isolated = 0,
         GRAFITE_CHECK(found == 3);
         const auto preset = sess::capture_applied_preset(built, "voice",
                                                         {"wave_test", ""});
-        GRAFITE_CHECK(preset.parameters.size() == 53);
+        GRAFITE_CHECK(preset.parameters.size() == 55);
         const auto restored = sess::deserialize_preset(sess::serialize_preset(preset));
         const auto recalled = sess::with_preset(d, builder, "voice", restored);
         auto fresh = builder.build(recalled);

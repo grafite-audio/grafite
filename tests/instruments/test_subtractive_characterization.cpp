@@ -125,8 +125,11 @@ std::vector<Sample> render(const std::string& module, const std::string& port,
         }
     }
     auto& links = d.graphs.at(0).audio_output_connections;
-    GRAFITE_CHECK(links.size() == 1);
-    links[0].source = {module, port};
+    auto main = std::find_if(links.begin(), links.end(), [](const auto& link) {
+        return link.destination == "mono";
+    });
+    GRAFITE_CHECK(main != links.end());
+    main->source = {module, port};
 
     if (setup.mode == Mode::response || setup.mode == Mode::stress) {
         config(d, "contour", "initial", 0.0);

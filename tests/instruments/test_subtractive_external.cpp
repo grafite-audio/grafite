@@ -4,6 +4,7 @@
 
 #include "../support/check.hpp"
 #include "../support/signal_metrics.hpp"
+#include "subtractive_feedback_fixture.hpp"
 #include "grafite/session/builtin_catalog.hpp"
 #include "grafite/session/preset.hpp"
 #include "grafite/session/preset_file.hpp"
@@ -50,6 +51,7 @@ void set_config(sess::SessionDefinition& d, const std::string& id,
 // Reconstruct the pre-E4d.4 mixer exactly to check default equivalence.
 void remove_external(sess::SessionDefinition& d)
 {
+    test::remove_subtractive_feedback(d);
     auto& g = d.graphs[0];
     const auto added = [](const std::string& id) {
         return id == "external_clamp" || id == "external_level" ||

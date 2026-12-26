@@ -91,7 +91,8 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d.4b.2 | Continuous ALSA capture contract, stop/join and error semantics, reuse of native capture bridge and device-free validation |
 | E4d.4c.1 | Generic typed explicit delayed domain routes; fixed frame delay independent of actual block partition, bounded prepared storage, instantaneous DAG preserved; numerical and allocation regressions |
 | E4d.4c.2 | Optional declarative session links, strict delay and resource validation, existing session compatibility and round-trip regressions |
-| E4d.4d | Bounded default-off output feedback, musical control, preset and combined characterization; native verification separately |
+| E4d.4d.1 | Bounded default-off post-VCA/pre-master internal feedback via explicit delayed route, control/preset compatibility, exact delay, reset, kill, partition and allocation regressions |
+| E4d.4d.2 | Combined feedback operating-point characterization, active independent controller/daemon regression and software review; native verification separately |
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e | Independent graphical panel, virtual/computer keyboard, presets, discovery and error handling; all baseline musical controls accessible |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
@@ -123,24 +124,27 @@ at `072bd91` (maintainer local gate, 12 focused Release tests and
 CI 50906865047, 8/8). E4d.4c.2 is software accepted at `02a43db`
 under the documented runner-availability policy (local acceptance,
 ten focused Release passes and all six Linux CI jobs; macOS jobs not
-executed). A subtractive real-daemon clock-observation follow-up is
-the current validation gate before E4d.4d; see STATUS. Resume with
-E4d.4d design review after this gate.
+executed). The clock-observation follow-up at `18e2771` is software
+accepted (maintainer full local gate and repeated Release checks; CI
+51936684329, 8/8). E4d.4d.1 integrates the instrument feedback path;
+its acceptance is pending. E4d.4d.2 follows that gate.
 The consolidated E4d native gate remains open; see [STATUS](STATUS.md)
 for acceptance evidence and handoff. No main promotion is implied.
 
 Model D baseline coverage includes three oscillators with range,
 waveform and tuning controls, a five-source mixer (oscillators,
-noise and external signal), 24 dB/octave resonant ladder filter with
+noise and external signal), a separate controlled delayed feedback
+return, 24 dB/octave resonant ladder filter with
 keyboard tracking, filter and loudness contours, glide, pitch and
 modulation wheels, oscillator 3 as modulation source and source
 switches. Software equivalents of pedal/CV controls are sufficient;
 physical analog connectors are outside software parity. A separate
 LFO, independent ADSR releases, velocity, configurable priority,
 MIDI/CC mapping and presets are useful extensions, not substitutes
-for baseline features. Live preset recall, feedback and external
-input require their own explicit contracts; do not assume they
-already exist. E4a–c are playable interim prototypes, not Model D
+for baseline features. Live preset recall remains separate from the
+prepared preset and session contracts. External input and controlled
+feedback have explicit software contracts; native acceptance remains
+separate. E4a–c are playable interim prototypes, not Model D
 feature-complete acceptance. GUI work can overlap sound shaping
 after the control contract is clear. No mandatory GUI dependency
 in core or daemon, no new protocol without demonstrated need.

@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4c.2 `02a43db`; maintainer local acceptance and all six Linux jobs passed; macOS CI unavailable under documented exception |
+| Validated software baseline | E4d.4c.2 and clock-observation follow-up `18e2771`; maintainer local gate, repeated Release checks and complete CI |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.4c.1 `072bd91`, [50906865047](https://github.com/grafite-audio/grafite/actions/runs/50906865047), all eight jobs successful |
+| Latest complete successful software CI | Clock-observation follow-up `18e2771`, [51936684329](https://github.com/grafite-audio/grafite/actions/runs/51936684329), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | Subtractive real-daemon clock observation follow-up; maintainer and CI gate pending before E4d.4d |
-| Next milestone | E4d.4d bounded instrument feedback integration; consolidated native gate deferred |
+| Current gate | E4d.4d.1 bounded instrument feedback integration; maintainer and CI gate pending |
+| Next milestone | E4d.4d.2 combined feedback characterization and active real-daemon control; consolidated native gate deferred |
 
 ## E3 follow-up and E4a.1
 
@@ -1508,6 +1508,79 @@ and repeated real-daemon Release checks, plus candidate CI, remain
 required. Do not advance functional development while the known
 failure remains unresolved. Native audio/MIDI acceptance remains
 deferred independently.
+
+The maintainer confirmed the full gate at `18e2771` (125 registered
+CTest entries, 124 substantive passes and one optional
+python_client_wheel skip in the supplied local output; Python tools
+9/9 and Node web passed), focused Release 4/4 (33.55 s), and five
+consecutive runs of both real-daemon tests (167.11 s total).
+Workflow [51936684329](https://github.com/grafite-audio/grafite/actions/runs/51936684329)
+completed with all eight jobs successful, including macOS Release,
+macOS Debug, ASan+UBSan and TSan. The required GCC Release wheel
+acceptance step passed. The previous known clock failure is resolved
+for the software gate; do not claim the locally skipped wheel ran.
+
+### E4d.4d.1 bounded feedback path (candidate)
+
+Integrate a single explicit 512-frame delayed domain self-route
+through the voice's internal mono boundaries. The post-VCA,
+pre-master send has a normalized finite clamp before history.
+Return uses a 20 ms gain (ratio 0..4), normalized finite clamp,
+and 5 ms discrete enable; both targets default zero/off. Keep
+the existing 1/12 mixer scale; return contribution magnitude <=1/12.
+The logical driver buses remain one mono external input and one mono
+main output. Fixed frame delay is independent of actual block size
+and smaller prepared maxima; no instantaneous DAG cycles, new
+built-in types, API, schema or runtime changes. The implementation
+uses five existing generic DSP instances; 52 modules, 40 ingress
+queues, 55 musical controls, 27 built-in types. The instrument
+README records the signal path, gain staging, CC120 and rapid
+retrigger history semantics, default-patch and preset compatibility.
+
+The new mandatory subtractive_feedback test exercises the actual
+session, exact prior-patch equality (including active external input),
+default off, independent master/return, exact delayed sample equation,
+scheduled gain/enable, kill, quick retrigger, reset with live history,
+session/preset round trip and nonfinite/overload stimulus. The
+instrument also runs in processing_allocations with scheduled feedback
+and MIDI, history wrap and reset. The old controller can continue
+to address unchanged receivers; the new controller requires the two
+additional targets. Real-daemon initial patch explicitly writes all
+55 controls but retains feedback off; active real-daemon feedback
+and combined musical-domain stress characterization are E4d.4d.2.
+
+Both isolated macOS configurations built the five changed C++ test
+targets and passed the six focused CTest regressions (including
+37 Python controller unit cases): Debug 17.69 s, Release 3.32 s.
+Final review strengthened the sample-by-sample ramp formula, oversized
+prepared-block rejection, controller rejection of missing feedback
+receivers and event-delivery checks in the allocation probe; the four
+affected focused tests passed again in each configuration.
+Both register 126 entries, with the same 41 mandatory portable names
+in ordinary and ASan+UBSan CI. Python tools 9/9 and web regression
+passed. New feedback delay 512 frames; partition maximum error 0
+(including prepared maximum 1 and 127 and variable blocks);
+active output L1 difference 2.15823 and return peak 0.316235.
+Deliberate overload: return peak 1, mixer peak 1.69242 (bound 21/12),
+output peak 3.8382; these are offline numerical results, not
+an acoustic or real-time guarantee. Default external path and
+historical ladder numerical characterization are unchanged. Three
+interleaved sequential Release characterization runs (after builds)
+gave median default/combined costs 235.047/234.858 ns/sample before
+and 239.476/238.719 after (about +1.9/+1.6 percent); these are
+illustrative offline measurements under the current host load, not a
+real-time budget. A separate null/no-MIDI daemon smoke run using the
+existing Release binary had one input/output bus, healthy=1 and
+zero nonfinite/clipped samples.
+The existing validated Release daemon binary (no production C++
+changes) passed the revised independent null-backend regression:
+1312256 frames, 111 delivered events, no late/dropped events,
+nonfinite values or clipping, healthy=1, gain ratio 2.0.
+The existing Release binaries also passed the delayed-domain and
+declarative-session regressions (79 frames, partition error 0), and
+the preset migration CLI passed using the new shipped definition.
+No fresh full build, full CTest gate or physical I/O claimed;
+maintainer and candidate CI acceptance pending.
 
 ## Current acceptance
 

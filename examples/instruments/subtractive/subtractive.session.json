@@ -478,11 +478,61 @@
             "scale": 1,
             "bias": 0
           }
+        },
+        {
+          "id": "feedback_send_clamp",
+          "type": "grafite.signal_clamp",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1
+          }
+        },
+        {
+          "id": "feedback_level",
+          "type": "grafite.gain",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "initial_gain": 0,
+            "smoothing_seconds": 0.02
+          }
+        },
+        {
+          "id": "feedback_return_clamp",
+          "type": "grafite.signal_clamp",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1
+          }
+        },
+        {
+          "id": "enable_feedback",
+          "type": "grafite.signal_enable",
+          "contract_version": "1.0",
+          "config": {
+            "channels": 1,
+            "enabled": 0,
+            "transition_seconds": 0.005
+          }
+        },
+        {
+          "id": "sum3feedback",
+          "type": "grafite.control_math",
+          "contract_version": "1.0",
+          "config": {
+            "operation": "add",
+            "scale": 1,
+            "bias": 0
+          }
         }
       ],
       "audio_outputs": [
         {
           "id": "mono",
+          "channels": 1
+        },
+        {
+          "id": "feedback_send",
           "channels": 1
         }
       ],
@@ -600,6 +650,12 @@
         },
         {
           "id": "enable_external"
+        },
+        {
+          "id": "feedback_level"
+        },
+        {
+          "id": "enable_feedback"
         }
       ],
       "audio_connections": [
@@ -744,7 +800,7 @@
           "destination": "sum3noise:b"
         },
         {
-          "source": "sum3external:signal",
+          "source": "sum3feedback:signal",
           "destination": "mix:b"
         },
         {
@@ -846,12 +902,36 @@
         {
           "source": "enable_external:audio",
           "destination": "sum3external:b"
+        },
+        {
+          "source": "amp:audio",
+          "destination": "feedback_send_clamp:audio"
+        },
+        {
+          "source": "feedback_level:audio",
+          "destination": "feedback_return_clamp:audio"
+        },
+        {
+          "source": "feedback_return_clamp:audio",
+          "destination": "enable_feedback:audio"
+        },
+        {
+          "source": "sum3external:signal",
+          "destination": "sum3feedback:a"
+        },
+        {
+          "source": "enable_feedback:audio",
+          "destination": "sum3feedback:b"
         }
       ],
       "audio_output_connections": [
         {
           "source": "master:audio",
           "destination": "mono"
+        },
+        {
+          "source": "feedback_send_clamp:audio",
+          "destination": "feedback_send"
         }
       ],
       "event_input_connections": [
@@ -1006,6 +1086,14 @@
         {
           "source": "enable_external",
           "destination": "enable_external:parameters"
+        },
+        {
+          "source": "feedback_level",
+          "destination": "feedback_level:parameters"
+        },
+        {
+          "source": "enable_feedback",
+          "destination": "enable_feedback:parameters"
         }
       ],
       "parameter_buses": [
@@ -1152,6 +1240,14 @@
         {
           "input": "enable_external",
           "destination": "enable_external:parameters"
+        },
+        {
+          "input": "feedback_level",
+          "destination": "feedback_level:parameters"
+        },
+        {
+          "input": "enable_feedback",
+          "destination": "enable_feedback:parameters"
         }
       ],
       "parameters": [
@@ -1165,12 +1261,20 @@
         {
           "id": "external",
           "channels": 1
+        },
+        {
+          "id": "feedback_return",
+          "channels": 1
         }
       ],
       "audio_input_connections": [
         {
           "source": "external",
           "destination": "external_clamp:audio"
+        },
+        {
+          "source": "feedback_return",
+          "destination": "feedback_level:audio"
         }
       ]
     }
@@ -1371,12 +1475,29 @@
       "id": "enable_external_control",
       "input": "voice:enable_external",
       "capacity": 64
+    },
+    {
+      "id": "feedback_level_control",
+      "input": "voice:feedback_level",
+      "capacity": 64
+    },
+    {
+      "id": "enable_feedback_control",
+      "input": "voice:enable_feedback",
+      "capacity": 64
     }
   ],
   "audio_inputs": [
     {
       "id": "external",
       "endpoint": "voice:external"
+    }
+  ],
+  "delayed_audio_connections": [
+    {
+      "source": "voice:feedback_send",
+      "destination": "voice:feedback_return",
+      "delay_frames": 512
     }
   ]
 }
