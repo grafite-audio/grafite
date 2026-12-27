@@ -1788,6 +1788,67 @@ maintainer gate and candidate CI pending. No new production
 framework code or main promotion. Consolidated native external
 input/feedback, isolated listening and E4f review still pending.
 
+The maintainer confirmed the full local macOS Debug/Release and
+development gate, all factory patches during native listening and
+saving a personal patch without observed issues. The available
+local Debug log lists 127 entries including the explicitly skipped
+optional wheel; the Release focused log records seven passing
+regressions. The maintainer's confirmation covers the full Release
+gate whose log was replaced by the focused run. CI
+[52116070731](https://github.com/grafite-audio/grafite/actions/runs/52116070731)
+at `a4cd2fe` completed seven successful jobs (including macOS Debug
+and all six Linux jobs). macOS Release job 161149843536 was cancelled
+before any steps; not a pass. The prior macOS Debug transport
+failure did not recur in the successful descendant Debug job.
+E4e.2 is software accepted under the documented hosted runner
+availability policy. The maintainer's listening observations
+do not establish native capture, individual feedback measurements,
+or real-time deadlines. No promotion of main.
+
+### E4e.3 musical workspace and accessible control presentation (candidate)
+
+The maintainer requested a more elegant, usable panel following
+the functional prototype. Keep this visual pass entirely within
+the independent browser assets: five local views (oscillators,
+mixer with six grouped sources/returns, filter and contours,
+modulation and articulation, patches), a single persistent master
+control and shared emergency controls, desktop performance dock
+and responsive normal-flow layout for narrower/shorter windows.
+Use native labeled controls, compact musical units and exact
+numeric editing. Positive Hz sliders retain logarithmic scaling;
+zero-based time sliders use a cubic presentation scale with exact
+endpoints, retaining seconds and direct numeric entry. No new
+parameters, duplicated control writers, network requests on view
+change, dependencies, daemon or DSP behavior. Diagnostic observations
+are opt-in when requested and applied targets agree; pending,
+unavailable, out-of-domain and differing observations remain
+visible when connected. Daemon status, patch-admission progress
+and failures remain accessible independently of view selection.
+The connection details collapse after successful connection and
+open again on a fault/disconnect. Keep existing adapter/lease,
+queue, generation, MIDI and capture/recall behavior.
+
+Candidate evidence: 55 controls rendered exactly once (15
+oscillator, 13 mixer, 14 filter/contour, 12 modulation/articulation,
+one master), 17 keyboard notes, real browser / null-daemon
+connection at 1280x720, 430 px narrow view with no document
+horizontal overflow (keyboard may scroll independently). Cutoff
+1234 requested/applied, 55/55 factory admissions, applied capture
+enabled download, and ordered virtual-note release (note_off
+Queued #58). No browser console errors during the functional
+smoke. Visual inspection is not complete cross-browser or formal
+accessibility acceptance. Node frontend regressions extend coverage
+to all 55 known presentation routes, labels, range/unit semantics,
+monotonic scales and inversion at 1000 positions, and observation
+classification. Both existing Node suites, nine Python development
+checks, 38 controller unit cases and 12/12 panel integration tests
+against each unchanged validated Debug/Release daemon passed.
+Isolated CMake registration remains 127 entries; CI inventory and
+C++ unchanged. Do not equate this with the new full local gate.
+Native listening and maintainer usability feedback pending;
+remaining consolidated physical E4d tests and E4f final review
+remain separate. No new framework dependency or main promotion.
+
 ## Current acceptance
 
 E2c4 closes the cycle covering explicit event capabilities, native and

@@ -96,6 +96,7 @@ Reference: [Model D operation manual](https://manuals.plus/m/80b8f7949681fadf615
 | E4d native gate | Consolidated physical audio/MIDI listening for E4d features after software gates; maintainer explicitly deferred hardware checks; preserve separate evidence |
 | E4e.1 | Independent local browser prototype using the public SDK/controller; all 55 musical controls, discovery, requested/applied observations, virtual/computer keyboard, bounded serialized control, failure and lifecycle handling |
 | E4e.2 | Versioned application patches, sequential generation-checked live recall and applied capture, isolated diagnostic factory patches, bounded audition gain and integrated application acceptance |
+| E4e.3 | Original musical workspace, organized controls and diagnostics, persistent desktop performance controls, scalable native widgets and usability review |
 | E4f | Functional coverage review, numerical/RT gates, full CI, native acceptance, documentation; main promotion only with authorization |
 
 **Checkpoint (2026-12-26).** E4d.1a through E4d.1d.2 are software
@@ -171,8 +172,11 @@ reporting, not an atomic batch or implicit new daemon endpoint.
 Applied capture is one complete parameter page; canonical offline
 preset preparation and save/reload remain unchanged. After the
 E4e.2 software gate, use isolated diagnostic listening to validate
-the application and complete deferred native input/feedback checks.
-Keep physical validation and final E4f review as separate evidence
+the application. E4e.3 refines presentation and ergonomics without
+changing the controller/daemon contracts; evaluate actual usability
+before introducing specialized rotary controls or other visualizations.
+Complete deferred native input/feedback checks and keep physical
+validation and final E4f review as separate evidence
 gates; polyphonic expansion of this monophonic instrument is a
 separate design decision, not a substitute for E4 acceptance.
 

@@ -231,16 +231,34 @@ fragment. Do not share the URL; its ephemeral capability belongs to
 this panel process only. Click Attach panel, Discover, explicitly
 select the daemon instance, then Connect. Verify the backend shown
 is null during software-only checks. The null backend produces no
-physical sound. All 55 musical controls are available, grouped by
-oscillator, mixer, modulation, ladder, contours and articulation.
-Drag sliders or enter values; positive Hz sliders are logarithmic.
-Requested / applied state is observed per SDK page, not an atomic
-snapshot, and the latest receipt describes command admission, not
-application. MIDI wheel, bend and sustain widgets are commands,
-not readback. The keyboard supports pointer and computer key edges
+physical sound. All 55 musical controls are available once across
+Oscillators, Mixer & feedback, Filter & contours, Modulation & play,
+and the persistent master strip. Patches has factory/import/save
+operations. On desktop-sized windows the workspace scrolls
+independently of the performance keyboard; on smaller windows
+the sections and keyboard flow normally without a fixed dock.
+Drag the native sliders or enter exact values with the displayed
+musical units. Positive Hz sliders are logarithmic; seconds use
+a cubic slider scale for finer adjustment of short contour
+and glide times, including exact zero. Numeric input retains the
+original controller domain. Octave ranges use feet labels with
+unchanged underlying symbolic choices.
+
+Enable Diagnostics to show all requested/applied observations,
+including raw values where decoding is unavailable, units and frame.
+Pending, differing, outside-domain and unavailable observations
+remain visible with Diagnostics off while connected. Daemon status
+shows the generation, pending queue, receipt and host mute
+requested/completed state. Requested / applied state is observed
+per SDK page, not an atomic snapshot, and the latest receipt
+describes command admission, not application. The connection
+section collapses on connection and opens on disconnection/fault;
+all connection and patch failures remain visible. MIDI wheel, bend
+and sustain widgets are commands, not readback. The keyboard
+supports pointer and computer key edges
 (A W S E D F T G Y H U J K O L P ; from C4 to E5); exclusive native
 MIDI disables virtual MIDI, merged service/native MIDI is shared.
-The Patches & diagnostics section provides twelve factory patches,
+The Patches view provides twelve factory patches,
 including isolated oscillators, noise, fixed OSC3, pitch and filter
 modulation, ladder sweep, contours/release, feedback and external
 input. Select a patch to read its intended test, then Recall factory.

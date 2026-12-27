@@ -8,60 +8,118 @@
   <script defer src="/panel.js"></script>
 </head>
 <body>
-  <header>
-    <div><h1>GRAFITE <span>Subtractive</span></h1>
-      <p>Independent instrument panel</p></div>
-    <div class="connection">
-      <button id="attach" type="button">Attach panel</button>
-      <button id="discover" type="button" disabled>Discover</button>
-      <select id="instances" aria-label="Daemon instance" disabled></select>
-      <button id="connect" type="button" disabled>Connect</button>
-      <button id="disconnect" type="button" disabled>Disconnect</button>
+  <header class="topbar">
+    <div class="topline">
+      <div class="identity">
+        <h1>GRAFITE<span>Subtractive</span></h1>
+        <div class="connection-status"><strong id="status">Not attached</strong><span id="activity"></span></div>
+      </div>
+      <div class="output-strip">
+        <div id="master-control" class="master-control"></div>
+        <div class="safety-controls" aria-label="Shared audio controls">
+          <button id="mute" title="Mute shared host output" type="button" disabled>Host mute</button>
+          <button id="unmute" title="Unmute shared host output" type="button" disabled>Unmute</button>
+          <button id="kill" title="Immediately silence shared MIDI notes (CC120)" type="button" class="danger" disabled>Kill <small>CC120</small></button>
+        </div>
+      </div>
     </div>
-  </header>
-  <main>
-    <section class="status" aria-label="Connection status">
-      <strong id="status">Not attached</strong>
-      <span id="generation"></span>
-      <span id="queue"></span>
+    <div class="service-bar">
+      <details id="connection-details" open>
+        <summary>Connection</summary>
+        <div class="connection">
+          <button id="attach" type="button">Attach panel</button>
+          <button id="discover" type="button" disabled>Discover</button>
+          <select id="instances" aria-label="Daemon instance" disabled></select>
+          <button id="connect" type="button" disabled>Connect</button>
+        </div>
+      </details>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+      <details class="technical">
+        <summary>Daemon status</summary>
+        <div id="generation"></div>
+        <div id="queue"></div>
+        <p>Receipts report admission, not application. Observations are per SDK page.</p>
+      </details>
       <p id="notice" role="status" aria-live="polite"></p>
+    </div>
+    <nav class="workbar" aria-label="Instrument sections">
+      <div class="view-nav">
+        <button type="button" data-view="sources" aria-pressed="true" aria-controls="view-sources">Oscillators</button>
+        <button type="button" data-view="mixer" aria-pressed="false" aria-controls="view-mixer">Mixer &amp; feedback</button>
+        <button type="button" data-view="shape" aria-pressed="false" aria-controls="view-shape">Filter &amp; contours</button>
+        <button type="button" data-view="play" aria-pressed="false" aria-controls="view-play">Modulation &amp; play</button>
+        <button type="button" data-view="patches" aria-pressed="false" aria-controls="view-patches">Patches</button>
+      </div>
+      <label class="observation-toggle"><input id="show-observations" type="checkbox"> Diagnostics</label>
+    </nav>
+    <p id="patch-status" role="status" aria-live="polite"></p>
+  </header>
+
+  <main id="workspace">
+    <section id="view-sources" class="view" aria-label="Oscillators">
+      <div id="source-modules" class="modules source-modules"></div>
     </section>
-    <section class="patch-panel" aria-label="Instrument patches">
-      <h2>Patches &amp; diagnostics</h2>
-      <div class="patch-rows">
-        <label>Factory patch <select id="factory" disabled></select></label>
-        <button id="recall-factory" type="button" disabled>Recall factory</button>
-        <span id="factory-description"></span>
-        <label>Patch file <input id="patch-file" type="file" accept=".json,application/json" disabled></label>
-        <button id="recall-file" type="button" disabled>Recall file</button>
-        <span id="file-description"></span>
-        <label>Save as <input id="patch-label" type="text" maxlength="80" value="My patch" disabled></label>
-        <button id="capture" type="button" disabled>Capture applied</button>
-        <button id="download" type="button" disabled>Download JSON</button>
-      </div>
-      <p>Release physical and virtual keys and sustain before recall. Recall is sequential, not atomic. Keep listening volume low.</p>
-      <p id="patch-status" role="status" aria-live="polite"></p>
+    <section id="view-mixer" class="view" aria-label="Mixer and feedback" hidden>
+      <div id="mixer-modules" class="modules mixer-modules"></div>
     </section>
-    <div id="controls" class="modules"></div>
-    <section class="keyboard-panel">
-      <div class="keyboard-header">
-        <h2>Keyboard</h2>
-        <span id="midi-source">Virtual MIDI unavailable</span>
+    <section id="view-shape" class="view" aria-label="Filter and contours" hidden>
+      <div id="shape-modules" class="modules shape-modules"></div>
+    </section>
+    <section id="view-play" class="view" aria-label="Modulation and play" hidden>
+      <div id="play-modules" class="modules play-modules"></div>
+    </section>
+    <section id="view-patches" class="view" aria-label="Instrument patches" hidden>
+      <p class="patch-warning">Release physical and virtual keys and sustain before recall. Recall is sequential, not atomic. Keep listening volume low.</p>
+      <div class="patch-grid">
+        <section class="module patch-card">
+          <h3>Factory patches</h3>
+          <label for="factory">Select patch</label>
+          <select id="factory" disabled></select>
+          <p id="factory-description" class="patch-description"></p>
+          <button id="recall-factory" class="primary" type="button" disabled>Recall factory</button>
+        </section>
+        <section class="module patch-card">
+          <h3>Import patch</h3>
+          <label for="patch-file">Patch file</label>
+          <input id="patch-file" type="file" accept=".json,application/json" disabled>
+          <p id="file-description" class="patch-description"></p>
+          <button id="recall-file" class="primary" type="button" disabled>Recall file</button>
+        </section>
+        <section class="module patch-card">
+          <h3>Save patch</h3>
+          <label for="patch-label">Save as</label>
+          <input id="patch-label" type="text" maxlength="80" value="My patch" disabled>
+          <button id="capture" type="button" disabled>Capture applied</button>
+          <button id="download" class="primary" type="button" disabled>Download JSON</button>
+        </section>
       </div>
-      <div class="performance">
-        <label>Pitch bend (command) <input id="bend" type="range" min="0" max="16383" value="8192" disabled></label>
-        <button id="center-bend" type="button" disabled>Center bend</button>
-        <label>Mod wheel (command) <input id="modulation_wheel" type="range" min="0" max="127" value="0" disabled></label>
-        <label><input id="sustain" type="checkbox" disabled> Sustain (command)</label>
-        <button id="all_notes_off" type="button" disabled>All notes off (CC123)</button>
-        <button id="kill" type="button" class="danger" disabled>Kill (CC120)</button>
-        <button id="mute" type="button" disabled>Host mute</button>
-        <button id="unmute" type="button" disabled>Host unmute</button>
-      </div>
-      <p>Mouse or A W S E D F T G Y H U J K O L P ;. Shared MIDI keyboard; release, sustain, kill and host mute can affect other clients.</p>
-      <div class="keyboard" id="keyboard" aria-label="Virtual keyboard"></div>
     </section>
   </main>
-  <footer>Requested and applied values are per-page daemon observations, not an atomic snapshot. No physical audio or MIDI is opened by this panel.</footer>
+
+  <section class="keyboard-panel" aria-label="Performance keyboard">
+    <div class="keyboard-header">
+      <div><h2>Performance</h2><span id="midi-source">Virtual MIDI unavailable</span></div>
+      <details class="keyboard-help">
+        <summary>Keyboard shortcuts</summary>
+        <p>Mouse or A W S E D F T G Y H U J K O L P ;. Shared MIDI keyboard; release, sustain, kill and host mute can affect other clients.</p>
+      </details>
+    </div>
+    <div class="keyboard-deck">
+      <div class="performance">
+        <label for="bend">Pitch bend <small>command</small></label>
+        <div class="bend-row">
+          <input id="bend" type="range" min="0" max="16383" value="8192" disabled>
+          <button id="center-bend" type="button" disabled>Center</button>
+        </div>
+        <label for="modulation_wheel">Mod wheel <small>command</small></label>
+        <input id="modulation_wheel" type="range" min="0" max="127" value="0" disabled>
+        <div class="pedal-row">
+          <label><input id="sustain" type="checkbox" disabled> Sustain</label>
+          <button id="all_notes_off" title="Release shared MIDI notes (CC123)" type="button" disabled>Notes off <small>CC123</small></button>
+        </div>
+      </div>
+      <div class="keyboard-scroll"><div class="keyboard" id="keyboard" aria-label="Virtual keyboard"></div></div>
+    </div>
+  </section>
 </body>
 </html>

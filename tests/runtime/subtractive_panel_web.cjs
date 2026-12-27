@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {CommandQueue, KeyboardState, sectionFor, describePatch, previewPatch} =
+const {CommandQueue, KeyboardState, sectionFor, presentationFor, unitLabel,
+  choiceLabel, sliderValue, sliderPosition, observationKind, describePatch, previewPatch} =
   require("../../examples/instruments/subtractive/panel_web/panel.js");
 
 const queue = new CommandQueue();
@@ -63,4 +64,72 @@ assert.equal(describePatch({status:"captured", frame:1234}), "captured · Applie
 assert.equal(previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":0.16}}'), "Example · master 0.16");
 assert.throws(() => previewPatch('{"format":"grafite.preset","schema_version":1}'));
 assert.throws(() => previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":1e999}}'));
-console.log("subtractive panel frontend PASS (bounded intent, MIDI edges, control grouping, patch status and preview)");
+
+const names = [];
+for (let i=1; i<=3; i++)
+  for (const key of ["tune","level","enabled","waveform","range","fine"]) names.push("osc"+i+"."+key);
+names.push("osc3.frequency_mode","osc3.frequency","osc3.frequency_range","modulation.mix");
+for (let i=1; i<=2; i++)
+  for (const key of ["modulation_depth","modulation_enabled"]) names.push("osc"+i+"."+key);
+for (const source of ["noise","external","feedback"]) names.push(source+".level", source+".enabled");
+names.push("noise.color", "master.tune", "keyboard.glide", "keyboard.priority",
+  "keyboard.glide_mode", "keyboard.retrigger", "filter.cutoff", "filter.resonance",
+  "filter.drive", "filter.contour", "filter.modulation_depth", "filter.modulation_enabled",
+  "filter.keyboard_tracking", "contour.release_mode");
+for (const env of ["filter_env", "amp_env"])
+  for (const stage of ["attack","decay","sustain","release"]) names.push(env+"."+stage);
+names.push("master.gain");
+assert.equal(new Set(names).size, 55);
+const counts = {};
+for (const name of names) {
+  const view = presentationFor(name);
+  assert.ok(view.label && view.section, name);
+  counts[view.section] = (counts[view.section] || 0) + 1;
+}
+assert.deepEqual(counts, {"Oscillator 1":4,"Oscillator 2":4,"Oscillator 3":7,
+  "Mixer & feedback":13,"Modulation":7,"Articulation & master":5,
+  "Ladder filter":5,"Amplitude & release":5,"Filter contour":4, master:1});
+assert.deepEqual(presentationFor("feedback.enabled"),
+  {section:"Mixer & feedback", mixer:"feedback", label:"Enable"});
+assert.deepEqual(presentationFor("master.gain"), {section:"master", label:"Master output"});
+assert.equal(unitLabel("resonance_percent"), "%");
+assert.equal(unitLabel("Hz"), "Hz");
+assert.equal(choiceLabel("osc3.range", "down_3"), "64′");
+assert.equal(choiceLabel("osc1.range", "unison"), "8′");
+assert.equal(choiceLabel("osc1.waveform", "reverse_saw"), "Reverse saw");
+
+const time = {unit:"s", minimum:0, maximum:10, choices:[]};
+const frequency = {unit:"Hz", minimum:20, maximum:18000, choices:[]};
+const gain = {unit:"ratio", minimum:0, maximum:0.8, choices:[]};
+const contour = {unit:"Hz", minimum:0, maximum:12000, choices:[]};
+const tune = {unit:"semitones", minimum:-36, maximum:24, choices:[]};
+for (const spec of [time, frequency, gain, contour, tune]) {
+  assert.equal(sliderValue(spec, 0), spec.minimum);
+  assert.equal(sliderValue(spec, 1000), spec.maximum);
+  let prev = spec.minimum;
+  for (let i=1; i<=1000; i++) {
+    const value = sliderValue(spec, i);
+    assert.ok(Number.isFinite(value) && value > prev);
+    assert.ok(Math.abs(sliderPosition(spec, value)-i) < 1e-7);
+    prev = value;
+  }
+}
+assert.ok(Math.abs(sliderValue(time, 100)-0.01) < 1e-12);
+assert.ok(Math.abs(sliderValue(frequency, 500)-600) < 1e-12);
+assert.equal(sliderValue(gain, 500), 0.4);
+assert.equal(sliderValue(contour, 500), 6000);
+
+const observed = {requested:0.08, applied:0.08, requested_raw:0.08, applied_raw:0.08};
+assert.equal(observationKind(gain, observed, false, true), "settled");
+assert.equal(observationKind(gain, observed, true, true), "pending");
+assert.equal(observationKind(gain, observed, false, false), "disconnected");
+assert.equal(observationKind(gain, null, false, true), "unavailable");
+assert.equal(observationKind(gain, {...observed, applied:null, applied_raw:null}, false, true), "unavailable");
+assert.equal(observationKind(gain, {...observed, applied:0.09, applied_raw:0.09}, false, true), "different");
+assert.equal(observationKind(gain, {...observed, applied:1, applied_raw:1}, false, true), "outside");
+assert.equal(observationKind(gain, {...observed, applied:0.080000001, applied_raw:0.080000001}, false, true), "settled");
+const choices = {choices:["off","on"], minimum:0, maximum:1, unit:"choice"};
+assert.equal(observationKind(choices, {requested:"on", applied:"off", requested_raw:1, applied_raw:0}, false, true), "different");
+assert.equal(observationKind(choices, {requested:"on", applied:null, requested_raw:1, applied_raw:2}, false, true), "outside");
+
+console.log("subtractive panel frontend PASS (55 controls, scales, observations, bounded intent, MIDI edges, patch status and preview)");

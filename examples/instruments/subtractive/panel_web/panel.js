@@ -47,6 +47,96 @@ function sectionFor(name) {
   return "Articulation & master";
 }
 
+// Layout and scales are presentation only. The controller catalogue
+// remains the authority for control names, units, bounds and choices.
+const SECTIONS = [
+  ["Oscillator 1", "sources"], ["Oscillator 2", "sources"],
+  ["Oscillator 3", "sources"], ["Mixer & feedback", "mixer"],
+  ["Ladder filter", "shape"], ["Filter contour", "shape"],
+  ["Amplitude & release", "shape"], ["Modulation", "play"],
+  ["Articulation & master", "play"],
+];
+
+const MIXER_NAMES = [
+  ["osc1", "Oscillator 1"], ["osc2", "Oscillator 2"],
+  ["osc3", "Oscillator 3"], ["noise", "Noise"],
+  ["external", "External input"], ["feedback", "Delayed feedback"],
+];
+
+function presentationFor(name) {
+  const section = sectionFor(name);
+  if (name === "master.gain") return {section: "master", label: "Master output"};
+  const [prefix, key] = name.split(".");
+  if (section === "Mixer & feedback") {
+    return {section, mixer: prefix,
+      label: {level: "Level", enabled: "Enable", color: "Color"}[key]};
+  }
+  if (name.includes(".modulation_")) {
+    const source = prefix === "filter" ? "Filter" : "OSC " + prefix[3];
+    return {section, label: source + (key.endsWith("depth") ? " depth" : " enable")};
+  }
+  const labels = {
+    tune: prefix === "master" ? "Master fine tune" : "Coarse tune",
+    fine: "Fine tune", waveform: "Waveform", range: "Octave range",
+    frequency_mode: "Pitch mode", frequency: "Fixed frequency",
+    frequency_range: "Frequency range", mix: "OSC3 / noise mix",
+    cutoff: "Cutoff", resonance: "Resonance", drive: "Drive",
+    contour: "Contour amount", keyboard_tracking: "Key tracking",
+    glide: "Glide", priority: "Note priority", glide_mode: "Glide mode",
+    retrigger: "Retrigger", release_mode: "Release mode",
+    attack: "Attack", decay: "Decay", sustain: "Sustain", release: "Release",
+  };
+  return {section, label: labels[key] || key.replaceAll("_", " ")};
+}
+
+function unitLabel(unit) {
+  return ({percent: "%", resonance_percent: "%", ratio: "×",
+    semitones: "st", semitones_cv: "st CV", cent: "ct", octaves: "oct"})[unit] || unit;
+}
+
+function choiceLabel(name, choice) {
+  if (/^osc[123]\.range$/.test(name)) {
+    const feet = {down_3: "64′", down_2: "32′", down_1: "16′",
+      unison: "8′", up_1: "4′", up_2: "2′"};
+    if (feet[choice]) return feet[choice];
+  }
+  const text = choice.replaceAll("_", " ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+function sliderValue(spec, position) {
+  const t = Math.max(0, Math.min(1, position / 1000));
+  if (t === 0) return spec.minimum;
+  if (t === 1) return spec.maximum;
+  if (spec.unit === "Hz" && spec.minimum > 0)
+    return spec.minimum * Math.pow(spec.maximum / spec.minimum, t);
+  // A cubic time scale gives fine control of short attacks/releases
+  // while retaining a real zero and the full musical range.
+  const fraction = spec.unit === "s" ? t ** 3 : t;
+  return spec.minimum + (spec.maximum - spec.minimum) * fraction;
+}
+
+function sliderPosition(spec, value) {
+  const x = Math.max(spec.minimum, Math.min(spec.maximum, value));
+  if (spec.unit === "Hz" && spec.minimum > 0)
+    return 1000 * Math.log(x / spec.minimum) / Math.log(spec.maximum / spec.minimum);
+  const fraction = (x - spec.minimum) / (spec.maximum - spec.minimum);
+  return 1000 * (spec.unit === "s" ? Math.cbrt(fraction) : fraction);
+}
+
+function observationKind(spec, value, pending, connected) {
+  if (!connected) return "disconnected";
+  if (!value) return "unavailable";
+  if (pending) return "pending";
+  const a = value.requested_raw, b = value.applied_raw;
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return "unavailable";
+  const inRange = x => spec.choices.length ? spec.choices.includes(x) :
+    Number.isFinite(x) && x >= spec.minimum && x <= spec.maximum;
+  if (!inRange(value.requested) || !inRange(value.applied)) return "outside";
+  return Math.abs(a - b) <= Math.max(1e-9, 1e-7 * Math.max(Math.abs(a), Math.abs(b)))
+    ? "settled" : "different";
+}
+
 function describePatch(patch) {
   if (!patch) return "";
   const admissions = ["pending","running","admitted","rejected","cancelled","indeterminate"];
@@ -68,7 +158,9 @@ function previewPatch(content) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {CommandQueue, KeyboardState, sectionFor, describePatch, previewPatch};
+  module.exports = {CommandQueue, KeyboardState, sectionFor, presentationFor,
+    unitLabel, choiceLabel, sliderValue, sliderPosition, observationKind,
+    describePatch, previewPatch};
 } else {
   start();
 }
@@ -85,7 +177,7 @@ function start() {
   const noteNames = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
   let attached = false, pumping = false, state = null, localNotice = "";
   let inFlight = null;
-  let previousInstances = "";
+  let previousInstances = "", previousMode = "";
   let factoryCatalog = [], importedText = null;
   let importedDescription = "";
   const keyboard = new KeyboardState(send);
@@ -100,64 +192,91 @@ function start() {
     return el;
   }
 
+  function showView(name) {
+    for (const button of document.querySelectorAll("[data-view]")) {
+      const active = name === button.dataset.view;
+      button.setAttribute("aria-pressed", String(active));
+      $("view-" + button.dataset.view).hidden = !active;
+    }
+    $("workspace").scrollTop = 0;
+  }
+
   function buildControls(specs) {
-    $("controls").replaceChildren();
+    for (const id of ["source-modules", "mixer-modules", "shape-modules", "play-modules", "master-control"])
+      $(id).replaceChildren();
     elements.clear();
-    const groups = new Map();
-    const order = ["Oscillator 1", "Oscillator 2", "Oscillator 3", "Mixer & feedback",
-      "Modulation", "Ladder filter", "Filter contour", "Amplitude & release", "Articulation & master"];
-    for (const name of order) {
+    const groups = new Map(), mixers = new Map();
+    for (const [name, view] of SECTIONS) {
       const section = element("section", undefined, "module");
-      section.append(element("h2", name));
-      $("controls").append(section);
-      groups.set(name, section);
+      section.dataset.section = name;
+      section.append(element("h3", name === "Articulation & master" ? "Articulation & tuning" : name));
+      $({sources:"source-modules", mixer:"mixer-modules", shape:"shape-modules", play:"play-modules"}[view]).append(section);
+      if (name === "Mixer & feedback") {
+        const grid = element("div", undefined, "mixer-grid");
+        for (const [prefix, title] of MIXER_NAMES) {
+          const field = element("fieldset", undefined, "mixer-source");
+          const controls = element("div", undefined, "control-grid");
+          field.append(element("legend", title), controls);
+          grid.append(field);
+          mixers.set(prefix, controls);
+        }
+        section.append(grid);
+      } else {
+        const grid = element("div", undefined, "control-grid");
+        section.append(grid);
+        groups.set(name, grid);
+      }
     }
     for (const spec of specs) {
+      const placement = presentationFor(spec.name);
       const row = element("div", undefined, "control");
-      const label = element("label", spec.name.replaceAll("_", " ").replace(".", " · "));
+      row.dataset.control = spec.name;
+      const label = element("label", placement.label);
       const id = "control-" + spec.name;
       label.htmlFor = id;
       const observation = element("span", "No observation", "observed");
+      observation.id = id + "-observation";
       let input, slider = null;
       if (spec.choices.length) {
         input = element("select");
         input.append(new Option("—", ""));
-        for (const choice of spec.choices) input.append(new Option(choice.replaceAll("_", " "), choice));
+        for (const choice of spec.choices) input.append(new Option(choiceLabel(spec.name, choice), choice));
         input.addEventListener("change", () => { if (input.value) send("set", [spec.name, input.value]); });
       } else {
+        row.classList.add("numeric");
         input = element("input");
         input.type = "number"; input.min = spec.minimum; input.max = spec.maximum; input.step = "any";
-        input.setAttribute("aria-label", spec.name + " " + spec.unit);
-        const logarithmic = spec.unit === "Hz" && spec.minimum > 0;
+        input.setAttribute("aria-label", placement.label + " (" + spec.name + ", " + unitLabel(spec.unit) + ")");
         slider = element("input");
         slider.type = "range"; slider.min = "0"; slider.max = "1000"; slider.step = "1";
-        slider.setAttribute("aria-label", spec.name + " slider");
-        const fromSlider = x => logarithmic
-          ? spec.minimum * Math.pow(spec.maximum / spec.minimum, x / 1000)
-          : spec.minimum + (spec.maximum - spec.minimum) * x / 1000;
-        const toSlider = x => logarithmic
-          ? 1000 * Math.log(x / spec.minimum) / Math.log(spec.maximum / spec.minimum)
-          : 1000 * (x - spec.minimum) / (spec.maximum - spec.minimum);
+        slider.setAttribute("aria-label", placement.label + " (" + spec.name + ") slider");
+        slider.setAttribute("aria-describedby", observation.id);
         slider.addEventListener("input", () => {
-          const value = Number(fromSlider(Number(slider.value)).toPrecision(7));
-          input.value = String(value); send("set", [spec.name, value]);
+          const value = Number(sliderValue(spec, Number(slider.value)).toPrecision(7));
+          input.value = String(value);
+          slider.setAttribute("aria-valuetext", value + " " + unitLabel(spec.unit));
+          send("set", [spec.name, value]);
         });
         input.addEventListener("change", () => {
           if (input.value && input.checkValidity() && Number.isFinite(input.valueAsNumber)) {
-            slider.value = String(toSlider(input.valueAsNumber));
+            slider.value = String(sliderPosition(spec, input.valueAsNumber));
+            slider.setAttribute("aria-valuetext", input.value + " " + unitLabel(spec.unit));
             send("set", [spec.name, input.valueAsNumber]);
           } else {
             localNotice = "Value outside the musical control range"; render();
           }
         });
-        slider.toSlider = toSlider;
       }
       input.id = id;
+      input.setAttribute("aria-describedby", observation.id);
+      if (spec.choices.length) input.setAttribute("aria-label", placement.label + " (" + spec.name + ")");
       row.append(label, input);
-      if (slider) row.append(slider);
+      if (slider) row.append(element("span", unitLabel(spec.unit), "unit"), slider);
       row.append(observation);
-      groups.get(sectionFor(spec.name)).append(row);
-      elements.set(spec.name, {input, slider, observation, spec});
+      const target = placement.section === "master" ? $("master-control") :
+        placement.mixer ? mixers.get(placement.mixer) : groups.get(placement.section);
+      target.append(row);
+      elements.set(spec.name, {row, input, slider, observation, spec});
     }
   }
 
@@ -169,15 +288,25 @@ function start() {
   function render() {
     const mode = attached ? state?.mode || "attaching" : "not attached";
     $("status").textContent = mode + (state?.playback && attached ? " · " + state.playback.status.backend : "");
+    $("status").dataset.mode = mode;
+    if (mode !== previousMode) {
+      if (mode === "connected") $("connection-details").open = false;
+      if (["not attached", "fault", "disconnected"].includes(mode))
+        $("connection-details").open = true;
+    }
+    previousMode = mode;
     $("generation").textContent = attached && state?.generation ? "Generation " + state.generation : "";
     const mute = state?.playback?.status.host_mute;
     const receipt = state?.receipt;
+    $("activity").textContent = attached && state?.pending > 0
+      ? "· " + state.pending + " pending" : "";
     $("queue").textContent = attached && state
       ? "Pending " + state.pending + " · " + (receipt ? receipt.action + " " + receipt.outcome + " #" + receipt.sequence : "No receipt") +
         (mute ? " · mute requested " + mute.requested_muted + ", completed " + mute.completed_muted : "") : "";
     $("notice").textContent = [localNotice, attached ? state?.notice : ""].filter(Boolean).join(" · ");
     const patch = state?.patch;
     $("patch-status").textContent = attached ? describePatch(patch) : "";
+    $("patch-status").dataset.status = attached ? patch?.status || "" : "";
     $("factory-description").textContent =
       factoryCatalog.find(x => x.id === $("factory").value)?.description || "";
     $("file-description").textContent = importedDescription;
@@ -211,7 +340,7 @@ function start() {
     if (connected()) for (const page of state.pages) for (const v of page.values) {
       values.set(v.name, {...v, frame: page.applied_frame_end});
     }
-    for (const [name, {input, slider, observation, spec}] of elements) {
+    for (const [name, {row, input, slider, observation, spec}] of elements) {
       const value = values.get(name);
       input.disabled = !value;
       if (slider) slider.disabled = !value;
@@ -222,14 +351,22 @@ function start() {
         else {
           const x = value?.requested;
           input.value = typeof x === "number" ? describe(x) : "";
-          if (typeof x === "number" && x >= spec.minimum && x <= spec.maximum)
-            slider.value = String(slider.toSlider(x));
+          if (typeof x === "number" && x >= spec.minimum && x <= spec.maximum) {
+            slider.value = String(sliderPosition(spec, x));
+            slider.setAttribute("aria-valuetext", describe(x) + " " + unitLabel(spec.unit));
+          } else {
+            slider.removeAttribute("aria-valuetext");
+          }
         }
       }
-      observation.textContent = value ?
+      const kind = observationKind(spec, value, pending, connected());
+      row.dataset.observation = kind;
+      const prefix = {pending: "Pending · ", outside: "Outside musical range · ",
+        different: "Requested/applied differ · ", unavailable: "Unavailable · "}[kind] || "";
+      observation.textContent = prefix + (value ?
         "Requested " + describe(value.requested, value.requested_raw) +
         " · Applied " + describe(value.applied, value.applied_raw) +
-        " · " + spec.unit + " · frame " + value.frame : "No observation";
+        " · " + spec.unit + " · frame " + value.frame : "No observation");
     }
     $("midi-source").textContent = canPlay() ? "Shared MIDI · " + state.playback.midi_source :
       "Virtual MIDI unavailable";
@@ -320,6 +457,12 @@ function start() {
     void pump();
     return true;
   }
+
+  for (const button of document.querySelectorAll("[data-view]"))
+    button.onclick = () => showView(button.dataset.view);
+  $("show-observations").onchange = () => {
+    document.body.classList.toggle("show-observations", $("show-observations").checked);
+  };
 
   $("attach").onclick = () => { localNotice = ""; send("attach"); };
   $("discover").onclick = () => { localNotice = ""; send("discover"); };
