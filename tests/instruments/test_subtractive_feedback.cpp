@@ -360,7 +360,7 @@ void check_combined()
     // Sweep selected musical operating points, including the nominal
     // ladder threshold k=4 and the supercritical end of the range.
     // These are finite stress trajectories, not a proof over all patches.
-    double max_main = 0, max_mix = 0, max_return = 0;
+    double max_main = 0, max_mix = 0, max_return = 0, max_audition = 0;
     unsigned cases = 0;
     const auto check_point = [&](MusicalPoint point, double gain, Timeline life) {
         const Setup setup{.level = gain, .enabled = true, .master = 0.2,
@@ -374,6 +374,21 @@ void check_combined()
                 clamp(static_cast<Sample>(gain) * a.send[n - delay]);
             GRAFITE_CHECK(a.returned[n] == expected);
         }
+        // The application extends only the post-loop master ceiling.
+        // Confirm the internal trajectory is exactly unchanged and the
+        // new endpoint remains partition independent at every point.
+        auto audition = setup;
+        audition.master = 0.8;
+        const auto louder = render(regular, audition, false, delay, life);
+        check_equal(louder, render(irregular, audition, false, delay, life));
+        check_finite(louder, 6.0 / 12, life);
+        GRAFITE_CHECK(louder.amp == a.amp && louder.send == a.send &&
+                      louder.returned == a.returned && louder.mix == a.mix);
+        for (FrameCount n = 0; n < life.end; ++n)
+            GRAFITE_CHECK_NEAR(louder.main[n], 4 * a.main[n], 1e-6);
+        const auto audition_peak = test::signal_metrics(louder.main).peak;
+        GRAFITE_CHECK(audition_peak > 1e-5 && audition_peak < 0.85);
+        max_audition = std::max(max_audition, audition_peak);
         const auto main = test::signal_metrics(a.main);
         const auto mix = test::signal_metrics(a.mix);
         const auto returned = test::signal_metrics(a.returned);
@@ -405,7 +420,8 @@ void check_combined()
               << " feedback_combined_partition_max_error=0"
               << " feedback_combined_mixer_max_peak=" << max_mix
               << " feedback_combined_return_max_peak=" << max_return
-              << " feedback_combined_output_max_peak=" << max_main << '\n';
+              << " feedback_combined_output_max_peak=" << max_main
+              << " feedback_master_0_8_max_peak=" << max_audition << '\n';
 }
 
 } // namespace

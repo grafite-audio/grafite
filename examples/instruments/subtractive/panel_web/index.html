@@ -26,6 +26,22 @@
       <span id="queue"></span>
       <p id="notice" role="status" aria-live="polite"></p>
     </section>
+    <section class="patch-panel" aria-label="Instrument patches">
+      <h2>Patches &amp; diagnostics</h2>
+      <div class="patch-rows">
+        <label>Factory patch <select id="factory" disabled></select></label>
+        <button id="recall-factory" type="button" disabled>Recall factory</button>
+        <span id="factory-description"></span>
+        <label>Patch file <input id="patch-file" type="file" accept=".json,application/json" disabled></label>
+        <button id="recall-file" type="button" disabled>Recall file</button>
+        <span id="file-description"></span>
+        <label>Save as <input id="patch-label" type="text" maxlength="80" value="My patch" disabled></label>
+        <button id="capture" type="button" disabled>Capture applied</button>
+        <button id="download" type="button" disabled>Download JSON</button>
+      </div>
+      <p>Release physical and virtual keys and sustain before recall. Recall is sequential, not atomic. Keep listening volume low.</p>
+      <p id="patch-status" role="status" aria-live="polite"></p>
+    </section>
     <div id="controls" class="modules"></div>
     <section class="keyboard-panel">
       <div class="keyboard-header">

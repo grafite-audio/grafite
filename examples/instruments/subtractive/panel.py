@@ -12,17 +12,20 @@ import json
 from pathlib import Path
 import re
 import secrets
+import sys
 import threading
 import time
 
 from grafite_client import Client, Indeterminate, Operation, Queued, Rejected, discover
 from controller import CONTROLS, InstrumentController
+import patches
 
 SPECS = {spec.name: spec for spec in CONTROLS}
 MAX_PENDING = 128
 SCALAR_LIMIT = 64
 LEASE_SECONDS = 8.0
 POLL_SECONDS = 0.25
+MAX_REQUEST_BYTES = 16384
 ASSETS = Path(__file__).with_name("panel_web")
 
 
@@ -42,6 +45,7 @@ class PanelWorker:
         self._notice = ""
         self._receipt = None
         self._completed = 0
+        self._patch = None
         self._held = set()
         self._stop = False
         self._disconnect = False
@@ -55,6 +59,7 @@ class PanelWorker:
                                  pages=self._pages, generation=self._generation,
                                  playback=self._playback, notice=self._notice,
                                  receipt=self._receipt, completed=self._completed,
+                                 patch=self._patch,
                                  pending=len(self._commands)))
 
     def submit(self, action, *args):
@@ -79,12 +84,35 @@ class PanelWorker:
                 self._mode = "connecting"
                 self._notice = ""
                 self._receipt = None
+                self._patch = None
                 self._pages = []
                 self._generation = None
                 self._playback = None
+            elif action in ("factory", "recall", "capture"):
+                if self._mode != "connected" or self._commands:
+                    raise ValueError("Wait for pending panel commands before patch operation")
+                if len(args) != 2 or args[0] != self._generation:
+                    raise ValueError("Patch operation requires the connected generation")
+                if action == "factory":
+                    patch = patches.factory(args[1])
+                elif action == "recall":
+                    patch = patches.parse(args[1])
+                else:
+                    if not patches.label_ok(args[1]):
+                        raise ValueError("Invalid patch label")
+                    patch = args[1]
+                # Admit the entire validated intent as one application
+                # barrier. Daemon submissions are still individual.
+                self._patch = dict(status="pending", admitted=0, total=55,
+                                   generation=self._generation)
+                self._mode = "patching"
+                self._commands.append(("capture" if action == "capture" else "recall",
+                                       self._generation, patch))
+                self._condition.notify()
+                return
             else:
                 if self._mode != "connected":
-                    raise ValueError("Not connected")
+                    raise ValueError("Not connected or patch operation in progress")
                 self._validate(action, args)
                 if action not in ("set", "mute") and not self._playback["midi_writable"]:
                     raise ValueError("Service MIDI unavailable")
@@ -123,6 +151,8 @@ class PanelWorker:
     def disconnect(self):
         """Discard unsubmitted intent, release admitted panel notes on worker."""
         with self._condition:
+            if self._patch and self._patch["status"] == "pending":
+                self._patch = {**self._patch, "status": "cancelled"}
             self._commands.clear()
             self._disconnect = True
             self._mode = "disconnecting"
@@ -130,6 +160,8 @@ class PanelWorker:
 
     def close(self, timeout=15):
         with self._condition:
+            if self._patch and self._patch["status"] == "pending":
+                self._patch = {**self._patch, "status": "cancelled"}
             self._commands.clear()
             self._disconnect = True
             self._mode = "disconnecting"
@@ -163,7 +195,7 @@ class PanelWorker:
             if not controller.close():
                 raise RuntimeError("Stream release not established")
 
-    def _fault(self, controller, error):
+    def _fault(self, controller, error, phase):
         # A transport/indeterminate failure is not retried. Never send
         # compensating mutations into a potentially uncertain stream.
         unresolved = bool(self._held)
@@ -176,14 +208,71 @@ class PanelWorker:
         with self._condition:
             self._commands.clear()
             self._mode = "fault"
-            self._notice = str(error) + (
+            if self._patch and self._patch["status"] in ("running", "pending"):
+                self._patch = {**self._patch, "status": "indeterminate"}
+            self._notice = phase + ": " + str(error) + (
                 "; note/stream state may be unresolved" if unresolved
                 else "; no automatic reconnect or replay")
             self._playback = None
             self._pages = []
+            print("Panel fault: " + self._notice, file=sys.stderr, flush=True)
+
+    def _patch_operation(self, controller, command):
+        action, generation, data = command
+        report = dict(status="running", admitted=0, total=55,
+                      generation=generation)
+        self._update(patch=report)
+        # No implicit shared note, mute or sustain action. A user must
+        # release virtual and physical keys before recalling a patch.
+        if self._held and action == "recall":
+            report = {**report, "status": "rejected",
+                      "error": "Release panel-held keys before recall"}
+        elif action == "capture":
+            try:
+                page = controller.state(limit=64)
+                patch = patches.capture(data, page, generation)
+                report = {**report, "status": "captured", "data": patch,
+                          "frame": page[0]["applied_frame_end"]}
+            except ValueError as exc:
+                report = {**report, "status": "rejected", "error": str(exc)}
+        else:
+            report = {**report, "label": data["label"]}
+            # If recall fails, an admitted prefix is never undone.
+            # Master is last, so raising volume is not an implicit
+            # preparatory action. No claim of atomic application.
+            ordered = [s for s in CONTROLS if s.name != "master.gain"] + [SPECS["master.gain"]]
+            for spec in ordered:
+                with self._condition:
+                    if self._disconnect:
+                        report = {**report, "status": "cancelled"}
+                        break
+                report = {**report, "current": spec.name}
+                self._update(patch=report)
+                receipt = controller.set(spec.name, data["controls"][spec.name])
+                outcome = receipt.outcome
+                if isinstance(outcome, Indeterminate):
+                    raise RuntimeError("Indeterminate patch submission: " + outcome.error)
+                if isinstance(outcome, Rejected):
+                    report = {**report, "status": "rejected", "error": outcome.error}
+                    break
+                if not isinstance(outcome, Queued):
+                    raise RuntimeError("Unexpected patch receipt")
+                report = {**report, "admitted": report["admitted"] + 1}
+                self._update(patch=report, completed=self._completed + 1,
+                             receipt=dict(action="recall", sequence=receipt.sequence,
+                                          outcome="Queued", details=asdict(outcome)))
+            else:
+                report = {**report, "status": "admitted"}
+        with self._condition:
+            self._patch = report
+            if not self._disconnect:
+                self._mode = "connected"
 
     def _dispatch(self, controller, command):
         action, *args = command
+        if action in ("capture", "recall"):
+            self._patch_operation(controller, command)
+            return
         # Suppress duplicate note edges only for this panel's own note set.
         if action == "note_on" and args[0] in self._held:
             return
@@ -231,6 +320,7 @@ class PanelWorker:
                     command = None
                 else:
                     command = self._commands.popleft() if self._commands else None
+            phase = "disconnect" if disconnect else (command[0] if command else "state observation")
             try:
                 if disconnect:
                     try:
@@ -261,7 +351,7 @@ class PanelWorker:
                 else:
                     self._dispatch(controller, command)
             except (RuntimeError, ValueError, OSError) as exc:
-                self._fault(controller, exc)
+                self._fault(controller, exc, phase)
                 controller = None
                 with self._condition:
                     self._disconnect = False
@@ -289,6 +379,7 @@ class PanelServer(HTTPServer):
     def expire(self):
         if self.owner is not None and time.monotonic() >= self.deadline:
             self.owner = None
+            print("Panel lease expired; disconnecting application", file=sys.stderr, flush=True)
             self.worker.disconnect()
 
     def action(self, request):
@@ -319,7 +410,8 @@ class PanelServer(HTTPServer):
             self.worker.submit(action, *args)
         return dict(state=self.worker.snapshot(),
                     controls=[asdict(spec) for spec in CONTROLS]
-                    if action == "attach" else None)
+                    if action == "attach" else None,
+                    factories=patches.catalog() if action == "attach" else None)
 
 
 class PanelHandler(BaseHTTPRequestHandler):
@@ -374,8 +466,8 @@ class PanelHandler(BaseHTTPRequestHandler):
         if (self.headers.get("Transfer-Encoding") is not None
                 or self.headers.get_all("Content-Type") != ["application/json"]
                 or lengths is None or len(lengths) != 1
-                or not re.fullmatch(r"[0-9]{1,4}", lengths[0])
-                or not 1 <= int(lengths[0]) <= 4096):
+                or not re.fullmatch(r"[0-9]{1,5}", lengths[0])
+                or not 1 <= int(lengths[0]) <= MAX_REQUEST_BYTES):
             self._json(400, {"error": "Invalid request body"})
             return
         try:

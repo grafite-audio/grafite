@@ -209,7 +209,7 @@ separate gates; no hard real-time claim.
 
 ## Independent local browser panel
 
-E4e.1 is an original functional prototype, separate from the daemon
+E4e is an original functional prototype, separate from the daemon
 and standalone synth application. It needs Python 3 and a current
 browser; no third-party GUI packages, browser audio or audio devices
 are required. From the repository root, start the actual null daemon
@@ -240,8 +240,50 @@ application. MIDI wheel, bend and sustain widgets are commands,
 not readback. The keyboard supports pointer and computer key edges
 (A W S E D F T G Y H U J K O L P ; from C4 to E5); exclusive native
 MIDI disables virtual MIDI, merged service/native MIDI is shared.
-No live preset load, save or replay is implemented in this prototype;
-existing offline session/preset preparation stays unchanged.
+The Patches & diagnostics section provides twelve factory patches,
+including isolated oscillators, noise, fixed OSC3, pitch and filter
+modulation, ladder sweep, contours/release, feedback and external
+input. Select a patch to read its intended test, then Recall factory.
+For repeatable listening, release physical and virtual keys, turn
+sustain off, wait for the release tails, and lower physical output
+volume before recall. Wait for 55/55 admissions and verify requested
+and applied controls before playing again. Reset MIDI wheel/bend
+manually as needed: patch data do not contain MIDI state. Feedback
+and external input diagnostics start disabled; enable deliberately
+with a suitable signal source and low listening level.
+
+To save a patch, enter a label, click Capture applied after all
+requested values have reached applied state, then Download JSON.
+To load it, select the JSON file, inspect its label and master
+level, then Recall file. The file format is
+`grafite.subtractive.patch` version 1 (complete 55 musical controls,
+symbolic enum choices, finite values in controller units, 8 KiB
+maximum). This is an application-specific artifact, **not** a
+canonical `grafite.preset` or session. Existing offline preparation,
+migration and save/reload contracts are unchanged. No identity,
+credentials, MIDI state or history are persisted. The application
+validates the full file and connected generation before recall.
+The browser preview is advisory; the adapter owns validation.
+Capture uses a single complete applied SDK page for that generation,
+rejects unavailable or mismatched requested/applied targets, and
+does not capture instantaneous smoothed DSP or note state.
+
+Recall is serialized by the panel worker, with master last. It is
+not atomic: each receipt confirms admission, not application;
+other clients and native MIDI may still act. If any submission
+fails, the admitted prefix remains; stop without replay or rollback.
+Disconnect cancels remaining unsubmitted targets. Recalling a
+patch with panel-held notes is rejected. This is not a shared
+note-freeze or automatic mute operation.
+
+For native listening use the documented host output protection and
+start at master 0.08 or less with low physical volume. The controller
+now offers 0..0.8 (formerly 0..0.2); default 0.08 and feedback
+loop gain are unchanged. Raise gradually only as needed. The
+26 combined musical-domain feedback stress cases reached peak
+0.767289 at the new upper limit, versus 0.191822 at 0.2. This
+offline characterization does not guarantee absence of clipping,
+real-time stability or safe acoustic level in other combinations.
 
 The browser talks to a private, ephemeral IPv4 loopback adapter
 with exact Host and POST Origin, random per-launch capability in
@@ -359,7 +401,7 @@ InstrumentController class without the shell. Select a daemon with
 | filter.keyboard_tracking | percent, 0..100 |
 | contour.release_mode | choice: independent, off, decay (0..2) |
 | filter_env.*, amp_env.* | attack/decay/release 0..10 s; sustain 0..100 percent |
-| master.gain | linear ratio, 0..0.2 |
+| master.gain | linear ratio, 0..0.8 |
 
 These are initial application limits, not DSP limits or a clipping
 guarantee. Start native playback at low volume. All three waveforms

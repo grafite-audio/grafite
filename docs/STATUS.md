@@ -1712,6 +1712,82 @@ errors were reported in that smoke. This is not a native audio/MIDI
 or real-time test, or a full cross-browser acceptance. Remaining
 maintainer full gate and candidate CI evidence pending.
 
+The maintainer subsequently reported a successful local gate and a
+working native CoreAudio connection on macOS, with USB Axiom 49
+Port 1 as the merged MIDI input. During an initial listening session
+the controls appeared functional but the output was quiet and
+occasional panel disconnection was reported. The next session did
+not reproduce the disconnect. Its supplied daemon log records
+14,159,360 frames at 48 kHz, 834 accepted native MIDI events, 2,245
+delivered events, zero late/dropped events, nonfinite samples,
+output clipping, output mapping errors and HTTP degradation,
+peak 0.0317078 (approximately -30 dBFS), healthy=1, and intentional
+Ctrl-C shutdown. Native capture was disabled; this is favorable
+observational evidence, not an isolated external-input/feedback
+listening test or native deadline certification.
+
+E4e.1 CI [51954493277](https://github.com/grafite-audio/grafite/actions/runs/51954493277)
+at `bded134`: seven jobs succeeded, including macOS Release and
+both sanitizer jobs. The first macOS Debug execution failed in
+the unchanged subtractive_controller_daemon startup (local HTTP
+transport error, one header timeout); subtractive_panel itself
+passed. Subsequent attempts of the Debug job were cancelled.
+No pass is inferred for that job, and an executed failure is not
+waived as mere runner unavailability. Carry this evidence into
+the next candidate CI; E4e.1 is not declared fully CI accepted.
+
+### E4e.2 application patches, diagnostic listening and audition gain (candidate)
+
+Keep one bounded development increment at the application layer:
+twelve complete factory patches to isolate sound sources and
+modulation/contour/feedback/input behavior; validated import and
+recall of a versioned application-specific JSON patch; capture
+of all 55 applied musical targets in a single SDK parameter page;
+and browser download. This does not change canonical offline
+grafite.preset or session contracts. Live recall is an exclusive
+panel-worker operation, not a simultaneous daemon batch:
+validate all targets and generation before submission, issue
+55 ordered scalar admissions with master last, stop at the first
+rejection/indeterminate outcome or disconnect, report the admitted
+prefix and current control, and never replay or roll back.
+Capture rejects incomplete/stale observations or disagreement
+between requested and applied state. Shared physical MIDI and
+other clients are not frozen. Native input and feedback remain
+disabled in their corresponding diagnostic factory patches until
+explicitly enabled during listening. No speculative reconnection
+or transport changes; retain failure/lease visibility.
+
+Extend the independent controller's musical master maximum from
+0.2 to 0.8 (four times the former maximum, +12.04 dB); the master
+receiver already allows this ratio, its default remains 0.08,
+and it is outside the delayed feedback loop. No DSP, runtime,
+schema, SDK or protocol change. In fresh isolated Debug and Release
+builds the 26 combined feedback stress points at both gain limits
+remain finite, with identical inner signals and zero partition
+error. The old combined output peak was 0.191822, the new peak
+0.767289; gain scaling checked against the old trajectory. These
+are bounded offline cases, not a general output or acoustic limit.
+The existing deliberate overload cases are retained.
+
+Isolated Debug and Release: 12/12 panel tests with real unchanged
+null-daemon binaries, including 110 scalar admissions for two
+recalls, applied-state capture, strict validation, generation,
+partial rejection, indeterminate failure, disconnect cancellation
+and master 0.8 readback. The 38 controller unit tests, nine Python
+development tests, standalone browser and panel Node regressions
+passed. Real browser smoke with isolated null backend: factory
+Pitch modulation 55/55 admitted, connected afterwards, capture
+reported an applied frame and enabled JSON download; downloading a
+file through the browser was not exercised. Test the actual
+download/import and native listening with the maintainer. Increase
+the existing panel integration test's finite timeout to accommodate
+additional actual daemon calls (prior macOS CI panel ran 38.27 s
+against a 40 s CTest limit); retain all assertions and inventory
+(127 macOS CTest entries, 42 mandatory portable tests). Full fresh
+maintainer gate and candidate CI pending. No new production
+framework code or main promotion. Consolidated native external
+input/feedback, isolated listening and E4f review still pending.
+
 ## Current acceptance
 
 E2c4 closes the cycle covering explicit event capabilities, native and

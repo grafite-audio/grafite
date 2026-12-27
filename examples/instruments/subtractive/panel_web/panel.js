@@ -47,8 +47,28 @@ function sectionFor(name) {
   return "Articulation & master";
 }
 
+function describePatch(patch) {
+  if (!patch) return "";
+  const admissions = ["pending","running","admitted","rejected","cancelled","indeterminate"];
+  return patch.status + (patch.label ? " · " + patch.label : "") +
+    (admissions.includes(patch.status)
+      ? " · " + patch.admitted + "/" + patch.total + " scalar admissions" : "") +
+    (patch.current && patch.status !== "admitted" ? " · " + patch.current : "") +
+    (patch.error ? " · " + patch.error : "") +
+    (patch.status === "admitted" ? " · Check requested/applied observations" : "") +
+    (patch.status === "captured" ? " · Applied frame " + patch.frame : "");
+}
+
+function previewPatch(content) {
+  const p = JSON.parse(content);
+  if (p.format !== "grafite.subtractive.patch" || p.schema_version !== 1 ||
+      typeof p.label !== "string" || !Number.isFinite(p.controls?.["master.gain"]))
+    throw new Error("Expected subtractive application patch");
+  return p.label + " · master " + p.controls["master.gain"];
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {CommandQueue, KeyboardState, sectionFor};
+  module.exports = {CommandQueue, KeyboardState, sectionFor, describePatch, previewPatch};
 } else {
   start();
 }
@@ -66,6 +86,8 @@ function start() {
   let attached = false, pumping = false, state = null, localNotice = "";
   let inFlight = null;
   let previousInstances = "";
+  let factoryCatalog = [], importedText = null;
+  let importedDescription = "";
   const keyboard = new KeyboardState(send);
   const validToken = /^[a-f0-9]{64}$/.test(token);
   const canPlay = () => attached && state?.mode === "connected" && state.playback?.midi_writable;
@@ -154,6 +176,19 @@ function start() {
       ? "Pending " + state.pending + " · " + (receipt ? receipt.action + " " + receipt.outcome + " #" + receipt.sequence : "No receipt") +
         (mute ? " · mute requested " + mute.requested_muted + ", completed " + mute.completed_muted : "") : "";
     $("notice").textContent = [localNotice, attached ? state?.notice : ""].filter(Boolean).join(" · ");
+    const patch = state?.patch;
+    $("patch-status").textContent = attached ? describePatch(patch) : "";
+    $("factory-description").textContent =
+      factoryCatalog.find(x => x.id === $("factory").value)?.description || "";
+    $("file-description").textContent = importedDescription;
+    $("factory").disabled = !connected();
+    $("patch-file").disabled = !connected();
+    $("patch-label").disabled = !connected();
+    $("recall-factory").disabled = !connected() || !$("factory").value;
+    $("recall-file").disabled = !connected() || importedText === null;
+    $("capture").disabled = !connected() || !$("patch-label").value.trim();
+    $("download").disabled = !connected() || patch?.status !== "captured" ||
+      patch.generation !== state.generation;
     $("attach").disabled = attached || pumping || !validToken;
     const idle = attached && ["disconnected","fault"].includes(mode);
     $("discover").disabled = !idle;
@@ -255,6 +290,11 @@ function start() {
           }
         } else {
           if (data.controls) buildControls(data.controls);
+          if (data.factories) {
+            factoryCatalog = data.factories;
+            $("factory").replaceChildren(new Option("Select patch", ""));
+            for (const p of factoryCatalog) $("factory").append(new Option(p.label, p.id));
+          }
           state = data.state;
           if (action === "attach") attached = true;
         }
@@ -297,6 +337,50 @@ function start() {
   $("sustain").onchange = () => send("sustain", [$("sustain").checked]);
   for (const action of ["all_notes_off", "kill"]) $(action).onclick = () => {
     send(action); render();
+  };
+  $("factory").onchange = render;
+  $("patch-label").oninput = render;
+  $("patch-file").onchange = async () => {
+    importedText = null;
+    importedDescription = "";
+    const file = $("patch-file").files[0];
+    render();
+    if (!file) return;
+    try {
+      if (file.size > 8192) throw new Error("Patch file too large");
+      const content = await file.text();
+      if ($("patch-file").files[0] !== file) return;
+      importedDescription = previewPatch(content);
+      importedText = content;
+    } catch (error) {
+      if ($("patch-file").files[0] !== file) return;
+      importedDescription = error.message || "Cannot read patch";
+    }
+    render();
+  };
+  function recall(action, value) {
+    if (!connected()) return;
+    if (keyboard.sources.size) {
+      localNotice = "Release panel-held keys before recall";
+      render(); return;
+    }
+    localNotice = "";
+    send(action, [state.generation, value]);
+  }
+  $("recall-factory").onclick = () => recall("factory", $("factory").value);
+  $("recall-file").onclick = () => recall("recall", importedText);
+  $("capture").onclick = () => {
+    localNotice = ""; send("capture", [state.generation, $("patch-label").value.trim()]);
+  };
+  $("download").onclick = () => {
+    const patch = state?.patch;
+    if (!connected() || patch?.status !== "captured" || patch.generation !== state.generation) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(patch.data, null, 2) + "\n"],
+      {type:"application/json"}));
+    const a = element("a");
+    a.href = url; a.download = "subtractive.patch.json";
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   $("mute").onclick = () => send("mute", [true]);
   $("unmute").onclick = () => send("mute", [false]);

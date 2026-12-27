@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {CommandQueue, KeyboardState, sectionFor} =
+const {CommandQueue, KeyboardState, sectionFor, describePatch, previewPatch} =
   require("../../examples/instruments/subtractive/panel_web/panel.js");
 
 const queue = new CommandQueue();
@@ -53,4 +53,14 @@ assert.equal(sectionFor("filter_env.release"),"Filter contour");
 assert.equal(sectionFor("contour.release_mode"),"Amplitude & release");
 assert.equal(sectionFor("filter.drive"),"Ladder filter");
 assert.equal(sectionFor("master.gain"),"Articulation & master");
-console.log("subtractive panel frontend PASS (bounded intent, MIDI edges, control grouping)");
+assert.equal(describePatch(null), "");
+assert.equal(describePatch({status:"admitted", label:"Example", admitted:55, total:55,
+  current:"master.gain"}), "admitted · Example · 55/55 scalar admissions · Check requested/applied observations");
+assert.equal(describePatch({status:"rejected", admitted:12, total:55,
+  current:"osc3.level", error:"queue full"}),
+  "rejected · 12/55 scalar admissions · osc3.level · queue full");
+assert.equal(describePatch({status:"captured", frame:1234}), "captured · Applied frame 1234");
+assert.equal(previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":0.16}}'), "Example · master 0.16");
+assert.throws(() => previewPatch('{"format":"grafite.preset","schema_version":1}'));
+assert.throws(() => previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":1e999}}'));
+console.log("subtractive panel frontend PASS (bounded intent, MIDI edges, control grouping, patch status and preview)");

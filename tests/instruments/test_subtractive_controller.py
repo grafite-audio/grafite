@@ -176,8 +176,11 @@ class FakeClient:
     def queues(self):
         return [SimpleNamespace(items=tuple(self.queue_items))]
 
-    def parameters(self, graph):
+    def parameters(self, graph, limit=16):
         n = len(self.scalars)
+        if limit >= n:
+            return [ParameterPage("generation", 0, n, tuple(self.scalars),
+                                  None, 10, 1024)]
         return [ParameterPage("generation", 0, n, tuple(self.scalars[:16]), 16,
                               10, 1024),
                 ParameterPage("generation", 16, n, tuple(self.scalars[16:]), None,
@@ -397,7 +400,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_invalid_before_stream(self):
         for name, value in (("osc1.tune", -37), ("osc2.tune", 25),
-                            ("osc1.level", 101), ("master.gain", 0.21),
+                            ("osc1.level", 101), ("master.gain", 0.81),
                             ("filter.resonance", 100.1), ("filter.cutoff", float("nan")),
                             ("filter.contour", float("inf")),
                             ("amp_env.attack", True), ("waveform", 1),

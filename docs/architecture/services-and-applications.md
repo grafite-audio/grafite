@@ -134,7 +134,11 @@ adapter in the Python application. A single worker owns synchronous
 SDK operations and the independent instrument controller. The
 adapter never exposes daemon bearer credentials or executes DSP.
 The private adapter is not another public daemon protocol, remote
-service, or extension of the session schema. See the
+service, or extension of the session schema. The application has its
+own complete musical-unit patch format; recall submits existing scalar
+commands sequentially, with generation and partial-admission reporting.
+Capture uses one full applied page. Neither is a generic live batch,
+nor changes canonical prepared presets. See the
 [instrument guide](../../examples/instruments/subtractive/README.md#independent-local-browser-panel)
 for launch, lifecycle and safety boundaries.
 

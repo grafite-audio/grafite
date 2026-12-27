@@ -132,7 +132,7 @@ def _controls():
         for stage in ("attack", "decay", "sustain", "release"):
             unit, maximum = ("percent", 100) if stage == "sustain" else ("s", 10)
             yield Control(f"{env}.{stage}", env, stage, unit, 0, maximum)
-    yield Control("master.gain", "master", "gain", "ratio", 0, 0.2)
+    yield Control("master.gain", "master", "gain", "ratio", 0, 0.8)
 
 
 CONTROLS = tuple(_controls())
@@ -226,11 +226,13 @@ class InstrumentController:
                 "midi_source": self.midi_source,
                 "midi_writable": self.midi_writable}
 
-    def state(self):
+    def state(self, limit=None):
         """Return per-page observations, never a synthesized atomic snapshot."""
         self._check_open()
         pages = []
-        for page in self.client.parameters(GRAPH):
+        source = (self.client.parameters(GRAPH) if limit is None else
+                  self.client.parameters(GRAPH, limit=limit))
+        for page in source:
             values = []
             for p in page.items:
                 spec = _BY_TARGET.get((p.input, p.key))
