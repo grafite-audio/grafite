@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-26. Single rolling acceptance record. See
+Updated: 2026-12-27. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4d.4d.2 `90728ab`; maintainer confirms all checks, 12 focused Release passes and complete CI |
+| Validated software baseline | E4e.2 `a4cd2fe`; maintainer confirms local gate and functional patch review, accepted under hosted-runner availability policy |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4d.4d.2 `90728ab`, [51951217281](https://github.com/grafite-audio/grafite/actions/runs/51951217281), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4e.1 independent local browser panel prototype; candidate validation pending |
-| Next milestone | E4e.2 preset workflow and panel refinement; consolidated E4d native gate separately pending |
+| Current gate | E4e.3 compact musical workspace; candidate software and maintainer usability validation pending |
+| Next milestone | E4e.3 practical usability review, then E4f; consolidated E4d native gate separately pending |
 
 ## E3 follow-up and E4a.1
 
@@ -1848,6 +1848,51 @@ C++ unchanged. Do not equate this with the new full local gate.
 Native listening and maintainer usability feedback pending;
 remaining consolidated physical E4d tests and E4f final review
 remain separate. No new framework dependency or main promotion.
+
+### E4e.3 compact instrument design (review candidate)
+
+The maintainer approved the 2026-12-27 original instrument study
+and requested the repository's official logo. This increment
+supersedes the five-view workspace presentation above, not the
+controller, patch or daemon contracts. Remote HEAD before the
+increment was `3477e5301a7b8ae3f9ae6590043c635917ff06ca`, main
+`cdc3979`. CI [52119846206](https://github.com/grafite-audio/grafite/actions/runs/52119846206)
+for that candidate completed all six Linux jobs successfully; macOS
+Debug job 161161919624 and Release job 161161919662 were cancelled
+without recorded steps, not passes. This is a refinement of the same
+E4e.3 candidate, not acceptance of the previous or new candidate.
+
+Render the 55 descriptors once in six logically grouped panels and
+the master strip. Use native accessible range/number/choice controls
+with rotary drag, fine adjustment and factory-default reset, six
+vertical faders, waveform glyphs and three requested-parameter
+previews. Times display in milliseconds with unchanged SDK seconds
+and cubic scale. The 49-key C2–C6 keyboard uses equal white widths
+and 60% black-key width/height, octave shift and hide; retain ordered
+panel-held note cleanup and explicit shared commands. Pitch wheel
+center is an explicit MIDI command, not physical MIDI readback.
+The official SVG is served by an exact static route with same-origin
+image policy. No dependencies, controller mappings, session, SDK,
+daemon, DSP or CI inventory changes. No fabricated live meter,
+filter measurement, voice state or real-time assurance.
+
+Focused checks in an isolated source archive with unchanged local
+Debug/Release daemon binaries: 12/12 panel integration tests each,
+38 controller unit tests, both Node regressions and nine Python
+development cases. Browser/null smoke verified all 55 controls
+enabled, 49 keyboard keys and official logo, native number editing
+(42 ms -> 0.042 s requested/applied), range choice, mixer enable,
+knob drag (0 -> 7.2 semitones) and double-click factory reset, octave
+shift, keyboard hide, and default patch 55/55 admissions. At
+1600x940 inspected desktop layout and at 430 px verified no document
+horizontal overflow with separately scrolling keyboard. No browser
+console warnings/errors observed during tested operations. The
+frontend regression pins layout coverage, keyboard geometry, drag
+scale, unit conversion and preview calculations; adapter tests pin
+logo bytes, MIME policy and explicit shipped defaults. Full macOS
+Debug/Release gate and candidate CI pending; no new native MIDI/audio
+or formal cross-browser/accessibility acceptance. Maintainer
+practical review before additional redesign or E4f. Main unchanged.
 
 ## Current acceptance
 

@@ -11,17 +11,23 @@
   <header class="topbar">
     <div class="topline">
       <div class="identity">
+        <img src="/grafite-logo.svg" alt="" width="58" height="58">
         <h1>GRAFITE<span>Subtractive</span></h1>
-        <div class="connection-status"><strong id="status">Not attached</strong><span id="activity"></span></div>
       </div>
-      <div class="output-strip">
-        <div id="master-control" class="master-control"></div>
-        <div class="safety-controls" aria-label="Shared audio controls">
-          <button id="mute" title="Mute shared host output" type="button" disabled>Host mute</button>
-          <button id="unmute" title="Unmute shared host output" type="button" disabled>Unmute</button>
-          <button id="kill" title="Immediately silence shared MIDI notes (CC120)" type="button" class="danger" disabled>Kill <small>CC120</small></button>
-        </div>
+      <div class="connection-status"><strong id="status">Not attached</strong><span id="activity"></span></div>
+      <div class="preset-strip">
+        <label for="factory">Preset</label>
+        <select id="factory" disabled></select>
+        <button id="recall-factory" type="button" disabled>Recall</button>
+        <button id="patch-toggle" type="button" aria-expanded="false" aria-controls="view-patches">Patches…</button>
       </div>
+      <div id="master-control" class="master-control" data-slot="master.gain"></div>
+      <div class="safety-controls" aria-label="Shared audio controls">
+        <button id="mute" title="Mute shared host output" type="button" disabled>Mute</button>
+        <button id="unmute" title="Unmute shared host output" type="button" disabled>Unmute</button>
+        <button id="kill" title="Immediately silence shared MIDI notes (CC120)" type="button" class="danger" disabled>All sound off</button>
+      </div>
+      <label class="observation-toggle"><input id="show-observations" type="checkbox"> Diagnostics</label>
     </div>
     <div class="service-bar">
       <details id="connection-details" open>
@@ -31,9 +37,9 @@
           <button id="discover" type="button" disabled>Discover</button>
           <select id="instances" aria-label="Daemon instance" disabled></select>
           <button id="connect" type="button" disabled>Connect</button>
+          <button id="disconnect" type="button" disabled>Disconnect</button>
         </div>
       </details>
-      <button id="disconnect" type="button" disabled>Disconnect</button>
       <details class="technical">
         <summary>Daemon status</summary>
         <div id="generation"></div>
@@ -41,42 +47,17 @@
         <p>Receipts report admission, not application. Observations are per SDK page.</p>
       </details>
       <p id="notice" role="status" aria-live="polite"></p>
+      <p id="patch-status" role="status" aria-live="polite"></p>
     </div>
-    <nav class="workbar" aria-label="Instrument sections">
-      <div class="view-nav">
-        <button type="button" data-view="sources" aria-pressed="true" aria-controls="view-sources">Oscillators</button>
-        <button type="button" data-view="mixer" aria-pressed="false" aria-controls="view-mixer">Mixer &amp; feedback</button>
-        <button type="button" data-view="shape" aria-pressed="false" aria-controls="view-shape">Filter &amp; contours</button>
-        <button type="button" data-view="play" aria-pressed="false" aria-controls="view-play">Modulation &amp; play</button>
-        <button type="button" data-view="patches" aria-pressed="false" aria-controls="view-patches">Patches</button>
-      </div>
-      <label class="observation-toggle"><input id="show-observations" type="checkbox"> Diagnostics</label>
-    </nav>
-    <p id="patch-status" role="status" aria-live="polite"></p>
   </header>
-
   <main id="workspace">
-    <section id="view-sources" class="view" aria-label="Oscillators">
-      <div id="source-modules" class="modules source-modules"></div>
-    </section>
-    <section id="view-mixer" class="view" aria-label="Mixer and feedback" hidden>
-      <div id="mixer-modules" class="modules mixer-modules"></div>
-    </section>
-    <section id="view-shape" class="view" aria-label="Filter and contours" hidden>
-      <div id="shape-modules" class="modules shape-modules"></div>
-    </section>
-    <section id="view-play" class="view" aria-label="Modulation and play" hidden>
-      <div id="play-modules" class="modules play-modules"></div>
-    </section>
     <section id="view-patches" class="view" aria-label="Instrument patches" hidden>
       <p class="patch-warning">Release physical and virtual keys and sustain before recall. Recall is sequential, not atomic. Keep listening volume low.</p>
       <div class="patch-grid">
         <section class="module patch-card">
           <h3>Factory patches</h3>
-          <label for="factory">Select patch</label>
-          <select id="factory" disabled></select>
+          <p>Choose and recall a factory patch in the header.</p>
           <p id="factory-description" class="patch-description"></p>
-          <button id="recall-factory" class="primary" type="button" disabled>Recall factory</button>
         </section>
         <section class="module patch-card">
           <h3>Import patch</h3>
@@ -94,32 +75,227 @@
         </section>
       </div>
     </section>
-  </main>
 
+    <div class="synth-grid" id="synth-grid">
+      <section class="module oscillators">
+        <header>
+          <h2>Oscillators</h2>
+          <span></span>
+        </header>
+        <div class="osc-head">
+          <span></span>
+          <span>Range</span>
+          <span>Waveform</span>
+          <span>Tune</span>
+          <span>Fine</span>
+        </div>
+        <div class="osc-row">
+          <strong>OSC 1</strong>
+          <div data-slot="osc1.range"></div>
+          <div data-slot="osc1.waveform"></div>
+          <div data-slot="osc1.tune"></div>
+          <div data-slot="osc1.fine"></div>
+        </div>
+        <div class="osc-row">
+          <strong>OSC 2</strong>
+          <div data-slot="osc2.range"></div>
+          <div data-slot="osc2.waveform"></div>
+          <div data-slot="osc2.tune"></div>
+          <div data-slot="osc2.fine"></div>
+        </div>
+        <div class="osc-row">
+          <strong>OSC 3</strong>
+          <div data-slot="osc3.range"></div>
+          <div data-slot="osc3.waveform"></div>
+          <div data-slot="osc3.tune"></div>
+          <div data-slot="osc3.fine"></div>
+        </div>
+        <div class="osc3-extra">
+          <h3>OSC 3 pitch source</h3>
+          <div class="osc3-grid">
+            <div data-slot="osc3.frequency_mode"></div>
+            <div data-slot="osc3.frequency_range"></div>
+            <div data-slot="osc3.frequency"></div>
+          </div>
+        </div>
+      </section>
+      <section class="module mixer">
+        <header>
+          <h2>Mixer</h2>
+          <span></span>
+        </header>
+        <div class="mixer-grid">
+          <div class="mixer-channel">
+            <h3>OSC 1</h3>
+            <div data-slot="osc1.level"></div>
+            <div data-slot="osc1.enabled"></div>
+          </div>
+          <div class="mixer-channel">
+            <h3>OSC 2</h3>
+            <div data-slot="osc2.level"></div>
+            <div data-slot="osc2.enabled"></div>
+          </div>
+          <div class="mixer-channel">
+            <h3>OSC 3</h3>
+            <div data-slot="osc3.level"></div>
+            <div data-slot="osc3.enabled"></div>
+          </div>
+          <div class="mixer-channel">
+            <h3>Noise</h3>
+            <div data-slot="noise.level"></div>
+            <div data-slot="noise.enabled"></div>
+          </div>
+          <div class="mixer-channel">
+            <h3>Ext</h3>
+            <div data-slot="external.level"></div>
+            <div data-slot="external.enabled"></div>
+          </div>
+          <div class="mixer-channel">
+            <h3>Feedback</h3>
+            <div data-slot="feedback.level"></div>
+            <div data-slot="feedback.enabled"></div>
+          </div>
+        </div>
+        <div class="mixer-footer">
+          <div data-slot="noise.color"></div>
+          <p>
+            Feedback · post-VCA return
+            <br>
+            Fixed delay 512 samples
+          </p>
+        </div>
+      </section>
+      <section class="module filter">
+        <header>
+          <h2>Ladder filter</h2>
+          <span>24 dB/oct · 4×</span>
+        </header>
+        <figure class="graph">
+          <canvas id="filter-graph" aria-label="Small-signal preview in decibels" role="img">
+          </canvas>
+          <figcaption>Small-signal preview · dB</figcaption>
+        </figure>
+        <div class="filter-knobs">
+          <div data-slot="filter.cutoff"></div>
+          <div data-slot="filter.resonance"></div>
+          <div data-slot="filter.drive"></div>
+          <div data-slot="filter.contour"></div>
+          <div data-slot="filter.keyboard_tracking"></div>
+        </div>
+      </section>
+      <section class="module voice">
+        <header>
+          <h2>Voice</h2>
+          <span>Mono</span>
+        </header>
+        <div class="voice-knobs">
+          <div data-slot="master.tune"></div>
+          <div data-slot="keyboard.glide"></div>
+        </div>
+        <div data-slot="keyboard.priority"></div>
+        <div data-slot="keyboard.glide_mode"></div>
+        <div data-slot="keyboard.retrigger"></div>
+      </section>
+      <section class="module modulation">
+        <header>
+          <h2>Modulation</h2>
+          <span>OSC 3 / noise × CC1</span>
+        </header>
+        <div class="mod-grid">
+          <div class="mod-source">
+            <div data-slot="modulation.mix"></div>
+            <p>
+              Independent of OSC 3 audio level.
+            </p>
+          </div>
+          <div class="mod-targets">
+            <div class="mod-row">
+              <strong>OSC 1 pitch</strong>
+              <div data-slot="osc1.modulation_enabled"></div>
+              <div data-slot="osc1.modulation_depth"></div>
+            </div>
+            <div class="mod-row">
+              <strong>OSC 2 pitch</strong>
+              <div data-slot="osc2.modulation_enabled"></div>
+              <div data-slot="osc2.modulation_depth"></div>
+            </div>
+            <div class="mod-row">
+              <strong>Filter cutoff</strong>
+              <div data-slot="filter.modulation_enabled"></div>
+              <div data-slot="filter.modulation_depth"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="module contours">
+        <header>
+          <h2>Contours</h2>
+          <span></span>
+        </header>
+        <div class="release-choice">
+          <div data-slot="contour.release_mode"></div>
+        </div>
+        <div class="envelopes">
+          <section class="envelope filter_env">
+            <h3>Filter envelope</h3>
+            <figure class="graph">
+              <canvas id="filter_env-graph" aria-label="Shape preview" role="img">
+              </canvas>
+              <figcaption>Shape preview</figcaption>
+            </figure>
+            <div class="env-knobs">
+              <div data-slot="filter_env.attack"></div>
+              <div data-slot="filter_env.decay"></div>
+              <div data-slot="filter_env.sustain"></div>
+              <div data-slot="filter_env.release"></div>
+            </div>
+          </section>
+          <section class="envelope amp_env">
+            <h3>Amp envelope</h3>
+            <figure class="graph">
+              <canvas id="amp_env-graph" aria-label="Shape preview" role="img">
+              </canvas>
+              <figcaption>Shape preview</figcaption>
+            </figure>
+            <div class="env-knobs">
+              <div data-slot="amp_env.attack"></div>
+              <div data-slot="amp_env.decay"></div>
+              <div data-slot="amp_env.sustain"></div>
+              <div data-slot="amp_env.release"></div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
   <section class="keyboard-panel" aria-label="Performance keyboard">
     <div class="keyboard-header">
-      <div><h2>Performance</h2><span id="midi-source">Virtual MIDI unavailable</span></div>
-      <details class="keyboard-help">
-        <summary>Keyboard shortcuts</summary>
-        <p>Mouse or A W S E D F T G Y H U J K O L P ;. Shared MIDI keyboard; release, sustain, kill and host mute can affect other clients.</p>
+      <h2>Performance</h2><span id="keyboard-range"></span><span id="midi-source">Virtual MIDI unavailable</span>
+      <div class="keyboard-actions">
+        <button id="octave-down" type="button" title="Transpose keyboard down one octave">− Oct</button>
+        <button id="octave-up" type="button" title="Transpose keyboard up one octave">+ Oct</button>
+        <label><input id="sustain" type="checkbox" disabled> Sustain</label>
+        <button id="all_notes_off" title="Release shared MIDI notes (CC123)" type="button" disabled>Notes off</button>
+        <button id="keyboard-toggle" type="button" aria-expanded="true" aria-controls="keyboard-deck">Hide keyboard</button>
+      </div>
+      <details class="keyboard-help"><summary>Shortcuts</summary>
+        <p>Mouse or A W S E D F T G Y H U J K O L P ;. Shared MIDI commands can affect other clients.</p>
       </details>
     </div>
-    <div class="keyboard-deck">
-      <div class="performance">
-        <label for="bend">Pitch bend <small>command</small></label>
-        <div class="bend-row">
+    <div class="keyboard-deck" id="keyboard-deck">
+      <div class="wheels">
+        <div class="wheel"><label for="bend" title="Pitch bend command, not MIDI readback">Pitch</label>
           <input id="bend" type="range" min="0" max="16383" value="8192" disabled>
-          <button id="center-bend" type="button" disabled>Center</button>
+          <button id="center-bend" title="Center pitch bend" type="button" disabled>Center</button>
         </div>
-        <label for="modulation_wheel">Mod wheel <small>command</small></label>
-        <input id="modulation_wheel" type="range" min="0" max="127" value="0" disabled>
-        <div class="pedal-row">
-          <label><input id="sustain" type="checkbox" disabled> Sustain</label>
-          <button id="all_notes_off" title="Release shared MIDI notes (CC123)" type="button" disabled>Notes off <small>CC123</small></button>
+        <div class="wheel"><label for="modulation_wheel" title="Modulation wheel command, not MIDI readback">Mod</label>
+          <input id="modulation_wheel" type="range" min="0" max="127" value="0" disabled>
+          <small>CC1</small>
         </div>
       </div>
       <div class="keyboard-scroll"><div class="keyboard" id="keyboard" aria-label="Virtual keyboard"></div></div>
     </div>
   </section>
+  <footer id="engine-summary" aria-label="Engine status"></footer>
 </body>
 </html>

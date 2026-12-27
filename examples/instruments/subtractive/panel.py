@@ -27,6 +27,7 @@ LEASE_SECONDS = 8.0
 POLL_SECONDS = 0.25
 MAX_REQUEST_BYTES = 16384
 ASSETS = Path(__file__).with_name("panel_web")
+LOGO = Path(__file__).resolve().parents[3] / "logo/grafite-logo.svg"
 
 
 class PanelWorker:
@@ -411,7 +412,9 @@ class PanelServer(HTTPServer):
         return dict(state=self.worker.snapshot(),
                     controls=[asdict(spec) for spec in CONTROLS]
                     if action == "attach" else None,
-                    factories=patches.catalog() if action == "attach" else None)
+                    factories=patches.catalog() if action == "attach" else None,
+                    defaults=patches.factory("default")["controls"]
+                    if action == "attach" else None)
 
 
 class PanelHandler(BaseHTTPRequestHandler):
@@ -435,7 +438,7 @@ class PanelHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'self'; style-src 'self'; "
-                         "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
                          "form-action 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -443,7 +446,8 @@ class PanelHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/panel.js": ("panel.js", "text/javascript; charset=utf-8"),
-                  "/panel.css": ("panel.css", "text/css; charset=utf-8")}
+                  "/panel.css": ("panel.css", "text/css; charset=utf-8"),
+                  "/grafite-logo.svg": (LOGO, "image/svg+xml")}
         if not self._host_ok() or self.path not in assets:
             self._reply(404, b"Not found", "text/plain")
             return

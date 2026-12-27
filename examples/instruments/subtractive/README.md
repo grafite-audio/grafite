@@ -231,18 +231,35 @@ fragment. Do not share the URL; its ephemeral capability belongs to
 this panel process only. Click Attach panel, Discover, explicitly
 select the daemon instance, then Connect. Verify the backend shown
 is null during software-only checks. The null backend produces no
-physical sound. All 55 musical controls are available once across
-Oscillators, Mixer & feedback, Filter & contours, Modulation & play,
-and the persistent master strip. Patches has factory/import/save
-operations. On desktop-sized windows the workspace scrolls
-independently of the performance keyboard; on smaller windows
-the sections and keyboard flow normally without a fixed dock.
-Drag the native sliders or enter exact values with the displayed
-musical units. Positive Hz sliders are logarithmic; seconds use
-a cubic slider scale for finer adjustment of short contour
-and glide times, including exact zero. Numeric input retains the
-original controller domain. Octave ranges use feet labels with
-unchanged underlying symbolic choices.
+physical sound. All 55 musical controls are available once in one
+responsive workspace: three oscillator rows and OSC 3 pitch source,
+six-channel mixer/return, ladder filter, voice, modulation, two
+envelopes with shared release policy, and a persistent master
+control. The header uses the repository's official SVG logo and
+offers factory recall and a Patches drawer for import and applied
+capture/save. At smaller viewports the sections flow vertically;
+the keyboard can scroll independently. The desktop workspace can
+scroll above the persistent keyboard if the window is too short
+or diagnostic observations expand the controls.
+
+Drag a rotary control vertically (Shift for fine adjustment), use
+arrow keys (Shift for fine), enter a precise numeric value, or
+double-click the dial to request its shipped factory-default value
+(not the last recalled patch). The six mixer gains use vertical
+faders and independent on/off controls. Discrete choices use radio
+segments or a waveform selector with an illustrative shape glyph.
+Positive Hz controls remain logarithmic; seconds use a cubic
+control scale with exact zero and are displayed/edited in
+milliseconds, converted to seconds for SDK requests. The
+controller still owns the ranges, symbolic choices and values.
+The filter graph is a continuous-time, small-signal reference
+using requested base cutoff, resonance and drive, not measured
+response of the oversampled nonlinear ladder. At/above the
+continuous-time self-oscillation threshold no reference is drawn.
+Envelope previews show requested ADSR shapes with compressed
+stage widths and illustrative hold duration, and honor shared
+release mode (off uses 5 ms, decay uses that envelope's decay).
+They are not real-time measurements or execution acknowledgements.
 
 Enable Diagnostics to show all requested/applied observations,
 including raw values where decoding is unavailable, units and frame.
@@ -254,14 +271,23 @@ per SDK page, not an atomic snapshot, and the latest receipt
 describes command admission, not application. The connection
 section collapses on connection and opens on disconnection/fault;
 all connection and patch failures remain visible. MIDI wheel, bend
-and sustain widgets are commands, not readback. The keyboard
-supports pointer and computer key edges
-(A W S E D F T G Y H U J K O L P ; from C4 to E5); exclusive native
-MIDI disables virtual MIDI, merged service/native MIDI is shared.
+and sustain widgets are commands, not readback. The default 49-key
+keyboard spans C2–C6 inclusive, with 29 equal-width white keys
+and 20 black keys centered on the corresponding seams. Octave
+buttons transpose the whole range within MIDI note bounds.
+Pointer and computer key edges are retained (A W S E D F T G Y H
+U J K O L P ; from C4 to E5 at the default octave). Hiding or
+transposing releases only panel-held note numbers through the
+existing shared MIDI stream, never an implicit CC123/CC120.
+The pitch command returns to center on pointer release/cancel,
+or keyboard adjustment release; Center is an explicit fallback.
+Exclusive native MIDI disables virtual MIDI commands, while
+merged service/native MIDI is shared (no per-source note ownership).
 The Patches view provides twelve factory patches,
 including isolated oscillators, noise, fixed OSC3, pitch and filter
 modulation, ladder sweep, contours/release, feedback and external
-input. Select a patch to read its intended test, then Recall factory.
+input. Select a patch in the header and open Patches to read its
+intended test, then Recall.
 For repeatable listening, release physical and virtual keys, turn
 sustain off, wait for the release tails, and lower physical output
 volume before recall. Wait for 55/55 admissions and verify requested
@@ -306,7 +332,7 @@ real-time stability or safe acoustic level in other combinations.
 The browser talks to a private, ephemeral IPv4 loopback adapter
 with exact Host and POST Origin, random per-launch capability in
 the URL fragment/custom header (not the daemon bearer), no CORS
-or cookies, fixed static assets, bounded request body, no external
+or cookies, fixed static assets (including the official read-only logo), bounded request body, no external
 scripts, one active browser tab lease and no remote listener.
 This is a local development application, not protection against
 a hostile same-user process; never proxy or port-forward it.

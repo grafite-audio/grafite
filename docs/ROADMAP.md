@@ -173,8 +173,10 @@ Applied capture is one complete parameter page; canonical offline
 preset preparation and save/reload remain unchanged. After the
 E4e.2 software gate, use isolated diagnostic listening to validate
 the application. E4e.3 refines presentation and ergonomics without
-changing the controller/daemon contracts; evaluate actual usability
-before introducing specialized rotary controls or other visualizations.
+changing the controller/daemon contracts. The maintainer approved
+a compact single-screen design with rotary controls, graphic mixer
+faders, three parameter previews and a hideable four-octave keyboard.
+The implementation is a review candidate, not native acceptance.
 Complete deferred native input/feedback checks and keep physical
 validation and final E4f review as separate evidence
 gates; polyphonic expansion of this monophonic instrument is a

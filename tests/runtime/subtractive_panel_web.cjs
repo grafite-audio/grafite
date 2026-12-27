@@ -133,3 +133,50 @@ assert.equal(observationKind(choices, {requested:"on", applied:"off", requested_
 assert.equal(observationKind(choices, {requested:"on", applied:null, requested_raw:1, applied_raw:2}, false, true), "outside");
 
 console.log("subtractive panel frontend PASS (55 controls, scales, observations, bounded intent, MIDI edges, patch status and preview)");
+
+const {keyboardLayout, dragPosition, displayValue, controllerValue,
+  displayUnit, ladderDb, envelopeShape} = require("../../examples/instruments/subtractive/panel_web/panel.js");
+const html = require("node:fs").readFileSync(require("node:path").join(__dirname,
+  "../../examples/instruments/subtractive/panel_web/index.html"), "utf8");
+const slots = [...html.matchAll(/data-slot="([^"]+)"/g)].map(m => m[1]);
+assert.equal(slots.length, 55);
+assert.deepEqual([...slots].sort(), [...names].sort());
+assert.ok(html.includes('src="/grafite-logo.svg"'));
+for (let start=0; start<=72; start+=12) {
+  const keys = keyboardLayout(start);
+  assert.equal(keys.length, 49);
+  assert.equal(keys.filter(k => !k.black).length, 29);
+  assert.equal(keys.filter(k => k.black).length, 20);
+  assert.equal(keys[0].note, start);
+  assert.equal(keys.at(-1).note, start+48);
+  for (const k of keys.filter(k => k.black)) {
+    assert.ok(k.left > 0 && k.left < 100);
+    const seam = (k.left / 100 * 29) + 0.3;
+    assert.ok(Math.abs(seam - Math.round(seam)) < 1e-10);
+  }
+}
+assert.throws(() => keyboardLayout(37));
+assert.throws(() => keyboardLayout(84));
+assert.equal(dragPosition(500, -20, false), 600);
+assert.equal(dragPosition(500, -20, true), 510);
+assert.equal(dragPosition(999, -20, false), 1000);
+assert.equal(dragPosition(5, 20, false), 0);
+assert.equal(displayUnit(time), "ms");
+assert.equal(displayValue(time, 0.015), 15);
+assert.equal(controllerValue(time, 15), 0.015);
+assert.equal(displayValue(frequency, 600), 600);
+assert.ok(Math.abs(ladderDb(600,600,0,1) - 20*Math.log10(0.25)) < 1e-12);
+assert.ok(Math.abs(ladderDb(600,600,100/6,1) - 20*Math.log10(1/3)) < 1e-12);
+assert.equal(ladderDb(600,600,400/6,1), null);
+assert.equal(ladderDb(600,600,100,1), null);
+assert.equal(ladderDb(600,0,0,1), null);
+const shape = envelopeShape(.015,.25,25,.18,"independent");
+assert.deepEqual(shape[0], [0,0]);
+assert.deepEqual(shape.at(-1), [1,0]);
+assert.equal(shape[2][1], .25);
+assert.ok(shape[3][0] < envelopeShape(.015,.25,25,.18,"off")[3][0]);
+assert.deepEqual(envelopeShape(.015,.25,25,.25,"independent"),
+  envelopeShape(.015,.25,25,.18,"decay"));
+assert.equal(envelopeShape(null,.25,25,.18,"independent"), null);
+assert.deepEqual(envelopeShape(0,0,0,0,"independent"), [[0,0],[0,1],[0,0],[1,0],[1,0]]);
+console.log("Compact workspace PASS (55 slots, 49-key geometry, drag, units, graph previews)");

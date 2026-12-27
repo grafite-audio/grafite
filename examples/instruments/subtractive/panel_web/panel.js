@@ -49,20 +49,6 @@ function sectionFor(name) {
 
 // Layout and scales are presentation only. The controller catalogue
 // remains the authority for control names, units, bounds and choices.
-const SECTIONS = [
-  ["Oscillator 1", "sources"], ["Oscillator 2", "sources"],
-  ["Oscillator 3", "sources"], ["Mixer & feedback", "mixer"],
-  ["Ladder filter", "shape"], ["Filter contour", "shape"],
-  ["Amplitude & release", "shape"], ["Modulation", "play"],
-  ["Articulation & master", "play"],
-];
-
-const MIXER_NAMES = [
-  ["osc1", "Oscillator 1"], ["osc2", "Oscillator 2"],
-  ["osc3", "Oscillator 3"], ["noise", "Noise"],
-  ["external", "External input"], ["feedback", "Delayed feedback"],
-];
-
 function presentationFor(name) {
   const section = sectionFor(name);
   if (name === "master.gain") return {section: "master", label: "Master output"};
@@ -100,6 +86,7 @@ function choiceLabel(name, choice) {
       unison: "8′", up_1: "4′", up_2: "2′"};
     if (feet[choice]) return feet[choice];
   }
+  if (name === "osc3.frequency_range" && choice === "low") return "Low ÷64";
   const text = choice.replaceAll("_", " ");
   return text[0].toUpperCase() + text.slice(1);
 }
@@ -157,10 +144,57 @@ function previewPatch(content) {
   return p.label + " · master " + p.controls["master.gain"];
 }
 
+function keyboardLayout(first) {
+  if (!Number.isInteger(first) || first % 12 || first < 0 || first > 72)
+    throw new RangeError("Four-octave keyboard start");
+  const black = new Set([1, 3, 6, 8, 10]);
+  let whites = 0;
+  return Array.from({length: 49}, (_, i) => {
+    const note = first + i, isBlack = black.has(note % 12);
+    const seam = whites;
+    if (!isBlack) whites++;
+    return {note, black: isBlack, left: (seam - 0.3) / 29 * 100};
+  });
+}
+
+function dragPosition(position, deltaY, fine) {
+  return Math.max(0, Math.min(1000, position - deltaY * (fine ? 0.5 : 5)));
+}
+
+function displayValue(spec, value) { return spec.unit === "s" ? value * 1000 : value; }
+function controllerValue(spec, value) { return spec.unit === "s" ? value / 1000 : value; }
+function displayUnit(spec) { return spec.unit === "s" ? "ms" : unitLabel(spec.unit); }
+
+// Continuous-time small-signal reference, not the nonlinear sampled ladder.
+function ladderDb(frequency, cutoff, resonancePercent, drive) {
+  if (![frequency, cutoff, resonancePercent, drive].every(Number.isFinite) ||
+      frequency <= 0 || cutoff <= 0 || resonancePercent < 0 ||
+      resonancePercent >= 400 / 6 || drive <= 0) return null;
+  const r = frequency / cutoff, k = resonancePercent * 6 / 100;
+  const re = 1 - 6 * r * r + r ** 4 + k;
+  const im = 4 * r - 4 * r ** 3;
+  return 20 * Math.log10(drive / Math.hypot(re, im));
+}
+
+// An illustrative gate-held interval, compressed stage widths for readability.
+function envelopeShape(attack, decay, sustain, release, mode) {
+  if (![attack, decay, sustain, release].every(Number.isFinite) ||
+      Math.min(attack, decay, release) < 0 || sustain < 0 || sustain > 100 ||
+      !["independent", "off", "decay"].includes(mode)) return null;
+  const effective = mode === "off" ? 0.005 : mode === "decay" ? decay : release;
+  const width = x => Math.log1p(x * 100);
+  const a = width(attack), d = width(decay), r = width(effective);
+  const hold = Math.max(1, (a + d + r) * 0.6);
+  const total = a + d + r + hold;
+  return [[0, 0], [a / total, 1], [(a + d) / total, sustain / 100],
+    [(a + d + hold) / total, sustain / 100], [1, 0]];
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {CommandQueue, KeyboardState, sectionFor, presentationFor,
     unitLabel, choiceLabel, sliderValue, sliderPosition, observationKind,
-    describePatch, previewPatch};
+    describePatch, previewPatch, keyboardLayout, dragPosition,
+    displayValue, controllerValue, displayUnit, ladderDb, envelopeShape};
 } else {
   start();
 }
@@ -178,7 +212,8 @@ function start() {
   let attached = false, pumping = false, state = null, localNotice = "";
   let inFlight = null;
   let previousInstances = "", previousMode = "";
-  let factoryCatalog = [], importedText = null;
+  let factoryCatalog = [], defaults = {}, importedText = null;
+  let firstNote = 36, keyboardVisible = true;
   let importedDescription = "";
   const keyboard = new KeyboardState(send);
   const validToken = /^[a-f0-9]{64}$/.test(token);
@@ -192,43 +227,56 @@ function start() {
     return el;
   }
 
-  function showView(name) {
-    for (const button of document.querySelectorAll("[data-view]")) {
-      const active = name === button.dataset.view;
-      button.setAttribute("aria-pressed", String(active));
-      $("view-" + button.dataset.view).hidden = !active;
-    }
-    $("workspace").scrollTop = 0;
+  function setDial(widget, slider, position, valid = true) {
+    const t = Math.max(0, Math.min(1000, position)) / 1000;
+    widget.style.setProperty("--sweep", t * 270 + "deg");
+    widget.style.setProperty("--angle", -135 + t * 270 + "deg");
+    slider.style.setProperty("--level", t * 100 + "%");
+    widget.dataset.valid = slider.dataset.valid = String(valid);
+  }
+
+  function wireKnob(slider, spec, onPosition, onDefault) {
+    let drag = null;
+    slider.addEventListener("pointerdown", event => {
+      if (slider.disabled || event.button !== 0 || drag) return;
+      event.preventDefault();
+      slider.focus();
+      slider.setPointerCapture(event.pointerId);
+      drag = {id:event.pointerId, y:event.clientY, position:Number(slider.value)};
+    });
+    slider.addEventListener("pointermove", event => {
+      if (!drag || drag.id !== event.pointerId || slider.disabled) return;
+      drag.position = dragPosition(drag.position, event.clientY - drag.y, event.shiftKey);
+      drag.y = event.clientY;
+      onPosition(Math.round(drag.position));
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      slider.addEventListener(type, event => {
+        if (drag?.id === event.pointerId) drag = null;
+      });
+    slider.addEventListener("keydown", event => {
+      if (slider.disabled || !["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"].includes(event.key)) return;
+      event.preventDefault();
+      const direction = ["ArrowUp","ArrowRight"].includes(event.key) ? 1 : -1;
+      onPosition(Math.max(0, Math.min(1000, Number(slider.value) + direction * (event.shiftKey ? 1 : 10))));
+    });
+    slider.addEventListener("dblclick", event => {
+      event.preventDefault();
+      if (!slider.disabled) onDefault();
+    });
+    slider.title = spec.name + " · drag vertically, Shift for fine, double-click factory default";
+    return () => drag !== null;
   }
 
   function buildControls(specs) {
-    for (const id of ["source-modules", "mixer-modules", "shape-modules", "play-modules", "master-control"])
-      $(id).replaceChildren();
+    const slots = new Map(Array.from(document.querySelectorAll("[data-slot]"),
+      slot => [slot.dataset.slot, slot]));
+    for (const slot of slots.values()) slot.replaceChildren();
     elements.clear();
-    const groups = new Map(), mixers = new Map();
-    for (const [name, view] of SECTIONS) {
-      const section = element("section", undefined, "module");
-      section.dataset.section = name;
-      section.append(element("h3", name === "Articulation & master" ? "Articulation & tuning" : name));
-      $({sources:"source-modules", mixer:"mixer-modules", shape:"shape-modules", play:"play-modules"}[view]).append(section);
-      if (name === "Mixer & feedback") {
-        const grid = element("div", undefined, "mixer-grid");
-        for (const [prefix, title] of MIXER_NAMES) {
-          const field = element("fieldset", undefined, "mixer-source");
-          const controls = element("div", undefined, "control-grid");
-          field.append(element("legend", title), controls);
-          grid.append(field);
-          mixers.set(prefix, controls);
-        }
-        section.append(grid);
-      } else {
-        const grid = element("div", undefined, "control-grid");
-        section.append(grid);
-        groups.set(name, grid);
-      }
-    }
     for (const spec of specs) {
       const placement = presentationFor(spec.name);
+      const target = slots.get(spec.name);
+      if (!target) { localNotice = "Unknown control layout: " + spec.name; continue; }
       const row = element("div", undefined, "control");
       row.dataset.control = spec.name;
       const label = element("label", placement.label);
@@ -236,47 +284,213 @@ function start() {
       label.htmlFor = id;
       const observation = element("span", "No observation", "observed");
       observation.id = id + "-observation";
-      let input, slider = null;
+      let input, slider = null, widget = null, radios = [], toggle = null, glyph = null;
+      let dragging = () => false;
       if (spec.choices.length) {
         input = element("select");
         input.append(new Option("—", ""));
         for (const choice of spec.choices) input.append(new Option(choiceLabel(spec.name, choice), choice));
-        input.addEventListener("change", () => { if (input.value) send("set", [spec.name, input.value]); });
+        input.addEventListener("change", () => { if (input.value) send("set", [spec.name, input.value]);
+          if (glyph) drawWave(glyph, input.value);
+          updateGraphs(); });
+        row.append(label);
+        if (spec.name.endsWith(".waveform")) {
+          const face = element("div", undefined, "waveform-face");
+          glyph = element("canvas");
+          glyph.width = 50; glyph.height = 40;
+          glyph.setAttribute("aria-hidden", "true");
+          face.append(glyph, input); row.append(face);
+        } else {
+          row.append(input);
+          // A single canonical select value, presented through native radios.
+          input.hidden = true;
+          if (spec.name.endsWith(".enabled") || spec.name.endsWith(".modulation_enabled")) {
+            toggle = element("button", "—");
+            toggle.type = "button";
+            toggle.setAttribute("aria-label", placement.label + " (" + spec.name + ")");
+            toggle.className = "enable-toggle";
+            toggle.setAttribute("aria-describedby", observation.id);
+            toggle.onclick = () => {
+              if (toggle.disabled || !spec.choices.includes(input.value)) return;
+              input.value = input.value === "on" ? "off" : "on";
+              toggle.textContent = input.value.toUpperCase();
+              toggle.setAttribute("aria-pressed", String(input.value === "on"));
+              send("set", [spec.name, input.value]);
+            };
+            row.append(toggle);
+          } else {
+            const group = element("div", undefined, "segments");
+            group.setAttribute("role", "group");
+            group.setAttribute("aria-label", placement.label + " (" + spec.name + ")");
+            for (const choice of spec.choices) {
+              const segment = element("label", undefined, "segment");
+              const radio = element("input");
+              radio.type = "radio";
+              radio.name = id;
+              radio.value = choice;
+              radio.setAttribute("aria-label", choiceLabel(spec.name, choice));
+              radio.setAttribute("aria-describedby", observation.id);
+              radio.addEventListener("change", () => {
+                if (radio.checked) { input.value = choice; send("set", [spec.name, choice]); updateGraphs(); }
+              });
+              segment.append(radio, element("span", choiceLabel(spec.name, choice)));
+              group.append(segment);
+              radios.push(radio);
+            }
+            row.append(group);
+          }
+        }
       } else {
         row.classList.add("numeric");
         input = element("input");
-        input.type = "number"; input.min = spec.minimum; input.max = spec.maximum; input.step = "any";
-        input.setAttribute("aria-label", placement.label + " (" + spec.name + ", " + unitLabel(spec.unit) + ")");
+        input.type = "number"; input.min = displayValue(spec, spec.minimum);
+        input.max = displayValue(spec, spec.maximum); input.step = "any";
+        input.setAttribute("aria-label", placement.label + " (" + spec.name + ", " + displayUnit(spec) + ")");
         slider = element("input");
         slider.type = "range"; slider.min = "0"; slider.max = "1000"; slider.step = "1";
-        slider.setAttribute("aria-label", placement.label + " (" + spec.name + ") slider");
+        slider.setAttribute("aria-label", placement.label + " (" + spec.name + ")");
         slider.setAttribute("aria-describedby", observation.id);
-        slider.addEventListener("input", () => {
-          const value = Number(sliderValue(spec, Number(slider.value)).toPrecision(7));
-          input.value = String(value);
-          slider.setAttribute("aria-valuetext", value + " " + unitLabel(spec.unit));
+        const fader = spec.name.endsWith(".level");
+        widget = element("div", undefined, fader ? "fader" : "knob");
+        widget.append(slider);
+        function point(position) {
+          if (slider.disabled) return;
+          const previous = Number(slider.value);
+          slider.value = String(position);
+          if (Number(slider.value) === previous && slider.dataset.valid === "true") return;
+          const value = Number(sliderValue(spec, Number(slider.value)).toPrecision(9));
+          commit(value);
+        }
+        function commit(value) {
+          if (!Number.isFinite(value) || value < spec.minimum || value > spec.maximum) return;
+          input.value = String(Number(displayValue(spec, value).toPrecision(8)));
+          sizeValue(input);
+          slider.value = String(sliderPosition(spec, value));
+          slider.setAttribute("aria-valuetext", input.value + " " + displayUnit(spec));
+          setDial(widget, slider, Number(slider.value));
           send("set", [spec.name, value]);
+          updateGraphs();
+        }
+        slider.addEventListener("input", () => {
+          const value = Number(sliderValue(spec, Number(slider.value)).toPrecision(9));
+          commit(value);
         });
+        if (!fader) dragging = wireKnob(slider, spec, point, () => {
+          const value = defaults[spec.name];
+          if (typeof value === "number") commit(value);
+        });
+        else {
+          let held = false;
+          slider.addEventListener("pointerdown", () => { held = true; slider.focus(); });
+          for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"])
+            slider.addEventListener(type, () => { held = false; });
+          dragging = () => held;
+        }
+        input.addEventListener("input", () => sizeValue(input));
         input.addEventListener("change", () => {
-          if (input.value && input.checkValidity() && Number.isFinite(input.valueAsNumber)) {
-            slider.value = String(sliderPosition(spec, input.valueAsNumber));
-            slider.setAttribute("aria-valuetext", input.value + " " + unitLabel(spec.unit));
-            send("set", [spec.name, input.valueAsNumber]);
-          } else {
-            localNotice = "Value outside the musical control range"; render();
-          }
+          const value = controllerValue(spec, input.valueAsNumber);
+          if (input.value && input.checkValidity() && Number.isFinite(value)) commit(value);
+          else { localNotice = "Value outside the musical control range"; render(); }
         });
+        const value = element("div", undefined, "value");
+        value.append(input, element("span", displayUnit(spec), "unit"));
+        row.append(label, widget, value);
       }
       input.id = id;
       input.setAttribute("aria-describedby", observation.id);
       if (spec.choices.length) input.setAttribute("aria-label", placement.label + " (" + spec.name + ")");
-      row.append(label, input);
-      if (slider) row.append(element("span", unitLabel(spec.unit), "unit"), slider);
       row.append(observation);
-      const target = placement.section === "master" ? $("master-control") :
-        placement.mixer ? mixers.get(placement.mixer) : groups.get(placement.section);
       target.append(row);
-      elements.set(spec.name, {row, input, slider, observation, spec});
+      elements.set(spec.name, {row, input, slider, widget, radios, toggle, glyph, observation, spec, dragging});
+    }
+    updateGraphs();
+  }
+
+  function sizeValue(input) {
+    input.style.setProperty("--value-chars", Math.max(2, Math.min(9, input.value.length + 1)) + "ch");
+  }
+
+  function drawWave(canvas, choice) {
+    if (canvas.dataset.wave === choice) return;
+    canvas.dataset.wave = choice;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0,0,50,40);
+    const pulse = duty => [[0,0],[0,1],[duty,1],[duty,0],[1,0]];
+    const paths = {
+      sine: Array.from({length:33}, (_,i) => [i/32, (1+Math.sin(2*Math.PI*i/32))/2]),
+      triangle:[[0,1],[.5,0],[1,1]],
+      saw:[[0,0],[1,1],[1,0]], reverse_saw:[[0,1],[1,0],[1,1]],
+      square:pulse(.5), wide_pulse:pulse(.25), narrow_pulse:pulse(.125),
+      triangle_saw:[[0,.5],[.5,.25],[1,1],[1,.5]],
+    };
+    if (!paths[choice]) return;
+    ctx.beginPath();
+    paths[choice].forEach(([x,y],i) => {
+      const px=3+x*44, py=32-y*24;
+      if (i) ctx.lineTo(px,py); else ctx.moveTo(px,py);
+    });
+    ctx.strokeStyle="#e9b361"; ctx.lineWidth=2.6; ctx.lineJoin="round"; ctx.stroke();
+  }
+
+  const graphCache = new Map();
+  function graphValue(name) {
+    const entry = elements.get(name);
+    if (!connected() || !entry || entry.input.disabled || !entry.input.value) return null;
+    if (entry.spec.choices.length) return entry.spec.choices.includes(entry.input.value) ? entry.input.value : null;
+    return entry.input.checkValidity() ? controllerValue(entry.spec, entry.input.valueAsNumber) : null;
+  }
+
+  function drawGraph(id, points, color, message, filter = false) {
+    const canvas = $(id), w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const signature = JSON.stringify([w,h,dpr,points,message]);
+    if (graphCache.get(id) === signature) return;
+    graphCache.set(id, signature);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr,dpr);
+    const l = filter ? 30 : 8, r = w - 9, t = 20, b = h - (filter ? 18 : 8);
+    if (r <= l || b <= t) return;
+    ctx.strokeStyle = "#2b333a"; ctx.lineWidth = 1;
+    ctx.font = "10px system-ui"; ctx.fillStyle = "#a6b0b8";
+    const ticks = filter ? [0,-24,-48,-60] : [1,.75,.5,.25,0];
+    for (const tick of ticks) {
+      const y = filter ? b - (b-t)*(tick+60)/66 : b-(b-t)*tick;
+      ctx.beginPath(); ctx.moveTo(l,y); ctx.lineTo(r,y); ctx.stroke();
+      if (filter) ctx.fillText(String(tick), 3, y+3);
+    }
+    if (filter) for (const [frequency,label] of [[20,"20"],[100,"100"],[1000,"1k"],[10000,"10k"],[20000,"20k"]]) {
+      const x = l+(r-l)*Math.log10(frequency/20)/3;
+      ctx.beginPath(); ctx.moveTo(x,t); ctx.lineTo(x,b); ctx.stroke();
+      ctx.textAlign = frequency === 20 ? "left" : frequency === 20000 ? "right" : "center";
+      ctx.fillText(label,x,b+12);
+    }
+    if (!points) {
+      ctx.textAlign = "center"; ctx.fillText(message, w/2, (t+b)/2+4);
+      return;
+    }
+    const xy = pair => [l+(r-l)*pair[0], b-(b-t)*pair[1]];
+    ctx.beginPath();
+    points.forEach((pair,i) => { const [x,y] = xy(pair); if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y); });
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.lineTo(r,b); ctx.lineTo(l,b); ctx.closePath();
+    ctx.fillStyle = color + "20"; ctx.fill();
+  }
+
+  function updateGraphs() {
+    const cutoff = graphValue("filter.cutoff"), res = graphValue("filter.resonance"), drive = graphValue("filter.drive");
+    const available = [cutoff,res,drive].every(Number.isFinite);
+    const valid = available && ladderDb(600,cutoff,res,drive) !== null;
+    const response = valid ? Array.from({length:161}, (_,i) => {
+      const t = i/160, db = ladderDb(20*10**(3*t),cutoff,res,drive);
+      return [t,Math.max(0,Math.min(1,(db+60)/66))];
+    }) : null;
+    drawGraph("filter-graph", response, "#e9b361",
+      available ? "Self-oscillation region · no linear preview" : "No parameter observation", true);
+    for (const [prefix,color] of [["filter_env","#82c4d6"],["amp_env","#e9b361"]]) {
+      const stages = ["attack","decay","sustain","release"].map(key => graphValue(prefix+"."+key));
+      drawGraph(prefix+"-graph", envelopeShape(...stages,graphValue("contour.release_mode")), color, "No parameter observation");
     }
   }
 
@@ -340,24 +554,36 @@ function start() {
     if (connected()) for (const page of state.pages) for (const v of page.values) {
       values.set(v.name, {...v, frame: page.applied_frame_end});
     }
-    for (const [name, {row, input, slider, observation, spec}] of elements) {
+    for (const [name, {row, input, slider, widget, radios, toggle, glyph, observation, spec, dragging}] of elements) {
       const value = values.get(name);
       input.disabled = !value;
       if (slider) slider.disabled = !value;
+      for (const radio of radios) radio.disabled = !value;
       const pending = inFlight?.action === "set" && inFlight.args[0] === name ||
         queue.items.some(cmd => cmd.action === "set" && cmd.args[0] === name);
-      if (!pending && document.activeElement !== input && document.activeElement !== slider) {
+      if (!pending && (!value || (document.activeElement !== input && !dragging()))) {
         if (spec.choices.length) input.value = value?.requested ?? "";
         else {
           const x = value?.requested;
-          input.value = typeof x === "number" ? describe(x) : "";
+          input.value = typeof x === "number" ? describe(displayValue(spec, x)) : "";
+          sizeValue(input);
           if (typeof x === "number" && x >= spec.minimum && x <= spec.maximum) {
             slider.value = String(sliderPosition(spec, x));
-            slider.setAttribute("aria-valuetext", describe(x) + " " + unitLabel(spec.unit));
+            slider.setAttribute("aria-valuetext", input.value + " " + displayUnit(spec));
+            setDial(widget, slider, Number(slider.value));
           } else {
-            slider.removeAttribute("aria-valuetext");
+            slider.value = "0";
+            slider.setAttribute("aria-valuetext", "No observation");
+            setDial(widget, slider, 0, false);
           }
         }
+      }
+      if (glyph) drawWave(glyph, input.value);
+      for (const radio of radios) radio.checked = radio.value === input.value;
+      if (toggle) {
+        toggle.disabled = !value || !spec.choices.includes(input.value);
+        toggle.textContent = input.value ? input.value.toUpperCase() : "—";
+        toggle.setAttribute("aria-pressed", String(input.value === "on"));
       }
       const kind = observationKind(spec, value, pending, connected());
       row.dataset.observation = kind;
@@ -368,14 +594,27 @@ function start() {
         " · Applied " + describe(value.applied, value.applied_raw) +
         " · " + spec.unit + " · frame " + value.frame : "No observation");
     }
-    $("midi-source").textContent = canPlay() ? "Shared MIDI · " + state.playback.midi_source :
-      "Virtual MIDI unavailable";
+    $("midi-source").textContent = connected() ? state.playback.midi_source +
+      (canPlay() ? " · shared MIDI" : " · virtual MIDI unavailable") : "Virtual MIDI unavailable";
+    $("engine-summary").textContent = connected() ?
+      state.playback.status.sample_rate + " Hz · Block " + state.playback.status.max_block : "";
+    $("factory").title = $("factory-description").textContent;
+    $("recall-factory").title = "Release keys and sustain; recall is sequential. " +
+      $("factory-description").textContent;
+    const gain = values.get("master.gain")?.requested;
+    $("master-control").title = typeof gain === "number" && gain >= 0 ?
+      "Requested gain: " + (gain === 0 ? "−∞" : (20 * Math.log10(gain)).toFixed(1)) + " dB (not dBFS)" : "";
+    updateGraphs();
     for (const action of ["bend","center-bend","modulation_wheel","sustain","all_notes_off","kill"])
       $(action).disabled = !canPlay();
     $("mute").disabled = $("unmute").disabled = !connected() || !state.playback.mute_supported;
-    if (!canPlay()) keyboard.clear();
+    if (!canPlay()) {
+      keyboard.clear();
+      bending = false;
+      bend.value = "8192"; wheelVisual(bend);
+    }
     for (const [note, key] of keys) {
-      key.disabled = !canPlay();
+      key.disabled = !canPlay() || !keyboardVisible;
       key.classList.toggle("held", [...keyboard.sources.values()].includes(note));
       key.setAttribute("aria-pressed", String(key.classList.contains("held")));
     }
@@ -426,6 +665,7 @@ function start() {
             for (const [source, note] of keyboard.sources) if (note === args[0]) keyboard.sources.delete(source);
           }
         } else {
+          if (data.defaults) defaults = data.defaults;
           if (data.controls) buildControls(data.controls);
           if (data.factories) {
             factoryCatalog = data.factories;
@@ -458,8 +698,12 @@ function start() {
     return true;
   }
 
-  for (const button of document.querySelectorAll("[data-view]"))
-    button.onclick = () => showView(button.dataset.view);
+  $("patch-toggle").onclick = () => {
+    const open = $("view-patches").hidden;
+    $("view-patches").hidden = !open;
+    $("patch-toggle").setAttribute("aria-expanded", String(open));
+    if (open) $("workspace").scrollTop = 0;
+  };
   $("show-observations").onchange = () => {
     document.body.classList.toggle("show-observations", $("show-observations").checked);
   };
@@ -471,12 +715,36 @@ function start() {
   $("disconnect").onclick = () => {
     queue.clear(); keyboard.clear(); send("disconnect"); render();
   };
-  for (const action of ["bend","modulation_wheel"]) {
-    $(action).onchange = () => send(action, [Number($(action).value)]);
+  const bend = $("bend"), mod = $("modulation_wheel");
+  let bending = false, lastBend = -Infinity;
+  function wheelVisual(input) {
+    input.style.setProperty("--level", Number(input.value) / Number(input.max) * 100 + "%");
   }
-  $("center-bend").onclick = () => {
-    $("bend").value = "8192"; send("bend", [8192]);
+  function centerBend() {
+    bend.value = "8192"; wheelVisual(bend);
+    if (canPlay()) send("bend", [8192]);
+  }
+  bend.addEventListener("pointerdown", () => { bending = true; lastBend = -Infinity; });
+  bend.addEventListener("input", () => {
+    wheelVisual(bend);
+    const now = performance.now();
+    if (canPlay() && (!bending || now - lastBend >= 50)) {
+      lastBend = now; send("bend", [Number(bend.value)]);
+    }
+  });
+  const finishBend = () => {
+    if (bending) { bending = false; centerBend(); }
   };
+  window.addEventListener("pointerup", finishBend);
+  window.addEventListener("pointercancel", finishBend);
+  bend.addEventListener("keyup", event => {
+    if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"].includes(event.key))
+      centerBend();
+  });
+  $("center-bend").onclick = centerBend;
+  mod.oninput = () => wheelVisual(mod);
+  mod.onchange = () => { if (canPlay()) send("modulation_wheel", [Number(mod.value)]); };
+  wheelVisual(bend); wheelVisual(mod);
   $("sustain").onchange = () => send("sustain", [$("sustain").checked]);
   for (const action of ["all_notes_off", "kill"]) $(action).onclick = () => {
     send(action); render();
@@ -528,48 +796,78 @@ function start() {
   $("mute").onclick = () => send("mute", [true]);
   $("unmute").onclick = () => send("mute", [false]);
 
-  mapping.forEach((letter, i) => {
-    const note = i + 60;
-    const pitch = noteNames[note % 12] + (Math.floor(note / 12) - 1);
-    const key = element("button", undefined, "key" + (pitch.includes("♯") ? " black" : ""));
-    key.type = "button";
-    key.append(element("span", pitch), element("small", letter.toUpperCase()));
-    key.disabled = true;
-    key.addEventListener("pointerdown", event => {
-      if (!canPlay() || event.button !== 0) return;
-      event.preventDefault();
-      key.setPointerCapture(event.pointerId);
-      keyboard.press("pointer:" + event.pointerId, note); render();
-    });
-    for (const event of ["pointerup","pointercancel","lostpointercapture"])
-      key.addEventListener(event, e => { keyboard.release("pointer:" + e.pointerId); render(); });
-    key.addEventListener("keydown", event => {
-      if (!canPlay() || ![" ", "Enter"].includes(event.key)) return;
-      event.preventDefault();
-      if (!event.repeat) keyboard.press("focus:" + note, note);
-      render();
-    });
-    key.addEventListener("keyup", event => {
-      if (![" ", "Enter"].includes(event.key)) return;
-      event.preventDefault();
-      keyboard.release("focus:" + note); render();
-    });
-    key.addEventListener("blur", () => { keyboard.release("focus:" + note); render(); });
-    keys.set(note, key); $("keyboard").append(key);
-  });
+  function buildKeyboard() {
+    keys.clear();
+    $("keyboard").replaceChildren();
+    const layout = keyboardLayout(firstNote);
+    const pitchName = note => noteNames[note % 12] + (Math.floor(note / 12) - 1);
+    for (const {note, black, left} of layout) {
+      const pitch = pitchName(note);
+      const key = element("button", undefined, "key" + (black ? " black" : ""));
+      key.type = "button";
+      key.setAttribute("aria-label", pitch);
+      key.title = pitch;
+      if (black) key.style.setProperty("--left", left + "%");
+      if (note % 12 === 0) key.append(element("span", pitch));
+      key.disabled = true;
+      key.addEventListener("pointerdown", event => {
+        if (!canPlay() || !keyboardVisible || event.button !== 0) return;
+        event.preventDefault();
+        key.setPointerCapture(event.pointerId);
+        keyboard.press("pointer:" + event.pointerId, note); render();
+      });
+      for (const event of ["pointerup","pointercancel","lostpointercapture"])
+        key.addEventListener(event, e => { keyboard.release("pointer:" + e.pointerId); render(); });
+      key.addEventListener("keydown", event => {
+        if (!canPlay() || !keyboardVisible || ![" ", "Enter"].includes(event.key)) return;
+        event.preventDefault();
+        if (!event.repeat) keyboard.press("focus:" + note, note);
+        render();
+      });
+      key.addEventListener("keyup", event => {
+        if (![" ", "Enter"].includes(event.key)) return;
+        event.preventDefault();
+        keyboard.release("focus:" + note); render();
+      });
+      key.addEventListener("blur", () => { keyboard.release("focus:" + note); render(); });
+      keys.set(note, key); $("keyboard").append(key);
+    }
+    $("keyboard-range").textContent = pitchName(firstNote) + "–" + pitchName(firstNote+48) + " · 49 keys";
+    $("octave-down").disabled = firstNote === 0;
+    $("octave-up").disabled = firstNote === 72;
+  }
+  function transpose(delta) {
+    const next = Math.max(0,Math.min(72,firstNote+delta));
+    if (next === firstNote) return;
+    keyboard.releaseAll();
+    firstNote = next; buildKeyboard(); render();
+  }
+  $("octave-down").onclick = () => transpose(-12);
+  $("octave-up").onclick = () => transpose(12);
+  $("keyboard-toggle").onclick = () => {
+    keyboardVisible = !keyboardVisible;
+    if (!keyboardVisible) { keyboard.releaseAll(); finishBend(); }
+    $("keyboard-deck").hidden = !keyboardVisible;
+    $("keyboard-toggle").textContent = keyboardVisible ? "Hide keyboard" : "Show keyboard";
+    $("keyboard-toggle").setAttribute("aria-expanded", String(keyboardVisible));
+    render();
+  };
+  buildKeyboard();
+  const resizeObserver = new ResizeObserver(updateGraphs);
+  for (const canvas of document.querySelectorAll(".graph canvas")) resizeObserver.observe(canvas);
 
   window.addEventListener("keydown", event => {
     const i = mapping.indexOf(event.key.toLowerCase());
-    if (!canPlay() || i < 0 || event.ctrlKey || event.metaKey || event.altKey ||
+    if (!canPlay() || !keyboardVisible || i < 0 || event.ctrlKey || event.metaKey || event.altKey ||
         (["SELECT","TEXTAREA"].includes(event.target.tagName) ||
          (event.target.tagName === "INPUT" && !["range","checkbox"].includes(event.target.type))) ||
         event.target.isContentEditable) return;
     event.preventDefault();
-    if (!event.repeat) keyboard.press("key:" + event.code, 60 + i);
+    if (!event.repeat) keyboard.press("key:" + event.code, firstNote + 24 + i);
     render();
   });
   window.addEventListener("keyup", event => { keyboard.release("key:" + event.code); render(); });
-  const release = () => { keyboard.releaseAll(); render(); };
+  const release = () => { keyboard.releaseAll(); finishBend(); render(); };
   window.addEventListener("blur", release);
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
   window.addEventListener("pagehide", () => {
