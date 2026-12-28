@@ -507,6 +507,10 @@ template<> struct Codec<PolyphonyDefinition> {
         a("mix", v.mix);
         a("steal_seconds", v.steal_seconds);
         a("overlap_seconds", v.overlap_seconds);
+        a.optional_object("parameter_keys", v.parameter_keys);
+        if (v.parameter_keys && *v.parameter_keys != "local" &&
+            *v.parameter_keys != "qualified")
+            throw SessionFormatError("invalid voice parameter key mode");
     }
 };
 
@@ -852,6 +856,7 @@ inline void session(Json::Object& value)
         if (composite.count("polyphony")) {
             auto& poly = object(composite.at("polyphony"));
             absent(poly, "voice_interface");
+            absent(poly, "parameter_keys");
             poly.emplace("voice_interface", Json::Object{
                 {"type", Json(std::string(midi1_voice_type))},
                 {"version", Json(version_string(midi1_voice_version))}});

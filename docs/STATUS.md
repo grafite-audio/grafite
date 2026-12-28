@@ -8,13 +8,13 @@ for detailed E2c1–E2c4 evidence.
 | Item | Value |
 | --- | --- |
 | Repository | grafite-audio/grafite |
-| Validated software baseline | E4e.2 `a4cd2fe`; maintainer confirms local gate and functional patch review, accepted under hosted-runner availability policy |
+| Validated software baseline | E4e.3 `26447b8` (`14da1ed` docs checkpoint); maintainer confirms full local gate, all eight jobs successful for software commit |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
 | Latest complete successful software CI | E4e.3 `26447b8`, [52133222643](https://github.com/grafite-audio/grafite/actions/runs/52133222643), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4e.3 compact musical workspace; full CI successful, maintainer local software gate and practical usability review pending |
-| Next milestone | E4e.3 local gate and practical review; agreed independent polyphonic extension and E4f consolidation as separate gates; consolidated E4d native gate pending |
+| Current gate | Independent polyphonic subtractive engine candidate; maintainer local gate and candidate CI pending |
+| Next milestone | Polyphonic application integration after engine acceptance; E4f, consolidated E4d native gate and practical UI/native reviews remain separate |
 
 ## E3 follow-up and E4a.1
 
@@ -1905,6 +1905,56 @@ polyphonic engine or acceptance of the official E4e.3 candidate. No code
 from the external experiment is integrated. The maintainer agreed to
 pursue the separate polyphonic extension described in ROADMAP after the
 monophonic baseline gate. Keep E4f and deferred native checks distinct.
+
+The maintainer subsequently reported `ALL CHECKS PASSED` after the
+`14da1ed` documentation checkpoint and explicitly authorized proceeding.
+E4e.3 software is accepted, with the approved visual direction; no new
+consolidated hardware or comprehensive usability acceptance is inferred.
+The documentation-only run [52288489051](https://github.com/grafite-audio/grafite/actions/runs/52288489051)
+completed all six Linux jobs successfully; macOS Debug 161705869475 and
+Release 161705869632 cancelled before any recorded steps. Not passes;
+apply the documented runner policy (previous identical software commit
+had all eight jobs successful). No main promotion.
+
+### Independent polyphonic subtractive instrument (engine candidate)
+
+Reuse the existing MIDI1 1.0 declarative pool with eight nominal and two
+reserve voices, one 41-node independent subtractive child recipe per
+physical slot, two ingress queues and 47 shared musical scalar targets.
+An offline source generator and checked-in JSON derive the voice from the
+unaltered mono session. No change to the compact panel or mono preset
+contract; initial polyphony excludes external input, feedback and mono
+articulation. The qualified-key mode is opt-in and stable across bus
+ordering; legacy local keys remain unchanged. Reject collisions, invalid
+modes, oversized keys and schema-1 use. No new processing primitive or
+allocation path. Shared patch replay, fixed root-capacity mixing, startup
+master 0.08, per-assignment phase reset and deterministic identical noise
+seeds are explicit. See SESSION_FORMAT, architecture/session and the
+instrument README for the implemented contracts.
+
+Isolated macOS source archive (base `14da1ed`): complete Debug and Release
+builds, 129 executed tests passed in each configuration; the optional
+`python_client_wheel` skipped in each (not a pass). Nine Python development
+tests and both Node frontend regressions passed. The added dotted-key
+collision regression was rebuilt and passed in both configurations after
+the general suites. Required ordinary and ASan+UBSan CI inventories include
+the three new CTest cases; the ordinary inventory also requires the
+non-sanitized processing allocation probe. Targeted coverage includes
+qualified descriptor metadata/isolation and save/reload through the SDK,
+chord superposition, shared patch replay into active/new voices, sustain,
+bend, stealing/reserve exhaustion, natural/5 ms release, CC120, arbitrary
+block partition and zero C++ allocation/deallocation in processing/reset.
+
+Release characterization: chord superposition and partition maximum
+absolute errors both 0; tested peak at master 0.08 for 2/4/8/16 voices
+with the combined stress patch and root-capacity mix was respectively
+0.0595929/0.0797079/0.107323/0.150547. At master 0.8 the corresponding
+peaks were 0.595929/0.797079/1.07323/1.50547 (raw overload is possible).
+Unity mix at 0.8 reached 3.03556 for eight and 6.02189 for sixteen voices.
+Measured eight-voice stress cost about 2.47 us/sample in this offline run;
+not a real-time throughput certification. No limiter, active-voice
+normalization or acoustic-safety claim. Candidate CI, maintainer gate
+and independent native MIDI/audio verification pending.
 
 ## Current acceptance
 

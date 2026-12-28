@@ -297,11 +297,30 @@ controls need not be connected). Outputs must be `audio` (configured
 channel count) and mono `complete`, both connected. No event outputs.
 Each event input must expose at least one parameter through the existing
 single-direct-receiver rules. Public voice parameter keys must be unique
-across buses and cannot collide with `master_gain`. Public numeric IDs
-are allocated at build time (master gain ID 1, then bus declaration order
-and sorted parameter keys); child IDs remain receiver-local.
+across buses and cannot collide with `master_gain`. The optional string
+`parameter_keys` selects how keys are published:
 
-The object contains all of these typed fields:
+- Omitted or `"local"`: receiver-local keys, with the original duplicate
+  rejection across buses and the reserved master key.
+- `"qualified"`: every exposed child key becomes `<event-input-id>.<child-key>`,
+  including keys that are unique locally. For example `amp_env.attack`
+  and `filter_env.attack` remain stable when other buses are added or
+  reordered. Dotted components are allowed; any resulting duplicate or
+  invalid key (including keys longer than 128 characters) rejects the
+  recipe rather than disambiguating or truncating it. `master_gain` is
+  unchanged. The mode is setup-only and changes a template's public
+  parameter contract; do not silently change it in a persisted recipe.
+
+Unknown modes reject. Existing valid sessions and serialized keys are
+unchanged when the field is omitted. Older schema-2 readers that do not
+support this optional field reject qualified recipes, rather than silently
+interpreting them as local keys. Schema-1 migration does not accept this
+new field. Public numeric IDs are allocated at build time (master gain ID
+1, then bus declaration order and sorted receiver-local parameter keys);
+child IDs remain receiver-local.
+
+The object contains all of these required typed fields (plus the optional
+`parameter_keys` described above):
 
 ```json
 {

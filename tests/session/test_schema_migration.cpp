@@ -279,6 +279,8 @@ void malformed()
     const auto poly = fixture("polyphonic.session.json");
     reject([&] { (void)sess::migrate_schema1(replace_one(poly, "\"polyphony\": {",
         "\"polyphony\": {\"voice_interface\": {}, ")); });
+    reject([&] { (void)sess::migrate_schema1(replace_one(poly, "\"polyphony\": {",
+        "\"polyphony\": {\"parameter_keys\": \"qualified\", ")); });
     const auto preset = fixture("quiet.preset.json");
     reject([&] { (void)sess::migrate_schema1(replace_one(preset, "\"module\":",
         "\"receiver\": \"gain:parameters\", \"module\":")); });

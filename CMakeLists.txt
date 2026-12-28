@@ -306,6 +306,10 @@ if(GRAFITE_BUILD_TESTS)
     target_link_libraries(test_subtractive_feedback PRIVATE grafite_session)
     set_tests_properties(subtractive_feedback PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    grafite_add_core_test(subtractive_poly tests/instruments/test_subtractive_poly.cpp)
+    target_link_libraries(test_subtractive_poly PRIVATE grafite_session)
+    set_tests_properties(subtractive_poly PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     grafite_add_core_test(session_definition tests/session/test_session_definition.cpp)
     target_link_libraries(test_session_definition PRIVATE grafite_session)
     grafite_add_core_test(session_delayed_routing
@@ -782,6 +786,16 @@ if(GRAFITE_BUILD_DAEMON)
                     $<TARGET_FILE:grafited>
                     ${CMAKE_CURRENT_SOURCE_DIR}/examples/session/polyphonic.session.json)
                 set_tests_properties(python_client_daemon PROPERTIES TIMEOUT 30)
+                add_test(NAME subtractive_poly_daemon
+                    COMMAND ${Python3_EXECUTABLE} -I
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/instruments/subtractive_poly_daemon.py
+                    $<TARGET_FILE:grafited>
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/instruments/subtractive/subtractive_poly.session.json)
+                set_tests_properties(subtractive_poly_daemon PROPERTIES TIMEOUT 60)
+                add_test(NAME subtractive_poly_definition
+                    COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/instruments/subtractive/generate_poly_session.py --check)
+                set_tests_properties(subtractive_poly_definition PROPERTIES TIMEOUT 20)
                 add_test(NAME subtractive_controller
                     COMMAND ${Python3_EXECUTABLE} -I
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/instruments/test_subtractive_controller.py)

@@ -76,7 +76,13 @@ and RT reset requirements in [DSP](dsp.md). A candidate child is compiled
 and checked for RT reset before publication; pool preparation revalidates
 each slot. Public parameter IDs generated from symbolic keys, translated
 through voice buses; direct-only exposure/target forwarding rejects
-ambiguity. The setup reference is VoiceInterface in voice_interface.hpp;
+ambiguity. Declarative templates may opt in to bus-qualified public keys
+at setup, independent of collision occurrence and declaration order;
+legacy local keys remain the default. Qualification changes only the
+published descriptor, not the receiver ID, replay or processing path.
+See [session format](../SESSION_FORMAT.md#declarative-polyphonic-templates)
+for the naming and rejection contract. The setup reference is
+VoiceInterface in voice_interface.hpp;
 only grafite.voice.midi1 1.0 is supported, independently of the outer
 module contract. Unknown types and all other versions reject before
 factory construction, including unused templates. Schema 2 requires

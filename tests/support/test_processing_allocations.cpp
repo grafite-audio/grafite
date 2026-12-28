@@ -224,4 +224,37 @@ int main()
     measured([&] { instrument_host.processor().process(
         instrument_inputs, instrument_outputs, 512); });
     GRAFITE_CHECK(instrument_out(0, 0) == 0);
+
+    // Exercise the real 8+2 voice recipe with dense assignment, shared
+    // parameter replay, reserve exhaustion, CC120 and stopped reset.
+    const auto poly = sess::load_session(
+        "examples/instruments/subtractive/subtractive_poly.session.json",
+        catalog.registry());
+    auto pool = builder.build(poly);
+    auto& midi = *pool.runtime.event_queues.at("keyboard");
+    auto& parameters = *pool.runtime.event_queues.at("parameter_control");
+    for (unsigned i = 0; i < 13; ++i)
+        GRAFITE_CHECK(midi.submit(21 + i * 19,
+            event::MidiEvent::make(0, 0x90, 48 + i, 100)) ==
+            event::SubmitResult::accepted);
+    const auto gain = pool.resolved.parameter({"voice", "parameters", "level1.gain"}).id;
+    GRAFITE_CHECK(parameters.submit(173, event::ParameterEvent::make(0, gain, 0.3)) ==
+        event::SubmitResult::accepted);
+    GRAFITE_CHECK(midi.submit(622, event::MidiEvent::make(0, 0xb0, 64, 127)) ==
+        event::SubmitResult::accepted);
+    GRAFITE_CHECK(midi.submit(700, event::MidiEvent::make(0, 0x80, 60, 0)) ==
+        event::SubmitResult::accepted);
+    GRAFITE_CHECK(midi.submit(900, event::MidiEvent::make(0, 0xb0, 64, 0)) ==
+        event::SubmitResult::accepted);
+    GRAFITE_CHECK(midi.submit(2001, event::MidiEvent::make(0, 0xb0, 120, 0)) ==
+        event::SubmitResult::accepted);
+    auto& pool_host = *pool.runtime.host;
+    const std::array<ConstAudioBufferView, 0> no_inputs{};
+    for (FrameCount n : {512, 127, 512, 1, 512, 512, 17})
+        measured([&] { pool_host.processor().process(no_inputs, instrument_outputs, n); });
+    GRAFITE_CHECK(midi.stats().delivered == 17 && parameters.stats().delivered == 1);
+    GRAFITE_CHECK(pool_host.stopped_frame_position() == 2193);
+    measured([&] { pool_host.reset(); });
+    measured([&] { pool_host.processor().process(no_inputs, instrument_outputs, 512); });
+    GRAFITE_CHECK(instrument_out(0, 0) == 0);
 }

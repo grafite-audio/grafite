@@ -6,6 +6,7 @@
 
 #include "../support/check.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -231,10 +232,126 @@ void test_voice_composition()
     GRAFITE_CHECK(fresh->parameter_target(EventInputIndex{1}, sustain.id) == 1.0);
 }
 
+// A voice may expose identical receiver-local keys on independent buses.
+// Qualified names are explicit, not dependent on conflicts or input order.
+void test_qualified_parameters()
+{
+    sess::ModuleCatalog catalog;
+    sess::register_builtin_provider(catalog);
+    const sess::SessionBuilder builder(catalog.registry(), catalog.contracts());
+    auto d = definition();
+    GRAFITE_CHECK(sess::serialize_session(d).find("parameter_keys") ==
+                  std::string::npos);
+    auto& c = d.composites[0];
+    auto& g = c.graph;
+    for (const auto* name : {"first", "second"}) {
+        g.modules.push_back({{name, ""}, "grafite.gain", 1,
+                             {{"initial_gain", 1.0}}});
+        g.event_inputs.push_back({name, ""});
+        g.event_input_connections.push_back({name, {name, "parameters"}});
+        g.parameter_buses.push_back({name, {name, "parameters"}});
+    }
+    g.audio_connections[0] = {{"osc", "audio"}, {"first", "audio"}};
+    g.audio_connections.push_back({{"first", "audio"}, {"second", "audio"}});
+    g.audio_connections.push_back({{"second", "audio"}, {"amp", "audio"}});
+    reject([&] { (void)builder.resolve(d); }); // legacy keys still reject
+    c.polyphony->parameter_keys = "local";
+    reject([&] { (void)builder.resolve(d); });
+    c.polyphony->parameter_keys = "unknown";
+    reject([&] { (void)builder.resolve(d); });
+    bool bad_codec = false;
+    try { (void)sess::serialize_session(d); }
+    catch (const sess::SessionFormatError&) { bad_codec = true; }
+    GRAFITE_CHECK(bad_codec);
+    c.polyphony->parameter_keys = "qualified";
+    const auto json = sess::serialize_session(d);
+    const auto roundtrip = sess::deserialize_session(json, catalog.registry());
+    GRAFITE_CHECK(sess::serialize_session(roundtrip) == json);
+    GRAFITE_CHECK(roundtrip.composites[0].polyphony->parameter_keys == "qualified");
+    auto invalid_json = json;
+    const auto mode = invalid_json.find("\"qualified\"");
+    GRAFITE_CHECK(mode != std::string::npos);
+    invalid_json.replace(mode, std::string("\"qualified\"").size(), "\"unknown\"");
+    bad_codec = false;
+    try { (void)sess::deserialize_session(invalid_json, catalog.registry()); }
+    catch (const sess::SessionFormatError&) { bad_codec = true; }
+    GRAFITE_CHECK(bad_codec);
+    const auto resolved = builder.resolve(roundtrip);
+    const auto& first = resolved.parameter({"main", "parameters", "first.gain"});
+    const auto& second = resolved.parameter({"main", "parameters", "second.gain"});
+    GRAFITE_CHECK(first.id != second.id && first.default_value == 1 &&
+                  second.default_value == 1);
+    GRAFITE_CHECK(resolved.parameter({"main", "parameters", "envelope.sustain"})
+                  .default_value == 1);
+    GRAFITE_CHECK(resolved.parameter({"main", "parameters", "master_gain"})
+                  .id.value == 1);
+    GRAFITE_CHECK(resolved.parameters.size() == 7);
+    reject([&] { (void)resolved.parameter({"main", "parameters", "gain"}); });
+
+    // Persist by public key, then reorder the child buses. IDs may change
+    // but names and targets must continue to refer to the same receivers.
+    d.parameter_state = {{"main", "parameters", "first.gain", 0.25},
+                         {"main", "parameters", "second.gain", 0.5}};
+    std::reverse(g.event_inputs.begin(), g.event_inputs.end());
+    auto built = builder.build(d);
+    auto& host = *built.runtime.host;
+    AudioBuffer output(1, 64);
+    const std::array<ConstAudioBufferView, 0> in{};
+    std::array<AudioBufferView, 1> out{output.view()};
+    host.processor().process(in, out, 64);
+    const auto state = sess::capture_applied_state(built);
+    for (const auto& value : d.parameter_state) {
+        const auto it = std::find_if(state.begin(), state.end(), [&](const auto& current) {
+            return current.address() == value.address();
+        });
+        GRAFITE_CHECK(it != state.end() && it->value == value.value);
+    }
+
+    // Reject an overlong generated address rather than truncating it.
+    auto bad = d;
+    auto& voice = bad.composites[0].graph;
+    const std::string long_name(128, 'a');
+    for (auto& input : voice.event_inputs)
+        if (input.id == "first") input.id = long_name;
+    for (auto& link : voice.event_input_connections)
+        if (link.source == "first") link.source = long_name;
+    for (auto& bus : voice.parameter_buses)
+        if (bus.input == "first") bus.input = long_name;
+    bad.parameter_state.clear();
+    reject([&] { (void)builder.resolve(bad); });
+
+    // Dotted components can occur in their own right (e.g. nested voices).
+    // Distinct pairs producing the same public key must reject explicitly.
+    auto ambiguous = definition();
+    auto nested = ambiguous.composites[0];
+    nested.type = "local.nested";
+    nested.polyphony->parameter_keys = "qualified";
+    auto& outer = ambiguous.composites[0];
+    outer.polyphony->parameter_keys = "qualified";
+    auto& recipe = outer.graph;
+    recipe.modules.push_back({{"nested", ""}, "local.nested", 1, {}});
+    recipe.modules.push_back({{"extra", ""}, "grafite.adsr", 1, {}});
+    recipe.event_inputs.push_back({"prefix", ""});
+    recipe.event_inputs.push_back({"prefix.envelope", ""});
+    recipe.event_input_connections.push_back({"prefix", {"nested", "parameters"}});
+    recipe.event_input_connections.push_back({"prefix.envelope", {"extra", "parameters"}});
+    recipe.parameter_buses.push_back({"prefix", {"nested", "parameters"}});
+    recipe.parameter_buses.push_back({"prefix.envelope", {"extra", "parameters"}});
+    ambiguous.composites.push_back(std::move(nested));
+    bool collision = false;
+    try { (void)builder.resolve(ambiguous); }
+    catch (const std::invalid_argument& error) {
+        collision = std::string(error.what()).find("Duplicate voice parameter key: prefix.envelope.")
+                    != std::string::npos;
+    }
+    GRAFITE_CHECK(collision);
+}
+
 }  // namespace
 
 int main()
 {
     test_voice_composition();
+    test_qualified_parameters();
     return 0;
 }

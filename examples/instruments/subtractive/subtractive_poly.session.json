@@ -1,0 +1,1147 @@
+{
+  "format": "grafite.session",
+  "schema_version": 2,
+  "id": "subtractive_poly",
+  "label": "Eight-voice subtractive instrument",
+  "processing": {
+    "sample_rate": 48000,
+    "max_block_size": 512,
+    "max_events_per_port": 256
+  },
+  "composites": [
+    {
+      "type": "local.subtractive_poly",
+      "contract_version": "1.0",
+      "polyphony": {
+        "voice_interface": {
+          "type": "grafite.voice.midi1",
+          "version": "1.0"
+        },
+        "voices": 8,
+        "reserve": 2,
+        "channels": 1,
+        "channel": 0,
+        "bend_range": 2,
+        "master_gain": 0.08,
+        "smoothing_seconds": 0.02,
+        "mix": "root_capacity",
+        "steal_seconds": 0.002,
+        "overlap_seconds": 0.01,
+        "parameter_keys": "qualified"
+      },
+      "graph": {
+        "id": "subtractive_voice",
+        "label": "Subtractive voice",
+        "modules": [
+          {
+            "id": "tune1",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 1,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "osc1",
+            "type": "grafite.dynamic_oscillator",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "waveform": "saw"
+            }
+          },
+          {
+            "id": "level1",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 0.75,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "tune2",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 1.004051543955916,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "osc2",
+            "type": "grafite.dynamic_oscillator",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "waveform": "saw"
+            }
+          },
+          {
+            "id": "level2",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 0.55,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "tune3",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 0.5,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "osc3",
+            "type": "grafite.dynamic_oscillator",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "waveform": "square"
+            }
+          },
+          {
+            "id": "level3",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 0.25,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "sum12",
+            "type": "grafite.control_math",
+            "contract_version": "1.0",
+            "config": {
+              "operation": "add",
+              "scale": 1,
+              "bias": 0
+            }
+          },
+          {
+            "id": "mix",
+            "type": "grafite.control_math",
+            "contract_version": "1.0",
+            "config": {
+              "operation": "add",
+              "scale": 0.08333333333333333,
+              "bias": 0
+            }
+          },
+          {
+            "id": "filter_env",
+            "type": "grafite.switchable_adsr",
+            "contract_version": "1.0",
+            "config": {
+              "attack": 0.015,
+              "decay": 0.25,
+              "sustain": 0.25,
+              "release": 0.18
+            }
+          },
+          {
+            "id": "contour",
+            "type": "grafite.modulation_depth",
+            "contract_version": "1.0",
+            "config": {
+              "shape": "bipolar",
+              "initial": 2500,
+              "maximum": 12000,
+              "unit": "Hz",
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "filter",
+            "type": "grafite.oversampled_ladder",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "cutoff": 600,
+              "resonance": 1,
+              "drive": 1,
+              "smoothing_seconds": 0.02,
+              "factor": 4
+            }
+          },
+          {
+            "id": "amp_env",
+            "type": "grafite.switchable_adsr",
+            "contract_version": "1.0",
+            "config": {
+              "attack": 0.01,
+              "decay": 0.12,
+              "sustain": 0.75,
+              "release": 0.18
+            }
+          },
+          {
+            "id": "amp",
+            "type": "grafite.vca",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1
+            }
+          },
+          {
+            "id": "master_pitch",
+            "type": "grafite.pitch_scale",
+            "contract_version": "1.0",
+            "config": {
+              "range": 3,
+              "cents": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "pitch1",
+            "type": "grafite.pitch_scale",
+            "contract_version": "1.0",
+            "config": {
+              "range": 3,
+              "cents": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "pitch2",
+            "type": "grafite.pitch_scale",
+            "contract_version": "1.0",
+            "config": {
+              "range": 3,
+              "cents": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "pitch3",
+            "type": "grafite.pitch_scale",
+            "contract_version": "1.0",
+            "config": {
+              "range": 3,
+              "cents": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "enable1",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 1,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "enable2",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 1,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "enable3",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 1,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "noise",
+            "type": "grafite.noise",
+            "contract_version": "1.0",
+            "config": {
+              "color": "white",
+              "seed": 1,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "noise_level",
+            "type": "grafite.gain",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "initial_gain": 0.5,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "enable_noise",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 0,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "sum3noise",
+            "type": "grafite.control_math",
+            "contract_version": "1.0",
+            "config": {
+              "operation": "add",
+              "scale": 1,
+              "bias": 0
+            }
+          },
+          {
+            "id": "osc3_frequency",
+            "type": "grafite.frequency_source",
+            "contract_version": "1.0",
+            "config": {
+              "mode": 0,
+              "frequency": 440,
+              "range": 0,
+              "low_ratio": 0.015625,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "mod_mix",
+            "type": "grafite.crossfade",
+            "contract_version": "1.0",
+            "config": {
+              "mix": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "mod_wheel",
+            "type": "grafite.control_math",
+            "contract_version": "1.0",
+            "config": {
+              "operation": "multiply",
+              "scale": 1,
+              "bias": 0
+            }
+          },
+          {
+            "id": "pitch_mod_depth1",
+            "type": "grafite.modulation_depth",
+            "contract_version": "1.0",
+            "config": {
+              "shape": "bipolar",
+              "initial": 2,
+              "maximum": 12,
+              "unit": "semitones",
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "pitch_mod_enable1",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 0,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "pitch_mod1",
+            "type": "grafite.pitch_modulation",
+            "contract_version": "1.0",
+            "config": {}
+          },
+          {
+            "id": "pitch_mod_depth2",
+            "type": "grafite.modulation_depth",
+            "contract_version": "1.0",
+            "config": {
+              "shape": "bipolar",
+              "initial": 2,
+              "maximum": 12,
+              "unit": "semitones",
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "pitch_mod_enable2",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 0,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "pitch_mod2",
+            "type": "grafite.pitch_modulation",
+            "contract_version": "1.0",
+            "config": {}
+          },
+          {
+            "id": "filter_mod_depth",
+            "type": "grafite.modulation_depth",
+            "contract_version": "1.0",
+            "config": {
+              "shape": "bipolar",
+              "initial": 1,
+              "maximum": 4,
+              "unit": "octaves",
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "filter_mod_enable",
+            "type": "grafite.signal_enable",
+            "contract_version": "1.0",
+            "config": {
+              "channels": 1,
+              "enabled": 0,
+              "transition_seconds": 0.005
+            }
+          },
+          {
+            "id": "filter_tracking",
+            "type": "grafite.frequency_tracking",
+            "contract_version": "1.0",
+            "config": {
+              "reference_hz": 440,
+              "depth": 0,
+              "smoothing_seconds": 0.02
+            }
+          },
+          {
+            "id": "cutoff_octaves",
+            "type": "grafite.control_math",
+            "contract_version": "1.0",
+            "config": {
+              "operation": "add",
+              "scale": 1,
+              "bias": 0
+            }
+          },
+          {
+            "id": "release_mode",
+            "type": "grafite.release_mode",
+            "contract_version": "1.0",
+            "config": {
+              "mode": 0
+            }
+          }
+        ],
+        "audio_inputs": [
+          {
+            "id": "frequency",
+            "channels": 1
+          },
+          {
+            "id": "gate",
+            "channels": 1
+          },
+          {
+            "id": "velocity",
+            "channels": 1
+          },
+          {
+            "id": "wheel",
+            "channels": 1
+          },
+          {
+            "id": "bend",
+            "channels": 1
+          },
+          {
+            "id": "sustain",
+            "channels": 1
+          }
+        ],
+        "audio_outputs": [
+          {
+            "id": "audio",
+            "channels": 1
+          },
+          {
+            "id": "complete",
+            "channels": 1
+          }
+        ],
+        "event_inputs": [
+          {
+            "id": "tune1"
+          },
+          {
+            "id": "level1"
+          },
+          {
+            "id": "tune2"
+          },
+          {
+            "id": "level2"
+          },
+          {
+            "id": "tune3"
+          },
+          {
+            "id": "level3"
+          },
+          {
+            "id": "filter_env"
+          },
+          {
+            "id": "amp_env"
+          },
+          {
+            "id": "contour"
+          },
+          {
+            "id": "filter"
+          },
+          {
+            "id": "osc1"
+          },
+          {
+            "id": "osc2"
+          },
+          {
+            "id": "osc3"
+          },
+          {
+            "id": "master_pitch"
+          },
+          {
+            "id": "pitch1"
+          },
+          {
+            "id": "pitch2"
+          },
+          {
+            "id": "pitch3"
+          },
+          {
+            "id": "enable1"
+          },
+          {
+            "id": "enable2"
+          },
+          {
+            "id": "enable3"
+          },
+          {
+            "id": "noise"
+          },
+          {
+            "id": "noise_level"
+          },
+          {
+            "id": "enable_noise"
+          },
+          {
+            "id": "osc3_frequency"
+          },
+          {
+            "id": "mod_mix"
+          },
+          {
+            "id": "pitch_mod_depth1"
+          },
+          {
+            "id": "pitch_mod_enable1"
+          },
+          {
+            "id": "pitch_mod_depth2"
+          },
+          {
+            "id": "pitch_mod_enable2"
+          },
+          {
+            "id": "filter_mod_depth"
+          },
+          {
+            "id": "filter_mod_enable"
+          },
+          {
+            "id": "filter_tracking"
+          },
+          {
+            "id": "release_mode"
+          }
+        ],
+        "audio_input_connections": [
+          {
+            "source": "gate",
+            "destination": "filter_env:gate"
+          },
+          {
+            "source": "gate",
+            "destination": "amp_env:gate"
+          },
+          {
+            "source": "frequency",
+            "destination": "master_pitch:frequency"
+          },
+          {
+            "source": "wheel",
+            "destination": "mod_wheel:b"
+          },
+          {
+            "source": "frequency",
+            "destination": "filter_tracking:frequency"
+          }
+        ],
+        "audio_connections": [
+          {
+            "source": "master_pitch:frequency",
+            "destination": "tune1:audio"
+          },
+          {
+            "source": "tune1:audio",
+            "destination": "pitch1:frequency"
+          },
+          {
+            "source": "osc1:audio",
+            "destination": "level1:audio"
+          },
+          {
+            "source": "master_pitch:frequency",
+            "destination": "tune2:audio"
+          },
+          {
+            "source": "tune2:audio",
+            "destination": "pitch2:frequency"
+          },
+          {
+            "source": "osc2:audio",
+            "destination": "level2:audio"
+          },
+          {
+            "source": "master_pitch:frequency",
+            "destination": "osc3_frequency:frequency"
+          },
+          {
+            "source": "tune3:audio",
+            "destination": "pitch3:frequency"
+          },
+          {
+            "source": "osc3:audio",
+            "destination": "level3:audio"
+          },
+          {
+            "source": "enable1:audio",
+            "destination": "sum12:a"
+          },
+          {
+            "source": "enable2:audio",
+            "destination": "sum12:b"
+          },
+          {
+            "source": "sum12:signal",
+            "destination": "mix:a"
+          },
+          {
+            "source": "enable3:audio",
+            "destination": "sum3noise:a"
+          },
+          {
+            "source": "mix:signal",
+            "destination": "filter:audio"
+          },
+          {
+            "source": "filter_env:envelope",
+            "destination": "contour:signal"
+          },
+          {
+            "source": "contour:signal",
+            "destination": "filter:cutoff_cv"
+          },
+          {
+            "source": "filter:audio",
+            "destination": "amp:audio"
+          },
+          {
+            "source": "amp_env:envelope",
+            "destination": "amp:gain"
+          },
+          {
+            "source": "pitch1:frequency",
+            "destination": "pitch_mod1:frequency"
+          },
+          {
+            "source": "pitch2:frequency",
+            "destination": "pitch_mod2:frequency"
+          },
+          {
+            "source": "pitch3:frequency",
+            "destination": "osc3:frequency"
+          },
+          {
+            "source": "level1:audio",
+            "destination": "enable1:audio"
+          },
+          {
+            "source": "level2:audio",
+            "destination": "enable2:audio"
+          },
+          {
+            "source": "level3:audio",
+            "destination": "enable3:audio"
+          },
+          {
+            "source": "noise:signal",
+            "destination": "noise_level:audio"
+          },
+          {
+            "source": "noise_level:audio",
+            "destination": "enable_noise:audio"
+          },
+          {
+            "source": "enable_noise:audio",
+            "destination": "sum3noise:b"
+          },
+          {
+            "source": "sum3noise:signal",
+            "destination": "mix:b"
+          },
+          {
+            "source": "osc3_frequency:frequency",
+            "destination": "tune3:audio"
+          },
+          {
+            "source": "osc3:audio",
+            "destination": "mod_mix:a"
+          },
+          {
+            "source": "noise:signal",
+            "destination": "mod_mix:b"
+          },
+          {
+            "source": "mod_mix:signal",
+            "destination": "mod_wheel:a"
+          },
+          {
+            "source": "mod_wheel:signal",
+            "destination": "pitch_mod_depth1:signal"
+          },
+          {
+            "source": "pitch_mod_depth1:signal",
+            "destination": "pitch_mod_enable1:audio"
+          },
+          {
+            "source": "pitch_mod_enable1:audio",
+            "destination": "pitch_mod1:semitones"
+          },
+          {
+            "source": "pitch_mod1:frequency",
+            "destination": "osc1:frequency"
+          },
+          {
+            "source": "mod_wheel:signal",
+            "destination": "pitch_mod_depth2:signal"
+          },
+          {
+            "source": "pitch_mod_depth2:signal",
+            "destination": "pitch_mod_enable2:audio"
+          },
+          {
+            "source": "pitch_mod_enable2:audio",
+            "destination": "pitch_mod2:semitones"
+          },
+          {
+            "source": "pitch_mod2:frequency",
+            "destination": "osc2:frequency"
+          },
+          {
+            "source": "mod_wheel:signal",
+            "destination": "filter_mod_depth:signal"
+          },
+          {
+            "source": "filter_mod_depth:signal",
+            "destination": "filter_mod_enable:audio"
+          },
+          {
+            "source": "filter_mod_enable:audio",
+            "destination": "cutoff_octaves:a"
+          },
+          {
+            "source": "filter_tracking:octaves",
+            "destination": "cutoff_octaves:b"
+          },
+          {
+            "source": "cutoff_octaves:signal",
+            "destination": "filter:cutoff_octaves"
+          },
+          {
+            "source": "release_mode:mode",
+            "destination": "filter_env:release_mode"
+          },
+          {
+            "source": "release_mode:mode",
+            "destination": "amp_env:release_mode"
+          }
+        ],
+        "audio_output_connections": [
+          {
+            "source": "amp:audio",
+            "destination": "audio"
+          },
+          {
+            "source": "amp_env:complete",
+            "destination": "complete"
+          }
+        ],
+        "event_input_connections": [
+          {
+            "source": "tune1",
+            "destination": "tune1:parameters"
+          },
+          {
+            "source": "level1",
+            "destination": "level1:parameters"
+          },
+          {
+            "source": "tune2",
+            "destination": "tune2:parameters"
+          },
+          {
+            "source": "level2",
+            "destination": "level2:parameters"
+          },
+          {
+            "source": "tune3",
+            "destination": "tune3:parameters"
+          },
+          {
+            "source": "level3",
+            "destination": "level3:parameters"
+          },
+          {
+            "source": "filter_env",
+            "destination": "filter_env:parameters"
+          },
+          {
+            "source": "amp_env",
+            "destination": "amp_env:parameters"
+          },
+          {
+            "source": "contour",
+            "destination": "contour:parameters"
+          },
+          {
+            "source": "filter",
+            "destination": "filter:parameters"
+          },
+          {
+            "source": "osc1",
+            "destination": "osc1:parameters"
+          },
+          {
+            "source": "osc2",
+            "destination": "osc2:parameters"
+          },
+          {
+            "source": "osc3",
+            "destination": "osc3:parameters"
+          },
+          {
+            "source": "master_pitch",
+            "destination": "master_pitch:parameters"
+          },
+          {
+            "source": "pitch1",
+            "destination": "pitch1:parameters"
+          },
+          {
+            "source": "pitch2",
+            "destination": "pitch2:parameters"
+          },
+          {
+            "source": "pitch3",
+            "destination": "pitch3:parameters"
+          },
+          {
+            "source": "enable1",
+            "destination": "enable1:parameters"
+          },
+          {
+            "source": "enable2",
+            "destination": "enable2:parameters"
+          },
+          {
+            "source": "enable3",
+            "destination": "enable3:parameters"
+          },
+          {
+            "source": "noise",
+            "destination": "noise:parameters"
+          },
+          {
+            "source": "noise_level",
+            "destination": "noise_level:parameters"
+          },
+          {
+            "source": "enable_noise",
+            "destination": "enable_noise:parameters"
+          },
+          {
+            "source": "osc3_frequency",
+            "destination": "osc3_frequency:parameters"
+          },
+          {
+            "source": "mod_mix",
+            "destination": "mod_mix:parameters"
+          },
+          {
+            "source": "pitch_mod_depth1",
+            "destination": "pitch_mod_depth1:parameters"
+          },
+          {
+            "source": "pitch_mod_enable1",
+            "destination": "pitch_mod_enable1:parameters"
+          },
+          {
+            "source": "pitch_mod_depth2",
+            "destination": "pitch_mod_depth2:parameters"
+          },
+          {
+            "source": "pitch_mod_enable2",
+            "destination": "pitch_mod_enable2:parameters"
+          },
+          {
+            "source": "filter_mod_depth",
+            "destination": "filter_mod_depth:parameters"
+          },
+          {
+            "source": "filter_mod_enable",
+            "destination": "filter_mod_enable:parameters"
+          },
+          {
+            "source": "filter_tracking",
+            "destination": "filter_tracking:parameters"
+          },
+          {
+            "source": "release_mode",
+            "destination": "release_mode:parameters"
+          }
+        ],
+        "parameter_buses": [
+          {
+            "input": "tune1",
+            "destination": "tune1:parameters"
+          },
+          {
+            "input": "level1",
+            "destination": "level1:parameters"
+          },
+          {
+            "input": "tune2",
+            "destination": "tune2:parameters"
+          },
+          {
+            "input": "level2",
+            "destination": "level2:parameters"
+          },
+          {
+            "input": "tune3",
+            "destination": "tune3:parameters"
+          },
+          {
+            "input": "level3",
+            "destination": "level3:parameters"
+          },
+          {
+            "input": "filter_env",
+            "destination": "filter_env:parameters"
+          },
+          {
+            "input": "amp_env",
+            "destination": "amp_env:parameters"
+          },
+          {
+            "input": "contour",
+            "destination": "contour:parameters"
+          },
+          {
+            "input": "filter",
+            "destination": "filter:parameters"
+          },
+          {
+            "input": "osc1",
+            "destination": "osc1:parameters"
+          },
+          {
+            "input": "osc2",
+            "destination": "osc2:parameters"
+          },
+          {
+            "input": "osc3",
+            "destination": "osc3:parameters"
+          },
+          {
+            "input": "pitch1",
+            "destination": "pitch1:parameters"
+          },
+          {
+            "input": "pitch2",
+            "destination": "pitch2:parameters"
+          },
+          {
+            "input": "pitch3",
+            "destination": "pitch3:parameters"
+          },
+          {
+            "input": "enable1",
+            "destination": "enable1:parameters"
+          },
+          {
+            "input": "enable2",
+            "destination": "enable2:parameters"
+          },
+          {
+            "input": "enable3",
+            "destination": "enable3:parameters"
+          },
+          {
+            "input": "noise",
+            "destination": "noise:parameters"
+          },
+          {
+            "input": "noise_level",
+            "destination": "noise_level:parameters"
+          },
+          {
+            "input": "enable_noise",
+            "destination": "enable_noise:parameters"
+          },
+          {
+            "input": "osc3_frequency",
+            "destination": "osc3_frequency:parameters"
+          },
+          {
+            "input": "mod_mix",
+            "destination": "mod_mix:parameters"
+          },
+          {
+            "input": "pitch_mod_depth1",
+            "destination": "pitch_mod_depth1:parameters"
+          },
+          {
+            "input": "pitch_mod_enable1",
+            "destination": "pitch_mod_enable1:parameters"
+          },
+          {
+            "input": "pitch_mod_depth2",
+            "destination": "pitch_mod_depth2:parameters"
+          },
+          {
+            "input": "pitch_mod_enable2",
+            "destination": "pitch_mod_enable2:parameters"
+          },
+          {
+            "input": "filter_mod_depth",
+            "destination": "filter_mod_depth:parameters"
+          },
+          {
+            "input": "filter_mod_enable",
+            "destination": "filter_mod_enable:parameters"
+          },
+          {
+            "input": "filter_tracking",
+            "destination": "filter_tracking:parameters"
+          },
+          {
+            "input": "release_mode",
+            "destination": "release_mode:parameters"
+          }
+        ],
+        "parameters": [
+          {
+            "input": "master_pitch",
+            "destination": "master_pitch:parameters",
+            "parameter": "cents"
+          }
+        ]
+      }
+    }
+  ],
+  "graphs": [
+    {
+      "id": "voice",
+      "label": "Polyphonic instrument",
+      "modules": [
+        {
+          "id": "synth",
+          "type": "local.subtractive_poly",
+          "contract_version": "1.0",
+          "config": {}
+        }
+      ],
+      "audio_outputs": [
+        {
+          "id": "mono",
+          "channels": 1
+        }
+      ],
+      "event_inputs": [
+        {
+          "id": "midi"
+        },
+        {
+          "id": "parameters"
+        }
+      ],
+      "audio_output_connections": [
+        {
+          "source": "synth:audio",
+          "destination": "mono"
+        }
+      ],
+      "event_input_connections": [
+        {
+          "source": "midi",
+          "destination": "synth:midi"
+        },
+        {
+          "source": "parameters",
+          "destination": "synth:parameters"
+        }
+      ],
+      "parameter_buses": [
+        {
+          "input": "parameters",
+          "destination": "synth:parameters"
+        }
+      ]
+    }
+  ],
+  "audio_outputs": [
+    {
+      "id": "main",
+      "endpoint": "voice:mono"
+    }
+  ],
+  "event_inputs": [
+    {
+      "id": "keyboard",
+      "input": "voice:midi",
+      "capacity": 256
+    },
+    {
+      "id": "parameter_control",
+      "input": "voice:parameters",
+      "capacity": 256
+    }
+  ]
+}

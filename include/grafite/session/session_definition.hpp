@@ -99,6 +99,9 @@ struct PolyphonyDefinition {
     double steal_seconds = 0;
     double overlap_seconds = 0.010;
     VoiceInterface voice_interface{};
+    // Omission preserves legacy receiver-local keys. Opt in to stable
+    // bus-qualified public keys without changing receiver-local IDs.
+    std::optional<std::string> parameter_keys;
 };
 
 /// A session-local module type with fixed constructor configuration.
@@ -506,6 +509,9 @@ private:
     static void validate_polyphony(const PolyphonyDefinition& p)
     {
         require_voice_interface(p.voice_interface);
+        if (p.parameter_keys && *p.parameter_keys != "local" &&
+            *p.parameter_keys != "qualified")
+            throw std::invalid_argument("Invalid voice parameter key mode");
         if (!p.voices || p.voices > dsp::VoiceAllocator::max_voices ||
             p.reserve > dsp::PolyphonicVoiceNode::max_reserve_voices ||
             !p.channels || p.channel > 15 ||
@@ -563,6 +569,10 @@ private:
             if (descriptors.empty() || descriptors.size() > spec.max_events_per_port)
                 throw std::invalid_argument("Invalid voice parameter bus: " + name);
             for (auto descriptor : descriptors) {
+                if (p.parameter_keys == "qualified") {
+                    descriptor.key = name + "." + descriptor.key;
+                    require_key(descriptor.key, "qualified voice parameter");
+                }
                 if (!keys.insert(descriptor.key).second)
                     throw std::invalid_argument("Duplicate voice parameter key: " +
                                                 descriptor.key);

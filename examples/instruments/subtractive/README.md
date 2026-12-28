@@ -207,6 +207,62 @@ silence before note-on and after CC120, and compares 64/512 sample
 blocks. The default patch is intentionally quiet. Native listening and the independent instrument controller are
 separate gates; no hard real-time claim.
 
+## Optional polyphonic session (engine-only candidate)
+
+`subtractive_poly.session.json` is a separate schema-2 instrument derived
+from the shipped mono recipe. `generate_poly_session.py --check` verifies
+its source correspondence; run the generator without `--check` after an
+intentional mono topology change, then review the generated diff. The
+daemon reads the checked-in JSON directly (no Python/runtime conversion).
+The original mono session, preset contract and panel remain unchanged.
+
+Eight nominal voices plus two reserve slots are prepared using the existing
+MIDI1 1.0 polyphonic composite. Each child has 41 modules: independent
+oscillators, noise, modulation, mixer, 4x ladder, envelopes and VCA. The
+shared master is the pool's smoothed `master_gain` (applied with the static
+voice divisor during summation, not an extra per-voice control). The
+startup target remains 0.08; the mix is `root_capacity`. The logical
+output is mono. The keyboard and one `parameter_control` queue expose
+47 musical parameters: for example `voice:parameters` / `filter.cutoff`,
+`amp_env.attack`, `level1.gain`, and `master_gain`. Full applied target
+save/reload and graph-specific presets use these addresses.
+The old mono addresses and session-specific preset receiver identities
+are not interchangeable with these polyphonic addresses. Application patch
+mapping and the graphical selector are a later increment; the current
+panel intentionally recognizes only the mono session.
+
+External input, feedback and mono note priority/glide/retrigger controls
+are not present in the polyphonic recipe. Each assigned child is reset,
+then initialized with the shared patch. Oscillator phase restarts at
+assignment, OSC 3 modulation is per voice and the deterministic noise seed
+is the same for every child (simultaneous identical assignments can produce
+coherent noise). Velocity and the separate bend/sustain sampled ports are
+unused by this recipe; the allocator supplies bent frequency and gate.
+The shared release-mode parameter is retained, and CC120 immediately clears
+the pool while retaining patch targets. Changing capacity is a session
+configuration change, not a live graph mutation.
+
+For a device-free startup, from the repository root:
+
+```sh
+./build-release/grafited --backend=null --no-midi --listen=0 --state \
+    --session=examples/instruments/subtractive/subtractive_poly.session.json
+```
+
+The pool has no limiter or active-count gain normalization. A quiet default
+is deliberate. Offline tests compare the three static mix modes and report
+peaks at 0.08 and elevated master targets; even root-capacity mixing can
+exceed unity at high master with extreme musical settings. Retain the
+native host's output protection, begin at a low physical volume and do not
+interpret finite offline samples or timing as acoustic/real-time acceptance.
+Native testing and the optional application-controlled restart are separate.
+
+```sh
+ctest --test-dir build-release --no-tests=error --output-on-failure --verbose \
+    -R '^(subtractive_poly|subtractive_poly_definition|subtractive_poly_daemon|session_voice_composition|schema_migration|processing_allocations)$' &&
+echo "ALL POLYPHONIC CHARACTERIZATION CHECKS PASSED"
+```
+
 ## Independent local browser panel
 
 E4e is an original functional prototype, separate from the daemon
