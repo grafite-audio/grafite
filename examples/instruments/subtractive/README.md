@@ -207,14 +207,14 @@ silence before note-on and after CC120, and compares 64/512 sample
 blocks. The default patch is intentionally quiet. Native listening and the independent instrument controller are
 separate gates; no hard real-time claim.
 
-## Optional polyphonic session (engine-only candidate)
+## Optional polyphonic session
 
 `subtractive_poly.session.json` is a separate schema-2 instrument derived
 from the shipped mono recipe. `generate_poly_session.py --check` verifies
 its source correspondence; run the generator without `--check` after an
 intentional mono topology change, then review the generated diff. The
 daemon reads the checked-in JSON directly (no Python/runtime conversion).
-The original mono session, preset contract and panel remain unchanged.
+The original mono session and canonical preset contract remain unchanged.
 
 Eight nominal voices plus two reserve slots are prepared using the existing
 MIDI1 1.0 polyphonic composite. Each child has 41 modules: independent
@@ -227,9 +227,8 @@ output is mono. The keyboard and one `parameter_control` queue expose
 `amp_env.attack`, `level1.gain`, and `master_gain`. Full applied target
 save/reload and graph-specific presets use these addresses.
 The old mono addresses and session-specific preset receiver identities
-are not interchangeable with these polyphonic addresses. Application patch
-mapping and the graphical selector are a later increment; the current
-panel intentionally recognizes only the mono session.
+are not interchangeable with these polyphonic addresses. The independent panel maps stable musical names to either schema-2
+session and offers an optional managed voice selector (see below).
 
 External input, feedback and mono note priority/glide/retrigger controls
 are not present in the polyphonic recipe. Each assigned child is reset,
@@ -255,7 +254,7 @@ peaks at 0.08 and elevated master targets; even root-capacity mixing can
 exceed unity at high master with extreme musical settings. Retain the
 native host's output protection, begin at a low physical volume and do not
 interpret finite offline samples or timing as acoustic/real-time acceptance.
-Native testing and the optional application-controlled restart are separate.
+Native hardware acceptance is separate from application-controlled restart.
 
 ```sh
 ctest --test-dir build-release --no-tests=error --output-on-failure --verbose \
@@ -287,7 +286,7 @@ fragment. Do not share the URL; its ephemeral capability belongs to
 this panel process only. Click Attach panel, Discover, explicitly
 select the daemon instance, then Connect. Verify the backend shown
 is null during software-only checks. The null backend produces no
-physical sound. All 55 musical controls are available once in one
+physical sound. All 55 mono musical controls are represented once in one
 responsive workspace: three oscillator rows and OSC 3 pitch source,
 six-channel mixer/return, ladder filter, voice, modulation, two
 envelopes with shared release policy, and a persistent master
@@ -296,7 +295,11 @@ offers factory recall and a Patches drawer for import and applied
 capture/save. At smaller viewports the sections flow vertically;
 the keyboard can scroll independently. The desktop workspace can
 scroll above the persistent keyboard if the window is too short
-or diagnostic observations expand the controls.
+or diagnostic observations expand the controls. Connect to either shipped
+subtractive session: Mono exposes 55 controls, Poly exposes 47.
+In Poly, the eight mono-only controls remain visible but disabled.
+The externally launched daemon is never reconfigured by the panel;
+its voice capacity is not enumerated by the SDK, so only Poly is displayed.
 
 Drag a rotary control vertically (Shift for fine adjustment), use
 arrow keys (Shift for fine), enter a precise numeric value, or
@@ -346,7 +349,7 @@ input. Select a patch in the header and open Patches to read its
 intended test, then Recall.
 For repeatable listening, release physical and virtual keys, turn
 sustain off, wait for the release tails, and lower physical output
-volume before recall. Wait for 55/55 admissions and verify requested
+volume before recall. Wait for the reported 55/55 or 47/47 admissions and verify requested
 and applied controls before playing again. Reset MIDI wheel/bend
 manually as needed: patch data do not contain MIDI state. Feedback
 and external input diagnostics start disabled; enable deliberately
@@ -358,7 +361,14 @@ To load it, select the JSON file, inspect its label and master
 level, then Recall file. The file format is
 `grafite.subtractive.patch` version 1 (complete 55 musical controls,
 symbolic enum choices, finite values in controller units, 8 KiB
-maximum). This is an application-specific artifact, **not** a
+maximum). Version 2 has an additional `"mode":"poly"` field and
+exactly the 47 shared musical controls. Mono capture always writes
+version 1; Poly capture always writes version 2. Both formats remain
+strict and complete for their respective modes. Cross-mode recall
+applies only the common 47 values, reports the eight skipped or
+preserved controls, and never fabricates absent values. Feedback
+and external-input factory patches are disabled in Poly. This is
+an application-specific artifact, **not** a
 canonical `grafite.preset` or session. Existing offline preparation,
 migration and save/reload contracts are unchanged. No identity,
 credentials, MIDI state or history are persisted. The application
@@ -416,6 +426,64 @@ CC123, CC120 and host mute/unmute are explicit shared operations,
 not a per-client panic. Ctrl-C stops the panel application, not
 grafited; stop the test daemon separately. No audio/MIDI hardware
 or native deadline validation is implied by these checks.
+
+
+### Optional managed voice configuration
+
+The same panel can explicitly own one private daemon process. This
+mode is opt-in; the ordinary independent-client workflow above has
+unchanged ownership and never stops another daemon. From the repo root:
+
+```sh
+PYTHONPATH="$PWD/python" python3 examples/instruments/subtractive/panel.py \
+    --managed --backend=null --voices=8
+```
+
+Open the printed URL, attach, select Mono or 2/4/8/16 voices and
+click Start. For a native macOS trial (after software validation),
+first list the MIDI devices with `./build-release/grafited --list-midi`,
+then use the intended index, for example:
+
+```sh
+PYTHONPATH="$PWD/python" python3 examples/instruments/subtractive/panel.py \
+    --managed --backend=coreaudio --midi-index=0 --voices=8
+```
+
+The optional MIDI index creates merged physical/service ingress;
+without it the virtual keyboard remains available and physical MIDI
+is disabled. Native output maps logical mono to both channels and
+explicitly enables output protection. No native input device is
+automatically opened; feedback starts disabled in the default patch.
+A previously enabled mono-only feedback target can be restored while muted. Linux ALSA accepts an optional `--pcm`;
+`--daemon` selects an explicit built executable instead of
+`build-release/grafited`.
+
+Use Apply to change the capacity after releasing keys (physical
+and virtual) and sustain. The worker refuses a switch with panel-held
+notes or an unsettled applied patch. Otherwise it captures the
+current complete targets, confirms the old host mute, stops its
+owned process and prepares a private session copy for the new
+capacity. The constructor and initial master target are zero;
+the new host mute must be acknowledged before restoring the saved
+master, and all targets must be observed applied before the panel
+enables controls. **Every managed start/switch remains muted until
+explicit Unmute.** Keep physical volume low. This is not a hot
+voice-count change or a real-time throughput guarantee.
+
+Shared targets carry over; the last captured mono-only targets are
+retained in memory on a Poly excursion and restored on return to
+Mono. Note state, release tails, sustain and wheel state do not
+carry over. Normal panel shutdown (Ctrl-C/SIGTERM), disconnecting or lease expiry stops
+only its exact owned child; no automatic reconnect/restart or
+command replay occurs. A subsequent Start uses the last successful
+switch snapshot (initially shipped defaults), not an implicit
+last-moment capture on disconnect. Export patches for persistence.
+If start or reconfiguration fails, the managed child is stopped
+and the panel reports a fault; recover by explicit Start. App
+shutdown is bounded with terminate/wait and kill only for the
+app's own child. Abrupt uncatchable process termination is not a
+managed shutdown guarantee. No session files in the repository are rewritten.
+No native device or voice-stealing listening acceptance is implied.
 
 Focused regression:
 

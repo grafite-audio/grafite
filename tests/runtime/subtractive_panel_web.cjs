@@ -62,6 +62,10 @@ assert.equal(describePatch({status:"rejected", admitted:12, total:55,
   "rejected · 12/55 scalar admissions · osc3.level · queue full");
 assert.equal(describePatch({status:"captured", frame:1234}), "captured · Applied frame 1234");
 assert.equal(previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":0.16}}'), "Example · master 0.16");
+assert.equal(previewPatch('{"format":"grafite.subtractive.patch","schema_version":2,"mode":"poly","label":"Example","controls":{"master.gain":0.16}}'), "Example · Poly · master 0.16");
+assert.throws(() => previewPatch('{"format":"grafite.subtractive.patch","schema_version":2,"mode":"mono","label":"Example","controls":{"master.gain":0.16}}'));
+assert.match(describePatch({status:"admitted", admitted:47, total:47,
+  skipped:["keyboard.glide"], preserved:[]}), /47\/47 scalar admissions · 1 unavailable skipped/);
 assert.throws(() => previewPatch('{"format":"grafite.preset","schema_version":1}'));
 assert.throws(() => previewPatch('{"format":"grafite.subtractive.patch","schema_version":1,"label":"Example","controls":{"master.gain":1e999}}'));
 
@@ -142,6 +146,10 @@ const slots = [...html.matchAll(/data-slot="([^"]+)"/g)].map(m => m[1]);
 assert.equal(slots.length, 55);
 assert.deepEqual([...slots].sort(), [...names].sort());
 assert.ok(html.includes('src="/grafite-logo.svg"'));
+assert.ok(html.includes('id="managed-controls" hidden'));
+assert.deepEqual([...html.matchAll(/<option value="(1|2|4|8|16)">/g)].map(m=>Number(m[1])),
+  [1,2,4,8,16]);
+assert.ok(html.includes('id="mute-indicator"'));
 for (let start=0; start<=72; start+=12) {
   const keys = keyboardLayout(start);
   assert.equal(keys.length, 49);

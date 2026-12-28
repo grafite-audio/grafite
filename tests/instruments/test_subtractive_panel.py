@@ -5,6 +5,8 @@ import math
 from http.client import HTTPConnection
 import json
 import os
+import select
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -12,15 +14,18 @@ import tempfile
 import threading
 import time
 import unittest
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 sys.path.insert(0, str(ROOT / "examples/instruments/subtractive"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from controller import CONTROLS
+from controller import CONTROLS, controls_for
 from grafite_client import Indeterminate, LocalInstance, Midi, Parameter, Rejected
 from panel import PanelServer, PanelWorker, SCALAR_LIMIT
+from managed_daemon import ManagedDaemon
 from test_subtractive_controller import FakeClient
 import patches
 
@@ -228,10 +233,10 @@ class FakeWorkerTests(unittest.TestCase):
         self.worker.submit("note_off", 60)
         wait(lambda: self.worker.snapshot()["completed"] == 2, "note off")
 
-    def test_observations_preserve_pages(self):
+    def test_observations_use_one_bounded_page(self):
         snapshot = self.worker.snapshot()
         self.assertEqual([p["applied_frame_end"] for p in snapshot["pages"]],
-                         [1024, 1536])
+                         [1024])
         self.assertEqual(sum(len(p["values"]) for p in snapshot["pages"]), 55)
 
 
@@ -356,6 +361,8 @@ class ServerTests(unittest.TestCase):
                         self.ok("factory", [generation, "osc1"])
                         def recalled():
                             s = self.ok("snapshot")["state"]
+                            if s["mode"] == "fault":
+                                raise AssertionError(s["notice"])
                             return s if s["patch"]["status"] == "admitted" else None
                         result = wait(recalled, "55 patch admissions", timeout=20)
                         self.assertEqual(result["patch"]["admitted"], 55)
@@ -389,6 +396,15 @@ class ServerTests(unittest.TestCase):
                         wait(lambda: self.worker.snapshot()["mode"] == "disconnected", "release")
                         self.assertIsNone(proc.poll(), "panel must not stop daemon")
                         print("panel_controls=55 backend=null requested_applied_cutoff=1234 ordered_receipts=3 patch_admissions=110 master_applied=0.8")
+                    except Exception:
+                        # Keep the original assertion/transport failure.
+                        # Read the daemon's final diagnostics after termination.
+                        if proc.poll() is None:
+                            proc.terminate()
+                            proc.wait(timeout=5)
+                        log.seek(0)
+                        print(log.read().decode(errors="replace")[-12000:])
+                        raise
                     finally:
                         if proc.poll() is None:
                             proc.terminate()
@@ -404,6 +420,216 @@ class ServerTests(unittest.TestCase):
                     os.environ["GRAFITE_RUNTIME_DIR"] = old_runtime
                 if old_token is not None:
                     os.environ["GRAFITED_TOKEN"] = old_token
+
+
+class PolyPanelTests(unittest.TestCase):
+    def ready(self, worker, mode):
+        state = wait(lambda: (s if (s := worker.snapshot())["mode"] in
+                                   ("connected", "fault") else None),
+                     "panel ready", timeout=15)
+        self.assertEqual(state["mode"], "connected", state["notice"])
+        self.assertEqual(state["playback"]["instrument_mode"], mode)
+        self.assertEqual(set(state["playback"]["available_controls"]),
+                         {spec.name for spec in controls_for(mode)})
+        return state
+
+    def applied(self, worker, **targets):
+        def match():
+            state = worker.snapshot()
+            if state["mode"] == "fault":
+                raise AssertionError(state["notice"])
+            values = {v["name"]: v for p in state["pages"] for v in p["values"]}
+            return all(values.get(key, {}).get("applied") == value
+                       for key, value in targets.items())
+        wait(match, "applied targets")
+
+    def captured(self, worker, generation):
+        worker.submit("capture", generation, "Round trip")
+        state = wait(lambda: (s if (s := worker.snapshot())["mode"] in
+                                   ("connected", "fault") else None), "capture")
+        self.assertEqual(state["patch"]["status"], "captured", state)
+        return state["patch"]["data"]
+
+    def recall(self, worker, generation, factory=None, patch=None):
+        if factory:
+            worker.submit("factory", generation, factory)
+        else:
+            worker.submit("recall", generation, json.dumps(patch))
+        state = wait(lambda: (s if (s := worker.snapshot())["mode"] in
+                                   ("connected", "fault") else None),
+                     "recall", timeout=20)
+        self.assertEqual(state["patch"]["status"], "admitted", state)
+        return state["patch"]
+
+    def test_external_poly_panel(self):
+        owner = ManagedDaemon(DAEMON, "null")
+        worker = PanelWorker()
+        try:
+            client = owner.start(8, patches.BASE, lambda: False)
+            worker.submit("discover")
+            state = wait(lambda: (s if (s := worker.snapshot())["instances"]
+                                  else None), "discovered instance")
+            worker.submit("connect", state["instances"][0]["instance"])
+            state = self.ready(worker, "poly")
+            self.assertFalse(state["managed"])
+            self.assertIsNone(state["configured_voices"])
+            self.assertIsNone(state["playback"]["logical_input"])
+            g = state["generation"]
+            self.assertEqual(g, client.generation)
+            with self.assertRaises(ValueError):
+                worker.submit("configure", g, 4)
+            with self.assertRaises(ValueError):
+                worker.submit("set", "keyboard.glide", 1)
+            with self.assertRaises(ValueError):
+                worker.submit("factory", g, "feedback")
+            report = self.recall(worker, g, factory="osc1")
+            self.assertEqual(report["admitted"], 47)
+            self.assertEqual(len(report["skipped"]), 8)
+            self.applied(worker, **{"master.gain": 0.16, "osc1.waveform": "sine"})
+            patch = self.captured(worker, g)
+            self.assertEqual(patch["schema_version"], 2)
+            self.assertEqual(patch["mode"], "poly")
+            self.assertEqual(len(patch["controls"]), 47)
+            self.assertEqual(patches.parse(json.dumps(patch)), patch)
+            invalid = deepcopy(patch)
+            invalid["controls"]["keyboard.glide"] = 0
+            with self.assertRaises(ValueError):
+                patches.validate(invalid)
+            worker.disconnect()
+            wait(lambda: worker.snapshot()["mode"] == "disconnected", "detach")
+            self.assertIsNone(owner.process.poll(), "external daemon must survive detach")
+        finally:
+            self.assertTrue(worker.close())
+            owner.close()
+
+    def test_managed_cli_signals(self):
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=signum):
+                with tempfile.TemporaryDirectory(prefix="grafite-panel-cli-") as root:
+                    env = os.environ.copy()
+                    env.update(TMPDIR=root, PYTHONPATH=str(ROOT / "python"))
+                    proc = subprocess.Popen(
+                        [sys.executable,
+                         str(ROOT / "examples/instruments/subtractive/panel.py"),
+                         "--managed", "--backend=null", "--voices=4",
+                         "--daemon", str(DAEMON)],
+                        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, start_new_session=True)
+                    try:
+                        self.assertTrue(select.select([proc.stdout], [], [], 10)[0])
+                        line = proc.stdout.readline()
+                        self.assertTrue(line.startswith("Open "), line)
+                        url = urlsplit(line.strip().split()[1])
+                        origin = f"{url.scheme}://{url.netloc}"
+
+                        def api(action, args=()):
+                            body = json.dumps(dict(tab=TAB, action=action,
+                                                   args=list(args))).encode()
+                            request = Request(origin + "/api", data=body,
+                                              headers={"Origin": origin,
+                                                       "Content-Type": "application/json",
+                                                       "X-Grafite-Panel": url.fragment})
+                            with urlopen(request, timeout=3) as response:
+                                return json.load(response)["state"]
+
+                        api("attach")
+                        api("configure", (None, 4))
+                        state = wait(lambda: (s if (s := api("snapshot"))["mode"]
+                                              in ("connected", "fault") else None),
+                                     "managed CLI start", timeout=15)
+                        self.assertEqual(state["mode"], "connected", state["notice"])
+                        descriptors = list(Path(root).glob("grafite-panel-*/grafited-*.json"))
+                        self.assertEqual(len(descriptors), 1)
+                        child = json.loads(descriptors[0].read_text())["pid"]
+                        self.assertEqual(os.getpgid(child), child)
+                        os.killpg(proc.pid, signum)
+                        output, _ = proc.communicate(timeout=35)
+                        self.assertEqual(proc.returncode, 0, output)
+                        self.assertFalse(descriptors[0].exists(), "owned service survived")
+                    finally:
+                        if proc.poll() is None:
+                            proc.send_signal(signal.SIGTERM)
+                            proc.communicate(timeout=35)
+
+    def test_managed_failed_switch_stops_only_owned_child(self):
+        owner = ManagedDaemon(DAEMON, "null")
+        worker = PanelWorker(managed=owner)
+        try:
+            worker.submit("configure", None, 1)
+            state = self.ready(worker, "mono")
+            old = owner.process
+            owner.binary = Path(owner.directory.name) / "missing-grafited"
+            worker.submit("configure", state["generation"], 8)
+            failed = wait(lambda: (s if (s := worker.snapshot())["mode"] == "fault"
+                                   else None), "managed failed switch")
+            self.assertIsNone(failed["generation"])
+            self.assertIsNone(failed["playback"])
+            self.assertIsNotNone(old.poll())
+            self.assertIsNone(owner.process)
+        finally:
+            self.assertTrue(worker.close())
+
+    def test_managed_voice_switch_and_mute(self):
+        owner = ManagedDaemon(DAEMON, "null")
+        worker = PanelWorker(managed=owner, voices=1)
+        try:
+            self.assertIsNone(owner.process, "attach must not start daemon")
+            worker.submit("configure", None, 1)
+            state = self.ready(worker, "mono")
+            g = state["generation"]
+            self.assertTrue(state["playback"]["status"]["host_mute"]["completed_muted"])
+            original = owner.process
+            self.assertEqual(os.getpgid(original.pid), original.pid,
+                             "Ctrl-C of panel must not interrupt owned daemon")
+            worker.submit("set", "keyboard.glide", 0.125)
+            worker.submit("set", "filter.cutoff", 1234)
+            worker.submit("set", "master.gain", 0.16)
+            self.applied(worker, **{"keyboard.glide": 0.125, "filter.cutoff": 1234,
+                                   "master.gain": 0.16})
+            worker.submit("note_on", 60)
+            wait(lambda: worker.snapshot()["receipt"]["action"] == "note_on", "held")
+            worker.submit("configure", g, 4)
+            self.ready(worker, "mono")
+            self.assertIs(owner.process, original)
+            self.assertIn("Release", worker.snapshot()["notice"])
+            worker.submit("note_off", 60)
+            wait(lambda: worker.snapshot()["receipt"]["action"] == "note_off", "release")
+            worker.submit("configure", g, 4)
+            state = self.ready(worker, "poly")
+            self.assertIsNotNone(original.poll())
+            self.assertNotEqual(state["generation"], g)
+            self.assertEqual(state["configured_voices"], 4)
+            self.assertTrue(state["playback"]["status"]["host_mute"]["completed_muted"])
+            g2 = state["generation"]
+            self.applied(worker, **{"filter.cutoff": 1234, "master.gain": 0.16})
+            with self.assertRaises(ValueError):
+                worker.submit("configure", g, 8)
+            worker.submit("set", "filter.cutoff", 2345)
+            self.applied(worker, **{"filter.cutoff": 2345})
+            poly = self.captured(worker, g2)
+            for count in (8, 16, 2, 1):
+                old = owner.process
+                worker.submit("configure", g2, count)
+                state = self.ready(worker, "mono" if count == 1 else "poly")
+                self.assertEqual(state["configured_voices"], count)
+                self.assertNotEqual(state["generation"], g2)
+                self.assertTrue(state["playback"]["status"]["host_mute"]["completed_muted"])
+                self.assertIsNotNone(old.poll())
+                g2 = state["generation"]
+            self.applied(worker, **{"keyboard.glide": 0.125, "filter.cutoff": 2345})
+            report = self.recall(worker, g2, patch=poly)
+            self.assertEqual(report["admitted"], 47)
+            self.assertEqual(len(report["preserved"]), 8)
+            self.applied(worker, **{"keyboard.glide": 0.125, "filter.cutoff": 2345})
+            old = owner.process
+            worker.disconnect()
+            wait(lambda: worker.snapshot()["mode"] == "disconnected", "stop")
+            self.assertIsNotNone(old.poll())
+            self.assertIsNone(owner.process)
+            print("managed_voice_counts=1,4,8,16,2,1 poly_controls=47 "
+                  "mono_controls=55 skipped=8 preserved=8 start_muted=1")
+        finally:
+            self.assertTrue(worker.close())
 
 
 if __name__ == "__main__":

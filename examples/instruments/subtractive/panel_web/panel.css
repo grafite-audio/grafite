@@ -304,3 +304,18 @@ main { flex: 1; width: 100%; min-height: 0; padding: 8px 12px; }
   .voice > [data-slot] .segment { padding-block: 3px; }
   .osc-row { min-height: 57px; padding-block: 2px; }
 }
+
+/* Only the managed panel exposes process configuration. */
+.voice-config, #managed-controls { display: flex; align-items: center; gap: 7px; }
+#managed-controls[hidden] { display: none !important; }
+#instrument-mode { color: var(--amber); white-space: nowrap; }
+#mute-indicator { color: var(--amber); white-space: nowrap; }
+.control[data-observation="mono-only"] { opacity: .58; }
+.control[data-observation="mono-only"] .observed { display: block; color: var(--muted); }
+.mixer-channel .control[data-observation="mono-only"]:has(.enable-toggle) .observed {
+  display: none;
+}
+.mixer-channel .control[data-observation="mono-only"] .observed {
+  white-space: nowrap;
+  font-size: 9px;
+}

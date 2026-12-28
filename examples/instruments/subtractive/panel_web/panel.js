@@ -130,6 +130,8 @@ function describePatch(patch) {
   return patch.status + (patch.label ? " · " + patch.label : "") +
     (admissions.includes(patch.status)
       ? " · " + patch.admitted + "/" + patch.total + " scalar admissions" : "") +
+    (patch.skipped?.length ? " · " + patch.skipped.length + " unavailable skipped" : "") +
+    (patch.preserved?.length ? " · " + patch.preserved.length + " retained" : "") +
     (patch.current && patch.status !== "admitted" ? " · " + patch.current : "") +
     (patch.error ? " · " + patch.error : "") +
     (patch.status === "admitted" ? " · Check requested/applied observations" : "") +
@@ -138,10 +140,10 @@ function describePatch(patch) {
 
 function previewPatch(content) {
   const p = JSON.parse(content);
-  if (p.format !== "grafite.subtractive.patch" || p.schema_version !== 1 ||
+  if (p.format !== "grafite.subtractive.patch" || (p.schema_version !== 1 && !(p.schema_version === 2 && p.mode === "poly")) ||
       typeof p.label !== "string" || !Number.isFinite(p.controls?.["master.gain"]))
     throw new Error("Expected subtractive application patch");
-  return p.label + " · master " + p.controls["master.gain"];
+  return p.label + (p.schema_version === 2 ? " · Poly" : "") + " · master " + p.controls["master.gain"];
 }
 
 function keyboardLayout(first) {
@@ -211,14 +213,16 @@ function start() {
   const noteNames = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
   let attached = false, pumping = false, state = null, localNotice = "";
   let inFlight = null;
-  let previousInstances = "", previousMode = "";
+  let previousInstances = "", previousMode = "", previousGeneration = null;
   let factoryCatalog = [], defaults = {}, importedText = null;
   let firstNote = 36, keyboardVisible = true;
   let importedDescription = "";
   const keyboard = new KeyboardState(send);
   const validToken = /^[a-f0-9]{64}$/.test(token);
-  const canPlay = () => attached && state?.mode === "connected" && state.playback?.midi_writable;
-  const connected = () => attached && state?.mode === "connected";
+  const configuring = () => inFlight?.action === "configure" ||
+    queue.items.some(cmd => cmd.action === "configure");
+  const connected = () => attached && state?.mode === "connected" && !configuring();
+  const canPlay = () => connected() && state.playback?.midi_writable;
 
   function element(tag, text, className) {
     const el = document.createElement(tag);
@@ -500,7 +504,7 @@ function start() {
   }
 
   function render() {
-    const mode = attached ? state?.mode || "attaching" : "not attached";
+    const mode = attached ? configuring() ? "switching" : state?.mode || "attaching" : "not attached";
     $("status").textContent = mode + (state?.playback && attached ? " · " + state.playback.status.backend : "");
     $("status").dataset.mode = mode;
     if (mode !== previousMode) {
@@ -508,9 +512,40 @@ function start() {
       if (["not attached", "fault", "disconnected"].includes(mode))
         $("connection-details").open = true;
     }
+    const modeChanged = mode !== previousMode;
     previousMode = mode;
     $("generation").textContent = attached && state?.generation ? "Generation " + state.generation : "";
     const mute = state?.playback?.status.host_mute;
+    $("mute-indicator").textContent = attached && mute ?
+      (mute.pending ? "· Mute transition" : mute.completed_muted ? "· Muted" : "") : "";
+    const instrument = attached ? state?.playback?.instrument_mode : null;
+    const managed = attached && state?.managed;
+    const generation = attached && state?.generation || null;
+    if (generation !== previousGeneration || (managed && modeChanged && ["disconnected","fault"].includes(mode))) {
+      if (managed && state?.configured_voices) $("voice-count").value = String(state.configured_voices);
+      if (generation !== previousGeneration) {
+        keyboard.clear();
+        bend.value = "8192"; mod.value = "0";
+        wheelVisual(bend); wheelVisual(mod);
+        $("sustain").checked = false;
+      }
+    }
+    previousGeneration = generation;
+    const voiceLabel = instrument === "mono" ? "Mono" : instrument === "poly" ?
+      (managed ? "Poly · " + state.configured_voices + " voices" : "Poly") : "—";
+    $("instrument-mode").textContent = voiceLabel;
+    $("voice-mode").textContent = voiceLabel;
+    $("feedback-description").textContent = instrument === "poly" ?
+      "External input and feedback · Mono only" :
+      "Feedback · post-VCA return · Fixed delay 512 samples";
+    $("managed-controls").hidden = !managed;
+    $("voice-count").disabled = !managed || configuring() || !["connected","disconnected","fault"].includes(mode);
+    $("configure-voices").textContent = connected() ? "Apply" : "Start";
+    $("configure-voices").disabled = $("voice-count").disabled ||
+      (connected() && Number($("voice-count").value) === state.configured_voices) ||
+      keyboard.sources.size > 0 || state?.pending > 0 ||
+      queue.items.length > 0 || (inFlight && inFlight.action !== "snapshot");
+    for (const id of ["discover","instances","connect"]) $(id).hidden = managed;
     const receipt = state?.receipt;
     $("activity").textContent = attached && state?.pending > 0
       ? "· " + state.pending + " pending" : "";
@@ -521,6 +556,11 @@ function start() {
     const patch = state?.patch;
     $("patch-status").textContent = attached ? describePatch(patch) : "";
     $("patch-status").dataset.status = attached ? patch?.status || "" : "";
+    for (const option of $("factory").options) {
+      option.disabled = instrument === "poly" &&
+        !!factoryCatalog.find(x => x.id === option.value)?.mono_only;
+    }
+    if ($("factory").selectedOptions[0]?.disabled) $("factory").value = "";
     $("factory-description").textContent =
       factoryCatalog.find(x => x.id === $("factory").value)?.description || "";
     $("file-description").textContent = importedDescription;
@@ -586,10 +626,13 @@ function start() {
         toggle.setAttribute("aria-pressed", String(input.value === "on"));
       }
       const kind = observationKind(spec, value, pending, connected());
-      row.dataset.observation = kind;
+      const monoOnly = instrument === "poly" &&
+        !state.playback.available_controls.includes(name);
+      row.dataset.observation = monoOnly ? "mono-only" : kind;
+      row.title = monoOnly ? "Available in mono mode only" : "";
       const prefix = {pending: "Pending · ", outside: "Outside musical range · ",
         different: "Requested/applied differ · ", unavailable: "Unavailable · "}[kind] || "";
-      observation.textContent = prefix + (value ?
+      observation.textContent = monoOnly ? "Mono only" : prefix + (value ?
         "Requested " + describe(value.requested, value.requested_raw) +
         " · Applied " + describe(value.applied, value.applied_raw) +
         " · " + spec.unit + " · frame " + value.frame : "No observation");
@@ -708,6 +751,14 @@ function start() {
     document.body.classList.toggle("show-observations", $("show-observations").checked);
   };
 
+  $("voice-count").onchange = render;
+  $("configure-voices").onclick = () => {
+    if (keyboard.sources.size) return;
+    if (connected() && !window.confirm("Release physical keys and sustain. Switch voices? The managed daemon will restart with output muted.")) return;
+    localNotice = "";
+    send("configure", [state.generation, Number($("voice-count").value)]);
+    render();
+  };
   $("attach").onclick = () => { localNotice = ""; send("attach"); };
   $("discover").onclick = () => { localNotice = ""; send("discover"); };
   $("instances").onchange = render;

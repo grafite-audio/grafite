@@ -137,7 +137,25 @@ def _controls():
 
 CONTROLS = tuple(_controls())
 _BY_NAME = {control.name: control for control in CONTROLS}
-_BY_TARGET = {(control.input, control.key): control for control in CONTROLS}
+MONO_ONLY = frozenset({"articulation", "external_level", "enable_external",
+                       "feedback_level", "enable_feedback"})
+
+
+def controls_for(mode):
+    if mode == "mono":
+        return CONTROLS
+    if mode == "poly":
+        return tuple(s for s in CONTROLS if s.input not in MONO_ONLY)
+    raise ValueError("Unknown instrument mode")
+
+
+def target_for(spec, mode):
+    if mode == "mono":
+        return spec.input, spec.key
+    if mode == "poly" and spec.input not in MONO_ONLY:
+        return "parameters", ("master_gain" if spec.name == "master.gain"
+                              else f"{spec.input}.{spec.key}")
+    raise ValueError(f"Control unavailable in {mode}: {spec.name}")
 
 
 def _items(pages):
@@ -165,8 +183,13 @@ class InstrumentController:
         self._closed = False
         self._close_clean = False
         session = client.session()
-        _require(session.id == "subtractive" and session.schema_version == 2,
+        _require(session.id in ("subtractive", "subtractive_poly")
+                 and session.schema_version == 2,
                  "not the subtractive schema-2 session")
+        self.instrument_mode = "mono" if session.id == "subtractive" else "poly"
+        self.controls = controls_for(self.instrument_mode)
+        self._by_target = {target_for(s, self.instrument_mode): s
+                           for s in self.controls}
         caps = client.capabilities
         _require(caps.state_polling and "parameter" in caps.command_types
                  and "arrival" in caps.scheduling,
@@ -180,11 +203,17 @@ class InstrumentController:
                  and buses[0].channels == 1, "missing logical mono output")
         self.output_bus = buses[0]
         inputs = [b for b in all_buses if b.direction == "input"]
-        _require(len(inputs) == 1 and inputs[0].id == "external"
-                 and inputs[0].graph == GRAPH and inputs[0].port == "external"
-                 and inputs[0].channels == 1, "missing logical external input")
-        self.input_bus = inputs[0]
-        _require(any(m.id == "notes" for m in _items(client.modules(GRAPH))),
+        if self.instrument_mode == "mono":
+            _require(len(inputs) == 1 and inputs[0].id == "external"
+                     and inputs[0].graph == GRAPH and inputs[0].port == "external"
+                     and inputs[0].channels == 1, "missing logical external input")
+            self.input_bus = inputs[0]
+            module = "notes"
+        else:
+            _require(not inputs, "unexpected polyphonic audio input")
+            self.input_bus = None
+            module = "synth"
+        _require(any(m.id == module for m in _items(client.modules(GRAPH))),
                  "missing MIDI note controller")
         queues = {q.id: q for q in _items(client.queues())}
         keyboard = queues.get(KEYBOARD)
@@ -198,9 +227,11 @@ class InstrumentController:
         self.mute_supported = "mute" in caps.command_types
         scalars = {(p.input, p.key): p
                    for p in _items(client.parameters(GRAPH))}
-        for spec in CONTROLS:
-            p = scalars.get((spec.input, spec.key))
-            queue = queues.get(spec.input + "_control")
+        for spec in self.controls:
+            target_input, target_key = target_for(spec, self.instrument_mode)
+            p = scalars.get((target_input, target_key))
+            queue = queues.get("parameter_control" if self.instrument_mode == "poly"
+                               else target_input + "_control")
             _require(p is not None and p.writable
                      and p.minimum <= spec.encode(spec.minimum)
                      and p.maximum >= spec.encode(spec.maximum),
@@ -209,7 +240,7 @@ class InstrumentController:
                      tuple(enumerate(spec.choices)),
                      f"incompatible choices: {spec.name}")
             _require(queue is not None and queue.graph == GRAPH
-                     and queue.input == spec.input and queue.parameter
+                     and queue.input == target_input and queue.parameter
                      and queue.source == "service",
                      f"incompatible parameter queue: {spec.input}")
 
@@ -222,7 +253,9 @@ class InstrumentController:
         self._check_open()
         return {"status": asdict(self.client.status()),
                 "logical_output": asdict(self.output_bus),
-                "logical_input": asdict(self.input_bus),
+                "logical_input": asdict(self.input_bus) if self.input_bus else None,
+                "instrument_mode": self.instrument_mode,
+                "available_controls": [s.name for s in self.controls],
                 "midi_source": self.midi_source,
                 "midi_writable": self.midi_writable}
 
@@ -235,7 +268,7 @@ class InstrumentController:
         for page in source:
             values = []
             for p in page.items:
-                spec = _BY_TARGET.get((p.input, p.key))
+                spec = self._by_target.get((p.input, p.key))
                 if spec is not None:
                     values.append({
                         "name": spec.name, "unit": spec.unit,
@@ -275,7 +308,8 @@ class InstrumentController:
         if spec is None:
             raise ValueError(f"unknown control: {name}")
         raw = spec.encode(value)
-        return self._submit(Parameter(GRAPH, spec.input, spec.key, raw,
+        target_input, target_key = target_for(spec, self.instrument_mode)
+        return self._submit(Parameter(GRAPH, target_input, target_key, raw,
                                       self._schedule(frame)))
 
     def waveform(self, oscillator, shape, frame=None):
@@ -377,7 +411,7 @@ Kill and mute affect shared resources; close does not release notes.
 def _execute(controller, fields):
     cmd, *args = fields
     if cmd == "controls" and not args:
-        return [asdict(spec) for spec in CONTROLS]
+        return [asdict(spec) for spec in controller.controls]
     if cmd == "state" and not args:
         return controller.state()
     if cmd == "status" and not args:

@@ -12,12 +12,14 @@ import json
 from pathlib import Path
 import re
 import secrets
+import signal
 import sys
 import threading
 import time
 
 from grafite_client import Client, Indeterminate, Operation, Queued, Rejected, discover
-from controller import CONTROLS, InstrumentController
+from controller import CONTROLS, InstrumentController, controls_for
+from managed_daemon import ManagedDaemon, VOICE_COUNTS
 import patches
 
 SPECS = {spec.name: spec for spec in CONTROLS}
@@ -33,7 +35,11 @@ LOGO = Path(__file__).resolve().parents[3] / "logo/grafite-logo.svg"
 class PanelWorker:
     """Bounded single-owner SDK adapter; no daemon I/O on the UI thread."""
 
-    def __init__(self, *, discover_fn=discover, connect_fn=Client.connect_local):
+    def __init__(self, *, discover_fn=discover, connect_fn=Client.connect_local,
+                 managed=None, voices=1):
+        self._managed = managed
+        self._voices = voices
+        self._retained = dict(patches.BASE)
         self._discover = discover_fn
         self._connect = connect_fn
         self._condition = threading.Condition()
@@ -61,6 +67,8 @@ class PanelWorker:
                                  playback=self._playback, notice=self._notice,
                                  receipt=self._receipt, completed=self._completed,
                                  patch=self._patch,
+                                 managed=self._managed is not None,
+                                 configured_voices=self._voices if self._managed else None,
                                  pending=len(self._commands)))
 
     def submit(self, action, *args):
@@ -68,7 +76,19 @@ class PanelWorker:
         with self._condition:
             if self._stop or self._disconnect:
                 raise ValueError("Disconnect in progress")
-            if action == "discover":
+            if action == "configure":
+                if self._managed is None:
+                    raise ValueError("Only a managed daemon can be reconfigured")
+                if (self._mode not in ("disconnected", "fault", "connected")
+                        or self._commands or len(args) != 2
+                        or args[0] != self._generation
+                        or type(args[1]) is not int or args[1] not in VOICE_COUNTS):
+                    raise ValueError("Invalid or stale managed configuration")
+                self._mode = "switching"
+                self._notice = ""
+            elif action == "discover":
+                if self._managed:
+                    raise ValueError("Managed panel uses explicit Start")
                 if self._mode not in ("disconnected", "fault"):
                     raise ValueError("Disconnect before discovery")
                 if args:
@@ -77,6 +97,8 @@ class PanelWorker:
                 self._instances = []
                 self._notice = ""
             elif action == "connect":
+                if self._managed:
+                    raise ValueError("Managed panel uses explicit Start")
                 if self._mode not in ("disconnected", "fault"):
                     raise ValueError("Disconnect before connecting")
                 if len(args) != 1 or not any(
@@ -94,7 +116,12 @@ class PanelWorker:
                     raise ValueError("Wait for pending panel commands before patch operation")
                 if len(args) != 2 or args[0] != self._generation:
                     raise ValueError("Patch operation requires the connected generation")
+                mode = self._playback["instrument_mode"]
+                names = set(self._playback["available_controls"])
                 if action == "factory":
+                    if (mode == "poly" and isinstance(args[1], str)
+                            and args[1] in patches.MONO_FACTORIES):
+                        raise ValueError("Factory patch requires mono mode")
                     patch = patches.factory(args[1])
                 elif action == "recall":
                     patch = patches.parse(args[1])
@@ -104,7 +131,8 @@ class PanelWorker:
                     patch = args[1]
                 # Admit the entire validated intent as one application
                 # barrier. Daemon submissions are still individual.
-                self._patch = dict(status="pending", admitted=0, total=55,
+                total = len(names if action == "capture" else names & patch["controls"].keys())
+                self._patch = dict(status="pending", admitted=0, total=total,
                                    generation=self._generation)
                 self._mode = "patching"
                 self._commands.append(("capture" if action == "capture" else "recall",
@@ -115,6 +143,8 @@ class PanelWorker:
                 if self._mode != "connected":
                     raise ValueError("Not connected or patch operation in progress")
                 self._validate(action, args)
+                if action == "set" and args[0] not in self._playback["available_controls"]:
+                    raise ValueError("Control unavailable in this instrument mode")
                 if action not in ("set", "mute") and not self._playback["midi_writable"]:
                     raise ValueError("Service MIDI unavailable")
                 if action == "mute" and not self._playback["mute_supported"]:
@@ -159,7 +189,7 @@ class PanelWorker:
             self._mode = "disconnecting"
             self._condition.notify()
 
-    def close(self, timeout=15):
+    def close(self, timeout=30):
         with self._condition:
             if self._patch and self._patch["status"] == "pending":
                 self._patch = {**self._patch, "status": "cancelled"}
@@ -169,6 +199,14 @@ class PanelWorker:
             self._stop = True
             self._condition.notify()
         self._thread.join(timeout)
+        if self._managed:
+            # Even a timed-out SDK worker cannot leave an owned child
+            # running. The owner prevents a late spawn after close.
+            try:
+                self._managed.close()
+            except (RuntimeError, ValueError, OSError) as exc:
+                self._update(notice="Owned daemon shutdown failed: " + str(exc))
+                return False
         return not self._thread.is_alive()
 
     def _update(self, **fields):
@@ -177,7 +215,9 @@ class PanelWorker:
                 setattr(self, "_" + name, value)
 
     def _observe(self, controller):
-        pages = controller.state()
+        # Both supported instruments fit in one bounded SDK parameter
+        # page. Avoid opening four separate HTTP connections per poll.
+        pages = controller.state(limit=64)
         playback = controller.playback_status()
         playback["mute_supported"] = controller.mute_supported
         self._update(pages=pages, playback=playback)
@@ -206,22 +246,37 @@ class PanelWorker:
                 unresolved = not controller.close() or unresolved
             except (RuntimeError, ValueError, OSError):
                 unresolved = True
+        stop_error = ""
+        if self._managed:
+            try:
+                self._managed.stop()
+            except (RuntimeError, ValueError, OSError) as exc:
+                stop_error = "; owned process stop not established: " + str(exc)
         with self._condition:
             self._commands.clear()
             self._mode = "fault"
+            self._generation = None
             if self._patch and self._patch["status"] in ("running", "pending"):
                 self._patch = {**self._patch, "status": "indeterminate"}
             self._notice = phase + ": " + str(error) + (
                 "; note/stream state may be unresolved" if unresolved
-                else "; no automatic reconnect or replay")
+                else "; no automatic reconnect or replay") + stop_error
             self._playback = None
             self._pages = []
             print("Panel fault: " + self._notice, file=sys.stderr, flush=True)
+            if error.__cause__ is not None:
+                cause = error.__cause__
+                print("Cause: " + type(cause).__name__, file=sys.stderr, flush=True)
 
     def _patch_operation(self, controller, command):
         action, generation, data = command
-        report = dict(status="running", admitted=0, total=55,
+        names = {s.name for s in controller.controls}
+        targets = names if action == "capture" else names & data["controls"].keys()
+        report = dict(status="running", admitted=0, total=len(targets),
                       generation=generation)
+        if action == "recall":
+            report.update(skipped=sorted(data["controls"].keys() - names),
+                          preserved=sorted(names - data["controls"].keys()))
         self._update(patch=report)
         # No implicit shared note, mute or sustain action. A user must
         # release virtual and physical keys before recalling a patch.
@@ -231,7 +286,7 @@ class PanelWorker:
         elif action == "capture":
             try:
                 page = controller.state(limit=64)
-                patch = patches.capture(data, page, generation)
+                patch = patches.capture(data, page, generation, controller.instrument_mode)
                 report = {**report, "status": "captured", "data": patch,
                           "frame": page[0]["applied_frame_end"]}
             except ValueError as exc:
@@ -241,7 +296,8 @@ class PanelWorker:
             # If recall fails, an admitted prefix is never undone.
             # Master is last, so raising volume is not an implicit
             # preparatory action. No claim of atomic application.
-            ordered = [s for s in CONTROLS if s.name != "master.gain"] + [SPECS["master.gain"]]
+            ordered = [s for s in controller.controls
+                       if s.name in targets and s.name != "master.gain"] + [SPECS["master.gain"]]
             for spec in ordered:
                 with self._condition:
                     if self._disconnect:
@@ -289,6 +345,8 @@ class PanelWorker:
                 raise RuntimeError("Daemon rejected note release: " + outcome.error)
             self._update(notice="Daemon rejected " + action + ": " + outcome.error)
         elif isinstance(outcome, (Queued, Operation)):
+            if action == "mute":
+                self._update(notice="")
             if action == "note_on":
                 self._held.add(args[0])
             elif action == "note_off":
@@ -301,6 +359,78 @@ class PanelWorker:
                                   outcome=type(outcome).__name__,
                                   details=asdict(outcome)),
                      completed=self._completed + 1)
+
+    def _cancelled(self):
+        with self._condition:
+            return self._disconnect or self._stop
+
+    def _wait(self, check, message):
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline and not self._cancelled():
+            if check() and time.monotonic() <= deadline and not self._cancelled():
+                return
+            time.sleep(0.05)
+        raise RuntimeError(message)
+
+    def _confirm_mute(self, controller):
+        if not controller.mute_supported:
+            raise RuntimeError("Managed host mute unavailable")
+        outcome = controller.mute(True).outcome
+        if not isinstance(outcome, Operation):
+            raise RuntimeError("Managed mute not admitted")
+
+        def muted():
+            m = controller.client.status().host_mute
+            return (m.request_id == outcome.request_id
+                    and m.completed_id == outcome.request_id
+                    and m.requested_muted and m.completed_muted and not m.pending)
+        self._wait(muted, "Managed mute not confirmed")
+
+    def _start_managed(self, voices):
+        client = self._managed.start(voices, self._retained, self._cancelled)
+        controller = InstrumentController(client)
+        try:
+            if controller.instrument_mode != ("mono" if voices == 1 else "poly"):
+                raise RuntimeError("Managed instrument mode mismatch")
+            self._confirm_mute(controller)
+
+            def master_zero():
+                return any(v["name"] == "master.gain" and v["requested_raw"] == 0
+                           and v["applied_raw"] == 0
+                           for page in controller.state(limit=64) for v in page["values"])
+            self._wait(master_zero, "Managed initial zero master not confirmed")
+            outcome = controller.set("master.gain", self._retained["master.gain"]).outcome
+            if not isinstance(outcome, Queued):
+                raise RuntimeError("Managed master target not admitted")
+
+            def restored():
+                try:
+                    capture = patches.capture("Managed", controller.state(limit=64),
+                                              client.generation, controller.instrument_mode)
+                except ValueError:
+                    return False
+                return all(abs(s.encode(capture["controls"][s.name]) -
+                               s.encode(self._retained[s.name])) <=
+                           max(1e-9, 1e-7 * abs(s.encode(self._retained[s.name])))
+                           for s in controller.controls)
+            self._wait(restored, "Managed patch targets not confirmed")
+            self._observe(controller)
+            with self._condition:
+                if self._disconnect or self._stop:
+                    raise RuntimeError("Managed start cancelled")
+                self._voices = voices
+                self._generation = client.generation
+                self._mode = "connected"
+                self._patch = None
+                self._receipt = None
+                self._notice = "Managed daemon ready; output muted. Unmute explicitly."
+            return controller
+        except (RuntimeError, ValueError, OSError):
+            try:
+                controller.close()
+            except (RuntimeError, ValueError, OSError):
+                pass
+            raise
 
     def _run(self):
         controller = None
@@ -327,6 +457,8 @@ class PanelWorker:
                     try:
                         self._release(controller)
                     finally:
+                        if self._managed:
+                            self._managed.stop()
                         controller = None
                     with self._condition:
                         self._disconnect = False
@@ -340,6 +472,25 @@ class PanelWorker:
                     if controller is not None:
                         self._observe(controller)
                         next_poll = time.monotonic() + POLL_SECONDS
+                elif command[0] == "configure":
+                    if controller is not None:
+                        # Refuse before touching the old process when
+                        # virtual notes or unsettled targets remain.
+                        try:
+                            if self._held:
+                                raise ValueError("Release panel-held keys before changing voices")
+                            capture = patches.capture("Managed", controller.state(limit=64),
+                                                      self._generation, controller.instrument_mode)
+                        except ValueError as exc:
+                            self._update(mode="connected", notice=str(exc))
+                            continue
+                        self._retained.update(capture["controls"])
+                        self._confirm_mute(controller)
+                        self._release(controller)
+                        controller = None
+                        self._managed.stop()
+                    controller = self._start_managed(command[2])
+                    next_poll = time.monotonic() + POLL_SECONDS
                 elif command[0] == "discover":
                     self._update(instances=[asdict(item) for item in self._discover()],
                                  mode="disconnected")
@@ -490,19 +641,51 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=0,
                         help="application HTTP port (default: ephemeral)")
+    parser.add_argument("--managed", action="store_true",
+                        help="own an explicitly started private grafited process")
+    parser.add_argument("--backend", choices=("null", "coreaudio", "alsa"), default="null")
+    parser.add_argument("--daemon", type=Path,
+                        default=Path(__file__).resolve().parents[3] / "build-release/grafited")
+    parser.add_argument("--voices", type=int, choices=VOICE_COUNTS, default=1)
+    parser.add_argument("--midi-index", type=int)
+    parser.add_argument("--pcm")
     args = parser.parse_args()
-    worker = PanelWorker()
+    if args.midi_index is not None and (args.midi_index < 0 or args.backend == "null"):
+        parser.error("MIDI index requires a native backend and nonnegative index")
+    if args.pcm and args.backend != "alsa":
+        parser.error("--pcm requires ALSA")
+    if not args.managed and (args.backend != "null" or args.voices != 1
+                             or args.midi_index is not None or args.pcm):
+        parser.error("Managed launch options require --managed")
+    managed = (ManagedDaemon(args.daemon, args.backend, args.midi_index, args.pcm)
+               if args.managed else None)
+    worker = PanelWorker(managed=managed, voices=args.voices)
+    stopping = False
+
+    def stop_requested(_signum, _frame):
+        nonlocal stopping
+        stopping = True
+
+    # Handle normal terminal/OS shutdown without signalling the child
+    # prematurely. The HTTP server has a bounded request timeout.
+    previous = {sig: signal.signal(sig, stop_requested)
+                for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         with PanelServer(worker, args.port) as server:
             print(f"Open {server.origin}/#{server.token}", flush=True)
-            print("Ctrl-C stops the panel, not grafited.", flush=True)
-            while True:
+            print("Ctrl-C stops the panel and its owned daemon." if managed else
+                  "Ctrl-C stops the panel, not grafited.", flush=True)
+            while not stopping:
                 server.handle_request()
                 server.expire()
     except KeyboardInterrupt:
         pass
     finally:
-        closed = worker.close()
+        try:
+            closed = worker.close()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
     if not closed:
         print("Panel SDK shutdown not established; note state may be unresolved.")
         return 1

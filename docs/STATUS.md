@@ -1956,6 +1956,83 @@ not a real-time throughput certification. No limiter, active-voice
 normalization or acoustic-safety claim. Candidate CI, maintainer gate
 and independent native MIDI/audio verification pending.
 
+
+Follow-up 2026-12-28: the maintainer confirmed the full local gate and
+all six focused polyphonic characterization tests at `7a61032`
+(4.32 s focused Release). No controller/native trial yet. The initial
+[52291930460](https://github.com/grafite-audio/grafite/actions/runs/52291930460)
+CI attempt passed the four ordinary Linux jobs, TSan and macOS Debug;
+macOS Release was cancelled and ASan+UBSan failed the pre-existing
+`subtractive_panel` real-daemon test (HTTP transport error during a
+state observation, followed by the patch-admission wait expiring).
+No sanitizer finding was reported in that log. The cause of the
+transport failure is not established. The second attempt reran the
+failed/missing jobs successfully; the workflow now reports 8/8
+successful jobs cumulatively, including Linux ASan+UBSan and macOS
+Release. The first-attempt failure remains recorded above.
+
+### Polyphonic subtractive application (candidate)
+
+The approved compact panel recognizes both session identities with
+mode-specific descriptors and public SDK addressing; Mono 55 scalars,
+Poly 47. External input, feedback and mono articulation remain visible
+but disabled in Poly. External capacity is not inferred. Application
+patch schema 1 remains the complete mono contract, schema 2 is a
+complete Poly patch with explicit mode. Shared recall is sequential
+(47 values across modes; report eight skipped/preserved), master last;
+capture requires one complete coherent applied page. External and
+feedback factory patches require Mono. Use one bounded SDK parameter
+page for regular polling instead of four narrow reads, without retrying
+failed reads or submissions. This reduces local HTTP connections;
+it does not establish the cause of the earlier CI transport failure.
+
+The optional managed panel owns only an explicitly launched subprocess
+in a private runtime directory. Start/Apply prepares a private session
+copy, selects 1/2/4/8/16 voices, captures settled current targets,
+rejects held virtual notes, confirms old mute, stops the exact owned
+child and starts a fresh generation with both initial and constructor
+master zero. The new host mute must complete before restoring the
+master/applying readiness checks. The user must explicitly unmute.
+Common values and last captured mono-only values are retained across
+mode changes, not live note or wheel state. No native capture is
+enabled implicitly. External discovery/connect/detach semantics stay
+unchanged; app-managed disconnect/expiry stops only its child.
+No C++ DSP, public daemon protocol, canonical session/preset, or
+processing-path change. See the [instrument guide](../examples/instruments/subtractive/README.md#optional-managed-voice-configuration).
+
+Isolated macOS Debug and Release full CTest: 129 executed tests passed
+in each 130-case configuration, optional Python wheel skipped (not a
+pass); both frontend Node regressions and nine Python development
+tests passed. The existing required `subtractive_panel` test now
+includes 16 cases, including external Poly detach, strict cross-mode
+patch round trips, every managed capacity, mute and target readback,
+held-note/stale-generation rejection, failed switch cleanup and
+separate child process group. Focused Release: eight CTest tests
+passed, including the controller daemon, allocation probe and engine
+characterization. Browser/null smoke in the approved layout verified
+managed eight-voice start then Mono, mute indication, eight disabled
+control slots and two disabled factory choices in Poly, zero
+mono-only exclusions in Mono, 49 keys, no browser warnings/errors.
+A Ctrl-C shutdown smoke initially exposed a reset when the child
+shared the panel's foreground process group; the owned child now
+starts a separate session, and both Ctrl-C and SIGTERM have real
+CLI signal tests. Isolated Apple Clang ASan+UBSan daemon: the baseline
+12-case panel test passed once and the expanded 15-case test passed
+three consecutive runs; the final 16-case test also passed. macOS
+does not support the leak detector in this runtime (initial startup
+aborted with that option); these successful local runs use
+`detect_leaks=0` and do not replace Linux sanitizer CI. No physical
+MIDI/audio, voice-stealing listening or native timing/throughput
+validation yet. Maintainer
+full local acceptance and CI of this application candidate pending.
+A repeat gate during an interrupted executor connection recorded a
+timeout for grafited_delayed_session despite its PASS diagnostic;
+it was not counted as successful. After reconnecting, a fresh full
+Debug and Release gate completed successfully on the final source,
+with 129 executed tests passing in each configuration and the
+optional Python wheel skipped in both. The nine Python development
+tests and both Node regressions also passed.
+
 ## Current acceptance
 
 E2c4 closes the cycle covering explicit event capabilities, native and

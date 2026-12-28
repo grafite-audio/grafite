@@ -14,7 +14,7 @@
         <img src="/grafite-logo.svg" alt="" width="58" height="58">
         <h1>GRAFITE<span>Subtractive</span></h1>
       </div>
-      <div class="connection-status"><strong id="status">Not attached</strong><span id="activity"></span></div>
+      <div class="connection-status"><strong id="status">Not attached</strong><span id="activity"></span><span id="mute-indicator"></span></div>
       <div class="preset-strip">
         <label for="factory">Preset</label>
         <select id="factory" disabled></select>
@@ -30,6 +30,18 @@
       <label class="observation-toggle"><input id="show-observations" type="checkbox"> Diagnostics</label>
     </div>
     <div class="service-bar">
+      <div class="voice-config">
+        <strong id="instrument-mode">Instrument —</strong>
+        <div id="managed-controls" hidden>
+          <label for="voice-count">Voices</label>
+          <select id="voice-count" disabled>
+            <option value="1">Mono</option>
+            <option value="2">2</option><option value="4">4</option>
+            <option value="8">8</option><option value="16">16</option>
+          </select>
+          <button id="configure-voices" type="button" disabled>Start</button>
+        </div>
+      </div>
       <details id="connection-details" open>
         <summary>Connection</summary>
         <div class="connection">
@@ -158,7 +170,7 @@
         </div>
         <div class="mixer-footer">
           <div data-slot="noise.color"></div>
-          <p>
+          <p id="feedback-description">
             Feedback · post-VCA return
             <br>
             Fixed delay 512 samples
@@ -186,7 +198,7 @@
       <section class="module voice">
         <header>
           <h2>Voice</h2>
-          <span>Mono</span>
+          <span id="voice-mode">—</span>
         </header>
         <div class="voice-knobs">
           <div data-slot="master.tune"></div>

@@ -6,7 +6,7 @@ contains neither daemon identity nor receiver metadata or transient MIDI.
 import json
 import math
 
-from controller import CONTROLS
+from controller import CONTROLS, controls_for
 
 FORMAT = "grafite.subtractive.patch"
 MAX_PATCH_BYTES = 8192
@@ -19,15 +19,22 @@ def label_ok(label):
 
 
 def validate(patch):
-    if (not isinstance(patch, dict)
-            or set(patch) != {"format", "schema_version", "label", "controls"}
-            or patch["format"] != FORMAT
-            or type(patch["schema_version"]) is not int
-            or patch["schema_version"] != 1
+    if not isinstance(patch, dict):
+        raise ValueError("Expected subtractive application patch")
+    version = patch.get("schema_version")
+    fields = {"format", "schema_version", "label", "controls"}
+    mode = "mono"
+    if version == 2:
+        fields.add("mode")
+        mode = "poly"
+        if patch.get("mode") != mode:
+            raise ValueError("Schema 2 requires poly mode")
+    if (set(patch) != fields or patch["format"] != FORMAT
+            or type(version) is not int or version not in (1, 2)
             or not label_ok(patch["label"])
             or not isinstance(patch["controls"], dict)
-            or set(patch["controls"]) != set(SPECS)):
-        raise ValueError("Expected a complete schema-1 subtractive application patch")
+            or set(patch["controls"]) != {s.name for s in controls_for(mode)}):
+        raise ValueError("Expected a complete mode-specific subtractive application patch")
     for name, value in patch["controls"].items():
         spec = SPECS[name]
         # Stable symbolic codes, not ambiguous numeric choice indices.
@@ -56,31 +63,39 @@ def parse(text):
                                parse_constant=nonfinite))
 
 
-def make(label, controls):
-    return validate(dict(format=FORMAT, schema_version=1,
-                         label=label, controls=dict(controls)))
+def make(label, controls, mode="mono"):
+    patch = dict(format=FORMAT, schema_version=1, label=label,
+                 controls=dict(controls))
+    if mode == "poly":
+        patch.update(schema_version=2, mode="poly")
+    elif mode != "mono":
+        raise ValueError("Unknown patch mode")
+    return validate(patch)
 
 
-def capture(label, pages, generation):
+def capture(label, pages, generation, mode="mono"):
+    expected = len(controls_for(mode))
     # The shipped instrument fits in one SDK parameter page. Do not
     # combine separate applied publications or synthesize missing values.
     if len(pages) != 1:
         raise ValueError("Capture requires one complete applied parameter page")
     page = pages[0]
     if (page["generation"] != generation or page["offset"] != 0
-            or page["total"] != len(SPECS) or page["applied_frame_end"] is None
-            or len(page["values"]) != len(SPECS)):
+            or page["total"] != expected or page["applied_frame_end"] is None
+            or len(page["values"]) != expected):
         raise ValueError("Complete applied observation unavailable")
     values = {}
     for value in page["values"]:
         # Refuse to capture while a requested change has not reached
         # applied state. Tiny representation differences are tolerated.
         raw = value["applied_raw"]
-        if (raw is None or not math.isclose(raw, value["requested_raw"],
+        if (raw is None or value["requested_raw"] is None
+                or not math.isfinite(raw) or not math.isfinite(value["requested_raw"])
+                or not math.isclose(raw, value["requested_raw"],
                                            rel_tol=1e-7, abs_tol=1e-9)):
             raise ValueError("Requested and applied patch targets differ")
         values[value["name"]] = value["applied"]
-    return make(label, values)
+    return make(label, values, mode)
 
 
 # Musical defaults of the shipped session. Independently checked against
@@ -165,6 +180,10 @@ def factory(key):
     return make(label, controls)
 
 
+MONO_FACTORIES = frozenset({"external", "feedback"})
+
+
 def catalog():
-    return [dict(id=key, label=label, description=description)
+    return [dict(id=key, label=label, description=description,
+                 mono_only=key in MONO_FACTORIES)
             for key, (label, description, _) in FACTORIES.items()]
