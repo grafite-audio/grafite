@@ -182,6 +182,35 @@ validation and final E4f review as separate evidence
 gates; polyphonic expansion of this monophonic instrument is a
 separate design decision, not a substitute for E4 acceptance.
 
+### Optional polyphonic subtractive instrument extension
+
+Agreed 2026-12-28, following the review of an external application
+experiment based on `26447b8`. Begin functional implementation only
+once the official E4e.3 local software gate and practical review are
+accepted. This is an independent extension, not a new prerequisite for
+E4f. Retain the shipped monophonic session, its 55 controls and preset
+semantics, and keep the deferred E4d native gate explicit.
+
+| Increment | Planned deliverable and acceptance gate |
+| --- | --- |
+| Polyphonic instrument | Reuse the generic declarative `grafite.voice.midi1` 1.0 pool, allocator, parameter replay and reserve/stealing semantics; stable, collision-free public parameter addressing with old valid sessions preserved; independent oscillators, noise, ladder and contours per voice, shared patch and post-mix master. Start with eight nominal voices, characterize 2/4/8/16, static mix/headroom, voice lifecycle and reset, pitch bend, sustain, deterministic block partition, finite stress and allocation-free processing, real-daemon save/reload and CI inventory. |
+| Application and native review | Reuse the approved compact panel and SDK; explicit mono/poly capabilities and preset semantics, optional independently managed daemon launch/reconfiguration with safe mute and failure/recovery behavior, native MIDI/audio/voice stealing checks and usability review. No runtime graph mutation or changes to independent-client ownership by implication. |
+
+Do not import the experimental conditional key-renaming patch, unscaled
+voice summation, fivefold master default increase or process restart
+policy without tests and a reviewed contract. Decide stable parameter
+names before persisting new polyphonic recipes; preserve legacy valid
+public keys. Measure the existing fixed `capacity`, `root_capacity`
+and `unity` mixes before selecting a default; retain conservative startup
+level and distinguish numerical bounds from acoustic safety. A new voice
+resets its prepared child; verify oscillator phase/noise seed policy and
+completion/output silence rather than promising identical mono timbre.
+External input, feedback and monophonic articulation remain mono-only
+in the initial polyphonic instrument; any cross-voice or shared external
+routing is a separate architecture decision. No arbitrary graph cycles,
+new mandatory dependencies, dynamic graph rebuild in processing or
+implicit E4f acceptance.
+
 ### Application consolidation and ecosystem
 
 - Preserve programmatic standalone synth as a C++ API example.

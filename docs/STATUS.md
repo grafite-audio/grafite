@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-27. Single rolling acceptance record. See
+Updated: 2026-12-28. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -10,11 +10,11 @@ for detailed E2c1–E2c4 evidence.
 | Repository | grafite-audio/grafite |
 | Validated software baseline | E4e.2 `a4cd2fe`; maintainer confirms local gate and functional patch review, accepted under hosted-runner availability policy |
 | main | E3g accepted; maintainer authorized fast-forward to this documentation checkpoint on 2026-12-13 |
-| Latest complete successful software CI | E4d.4d.2 `90728ab`, [51951217281](https://github.com/grafite-audio/grafite/actions/runs/51951217281), all eight jobs successful |
+| Latest complete successful software CI | E4e.3 `26447b8`, [52133222643](https://github.com/grafite-audio/grafite/actions/runs/52133222643), all eight jobs successful |
 | Closing software CI | [48153552269](https://github.com/grafite-audio/grafite/actions/runs/48153552269), 7/8 successful; macOS Release cancelled; superseded by complete closeout CI |
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
-| Current gate | E4e.3 compact musical workspace; candidate software and maintainer usability validation pending |
-| Next milestone | E4e.3 practical usability review, then E4f; consolidated E4d native gate separately pending |
+| Current gate | E4e.3 compact musical workspace; full CI successful, maintainer local software gate and practical usability review pending |
+| Next milestone | E4e.3 local gate and practical review; agreed independent polyphonic extension and E4f consolidation as separate gates; consolidated E4d native gate pending |
 
 ## E3 follow-up and E4a.1
 
@@ -1893,6 +1893,18 @@ logo bytes, MIME policy and explicit shipped defaults. Full macOS
 Debug/Release gate and candidate CI pending; no new native MIDI/audio
 or formal cross-browser/accessibility acceptance. Maintainer
 practical review before additional redesign or E4f. Main unchanged.
+
+Follow-up 2026-12-28: remote develop `26447b8` and main `cdc3979`
+verified. CI [52133222643](https://github.com/grafite-audio/grafite/actions/runs/52133222643)
+completed all eight jobs successfully, including both macOS jobs and both
+Linux sanitizer jobs. The maintainer has not reported the full local
+Debug/Release gate for the official compact panel. A separate experimental
+Claude-generated panel was reviewed statically; the maintainer tried it
+with the unchanged daemon in mono only. This is not a test of the proposed
+polyphonic engine or acceptance of the official E4e.3 candidate. No code
+from the external experiment is integrated. The maintainer agreed to
+pursue the separate polyphonic extension described in ROADMAP after the
+monophonic baseline gate. Keep E4f and deferred native checks distinct.
 
 ## Current acceptance
 
