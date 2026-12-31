@@ -8,7 +8,9 @@
 #define GRAFITED_SESSION_RUNTIME_HPP
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <span>
@@ -85,10 +87,12 @@ class SessionRuntime {
 public:
     explicit SessionRuntime(const std::string& path,
                             std::map<std::string, unsigned> bindings = {},
-                            std::multimap<std::string, unsigned> merged = {})
+                            std::multimap<std::string, unsigned> merged = {},
+                            std::function<void(session::ModuleCatalog&)> extend = {})
         : native_bindings(std::move(bindings)), merged_bindings(std::move(merged))
     {
         session::register_builtin_provider(catalog_);
+        if (extend) extend(catalog_);
         definition = session::load_session(path, catalog_.registry());
         check_session_budget(definition);
         built = session::SessionBuilder(catalog_.registry(), catalog_.contracts()).build(definition);
@@ -233,6 +237,7 @@ public:
     std::map<std::string, std::unique_ptr<io::TimedMidiInput>> midi;
     const std::map<std::string, unsigned> native_bindings;
     const std::multimap<std::string, unsigned> merged_bindings;
+    std::map<unsigned, std::atomic<bool>> native_loss;
     std::map<unsigned, std::unique_ptr<io::TimedMidiInput>> native_midi;
     std::map<unsigned, event::ScheduledEventQueue*> merged_queues;
 

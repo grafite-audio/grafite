@@ -17,6 +17,8 @@
 #define GRAFITED_OPTIONS_HPP
 
 #include <map>
+#include <string>
+#include <vector>
 
 #include "native_output_mapping.hpp"
 
@@ -25,6 +27,7 @@ namespace grafite::daemon {
 struct Options : app::service::ServiceOptions {
     std::optional<std::string> session_file, save_session_file, capture_dir;
     std::optional<unsigned> capture_frames;
+    std::vector<std::string> corda_banks;
     std::optional<OutputMap> output_map;
     std::optional<std::string> audio_input, input_pcm;
     std::map<std::string, unsigned> midi_sources;

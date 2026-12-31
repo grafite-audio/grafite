@@ -7,6 +7,13 @@ acceptance, [architecture](ARCHITECTURE.md) for implemented contracts,
 for the fourth review. Sequence is planning guidance, not a release
 commitment or a frozen numbering scheme.
 
+## Corda integration
+
+The [optional session provider](GRAFITED_SESSION.md#optional-corda-instrument)
+is available in grafited. Next verify native MIDI, stereo routing and
+latency on hardware. Browser control belongs in the Corda client using
+the existing v2 API. Keep the subtractive application independent.
+
 ## Next functional milestones
 
 The shared-ingress, emergency control, applied-state publication and

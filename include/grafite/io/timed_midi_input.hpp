@@ -16,6 +16,7 @@
 #ifndef GRAFITE_IO_TIMED_MIDI_INPUT_HPP
 #define GRAFITE_IO_TIMED_MIDI_INPUT_HPP
 
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -57,13 +58,22 @@ public:
     {
     }
 
+    /// Setup only. The optional latch must outlive all submissions.
+    /// A valid message could not be scheduled. The consumer may clear
+    /// the latch with an acquire exchange at a processing boundary.
+    void monitor_loss(std::atomic<bool>& latch) noexcept
+    {
+        static_assert(std::atomic<bool>::is_always_lock_free);
+        loss_ = &latch;
+    }
+
     /// Strict absolute frame; caller owns epoch and horizon policy.
     [[nodiscard]] MidiSubmitResult submit_frame(
         FrameIndex frame, std::span<const std::uint8_t> message) noexcept
     {
         const auto event = decode(message);
         if (!event) return MidiSubmitResult::invalid_message;
-        return translate(queue_.submit(frame, *event));
+        return report(translate(queue_.submit(frame, *event)));
     }
 
     [[nodiscard]]
@@ -107,6 +117,15 @@ public:
     }
 
 private:
+    std::atomic<bool>* loss_ = nullptr;
+
+    MidiSubmitResult report(MidiSubmitResult result) noexcept
+    {
+        if (loss_ && result != MidiSubmitResult::accepted)
+            loss_->store(true, std::memory_order_release);
+        return result;
+    }
+
     MidiSubmitResult submit_impl(
         HostTime time, std::span<const std::uint8_t> message,
         FrameIndex* adjustment,
@@ -118,18 +137,18 @@ private:
 
         const auto anchor = packet_anchor ? *packet_anchor : clock_.snapshot();
         if (!anchor) {
-            return MidiSubmitResult::clock_unavailable;
+            return report(MidiSubmitResult::clock_unavailable);
         }
         const auto frame = clock_.map(*anchor, time, lead_frames_,
                                       max_distance_ns_);
         if (!frame) {
-            return MidiSubmitResult::timestamp_out_of_range;
+            return report(MidiSubmitResult::timestamp_out_of_range);
         }
 
         const auto result = adjustment
             ? queue_.submit_at_or_after_previous(*frame, *event, *adjustment)
             : queue_.submit(*frame, *event);
-        return translate(result);
+        return report(translate(result));
     }
 
     static std::optional<event::Event> decode(

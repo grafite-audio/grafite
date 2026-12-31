@@ -52,6 +52,13 @@ Options parse(int argc, char** argv)
         const auto key = arg.substr(0, eq);
         const auto value = eq == std::string::npos ? std::string{} : arg.substr(eq + 1);
         if (key == "--host") continue; // already parsed in the prepass
+#ifdef GRAFITED_CORDA
+        if (key == "--corda-bank") {
+            if (value.empty()) throw std::invalid_argument("Expected --corda-bank=FILE");
+            o.corda_banks.push_back(value);
+            continue;
+        }
+#endif
         if (arg == "--no-midi") {
             if (cli_midi || !seen.insert(key).second)
                 throw std::invalid_argument("Conflicting MIDI options");
@@ -135,6 +142,9 @@ void usage()
                  "         [--period-frames=N] [--buffer-frames=N] [--no-midi]\n"
                  "         [--midi-source=QUEUE:INDEX] (repeat for distinct queues)\n"
                  "         [--merge-midi-source=QUEUE:INDEX] (repeat for shared ingress)\n"
+#ifdef GRAFITED_CORDA
+                 "         [--corda-bank=FILE] (repeat for distinct local banks)\n"
+#endif
                  "         grafited --list-midi\n"
                  "Foreground session host; Ctrl-C/SIGTERM stops it.\n"
                  "HTTP is opt-in, authenticated and loopback-only; automatic local discovery.\n"

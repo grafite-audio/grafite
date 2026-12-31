@@ -5,6 +5,9 @@
 // =============================================================================
 
 #include "session_service.hpp"
+#ifdef GRAFITED_CORDA
+#include <grafite/corda/session.hpp>
+#endif
 #include "session_runtime.hpp"
 #include "session_control.hpp"
 #include "session_emergency.hpp"
@@ -23,6 +26,8 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -150,7 +155,9 @@ int run(const Options& o, SessionRuntime& s, app::Meter& meter,
     };
     accumulate(s.built.runtime.event_queues);
     accumulate(s.merged_queues);
-    healthy = healthy && !events.dropped;
+    healthy = healthy && !events.dropped && !emergency.recoveries();
+    if (emergency.recoveries())
+        std::cout << "midi_recoveries=" << emergency.recoveries() << '\n';
     std::cout << "grafited stopped mode=session frames=" << s.host().stopped_frame_position()
               << " events_delivered=" << events.delivered
               << " events_late=" << events.late << " events_dropped=" << events.dropped
@@ -190,12 +197,31 @@ int launch_session(const Options& o
                 throw std::invalid_argument("Duplicate MIDI queue binding");
         }
     }
-    SessionRuntime s(*o.session_file, std::move(exclusive), std::move(merged));
+    std::function<void(session::ModuleCatalog&)> extend;
+#ifdef GRAFITED_CORDA
+    if (!o.corda_banks.empty()) {
+        extend = [&o](session::ModuleCatalog& catalog) {
+            std::vector<std::filesystem::path> paths;
+            for (const auto& bank : o.corda_banks) {
+                if (o.save_session_file && std::filesystem::exists(*o.save_session_file) &&
+                    std::filesystem::equivalent(*o.save_session_file, bank))
+                    throw std::invalid_argument("Cannot save a session over a Corda bank");
+                paths.emplace_back(bank);
+            }
+            (void)corda::register_provider(catalog, paths);
+        };
+    }
+#endif
+    SessionRuntime s(*o.session_file, std::move(exclusive), std::move(merged),
+                     std::move(extend));
     const auto* selected = inventory ? &*inventory : nullptr;
     const auto spec = s.definition.processing;
     if (o.audio_input)
         validate_native_input_binding(*o.audio_input, s.definition.audio_inputs, s.inputs);
     SessionEmergency emergency(s);
+#ifdef GRAFITED_CORDA
+    if (!o.corda_banks.empty()) emergency.monitor_ingress(s, "corda.instrument");
+#endif
     SessionAppliedState applied(s, emergency,
         static_cast<FrameCount>(std::ceil(0.05 * spec.sample_rate)));
     std::unique_ptr<SignalCapture> capture;

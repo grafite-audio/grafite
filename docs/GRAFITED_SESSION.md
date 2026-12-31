@@ -537,3 +537,40 @@ do not silently discard
 ALSA-only fields; use an appropriate host file. Session topology,
 parameter state, duration and application-specific synth controls
 remain outside this format.
+
+## Optional Corda instrument
+
+Use a trusted checkout of grafite-audio/grafite-corda (C11 or later)
+with simdjson and OpenSSL Crypto installed. Only grafited needs the
+provider. The default build has no Corda dependency or bank option.
+
+```sh
+cmake -S . -B develop/output/corda -DCMAKE_BUILD_TYPE=Release \
+    -DGRAFITE_CORDA_SOURCE="$PWD/../grafite-corda"
+cmake --build develop/output/corda --target grafited --parallel 4
+develop/output/corda/grafited --session=warm.json --corda-bank=warm.gbk \
+    --backend=null --no-midi --no-listen --seconds=1
+```
+
+Generate both files with the Corda lab and corda_session as described in
+[Corda C11](https://github.com/grafite-audio/grafite-corda/blob/develop/docs/C11.md).
+Repeat --corda-bank for distinct trusted local assets. The daemon registers
+corda.instrument 1.0 before parsing a session only when banks are supplied.
+Sessions reference manifest IDs. The daemon neither searches for files
+nor accepts bank paths over HTTP. Stop and restart to change bindings.
+Do not use a bank as a save destination.
+
+For a direct MIDI-only input feeding Corda, a failed native submission
+of a valid message triggers recovery at the next valid positive block.
+The consumer discards the affected native queue prefix and silences the
+connected Corda module, including voices from other sources. Drain drops
+also trigger recovery on the next block. Service queues keep pending
+events. Other modules sharing a discarded native queue also lose that
+prefix. Producer watermarks do not rewind. Recovery is counted as
+midi_recoveries at shutdown and prevents saving. This does not detect
+loss upstream of the adapter or follow indirect graph routing.
+
+HTTP rejection does not revoke earlier admissions. On a lost release,
+stop sending notes, cancel the queue and wait for completion, then panic
+the module and wait again. Resume after the scheduling watermark. See
+[Control protocol](CONTROL_PROTOCOL.md) for generation and stream rules.

@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -90,6 +91,48 @@ public:
         }
     }
 
+    /// Setup only. Limit automatic recovery to direct MIDI connections
+    /// of the selected type. A merged service queue keeps its own prefix.
+    void monitor_ingress(SessionRuntime& session, std::string_view type)
+    {
+        for (const auto& queue : session.definition.event_inputs) {
+            const auto& id = queue.identity.id;
+            if (!queues.at(id)->supported()) continue;
+            std::vector<Slot*> targets;
+            for (const auto& graph : session.definition.graphs) {
+                if (graph.identity.id != queue.input.graph) continue;
+                for (const auto& link : graph.event_input_connections) {
+                    if (link.source != queue.input.port) continue;
+                    for (const auto& module : graph.modules) {
+                        if (module.identity.id != link.destination.module ||
+                            module.type != type) continue;
+                        auto* slot = modules.at(graph.identity.id).at(module.identity.id).get();
+                        if (slot->supported()) targets.push_back(slot);
+                    }
+                }
+            }
+            if (targets.empty()) continue;
+            const auto watch = [&](event::ScheduledEventQueue* source,
+                                   std::optional<unsigned> index) {
+                std::atomic<bool>* loss = nullptr;
+                if (index) {
+                    loss = &session.native_loss[*index];
+                    session.native_midi.at(*index)->monitor_loss(*loss);
+                }
+                sources_.push_back({source, loss, targets});
+            };
+            const auto native = session.native_bindings.find(id);
+            std::optional<unsigned> index;
+            if (native != session.native_bindings.end()) index = native->second;
+            watch(session.built.runtime.event_queues.at(id), index);
+            for (auto merged : session.merged_indices(id))
+                watch(session.merged_queues.at(merged), merged);
+        }
+    }
+
+    // Read after processing stops.
+    std::uint64_t recoveries() const noexcept { return recoveries_; }
+
     /// Control owner only. Accepted request IDs are per resource and
     /// coalesce by captured prefix, not a counted operation log.
     [[nodiscard]] std::optional<Command> request(Slot& slot) noexcept
@@ -111,6 +154,16 @@ public:
                  FrameCount frames) noexcept override
     {
         if (!frames) return;
+        for (auto& source : sources_) {
+            const auto dropped = source.queue->consumer_drops();
+            const bool lost = source.loss &&
+                source.loss->exchange(false, std::memory_order_acq_rel);
+            if (!lost && dropped == source.dropped) continue;
+            source.dropped = dropped;
+            if (source.loss) (void)source.queue->discard_pending();
+            for (auto* slot : source.targets) slot->target_->apply();
+            ++recoveries_;
+        }
         // A request writes its ID before publishing dirty. If it arrives
         // during a scan, either it is captured now or dirty triggers the
         // next scan. No unbounded retries or producer-side queue writes.
@@ -152,6 +205,14 @@ private:
         slot.publish_ = false;
     }
 
+    struct Source {
+        event::ScheduledEventQueue* queue;
+        std::atomic<bool>* loss;
+        std::vector<Slot*> targets;
+        std::uint64_t dropped = 0;
+    };
+    std::vector<Source> sources_;
+    std::uint64_t recoveries_ = 0;
     io::AudioProcessor& inner_;
     std::vector<Slot*> cancellations_, panics_;
     std::atomic<bool> dirty_{false};

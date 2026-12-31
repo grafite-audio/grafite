@@ -167,6 +167,10 @@ public:
         return count;
     }
 
+    /// Consumer thread only, between drains. Producers never write this field.
+    [[nodiscard]] std::uint64_t consumer_drops() const noexcept
+    { return stats_.dropped; }
+
     /// Read only when the producer and consumer are quiescent.
     [[nodiscard]]
     EventDrainStats stats() const noexcept

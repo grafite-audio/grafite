@@ -11,6 +11,7 @@
 #include <array>
 #include <atomic>
 #include <limits>
+#include <map>
 #include <thread>
 #include <stdexcept>
 #include <string>
@@ -159,6 +160,58 @@ int main(int argc, char** argv)
         for (grafite::FrameCount i = 0; i < frames; ++i)
             audible = audible || audio(0, i) != 0;
         GRAFITE_CHECK(audible && !gate.state().pending());
+    }
+    for (bool merged : {false, true}) {
+        // Simulate a lost native note-off. Never erase a service prefix
+        // just because a different producer exhausted its queue.
+        std::map<std::string, unsigned> exclusive;
+        std::multimap<std::string, unsigned> shared;
+        if (merged) shared.emplace("keyboard", 7);
+        else exclusive.emplace("keyboard", 7);
+        SessionRuntime s(path, exclusive, shared);
+        grafite::daemon::SessionEmergency emergency(s);
+        emergency.monitor_ingress(s, "local.poly_synth");
+        const auto frames = s.definition.processing.max_block_size;
+        grafite::AudioBuffer audio(2, frames);
+        std::array<grafite::AudioBufferView, 1> outputs{audio.view()};
+        auto& input = *s.native_midi.at(7);
+        using Result = grafite::io::MidiSubmitResult;
+        const std::array<std::uint8_t, 3> note{0x90, 69, 100}, off{0x80, 69, 0};
+        GRAFITE_CHECK(input.submit_frame(0, note) == Result::accepted);
+        emergency.process({}, outputs, frames);
+        bool audible = false;
+        for (grafite::FrameCount i = 0; i < frames; ++i)
+            audible = audible || audio(0, i) != 0;
+        GRAFITE_CHECK(audible);
+        const auto future = 4 * frames;
+        if (merged)
+            GRAFITE_CHECK(s.midi.at("keyboard")->submit_frame(future, note) == Result::accepted);
+        for (unsigned i = 0; i < 256; ++i)
+            GRAFITE_CHECK(input.submit_frame(future, note) == Result::accepted);
+        GRAFITE_CHECK(input.submit_frame(future, off) == Result::full);
+        emergency.process({}, outputs, 0);
+        GRAFITE_CHECK(emergency.recoveries() == 0);
+        emergency.process({}, outputs, frames);
+        for (grafite::FrameCount i = 0; i < frames; ++i)
+            GRAFITE_CHECK(audio(0, i) == 0 && audio(1, i) == 0);
+        for (int i = 0; i < 3; ++i) emergency.process({}, outputs, frames);
+        GRAFITE_CHECK(emergency.recoveries() == 1);
+        GRAFITE_CHECK(s.built.runtime.event_queues.at("keyboard")->stats().delivered == 1);
+        if (merged) {
+            auto* source = s.merged_queues.at(7);
+            GRAFITE_CHECK(source->stats().delivered == 1);
+            // Both producers succeed, but their shared destination fills.
+            for (unsigned i = 0; i < 256; ++i)
+                GRAFITE_CHECK(s.midi.at("keyboard")->submit_frame(
+                    5 * frames, note) == Result::accepted);
+            GRAFITE_CHECK(input.submit_frame(5 * frames, off) == Result::accepted);
+            emergency.process({}, outputs, frames);
+            GRAFITE_CHECK(source->stats().dropped == 1);
+            emergency.process({}, outputs, frames);
+            GRAFITE_CHECK(emergency.recoveries() == 2);
+            for (grafite::FrameCount i = 0; i < frames; ++i)
+                GRAFITE_CHECK(audio(0, i) == 0 && audio(1, i) == 0);
+        }
     }
     {
         // Explicit module capability and queue-scoped cancellation, with

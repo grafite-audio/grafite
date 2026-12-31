@@ -1,6 +1,6 @@
 # Development checkpoint
 
-Updated: 2026-12-28. Single rolling acceptance record. See
+Updated: 2026-12-31. Single rolling acceptance record. See
 [ROADMAP](ROADMAP.md) for next work, [index](INDEX.md) for current
 contracts and [closeout archive](history/2026-12-08-e2c4-closeout/MANIFEST.md)
 for detailed E2c1–E2c4 evidence.
@@ -15,6 +15,24 @@ for detailed E2c1–E2c4 evidence.
 | Branch policy | Ordinary increments directly on develop; main only by explicit authorization |
 | Current gate | Independent polyphonic subtractive engine candidate; maintainer local gate and candidate CI pending |
 | Next milestone | Polyphonic application integration after engine acceptance; E4f, consolidated E4d native gate and practical UI/native reviews remain separate |
+
+## Corda C12 integration (independent of the subtractive gate)
+
+Baseline 6ccb30d with grafite-corda b9752a6. The optional
+[daemon provider](GRAFITED_SESSION.md#optional-corda-instrument)
+binds trusted banks before session load. Prepared recovery monitors
+direct Corda MIDI ingress. The default build rejects --corda-bank.
+
+Local macOS checks on 2026-12-31 passed in default Debug and Corda
+Release. Each CTest run passed 129 tests and skipped the optional wheel.
+The wheel build, relocated installation and daemon test then passed
+separately for both binaries with the local Python 3.14 wheel package
+on PYTHONPATH. Nine tools tests and both Node suites passed. Source
+tests simulate a missing native release and merged drain saturation.
+Corda additionally exercised HTTP v2 and raw stereo capture on null
+audio. No physical MIDI or audio device, browser session or hosted CI
+was verified here. Next test Axiom 49 and CoreAudio with the Corda
+keyboard trial. Keep the existing application gate separate.
 
 ## E3 follow-up and E4a.1
 
